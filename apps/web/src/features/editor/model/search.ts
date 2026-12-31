@@ -29,6 +29,10 @@ declare module "@tiptap/core" {
 const key = new PluginKey<Found>("search");
 const nothing: Found = { words: "", isExact: false, matches: [], current: -1 };
 
+// The kept selection colours the same element. In dark mode the match shows, so it says so again.
+const FOUND = "rounded-[0.15rem] bg-found dark:bg-found";
+const CURRENT = "rounded-[0.15rem] bg-found-current dark:bg-found-current";
+
 export const foundIn = (state: EditorState) => key.getState(state) ?? nothing;
 
 function findIn(doc: DocNode, { words, isExact }: Query) {
@@ -129,7 +133,7 @@ export const Search = Extension.create({
             state.doc,
             matches.map(({ from, to }, index) =>
               Decoration.inline(from, to, {
-                class: `rounded-[0.15rem] ${index === current ? "bg-found-current" : "bg-found"}`,
+                class: index === current ? CURRENT : FOUND,
                 ...(index === current && { "data-current": "" }),
               }),
             ),
