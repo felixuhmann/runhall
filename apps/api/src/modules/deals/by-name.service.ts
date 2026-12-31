@@ -67,7 +67,7 @@ export async function dealWith(
 }
 /**
  * The IDs of now of the contacts that a call names, because one can be merged into another, or why
- * one is not there. What the call leaves out or clears stays so.
+ * one is not there. Each takes part once. What the call leaves out or clears stays so.
  */
 export async function contactsWith(
   records: WorkspaceRecords,
@@ -80,13 +80,13 @@ export async function contactsWith(
   const { contacts = [], sentBy, mainContact } = given;
   const contactNow = async (id: string | null | undefined) =>
     typeof id === "string" ? customerWith(records, "contact", id) : id;
-  const contactIds: Array<string> = [];
+  const contactIds = new Set<string>();
   for (const id of contacts) {
     const contact = await customerWith(records, "contact", id);
     if (typeof contact === "string") {
       return contact;
     }
-    contactIds.push(contact.id);
+    contactIds.add(contact.id);
   }
   const sender = await contactNow(sentBy);
   if (typeof sender === "string") {
@@ -97,7 +97,7 @@ export async function contactsWith(
     return main;
   }
   return {
-    contactIds,
+    contactIds: [...contactIds],
     sentById: sender === null ? null : sender?.id,
     mainContactId: main === null ? null : main?.id,
   };

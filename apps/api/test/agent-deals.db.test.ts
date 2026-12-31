@@ -472,6 +472,27 @@ describe.concurrent("tools for deals", () => {
     await expect(dealNow(workspaceId, id)).resolves.toMatchObject({ contacts: [] });
   });
 
+  it("add and remove a contact once, whichever of its IDs a call names", async () => {
+    const { workspaceId, companyId, contactId, addDeal, run, ...add } = await desk();
+    const old = await add.addContact("R. Ito");
+    const ida = await add.addContact("Ida Berg");
+    await add.mergeContact(old, contactId);
+    const { id } = await addDeal();
+    await expect(
+      run(
+        change(id, { addContacts: [old, ida, contactId] }),
+        change(id, { removeContacts: [contactId, old] }),
+        create({ name: "Audit", customer: companyId, contacts: [old, contactId, ida] }),
+      ),
+    ).resolves.toEqual([
+      "Changed the deal “Customer portal”: adds the contact Ren Ito, adds the contact Ida Berg.",
+      "Changed the deal “Customer portal”: removes the contact Ren Ito.",
+      "Created the deal “Audit” for “Northstar” in Lead.",
+    ]);
+    const { activity } = await dealNow(workspaceId, id);
+    expect(activity.filter(({ kind }) => kind === "contact")).toHaveLength(3);
+  });
+
   it("move a deal to Trash, and restore it only after its company", async () => {
     const { workspaceId, agentId, companyId, setRule, addDeal, run } = await desk();
     for (const tool of ["move_to_trash", "restore"]) {

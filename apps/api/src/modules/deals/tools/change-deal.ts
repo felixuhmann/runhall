@@ -89,14 +89,14 @@ async function findNamed(call: Call, given: Given) {
   if (!isAmount(given.once) || !isAmount(given.monthly)) {
     return NO_CENTS;
   }
-  const removedIds: Array<string> = [];
+  const removedIds = new Set<string>();
   for (const id of given.removeContacts ?? []) {
-    removedIds.push(await contactNow(records, id));
+    removedIds.add(await contactNow(records, id));
   }
   const values = valuesCalled(await records.fields.all(), "deal", given.fields ?? []);
   return typeof values === "string"
     ? values
-    : { owner, stage, added, removed, company, ...contacts, removedIds, values };
+    : { owner, stage, added, removed, company, ...contacts, removedIds: [...removedIds], values };
 }
 type Named = Exclude<Awaited<ReturnType<typeof findNamed>>, string>;
 
@@ -231,18 +231,14 @@ async function planChange(call: Call, given: Given): Promise<Approvable | string
   if (plans.length === 0) {
     return `“${row.name}” is already so. Nothing was changed.`;
   }
-  const {
-    owner,
-    stage,
-    added,
-    removed,
-    values,
-    company,
-    contactIds,
-    sentById,
-    mainContactId,
-    removedIds,
-  } = named;
+  const { owner, stage, added, removed, values } = named;
+  const customers = [
+    named.company?.id,
+    named.sentById,
+    named.mainContactId,
+    ...named.contactIds,
+    ...named.removedIds,
+  ];
   const fields = await fieldsOf(records, row, plans, owner);
   const isText = plans.some(({ events }) => events.some(({ kind }) => kind === "description"));
   const said = [
@@ -261,9 +257,7 @@ async function planChange(call: Call, given: Given): Promise<Approvable | string
         ...[...(stage ? [stage] : []), ...added, ...removed].map(({ id }) => id),
         ...owners.flatMap((it) => it?.userId ?? []),
         ...values.flatMap(namedIds),
-        ...[company?.id, ...contactIds, sentById, mainContactId, ...removedIds].flatMap(
-          (id) => id ?? [],
-        ),
+        ...customers.flatMap((id) => id ?? []),
       ],
     },
     run: async () => {
