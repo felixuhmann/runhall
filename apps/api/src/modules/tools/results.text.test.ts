@@ -148,18 +148,31 @@ it("says of copied history who wrote it, and that it was", () => {
 const searchFor = (output?: object) =>
   lookupOf({ toolName: "search_pages", input: { query: "fee" } }, output);
 
-it("shows and counts what a search found, in Sales too", () => {
-  const [deal, company] = [randomUUID(), randomUUID()];
+it("shows and counts what a search found, in Sales and among routines too", () => {
+  const [deal, company, routine] = [randomUUID(), randomUUID(), randomUUID()];
   const pages = [{ id: "1", title: "Prices", snippet: "€100" }];
   const sales = [
     { kind: "deal", id: deal, name: "Portal", company: "Northstar", snippet: "The fee\nis high." },
     { kind: "company", id: company, name: "Northstar", company: null, snippet: "" },
   ];
-  const both = { pages, sales };
-  expect(resultOf(both)).toBe(
-    `- [Prices](page:1) €100\n- [Portal · Northstar](deal:${deal}) The fee is high.\n- [Northstar](company:${company}) `,
+  const routines = [{ id: routine, name: "Dunning", agent: "Cleo", snippet: "Ask for the fee." }];
+  const all = { pages, sales, routines };
+  expect(resultOf(all)).toBe(
+    `- [Prices](page:1) €100\n- [Portal · Northstar](deal:${deal}) The fee is high.\n- [Northstar](company:${company}) \n- [Dunning · Cleo](routine:${routine}) Ask for the fee.`,
   );
-  expect(resultOf({ pages: [], sales: [] })).toBe("It found nothing.");
-  expect(searchFor()).toEqual({ kind: "search", query: "fee", found: null, inSales: 0 });
-  expect(searchFor(both)).toEqual({ kind: "search", query: "fee", found: 1, inSales: 2 });
+  expect(resultOf({ pages: [], sales: [], routines: [] })).toBe("It found nothing.");
+  expect(searchFor()).toEqual({
+    kind: "search",
+    query: "fee",
+    found: null,
+    inSales: 0,
+    inRoutines: 0,
+  });
+  expect(searchFor(all)).toEqual({
+    kind: "search",
+    query: "fee",
+    found: 1,
+    inSales: 2,
+    inRoutines: 1,
+  });
 });

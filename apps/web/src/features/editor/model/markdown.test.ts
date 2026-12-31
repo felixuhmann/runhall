@@ -38,6 +38,7 @@ const modelled = {
   "a link that follows its page": `Read <${PAGE}> and **<${PAGE}>**.\n\n- <${PAGE}>`,
   "a link that follows its issue":
     "Read <issue:12> and **<issue:7>**.\n\n- <issue:12>\n- [FOR-12 Checkout](issue:12)",
+  "a link that follows its routine": `Ask for <routine:${ID}> or [the summary](routine:${ID}).`,
   "a link that follows its company, contact or deal": `Ask <company:${ID}> and **<contact:${ID}>**.\n\n- <deal:${ID}>\n- [Portal](deal:${ID})`,
   "unsafe links": "[a](javascript:alert) [b](/api/me)",
   bullets: "- a\n  - b\n    - c\n- d",

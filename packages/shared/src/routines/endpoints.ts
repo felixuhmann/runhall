@@ -10,6 +10,7 @@ import {
   routineHistoryInput,
   routineSummary,
   startRoutineInput,
+  trashedRoutine,
 } from "./routine.ts";
 
 const routinePath = `${workspacePath}/routines/:routineId` as const;
@@ -29,6 +30,13 @@ export const routinesEndpoints = {
     input: nothing,
     output: z.array(listedRoutine),
   },
+  /** Those in Trash that the caller could see before, the last one first. */
+  trashedRoutines: {
+    method: "GET",
+    path: `${workspacePath}/routines/trash`,
+    input: nothing,
+    output: z.array(trashedRoutine),
+  },
   routine: { method: "GET", path: routinePath, input: nothing, output: routine },
   /** Its runs and the times that brought none, the newest first, in pages. */
   routineHistory: {
@@ -39,7 +47,7 @@ export const routinesEndpoints = {
   },
   /**
    * What is as asked for already stays as it is. Answers `nothing_left` to resume one that has no run or
-   * no start left. Stopping it ends its runs like deleting it.
+   * no start left. Stopping it ends its runs like moving it to Trash.
    */
   changeRoutine: { method: "PATCH", path: routinePath, input: changeRoutineInput, output: routine },
   /**
@@ -52,8 +60,15 @@ export const routinesEndpoints = {
     input: startRoutineInput,
     output: routine,
   },
-  /** Ends a run that works. The threads of its runs stay. */
-  deleteRoutine: { method: "DELETE", path: routinePath, input: nothing, output: nothing },
+  /** Moves it to Trash. A run that works ends, and the threads of its runs stay. */
+  trashRoutine: { method: "DELETE", path: routinePath, input: nothing, output: nothing },
+  /** It comes back with its history, and never on: one that was on is paused. */
+  restoreRoutine: {
+    method: "POST",
+    path: `${routinePath}/restore`,
+    input: nothing,
+    output: routine,
+  },
   /** The caller saw what the inbox says about it up to then. */
   readRoutineNews: {
     method: "POST",

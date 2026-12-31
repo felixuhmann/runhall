@@ -11,10 +11,14 @@ import {
 } from "../modules/routines/overview.service.ts";
 import {
   changeRoutine,
-  deleteRoutine,
   markRoutineRead,
   startRoutine,
 } from "../modules/routines/routines.service.ts";
+import {
+  listTrashedRoutines,
+  restoreRoutine,
+  trashRoutine,
+} from "../modules/routines/trash.service.ts";
 import { Problem } from "../platform/problem.ts";
 import { authenticate } from "./handler.ts";
 import type { AppEnv } from "./handler.ts";
@@ -84,6 +88,9 @@ export function registerRoutes(app: Hono<AppEnv>, runtime: Runtime) {
     listAgentRoutines(runtime, actor, params),
   );
   signedIn(endpoints.routines, (actor, { params }) => listRoutines(runtime, actor, params));
+  signedIn(endpoints.trashedRoutines, (actor, { params }) =>
+    listTrashedRoutines(runtime, actor, params),
+  );
   signedIn(endpoints.routineHistory, (actor, { input, params }) =>
     readHistory(runtime, actor, params, input),
   );
@@ -94,7 +101,8 @@ export function registerRoutes(app: Hono<AppEnv>, runtime: Runtime) {
   signedIn(endpoints.startRoutine, (actor, { input, params }) =>
     startRoutine(runtime, actor, params, input.runId),
   );
-  signedIn(endpoints.deleteRoutine, (actor, { params }) => deleteRoutine(runtime, actor, params));
+  signedIn(endpoints.trashRoutine, (actor, { params }) => trashRoutine(runtime, actor, params));
+  signedIn(endpoints.restoreRoutine, (actor, { params }) => restoreRoutine(runtime, actor, params));
   signedIn(endpoints.readRoutineNews, (actor, { input, params }) =>
     markRoutineRead(runtime, actor, params, input),
   );

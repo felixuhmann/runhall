@@ -11,6 +11,7 @@ const targets: Array<[string, LiveTarget, string]> = [
   [`company:${ID}`, { kind: "company", id: ID }, `sales/companies/${ID}`],
   [`contact:${ID}`, { kind: "contact", id: ID }, `sales/contacts/${ID}`],
   [`deal:${ID}`, { kind: "deal", id: ID }, `sales/deals/${ID}`],
+  [`routine:${ID}`, { kind: "routine", id: ID }, `agents/routines/${ID}`],
 ];
 
 describe("a link that shows the name of now", () => {
@@ -39,7 +40,14 @@ describe("a link that shows the name of now", () => {
     ]) {
       expect(targetOf(other)).toBeUndefined();
     }
-    for (const path of ["sales/deals", "sales/deals/new", `sales/fields/${ID}`, `sales/${ID}`]) {
+    for (const path of [
+      "sales/deals",
+      "sales/deals/new",
+      `sales/fields/${ID}`,
+      `sales/${ID}`,
+      "agents/routines/trash",
+      `agents/${ID}`,
+    ]) {
       expect(pastedTarget(`${here.origin}/w/forma/${path}`, here)).toBeUndefined();
     }
   });

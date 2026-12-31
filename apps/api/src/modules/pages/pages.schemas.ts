@@ -1,4 +1,11 @@
-import { customerName, projectRef, PAGE_BODY_LENGTH, readerNames, salesRef } from "@company/shared";
+import {
+  customerName,
+  projectRef,
+  PAGE_BODY_LENGTH,
+  readerNames,
+  routineRef,
+  salesRef,
+} from "@company/shared";
 import { z } from "zod";
 
 export const searchPagesTool = {
@@ -6,6 +13,8 @@ export const searchPagesTool = {
   output: z.object({
     pages: z.array(z.object({ id: z.string(), title: z.string(), snippet: z.string() })),
     sales: z.array(salesRef.extend({ company: z.string().nullable(), snippet: z.string() })),
+    /** `agent` is the name of the one whose routine it is. */
+    routines: z.array(routineRef.extend({ agent: z.string(), snippet: z.string() })),
   }),
 };
 export const pageName = z.object({ id: z.string(), title: z.string() });

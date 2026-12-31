@@ -1,7 +1,7 @@
 [
   {
     "name": "search_pages",
-    "description": "Finds pages by the words and the meaning of the query, the best match first, and in sales the companies, contacts and deals that fit, also by what people wrote about them in comments, calls, meetings and emails. A question, a few words, a word with a typo or one of another language all work. Not every word has to be there. Use \"quotes\" for words that must stand together and -word to leave something out. The text is the passage that fits best. Read a page with read_page, a deal with read_deal, and a company or contact with read_customer.",
+    "description": "Finds pages by the words and the meaning of the query, the best match first, and in sales the companies, contacts and deals that fit, also by what people wrote about them in comments, calls, meetings and emails. routines are the work that agents do by themselves at certain times or when something happens, found by name and instruction. A question, a few words, a word with a typo or one of another language all work. Not every word has to be there. Use \"quotes\" for words that must stand together and -word to leave something out. The text is the passage that fits best. Read a page with read_page, a deal with read_deal, a company or contact with read_customer, and a routine with read_routine. Link a routine that you used as <routine:ID>, and people see its name there.",
     "setting": {
       "key": "search_pages",
       "title": "Search pages",
@@ -2594,7 +2594,7 @@
   },
   {
     "name": "find_routines",
-    "description": "Lists your routines: the work that you do by yourself at certain times or when something happens, again and again or once. Each has its starts, when it runs next by time, who sees it, and how its last run stands. runsLeft is null when it goes on until someone ends it. answersInThread is null when each run opens a new thread. state is on, paused or finished. A run that waits needs a person or a computer. A time is missed when Runhall or the computer was off, or the thread was busy, until it was too late, or when too much happened within an hour, and skipped when the last run still worked. A run expired when nobody answered its cards before the next one. Look here before you add one, and when a person asks what you do regularly or when you come back.",
+    "description": "Lists your routines: the work that you do by yourself at certain times or when something happens, again and again or once. Each has its starts, when it runs next by time, who sees it, and how its last run stands. runsLeft is null when it goes on until someone ends it. answersInThread is null when each run opens a new thread. When you mention one, link it as <routine:ID> with its ID. People see its name in place of the link, so do not repeat the name beside it. state is on, paused or finished. A run that waits needs a person or a computer. A time is missed when Runhall or the computer was off, or the thread was busy, until it was too late, or when too much happened within an hour, and skipped when the last run still worked. A run expired when nobody answered its cards before the next one. Look here before you add one, and when a person asks what you do regularly or when you come back.",
     "setting": {
       "key": "find_routines",
       "title": "Find routines",
@@ -2609,7 +2609,7 @@
   },
   {
     "name": "read_routine",
-    "description": "Returns one of your routines with its whole instruction, its starts as save_routine takes them, and its last runs. Read what a run did with read_thread and its threadId.",
+    "description": "Returns a routine with its whole instruction, its starts as save_routine takes them, and its last runs. It can be one of yours, or one of another agent that search_pages found or a text links to as <routine:ID>. Only its own agent can change it. Read what a run did with read_thread and its threadId.",
     "setting": {
       "key": "read_routine",
       "title": "Read routines",
@@ -2921,7 +2921,7 @@
   },
   {
     "name": "control_routine",
-    "description": "Controls one of your routines. pause keeps it for later, and resume lets it run at its next time. run_now starts it at once where it answers and leaves its times as they are. stop ends it because its work is over, also from inside its own run. delete removes it for everyone who has it, and nobody can undo that, so use it only when a person asks. stop and delete also end a run that works or waits, and its cards expire, except where a person wrote in its thread or it answers in a thread that was there before. run_now takes the place of a run that waits. When a person no longer wants you to come back, use stop. To change what it does or when, use save_routine.",
+    "description": "Controls one of your routines. pause keeps it for later, and resume lets it run at its next time. run_now starts it at once where it answers and leaves its times as they are. stop ends it because its work is over, also from inside its own run. delete moves it to Trash for everyone who has it, so use it only when a person asks. There it never runs, and after 30 days it is gone for good. restore brings it back from Trash with its history, and it does not run by itself then. With an ID that is not in Trash, the answer says which of your routines are. stop and delete also end a run that works or waits, and its cards expire, except where a person wrote in its thread or it answers in a thread that was there before. run_now takes the place of a run that waits. When a person no longer wants you to come back, use stop. To change what it does or when, use save_routine.",
     "setting": {
       "key": "control_routine",
       "title": "Control routines",
@@ -2943,7 +2943,8 @@
             "resume",
             "stop",
             "run_now",
-            "delete"
+            "delete",
+            "restore"
           ]
         }
       },

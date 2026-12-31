@@ -94,6 +94,7 @@ GET /api/workspaces/:workspaceId/recordings/:recordingId: session, layer
 GET /api/workspaces/:workspaceId/requests/:requestId/card: session, layer
 GET /api/workspaces/:workspaceId/requests/:requestId: session, layer
 GET /api/workspaces/:workspaceId/routines/:routineId: session, layer
+GET /api/workspaces/:workspaceId/routines/trash: session, layer
 GET /api/workspaces/:workspaceId/routines: session, layer
 GET /api/workspaces/:workspaceId/sales-fields/:fieldId/uses: session, layer
 GET /api/workspaces/:workspaceId/sales-fields: session, layer
@@ -194,6 +195,7 @@ POST /api/workspaces/:workspaceId/requests/:requestId/ask-again: session, layer
 POST /api/workspaces/:workspaceId/requests/:requestId: session, layer
 POST /api/workspaces/:workspaceId/routines/:routineId/history: session, layer
 POST /api/workspaces/:workspaceId/routines/:routineId/read: session, layer
+POST /api/workspaces/:workspaceId/routines/:routineId/restore: session, layer
 POST /api/workspaces/:workspaceId/routines/:routineId/runs: session, layer
 POST /api/workspaces/:workspaceId/sales-imports/:importId/undo: session, layer
 POST /api/workspaces/:workspaceId/sales-imports/preview: session, layer

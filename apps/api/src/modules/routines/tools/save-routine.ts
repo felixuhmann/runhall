@@ -9,6 +9,7 @@ import {
   routineSettings,
   runsInWords,
   shownIn,
+  TRASH_DAYS,
   whens,
   whensInWords,
 } from "@company/shared";
@@ -21,7 +22,7 @@ import { pickedModel } from "../../models/picked-model.rules.ts";
 import { prepared, refusal, refused } from "../../tools/plan.ts";
 import { reads, routineOf, workOf, writes } from "../../tools/tool.ts";
 import type { Approvable, Call, Outcome } from "../../tools/tool.ts";
-import { problemsIn } from "../../tools/wording.text.ts";
+import { listOf, problemsIn } from "../../tools/wording.text.ts";
 import { asCalled, calledWhen } from "../events.rules.ts";
 import { startsCalled } from "../events.service.ts";
 import { RUNS_SHOWN, runsOf } from "../overview.service.ts";
@@ -29,6 +30,7 @@ import type { RoutineRow } from "../routines.repository.ts";
 import { goesOn, isStuck } from "../routines.rules.ts";
 import type { ChangedRoutine } from "../routines.schemas.ts";
 import { beginByHand, moveOn, nextOf, stopRuns } from "../routines.service.ts";
+import { moveToTrash } from "../trash.service.ts";
 
 const NO_ROUTINE = "You have no routine with this ID. Look with find_routines.";
 const OTHER_PEOPLE =
@@ -50,7 +52,7 @@ const saveInput = z.object({
 });
 const controlInput = z.object({
   routineId: z.uuid().toLowerCase(),
-  action: z.enum([...routineChange.options, "run_now", "delete"]),
+  action: z.enum([...routineChange.options, "run_now", "delete", "restore"]),
 });
 
 const timesOf = (row: Pick<RoutineRow, "when">) => whens.parse(row.when);
@@ -99,7 +101,7 @@ const STARTED_BY = {
 const findRoutines = reads({
   setting: { title: "Find routines", about: "Lists its routines and how they stand." },
   description:
-    "Lists your routines: the work that you do by yourself at certain times or when something happens, again and again or once. Each has its starts, when it runs next by time, who sees it, and how its last run stands. runsLeft is null when it goes on until someone ends it. answersInThread is null when each run opens a new thread. state is on, paused or finished. A run that waits needs a person or a computer. A time is missed when Runhall or the computer was off, or the thread was busy, until it was too late, or when too much happened within an hour, and skipped when the last run still worked. A run expired when nobody answered its cards before the next one. Look here before you add one, and when a person asks what you do regularly or when you come back.",
+    "Lists your routines: the work that you do by yourself at certain times or when something happens, again and again or once. Each has its starts, when it runs next by time, who sees it, and how its last run stands. runsLeft is null when it goes on until someone ends it. answersInThread is null when each run opens a new thread. When you mention one, link it as <routine:ID> with its ID. People see its name in place of the link, so do not repeat the name beside it. state is on, paused or finished. A run that waits needs a person or a computer. A time is missed when Runhall or the computer was off, or the thread was busy, until it was too late, or when too much happened within an hour, and skipped when the last run still worked. A run expired when nobody answered its cards before the next one. Look here before you add one, and when a person asks what you do regularly or when you come back.",
   input: z.object({}),
   run: ({ agentId, inRecords }) =>
     inRecords(async ({ records }) => ({
@@ -114,17 +116,21 @@ const findRoutines = reads({
 const readRoutine = reads({
   setting: { title: "Read routines", about: "Opens a routine with its instruction and last runs." },
   description:
-    "Returns one of your routines with its whole instruction, its starts as save_routine takes them, and its last runs. Read what a run did with read_thread and its threadId.",
+    "Returns a routine with its whole instruction, its starts as save_routine takes them, and its last runs. It can be one of yours, or one of another agent that search_pages found or a text links to as <routine:ID>. Only its own agent can change it. Read what a run did with read_thread and its threadId.",
   input: z.object({ routineId: z.uuid().toLowerCase() }),
   run: ({ agentId, inRecords }, { routineId }) =>
     inRecords(async ({ records }) => {
       const row = await records.routines.find(routineId);
-      if (row?.agentId !== agentId) {
-        return NO_ROUTINE;
+      if (!row) {
+        return "There is no routine with this ID that you can open.";
       }
       const runs = await runsOf(records, row.id, RUNS_SHOWN);
       return {
         ...found(row, runs),
+        agent:
+          row.agentId === agentId
+            ? "you"
+            : ((await records.actors.names([row.agentId])).get(row.agentId) ?? "another agent"),
         instruction: row.instruction,
         starts: timesOf(row).map(asCalled),
         runs: runs.map(({ conversationId, dueAt, startedBy, happened, state }) => ({
@@ -420,19 +426,20 @@ async function prepareSave(
   };
 }
 
+type Control = Exclude<z.output<typeof controlInput>["action"], "restore">;
 const TITLES = {
   pause: "Pause a routine",
   resume: "Resume a routine",
   run_now: "Run a routine now",
   stop: "End a routine",
-  delete: "Delete a routine",
-} as const satisfies Record<z.output<typeof controlInput>["action"], string>;
+  delete: "Move a routine to Trash",
+} as const satisfies Record<Control, string>;
 
 /** Does it and says what became of the routine. A string says why it did nothing. */
 async function control(
   call: Call,
   routine: RoutineRow,
-  action: z.output<typeof controlInput>["action"],
+  action: Control,
 ): Promise<Pick<ChangedRoutine, "did" | "text"> | string> {
   const { records, job } = call;
   const { name } = routine;
@@ -453,14 +460,17 @@ async function control(
       text: `Started “${name}” in ${routine.answersIn ? "the thread where it answers" : "a thread of its own"}. Its answer does not come back here, and its times stay the same.`,
     };
   }
-  if (action === "delete" || action === "stop") {
+  const { personId } = await workOf(call);
+  if (action === "delete") {
+    await moveToTrash(records, routine, { personId, except: job.conversationId });
+    return {
+      did: "trashed",
+      text: `Moved “${name}” to Trash. It can be restored for ${TRASH_DAYS} days. The threads of its runs stay.`,
+    };
+  }
+  if (action === "stop") {
     await stopRuns(records, routine, job.conversationId);
   }
-  if (action === "delete") {
-    await records.routines.remove(routine.id);
-    return { did: "deleted", text: `Deleted “${name}”. The threads of its runs stay.` };
-  }
-  const { personId } = await workOf(call);
   const now = await moveOn(records, routine, action, personId).catch((error: unknown) => {
     if (isProblem(error) && error.code === "nothing_left") {
       return null;
@@ -480,6 +490,33 @@ async function control(
       : { did: "ended", text: `“${name}” is finished and does not run any more.` };
 }
 
+/** Brings back one of its own. It never comes back on, because what would have started it went by meanwhile. */
+async function prepareRestore(
+  { records, agentId }: Call,
+  routineId: string,
+): Promise<Approvable | string> {
+  const inTrash = (await records.routines.trashed()).filter(({ agent }) => agent.id === agentId);
+  const routine = inTrash.find(({ id }) => id === routineId);
+  if (!routine) {
+    const others = inTrash.map(({ id, name }) => `${name} (${id})`);
+    return `You have no routine with this ID in Trash. ${others.length > 0 ? `In Trash are ${listOf(others)}.` : "None of yours is there."} Nothing changed.`;
+  }
+  const { id, name } = routine;
+  return {
+    title: "Restore a routine",
+    content: { kind: "fields", fields: [{ name: "Routine", value: name }] },
+    run: async () => {
+      await records.routines.setTrashedAt(id, null);
+      const output: ChangedRoutine = {
+        routine: { id, name },
+        did: "restored",
+        text: `Restored “${name}” with its history. It does not run by itself.`,
+      };
+      return { output, isDone: true };
+    },
+  };
+}
+
 async function prepareControl(
   call: Call,
   { routineId, action }: z.output<typeof controlInput>,
@@ -487,6 +524,9 @@ async function prepareControl(
   const own = await routineOf(call);
   if (own && (own !== routineId || action !== "stop")) {
     return "This is a run of a routine. Here you can only end that routine, with action stop. Nothing changed.";
+  }
+  if (action === "restore") {
+    return prepareRestore(call, routineId);
   }
   const routine = await call.records.routines.lock(routineId);
   if (routine?.agentId !== call.agentId) {
@@ -499,7 +539,7 @@ async function prepareControl(
       kind: "fields",
       fields: [
         { name: "Routine", value: name },
-        { name: "When to run", value: whensInWords(timesOf(routine)) },
+        { name: "When to run", value: startsInWords(timesOf(routine)) },
       ],
     },
     run: async () => {
@@ -541,13 +581,12 @@ export const routineTools = {
   control_routine: writes({
     setting: {
       title: "Control routines",
-      about: "Pauses, resumes, starts, ends and deletes its routines.",
+      about: "Pauses, resumes, starts, ends, deletes and restores its routines.",
     },
-    description:
-      "Controls one of your routines. pause keeps it for later, and resume lets it run at its next time. run_now starts it at once where it answers and leaves its times as they are. stop ends it because its work is over, also from inside its own run. delete removes it for everyone who has it, and nobody can undo that, so use it only when a person asks. stop and delete also end a run that works or waits, and its cards expire, except where a person wrote in its thread or it answers in a thread that was there before. run_now takes the place of a run that waits. When a person no longer wants you to come back, use stop. To change what it does or when, use save_routine.",
+    description: `Controls one of your routines. pause keeps it for later, and resume lets it run at its next time. run_now starts it at once where it answers and leaves its times as they are. stop ends it because its work is over, also from inside its own run. delete moves it to Trash for everyone who has it, so use it only when a person asks. There it never runs, and after ${TRASH_DAYS} days it is gone for good. restore brings it back from Trash with its history, and it does not run by itself then. With an ID that is not in Trash, the answer says which of your routines are. stop and delete also end a run that works or waits, and its cards expire, except where a person wrote in its thread or it answers in a thread that was there before. run_now takes the place of a run that waits. When a person no longer wants you to come back, use stop. To change what it does or when, use save_routine.`,
     input: controlInput,
     // Ending a run walks down its tasks.
-    exclusive: ({ action }) => action !== "pause" && action !== "resume",
+    exclusive: ({ action }) => !["pause", "resume", "restore"].includes(action),
     agentIds: ({ action }) => (action === "run_now" ? [null] : []),
     ...prepared(prepareControl),
   }),

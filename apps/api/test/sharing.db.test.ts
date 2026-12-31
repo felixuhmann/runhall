@@ -28,6 +28,7 @@ import {
   work,
 } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
+import { addRoutine, control, remove } from "./routines.ts";
 import { listOf, openCard, organize } from "./threads.ts";
 
 let mira: Person;
@@ -366,6 +367,42 @@ describe.concurrent("sharing an Only me thread", () => {
     expect((await read(jay, copy)).events[0]).toMatchObject({
       text: said.replace(`<page:${pageId}>`, "(link removed)"),
     });
+  });
+
+  it("keeps the link to a routine that everyone sees, and takes out one that is Only me", async () => {
+    const { workspaceId, research, done } = await team();
+    const place = { workspaceId, agentId: research };
+    const own = await addRoutine(mira, place, { name: "Pay run" });
+    const everyones = await addRoutine(mira, place, { name: "Report", who: "everyone" });
+    const source = await done(`Task with <routine:${everyones}> and <routine:${own}>`);
+    const copy = await share(source, research);
+    expect((await read(jay, copy)).events[0]).toMatchObject({
+      text: `Task with <routine:${everyones}> and (link removed)`,
+    });
+    // One in Trash is closed to everyone.
+    await remove(mira, { workspaceId }, everyones);
+    expect((await preview(source, research)).messages[0]).toMatchObject({ linksRemoved: 2 });
+  });
+
+  it("gives away nothing of an Only me routine in Trash, also where no link says it", async () => {
+    const { workspaceId, desk, research, done } = await team();
+    const place = { workspaceId, agentId: desk };
+    const about = { name: "Pay run", instruction: "Ask for the bonus list." };
+    const id = await addRoutine(mira, place, about);
+    const named = await done(`Task about this.\n\nPay run (${id})\n\nThanks`);
+    const opened = await done(
+      `Show tools. ${calls({ name: "read_routine", input: { routineId: id } })}`,
+    );
+    expect(JSON.stringify((await read(mira, opened)).events)).toContain("bonus list");
+    await remove(mira, place, id);
+    // With an unknown ID the answer lists what is in Trash.
+    const listed = await done(`Show tools. ${calls(control(randomUUID(), "restore"))}`);
+    expect(JSON.stringify((await read(mira, listed)).events)).toContain("Pay run");
+    for (const source of [named, opened, listed]) {
+      const { events } = await read(jay, await share(source, research));
+      expect(JSON.stringify(events)).toContain("(link removed)");
+      expect(JSON.stringify(events)).not.toMatch(/Pay run|bonus list/u);
+    }
   });
 
   it("asks for a new look when a page or the audience changed since", async () => {

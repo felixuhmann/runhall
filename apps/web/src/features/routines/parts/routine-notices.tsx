@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { agentSettingsPath } from "@/features/agents/model/address";
 import { conversationPath } from "@/features/chat/model/address";
 import { placeOf } from "@/features/requests/model/requests";
-import { useRead, useRetry, useStart, useWaiting } from "@/features/routines/api/routines";
+import { useRead, useRetry, useStart } from "@/features/routines/api/mutations";
 import {
   describeTrouble,
   hasFailed,
@@ -25,6 +25,7 @@ import {
   outcomeText,
   whyOf,
 } from "@/features/routines/model/routines";
+import { useWaiting } from "@/features/routines/parts/use-waiting";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 

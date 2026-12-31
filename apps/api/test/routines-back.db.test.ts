@@ -12,7 +12,6 @@ import {
   say,
   stop,
   stored,
-  unrestricted,
   untilRun,
   work,
 } from "./harness.ts";
@@ -39,6 +38,7 @@ import {
   told,
   untilLast,
   untilRuns,
+  runsOf,
 } from "./routines.ts";
 import type { Office } from "./routines.ts";
 import { HOUR, inTime, listOf, organize, threadOf } from "./threads.ts";
@@ -54,8 +54,6 @@ const kindsIn = async (who: Person, target: Target) =>
   (await read(who, target)).events.map(({ kind }) => kind);
 const routinesOf = (who: Person, at: Office) =>
   who.ask(endpoints.agentRoutines, at.agentOf(), null);
-const runsOf = (routineId: string) =>
-  unrestricted((tx) => tx.routineRun.count({ where: { routineId } }));
 const isActive = async (who: Person, at: Office, { conversationId }: Target) =>
   (await listOf(who, at, "active")).conversations.some(({ id }) => id === conversationId);
 /** What the agent was told in the one new thread that asks for these calls. */
@@ -449,7 +447,7 @@ describe.concurrent("the thread to which a routine comes back", () => {
       await held.entered;
       if (end === "delete") {
         const which = { workspaceId: at.workspaceId, routineId: id };
-        await at.jay.ask(endpoints.deleteRoutine, which, null);
+        await at.jay.ask(endpoints.trashRoutine, which, null);
       } else {
         await changeTo(at.jay, at, id, end);
       }
