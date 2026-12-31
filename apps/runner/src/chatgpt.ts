@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, rmSync } from "node:fs";
-import { open } from "node:fs/promises";
+import { chmodSync, existsSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -88,15 +87,18 @@ function databaseAt(file: string, timeout: number) {
  */
 function readLogin(database: DatabaseSync): ChatGptLogin | null {
   const isThere = database.prepare("SELECT 1 FROM sqlite_master WHERE name = 'login'").get();
-  const row = isThere && database.prepare("SELECT value FROM login").get();
+  // As bytes, because a text ends at its first zero byte here, and more can come after it.
+  const row = isThere && database.prepare("SELECT CAST(value AS BLOB) AS bytes FROM login").get();
   if (!row) {
     return null;
   }
   try {
-    return login.parse(JSON.parse(z.string().parse(row.value)));
+    return login.parse(
+      JSON.parse(Buffer.from(z.instanceof(Uint8Array).parse(row.bytes)).toString()),
+    );
   } catch {
     // Only this one. A sign-in can have saved another meanwhile.
-    database.prepare("DELETE FROM login WHERE value IS ?").run(row.value ?? null);
+    database.prepare("DELETE FROM login WHERE CAST(value AS BLOB) IS ?").run(row.bytes ?? null);
     return null;
   }
 }
@@ -143,10 +145,11 @@ async function untilFree(database: DatabaseSync, sql: string) {
 
 /** Waits until nobody else has the login. From then on nobody else gets it before this is closed. */
 async function openLogin(file: string) {
-  await (await open(file, "a", 0o600)).close();
   const database = databaseAt(file, 0);
   try {
     await untilFree(database, "BEGIN IMMEDIATE");
+    // Before anything is in it. SQLite gives its other file the same.
+    chmodSync(file, 0o600);
     database.exec("CREATE TABLE IF NOT EXISTS login (id INTEGER PRIMARY KEY, value TEXT NOT NULL)");
     return { database, now: readLogin(database) };
   } catch (error) {

@@ -335,6 +335,7 @@ const fileOf = (folder: string) =>
 const unreadable: Array<[string, (folder: string) => void | Promise<void>]> = [
   ["of another version", (folder) => replaceLogin(folder, JSON.stringify({ token: OLD }))],
   ["that is no JSON", (folder) => replaceLogin(folder, `{"refresh":${OLD}"}`)],
+  ["with a zero byte", (folder) => replaceLogin(folder, JSON.stringify({}) + "\0" + OLD)],
   ["that is no text", (folder) => replaceLogin(folder, Buffer.from(OLD))],
   ["that is no database", (folder) => writeFile(loginFilesIn(folder)[0] ?? "", OLD.repeat(500))],
 ];
