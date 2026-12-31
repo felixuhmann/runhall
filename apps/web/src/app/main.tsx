@@ -24,8 +24,9 @@ const router = createBrowserRouter([
           <Hints>
             <App />
           </Hints>
-          {/* Below the bar, where the title and what can be done stand. */}
-          <Toaster position="top-center" offset={{ top: 64 }} mobileOffset={{ top: 64 }} />
+          {/* Below the bar and the row of buttons under it. A message stays while the mouse rests on it,
+              so on a button it would keep the button covered. */}
+          <Toaster position="top-center" offset={{ top: 104 }} mobileOffset={{ top: 104 }} />
         </QueryClientProvider>
       </NuqsAdapter>
     ),
