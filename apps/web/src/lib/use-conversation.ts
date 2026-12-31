@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { call, codeOf, fillPath } from "./api.ts";
 import { mergeConversation, mergeResponse } from "./conversations.ts";
 import { conversationQuery, modelChoicesQuery } from "./queries.ts";
+import { useIsSeen } from "./use-is-seen.ts";
 
 const RETRY_MS = 2000;
 
@@ -12,12 +13,14 @@ export function useConversation(workspaceId: string, conversationId: string) {
   const client = useQueryClient();
   const query = useQuery(conversationQuery(workspaceId, conversationId));
   const [attempt, setAttempt] = useState(0);
+  const isSeen = useIsSeen();
   // Teammates and routines write in a thread too, so it is followed also while nothing goes on. Each
-  // run has its own stream, because a quiet one looks only every two seconds.
+  // run has its own stream, because a quiet one looks only every two seconds. A new stream begins with
+  // the whole thread, so whoever comes back to the window has missed nothing.
   const runId = query.data?.run.id;
   // Once the thread is gone for this person, nothing is tried again. Other failures pass.
   const isGone = codeOf(query.error) === "not_found";
-  const isFollowed = !isGone && runId !== undefined;
+  const isFollowed = isSeen && !isGone && runId !== undefined;
 
   useEffect(() => {
     if (!isFollowed) {

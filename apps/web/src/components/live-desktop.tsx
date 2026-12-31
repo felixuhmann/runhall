@@ -3,7 +3,7 @@ import RFB from "@novnc/novnc";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
 import { CornerDownLeft, Delete, RotateCcw } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -11,6 +11,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useShell } from "@/hooks/use-shell";
 import { fillPath } from "@/lib/api";
 import { desktopQuery } from "@/lib/queries";
+import { useIsSeen } from "@/lib/use-is-seen";
 
 /** Discard the canvas as soon as the connection ends, including when somebody takes over. */
 export default function Picture({
@@ -54,9 +55,20 @@ export default function Picture({
   url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
   const address = url.href;
   const ended = state === "ended";
+  const fit = useEffectEvent(() => {
+    const client = remote.current;
+    if (client) {
+      client.scaleViewport = !actual;
+      client.clipViewport = actual;
+      client.dragViewport = actual;
+    }
+  });
+  const isSeen = useIsSeen();
+  // Whoever has control can look for a code in another window meanwhile and keeps it.
+  const isFollowed = control || isSeen;
   useEffect(() => {
     const element = host.current;
-    if (!element || ended) {
+    if (!element || ended || !isFollowed) {
       return;
     }
     const client = new RFB(element, address);
@@ -66,6 +78,7 @@ export default function Picture({
     client.focusOnClick = control;
     const onConnect = () => {
       setState("live");
+      fit();
     };
     const onDisconnect = () => {
       remote.current = null;
@@ -84,7 +97,7 @@ export default function Picture({
       remote.current?.disconnect();
       remote.current = null;
     };
-  }, [address, control, ended, queries, workspaceId, conversationId]);
+  }, [address, control, ended, isFollowed, queries, workspaceId, conversationId]);
   // Also when a recording begins or is cancelled, because the button for it is gone then.
   useEffect(() => {
     if (control && state === "live") {
@@ -94,13 +107,8 @@ export default function Picture({
     }
   }, [control, state, next]);
   useEffect(() => {
-    const client = remote.current;
-    if (client && state === "live") {
-      client.scaleViewport = !actual;
-      client.clipViewport = actual;
-      client.dragViewport = actual;
-    }
-  }, [actual, state]);
+    fit();
+  }, [actual]);
   if (ended) {
     return small ? null : (
       <div>
