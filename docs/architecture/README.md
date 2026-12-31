@@ -14,6 +14,8 @@ flowchart LR
 
 Arrows show intended package boundaries. The [foundation](README.md#foundation), [shared pages](README.md#shared-pages), [model connections](README.md#model-connections), [questions on a worker](README.md#questions-on-a-worker), [private agents](README.md#private-agents), [public agents](README.md#public-agents), [tasks](README.md#agents-work-together), [skills](README.md#skills), [learning](README.md#learning) and [computers](README.md#computers-of-agents) are implemented. No deployment or scheduler exists.
 
+The code is moving to one folder for each business area. The [structure of the code](code-structure.md) is approved and in progress. Paths in this document are those of today.
+
 The frontend uses React Router, TanStack Query, nuqs, React Hook Form with Zod resolvers, and [default shadcn components](README.md#screens) on Tailwind. The API has a Hono entry point and Better Auth installed. Prisma 7 is pinned to its migration workflow. Prisma 8 replaced those CLI commands. Strict TypeScript checks the packages separately. Fallow 4 uses the renamed flag `--fail-on-findings`.
 
 ## Screens
