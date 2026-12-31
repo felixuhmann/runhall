@@ -130,3 +130,16 @@ export function newFieldsInWords({
       : []),
   ];
 }
+
+export const inFull = (count: number) => count.toLocaleString("en");
+
+export type Same = ImportPreview["together"][number];
+export const quotedNames = ({ names }: Same) => formatNames(names.map((name) => `“${name}”`));
+export const whyTogether = ({ domain }: Same) =>
+  domain === null ? "" : `They share the domain ${domain}.`;
+
+export const newOnes = ({ kind, newCount, companyCount }: SalesImport) =>
+  formatNames([
+    ...(newCount > 0 ? [countRecords(kind, newCount)] : []),
+    ...(companyCount > 0 ? [countRecords("company", companyCount)] : []),
+  ]);

@@ -1,15 +1,10 @@
-import { loggedKind, loggedKindName } from "@company/shared";
-import type { CustomerName, LoggedKind, LoggedLine } from "@company/shared";
-import { Mail, MessageSquare, Phone, Plus, Save, Send, Users, X } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { loggedKindName } from "@company/shared";
+import type { LoggedLine } from "@company/shared";
+import { Save } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ErrorText, Loading } from "@/components/common/feedback";
-import { Segmented } from "@/components/common/segmented";
 import { TextLink } from "@/components/common/text-link";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { SalesPlace } from "@/features/comments/api/mutations";
 import { toTyped, withAddresses } from "@/features/comments/model/comments";
 import { CommentBox } from "@/features/comments/parts/comment-box";
@@ -17,185 +12,15 @@ import { OwnMenu } from "@/features/comments/parts/comments";
 import type { Boxes } from "@/features/comments/parts/comments";
 import { useMentionables } from "@/features/comments/parts/use-mentionables";
 import { customerPath } from "@/features/customers/model/address";
-import { ContactOptions } from "@/features/customers/parts/contact-picker";
 import { Markdown } from "@/features/editor/parts/markdown";
 import { ThreadLink } from "@/features/people/parts/author";
+import type { Details } from "@/features/sales-activity/model/logged";
+import { checkDay } from "@/features/sales-activity/model/logged";
+import { kinds } from "@/features/sales-activity/parts/kinds";
 import { useShell, useToday } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { formatDay, formatInstant } from "@/lib/format/time";
-
-type Kind = "comment" | LoggedKind;
-const kinds: Record<Kind, { name: string; icon: LucideIcon }> = {
-  comment: { name: "Comment", icon: MessageSquare },
-  call: { name: loggedKindName.call, icon: Phone },
-  meeting: { name: loggedKindName.meeting, icon: Users },
-  email: { name: loggedKindName.email, icon: Mail },
-};
-const allKinds: Array<Kind> = ["comment", ...loggedKind.options];
-
-/** When it took place, and who took part. */
-interface Details {
-  day: string;
-  contacts: Array<CustomerName>;
-}
-const checkDay = ({ day }: Details, today: string) =>
-  day === ""
-    ? "Enter the day on which it took place."
-    : day > today
-      ? "This day is still to come. Log it once it took place."
-      : null;
-const PLACEHOLDER = "What was said and what comes next";
-
-function DetailFields({
-  details: { day, contacts },
-  companyId,
-  onChange,
-}: {
-  details: Details;
-  /** Whose contacts come first. */
-  companyId: string;
-  onChange: (details: Details) => void;
-}) {
-  const [isPicking, setIsPicking] = useState(false);
-  const today = useToday();
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Input
-        type="date"
-        aria-label="Day"
-        className="h-7 w-auto"
-        value={day}
-        max={today}
-        onChange={({ target }) => {
-          onChange({ day: target.value, contacts });
-        }}
-      />
-      {contacts.map(({ id, name }) => (
-        <Button
-          key={id}
-          type="button"
-          variant="secondary"
-          size="sm"
-          className="max-w-full min-w-0"
-          aria-label={`Remove ${name}`}
-          onClick={() => {
-            onChange({ day, contacts: contacts.filter((contact) => contact.id !== id) });
-          }}
-        >
-          <span className="truncate">{name}</span>
-          <X aria-hidden data-icon="inline-end" />
-        </Button>
-      ))}
-      <Popover open={isPicking} onOpenChange={setIsPicking}>
-        <PopoverTrigger render={<Button type="button" variant="ghost" size="sm" />}>
-          <Plus aria-hidden data-icon="inline-start" />
-          Contact
-        </PopoverTrigger>
-        <PopoverContent align="start" aria-label="Who took part">
-          <ContactOptions
-            companyId={companyId}
-            without={contacts.map(({ id }) => id)}
-            onChoose={(contact) => {
-              setIsPicking(false);
-              if (contact) {
-                onChange({ day, contacts: [...contacts, contact] });
-              }
-            }}
-          />
-        </PopoverContent>
-      </Popover>
-    </div>
-  );
-}
-
-/** Where someone writes a comment, or what a call, meeting or email was about. */
-export function LogBox({
-  place,
-  drafts,
-  companyId,
-  contacts,
-  onLogged,
-}: {
-  place: SalesPlace;
-  drafts: Boxes["drafts"];
-  companyId: string;
-  /** Who took part unless someone says otherwise. */
-  contacts: Array<CustomerName>;
-  onLogged: () => void;
-}) {
-  const today = useToday();
-  const [kind, setKind] = useState<Kind>("comment");
-  const [changed, setChanged] = useState<Details | null>(null);
-  const details = changed ?? { day: today, contacts };
-  const sent = useRef({ what: "", id: "" });
-  /** The same request again has the same ID, and one with another day or contact is another one. */
-  const idOf = (draftId: string, contactIds: Array<string>) => {
-    const what = [draftId, kind, details.day, ...contactIds].join(" ");
-    if (sent.current.what !== what) {
-      sent.current = { what, id: crypto.randomUUID() };
-    }
-    return sent.current.id;
-  };
-  const shared = { place, drafts, name: "new" };
-  return (
-    <div className="grid gap-2">
-      <Segmented
-        label="What to add"
-        options={allKinds.map((value) => {
-          const { name, icon: Icon } = kinds[value];
-          return {
-            value,
-            name: (
-              <>
-                <Icon aria-hidden data-icon="inline-start" className="max-sm:hidden" />
-                {name}
-              </>
-            ),
-          };
-        })}
-        value={kind}
-        onChange={setKind}
-      />
-      {kind === "comment" ? (
-        <CommentBox
-          key="comment"
-          {...shared}
-          label="Comment"
-          icon={Send}
-          action="Comment"
-          send={(id, body) => place.add({ id, parentId: null, body })}
-        />
-      ) : (
-        <CommentBox
-          key="logged"
-          {...shared}
-          label={`About the ${kind}`}
-          icon={kinds[kind].icon}
-          action={`Log ${kind}`}
-          placeholder={`${PLACEHOLDER}, or @ to ask a teammate or an agent`}
-          check={() => checkDay(details, today)}
-          send={(id, body) => {
-            const contactIds = details.contacts.map((contact) => contact.id);
-            return place.log({
-              kind,
-              id: idOf(id, contactIds),
-              day: details.day,
-              contactIds,
-              body,
-            });
-          }}
-          onSent={() => {
-            setKind("comment");
-            setChanged(null);
-            onLogged();
-          }}
-        >
-          <DetailFields details={details} companyId={companyId} onChange={setChanged} />
-        </CommentBox>
-      )}
-    </div>
-  );
-}
+import { PLACEHOLDER, LogDetails } from "./log-details.tsx";
 
 function EditLogged({
   line,
@@ -250,7 +75,7 @@ function EditLogged({
       onSent={onClosed}
       onCancel={onClosed}
     >
-      <DetailFields details={details} companyId={companyId} onChange={setDetails} />
+      <LogDetails details={details} companyId={companyId} onChange={setDetails} />
     </CommentBox>
   );
 }
