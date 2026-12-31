@@ -1,5 +1,5 @@
 import { createContactInput } from "@company/shared";
-import type { Contact, CreateContactInput, CustomerName } from "@company/shared";
+import type { CreateContactInput, CustomerName } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
@@ -11,7 +11,7 @@ import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/di
 import { useCreateContact } from "@/features/customers/api/mutations";
 import { companiesQuery } from "@/features/customers/api/queries";
 import { customerPath } from "@/features/customers/model/address";
-import { companyOfEmail } from "@/features/customers/model/company";
+import { isContactAsSent, workplaceOf } from "@/features/customers/model/contact";
 import { OwnerPicker } from "@/features/people/parts/person-picker";
 import { useCreate } from "@/hooks/use-create";
 import { useFormDraft } from "@/hooks/use-form-draft";
@@ -39,25 +39,22 @@ export const NewContactDialog = ({ onClose, ...known }: New) => (
   </FormDialog>
 );
 
-const isAsSent = (made: Contact, sent: CreateContactInput) =>
-  made.name === sent.name &&
-  made.role === sent.role &&
-  made.phone === sent.phone &&
-  made.emails.join() === sent.emails.join() &&
-  (made.owner?.userId ?? null) === sent.ownerId &&
-  (made.company === null) === (sent.company.kind === "none");
-
 const fields = [
-  { field: "name", label: "Name", hint: undefined },
-  { field: "email", label: "Email address", hint: "Optional. It finds the company by itself." },
-  { field: "role", label: "Role", hint: "Optional. Such as Head of Product." },
-  { field: "phone", label: "Phone", hint: "Optional." },
+  { field: "name", type: "text", label: "Name", hint: undefined },
+  {
+    field: "email",
+    type: "email",
+    label: "Email address",
+    hint: "Optional. It finds the company by itself.",
+  },
+  { field: "role", type: "text", label: "Role", hint: "Optional. Such as Head of Product." },
+  { field: "phone", type: "tel", label: "Phone", hint: "Optional." },
 ] as const;
 
 function NewContactForm({ company, onCreated, onClose }: New) {
   const { me, workspace } = useShell();
   const navigate = useNavigate();
-  const { data: companies = [] } = useQuery(companiesQuery(workspace.id));
+  const { data: companies } = useQuery(companiesQuery(workspace.id));
   const [newCompanyId] = useState(() => crypto.randomUUID());
   const [text, setText] = useState({ name: "", email: "", role: "", phone: "" });
   const [ownerId, setOwnerId] = useState<string | null>(me.user.id);
@@ -77,7 +74,7 @@ function NewContactForm({ company, onCreated, onClose }: New) {
     fieldOf: (key) =>
       fields.find(({ field }) => field === (key === "emails" ? "email" : key))?.field,
     nameOf: ({ name }) => name,
-    isAsSent,
+    isAsSent: isContactAsSent,
     onMade: (made) => {
       if (company) {
         draft.set(false);
@@ -102,20 +99,16 @@ function NewContactForm({ company, onCreated, onClose }: New) {
   const { problem } = create;
   const written = Object.values(text).join("\n\n");
   const draft = useFormDraft(written.trim() !== "", written, create.isPending);
-  const found = companyOfEmail(text.email, companies);
-  const place: CreateContactInput["company"] =
-    chosen ??
-    (found === null
-      ? { kind: "none" }
-      : "known" in found
-        ? { kind: "known", id: found.known.id }
-        : { kind: "new", id: newCompanyId, name: found.name });
+  // Before the companies are here it can only be new. The server takes the one that has the domain.
+  const place = chosen ?? workplaceOf(text.email, companies ?? [], newCompanyId);
+  const known = [...(companies ?? []), ...(company ? [company] : [])];
   const current =
     place.kind === "new"
-      ? { id: place.id, name: `New company: ${place.name}` }
-      : place.kind === "known"
-        ? ([...companies, ...(company ? [company] : [])].find((it) => it.id === place.id) ?? null)
-        : null;
+      ? {
+          id: place.id,
+          name: companies || chosen ? `New company: ${place.name}` : "Loading companies…",
+        }
+      : (known.find(({ id }) => place.kind === "known" && id === place.id) ?? null);
   return (
     <CreateForm
       create={create}
@@ -133,13 +126,13 @@ function NewContactForm({ company, onCreated, onClose }: New) {
         });
       }}
     >
-      {fields.map(({ field, label, hint }) => (
+      {fields.map(({ field, type, label, hint }) => (
         <TextField
           key={field}
           label={label}
           hint={field === "email" && chosen ? "Optional." : hint}
           error={problem[field]}
-          type={field === "email" ? "email" : field === "phone" ? "tel" : "text"}
+          type={type}
           value={text[field]}
           readOnly={create.isPending}
           onText={(typed) => {

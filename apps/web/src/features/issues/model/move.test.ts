@@ -3,7 +3,7 @@ import type { IssueGroup } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { issue, looker, mira, within, to } from "./issues.fixtures.ts";
 import { assignmentTo, moveIssue } from "./move.ts";
-import { whyGiven } from "./wording.ts";
+import { describeGiven, whyGiven } from "./wording.ts";
 
 const choice = (id: string, companyId: string | null) => ({
   id,
@@ -100,6 +100,27 @@ describe("moving an issue", () => {
     );
     expect(why("web")).toBeNull();
     expect(why(null)).toBeNull();
+    const [own, given] = ["web", "app"].map((id) => ({
+      assignment: assignmentTo(id),
+      dealId: null,
+    }));
+    const whyOf = (...issues: Array<typeof own>) =>
+      describeGiven(
+        issues.flatMap((each) => each ?? []),
+        places,
+        new Map([["northstar", "Northstar"]]),
+      );
+    expect(whyOf(given)).toBe(why("app"));
+    expect([whyOf(own), whyOf(own, own)]).toEqual([null, null]);
+    expect(whyOf(given, given)).toBe(
+      "These issues have the customer of their project or deal. You can change it there.",
+    );
+    expect(whyOf(own, given)).toBe(
+      "1 of these issues keeps the customer of its project or deal. You can change it there.",
+    );
+    expect(whyOf(own, given, given)).toBe(
+      "2 of these issues keep the customer of their project or deal. You can change it there.",
+    );
   });
 
   it("by hand puts it exactly there, together with the change", () => {

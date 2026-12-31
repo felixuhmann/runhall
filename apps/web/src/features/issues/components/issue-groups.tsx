@@ -19,11 +19,13 @@ import { Board, BoardColumn } from "@/components/common/board";
 import { GroupHeader } from "@/components/common/group-header";
 import { IconButton } from "@/components/common/icon-button";
 import { ShowMore } from "@/components/common/show-more";
-import type { Items } from "@/features/issues/components/issue-item";
+import { IssueCard } from "@/features/issues/components/issue-card";
+import { IssueRow } from "@/features/issues/components/issue-row";
+import { LIST } from "@/features/issues/hooks/use-issue-rows";
+import type { Items } from "@/features/issues/hooks/use-item";
 import { PriorityIcon, StatusIcon } from "@/features/issues/parts/icons";
 import { AssigneeIcon } from "@/features/people/parts/assignee-icon";
 import { AgentFace } from "@/features/people/parts/names";
-import { IssueCard, Row } from "./issue-item.tsx";
 
 interface Props {
   groups: Array<ArrangedGroup>;
@@ -123,8 +125,6 @@ function useGroup(
   };
 }
 
-export const LIST = "list";
-
 export function IssueList({ groups, end, ...rest }: Props) {
   const { shown } = rest.items;
   const parts: Array<{ group: ArrangedGroup; room: number }> = [];
@@ -163,7 +163,7 @@ function ListGroup({
       {header}
       <ul className="divide-y">
         {group.issues.slice(0, room).map((issue, index) => (
-          <Row key={issue.id} issue={issue} index={index} group={group} items={rest.items} />
+          <IssueRow key={issue.id} issue={issue} index={index} group={group} items={rest.items} />
         ))}
       </ul>
     </section>

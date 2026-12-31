@@ -1,7 +1,5 @@
-import { byId, givenCustomerOf, issueKey } from "@company/shared";
-import type { CreateIssueInput, Issue, Label as IssueLabel, ProjectChoice } from "@company/shared";
-import { useQuery } from "@tanstack/react-query";
-import { Building2 } from "lucide-react";
+import { issueKey } from "@company/shared";
+import type { Issue, Label as IssueLabel, ProjectChoice } from "@company/shared";
 import { useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
@@ -15,16 +13,9 @@ import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/di
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { CustomerPicker, useCustomer } from "@/features/customers/parts/company-picker";
-import { DealPicker, useDeal } from "@/features/deals/parts/deal-picker";
+import { IssueChoices } from "@/features/issues/components/issue-choices";
+import { useNewIssue } from "@/features/issues/hooks/use-new-issue";
 import type { IssueStart } from "@/features/issues/model/start";
-import { DuePicker, PriorityPicker, StatusPicker } from "@/features/issues/parts/pickers";
-import { useIssueForm } from "@/features/issues/parts/use-issue-form";
-import { LabelPicker } from "@/features/labels/parts/label-picker";
-import { AssigneePicker } from "@/features/people/parts/person-picker";
-import { MilestonePicker, ProjectPicker } from "@/features/projects/parts/place-pickers";
-import { peopleQuery } from "@/features/workspace/api/queries";
-import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 
 interface Props {
@@ -43,14 +34,13 @@ interface Props {
 export function NewIssueDialog({ notice, ...form }: Props) {
   const { start, isFollowUp = false, onClose } = form;
   const { workspace } = useShell();
+  const kind = isFollowUp ? "New follow-up" : "New issue";
   return (
     <FormDialog onClose={onClose} className="sm:max-w-2xl">
       <DialogHeader>
         <DialogTitle>
           {start.parent === null
-            ? isFollowUp
-              ? "New follow-up"
-              : "New issue"
+            ? kind
             : `New sub-issue of ${issueKey(workspace.issuePrefix, start.parent)}`}
         </DialogTitle>
         <DialogDescription className="sr-only">
@@ -63,8 +53,6 @@ export function NewIssueDialog({ notice, ...form }: Props) {
   );
 }
 
-const empty = { title: "", body: "" };
-
 function NewIssueForm({
   start,
   labels,
@@ -75,55 +63,14 @@ function NewIssueForm({
 }: Omit<Props, "notice">) {
   const { workspace } = useShell();
   const navigate = useNavigate();
-  const [text, setText] = useState(empty);
-  const [chosen, setChosen] = useState<Omit<CreateIssueInput, "id" | "title" | "body">>(start);
-  // Someone can delete a label while this is open.
-  const labelIds = chosen.labelIds.filter((label) => labels.some((known) => known.id === label));
-  // Someone can leave as well.
-  const { data: people } = useQuery({ ...peopleQuery(workspace.id), refetchInterval: 5000 });
-  const hasLeft =
-    chosen.assigneeId !== null &&
-    people?.members.every(({ userId }) => userId !== chosen.assigneeId) === true;
-  const assigneeId = hasLeft ? null : chosen.assigneeId;
-  // And someone can move a project to Trash, or delete a milestone.
-  const project = projects.find(({ id: known }) => known === chosen.assignment?.projectId);
-  const milestone = project?.milestones.find(
-    ({ id: known }) => known === chosen.assignment?.milestoneId,
-  );
-  const assignment = project ? { projectId: project.id, milestoneId: milestone?.id ?? null } : null;
-  const own = useCustomer(chosen.companyId);
-  const { deal, isGone: isDealGone } = useDeal(chosen.dealId);
-  const dealId = isDealGone ? null : chosen.dealId;
-  const given = givenCustomerOf(
-    { assignment, dealId },
-    { projects: byId(projects), deals: byId(deal ? [deal] : []) },
-  );
-  const { company: givenCompany } = useCustomer(given?.companyId ?? null);
-  const companyId = own.isGone ? null : chosen.companyId;
-  const lost = [
-    hasLeft
-      ? "The assignee has left the workspace. Choose someone else, or create the issue without one."
-      : "",
-    chosen.assignment && !project
-      ? "Someone moved the project to Trash. Choose another one, or create the issue without a project."
-      : chosen.assignment?.milestoneId && !milestone
-        ? "Someone deleted the milestone. Choose another one, or create the issue without a milestone."
-        : "",
-    isDealGone
-      ? "Someone moved the deal to Trash. Choose another one, or create the issue without a deal."
-      : "",
-    own.isGone && given === null
-      ? "Someone moved the customer to Trash. Choose another one, or create the issue without a customer."
-      : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
   const [isAnother, setIsAnother] = useState(false);
-  const action = isFollowUp ? "Create follow-up" : "Create issue";
   const titleBox = useRef<HTMLInputElement>(null);
   const switchId = useId();
-  const create = useIssueForm({
-    action,
+  const { text, setText, values, choose, given, lost, create, draft, submit } = useNewIssue({
+    start,
+    labels,
+    projects,
+    isFollowUp,
     onCreated: (made) => {
       const path = pathOf(made);
       toast.success(`${issueKey(workspace.issuePrefix, made.number)} created`, {
@@ -132,8 +79,6 @@ function NewIssueForm({
           onClick: () => void navigate(path),
         },
       });
-      setText(empty);
-      draft.set(false);
       if (isAnother) {
         titleBox.current?.focus();
       } else {
@@ -141,31 +86,7 @@ function NewIssueForm({
       }
     },
   });
-  const { problem } = create;
-  const draft = useFormDraft(
-    Boolean(text.title || text.body),
-    [text.title, text.body].join("\n\n"),
-    create.isPending,
-  );
-
-  const submit = () => {
-    if (isFollowUp && dealId === null) {
-      create.setProblem({ form: "Choose the deal that this follows up." });
-      return;
-    }
-    const known = { assigneeId, labelIds, assignment, dealId, companyId };
-    const isSent = create.send({
-      ...text,
-      ...chosen,
-      ...known,
-      companyId: given === null ? companyId : null,
-    });
-    // Whoever creates it has read what is lost.
-    if (isSent) {
-      setChosen({ ...chosen, ...known });
-    }
-  };
-
+  const { problem, isPending } = create;
   return (
     <CreateForm
       create={create}
@@ -175,7 +96,7 @@ function NewIssueForm({
           <Switch
             id={switchId}
             checked={isAnother}
-            disabled={create.isPending}
+            disabled={isPending}
             onCheckedChange={setIsAnother}
           />
           <Label htmlFor={switchId}>Create another</Label>
@@ -188,9 +109,9 @@ function NewIssueForm({
         error={problem.title}
         ref={titleBox}
         value={text.title}
-        readOnly={create.isPending}
-        onText={(typed) => {
-          setText({ ...text, title: typed });
+        readOnly={isPending}
+        onText={(title) => {
+          setText({ ...text, title });
         }}
       />
       <FormField label="Description" hint="You can format it with Markdown.">
@@ -198,7 +119,7 @@ function NewIssueForm({
           <Textarea
             {...control}
             value={text.body}
-            readOnly={create.isPending}
+            readOnly={isPending}
             className="max-h-96 min-h-32"
             onChange={({ target }) => {
               setText({ ...text, body: target.value });
@@ -206,78 +127,14 @@ function NewIssueForm({
           />
         )}
       </FormField>
-      <fieldset disabled={create.isPending} className="flex min-w-0 flex-wrap gap-2">
-        <StatusPicker
-          value={chosen.status}
-          onChange={(status) => {
-            setChosen({ ...chosen, status });
-          }}
-        />
-        <PriorityPicker
-          value={chosen.priority}
-          onChange={(priority) => {
-            setChosen({ ...chosen, priority });
-          }}
-        />
-        <AssigneePicker
-          value={assigneeId}
-          onChange={(assigneeId) => {
-            setChosen({ ...chosen, assigneeId });
-          }}
-        />
-        <DuePicker
-          value={chosen.dueOn}
-          onChange={(dueOn) => {
-            setChosen({ ...chosen, dueOn });
-          }}
-        />
-        <LabelPicker
-          labels={labels}
-          value={labelIds}
-          onChange={(next) => {
-            setChosen({ ...chosen, labelIds: next });
-          }}
-        />
-        <ProjectPicker
-          projects={projects}
-          value={assignment}
-          onChange={(next) => {
-            setChosen({ ...chosen, assignment: next });
-          }}
-        />
-        {assignment ? (
-          <MilestonePicker
-            projects={projects}
-            value={assignment}
-            onChange={(next) => {
-              setChosen({ ...chosen, assignment: next });
-            }}
-          />
-        ) : null}
-        <DealPicker
-          value={dealId}
-          companyId={given?.companyId ?? companyId}
-          onChange={(next) => {
-            setChosen({ ...chosen, dealId: next });
-          }}
-        />
-        {given ? (
-          <span
-            title={`The customer of its ${given.by}`}
-            className="flex h-7 min-w-0 items-center gap-1.5 px-2.5 text-sm text-muted-foreground"
-          >
-            <Building2 aria-hidden className="size-4 shrink-0" />
-            <span className="truncate">{givenCompany?.name}</span>
-          </span>
-        ) : (
-          <CustomerPicker
-            value={companyId}
-            onChange={(next) => {
-              setChosen({ ...chosen, companyId: next });
-            }}
-          />
-        )}
-      </fieldset>
+      <IssueChoices
+        values={values}
+        given={given}
+        labels={labels}
+        projects={projects}
+        isDisabled={isPending}
+        onChoose={choose}
+      />
       {lost ? <ErrorText>{lost}</ErrorText> : null}
     </CreateForm>
   );

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
-import { companyOfEmail, shortAddress, typedAddress } from "./company.ts";
-import { companies } from "./customers.fixtures.ts";
+import {
+  companyOfEmail,
+  isCompanyAsSent,
+  newCompany,
+  shortAddress,
+  typedAddress,
+} from "./company.ts";
+import { ana, companies } from "./customers.fixtures.ts";
 
 describe("an address", () => {
   it("finds the company, or the name of a new one", () => {
@@ -18,4 +24,18 @@ describe("an address", () => {
     expect(typedAddress("  ")).toBeNull();
     expect(shortAddress("https://www.northstar.example/")).toBe("northstar.example");
   });
+});
+
+it("knows a company again that an earlier try made", () => {
+  const sent = {
+    ...newCompany({ name: "Northstar", ownerId: ana.userId, labelIds: ["paid", "support"] }),
+    id: "Northstar",
+  };
+  const labels = ["support", "paid"].map((id) => ({ id, name: id }));
+  const made = { ...sent, owner: ana, labels };
+  expect(isCompanyAsSent(made, sent)).toBe(true);
+  expect(isCompanyAsSent(made, { ...sent, name: "North" })).toBe(false);
+  expect(isCompanyAsSent(made, { ...sent, ownerId: null })).toBe(false);
+  expect(isCompanyAsSent(made, { ...sent, labelIds: ["paid"] })).toBe(false);
+  expect(isCompanyAsSent(made, { ...sent, relationship: "customer" })).toBe(false);
 });
