@@ -1,4 +1,4 @@
-import { NO_UPDATE, endpoints, healthName, postUpdateInput, workHealth } from "@company/shared";
+import { NO_UPDATE, healthName, postUpdateInput, workHealth } from "@company/shared";
 import type {
   Objective,
   ObjectiveSummary,
@@ -31,15 +31,14 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Author, AuthorFace, ThreadLink } from "@/features/people/parts/author";
+import { usePostUpdate } from "@/features/projects/api/mutations";
 import { updatesQuery } from "@/features/projects/api/queries";
 import { formatUpdateDay, projectPath } from "@/features/projects/model/projects";
 import { Health, healthIcon } from "@/features/projects/parts/health";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
 import { codeOf, isUnanswered } from "@/lib/api/refusal";
-import { useChange } from "@/lib/api/use-change";
 import { formatInstant } from "@/lib/format/time";
 
 const UpdateDay = ({ at }: Pick<WorkUpdate, "at">) => (
@@ -198,15 +197,7 @@ function WriteUpdateDialog({
   const [sent, setSent] = useState<PostUpdateInput | null>(null);
   const healthBox = useRef<HTMLButtonElement>(null);
   const bodyBox = useRef<HTMLTextAreaElement>(null);
-  const post = useChange(workspace.id, (input: PostUpdateInput) =>
-    kind === "project"
-      ? call(endpoints.postProjectUpdate, { workspaceId: workspace.id, projectId: targetId }, input)
-      : call(
-          endpoints.postObjectiveUpdate,
-          { workspaceId: workspace.id, objectiveId: targetId },
-          input,
-        ),
-  );
+  const post = usePostUpdate(workspace.id, kind, targetId);
   const draft = useFormDraft(body.trim() !== "", body, post.isPending);
   const submit = () => {
     const { data, error } = postUpdateInput.safeParse({ id: crypto.randomUUID(), health, body });

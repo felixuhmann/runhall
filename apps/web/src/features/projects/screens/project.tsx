@@ -1,4 +1,4 @@
-import { TRASH_DAYS, endpoints } from "@company/shared";
+import { TRASH_DAYS } from "@company/shared";
 import type { Objective, Project, ProjectKind } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { BookOpen, MoreHorizontal, SquarePen, Trash2 } from "lucide-react";
@@ -28,6 +28,7 @@ import { useIssueList } from "@/features/issues/hooks/use-issue-list";
 import { pageQuery } from "@/features/pages/api/queries";
 import { pagePath } from "@/features/pages/model/pages";
 import { PageBody } from "@/features/pages/parts/page-body";
+import { useTrashProject } from "@/features/projects/api/mutations";
 import {
   objectiveQuery,
   projectQuery,
@@ -45,10 +46,8 @@ import { LatestUpdate, Updates, WriteUpdate } from "@/features/projects/componen
 import { objectivesPath, projectPath, projectsPath } from "@/features/projects/model/projects";
 import type { Target } from "@/features/projects/model/projects";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
-import { useChange } from "@/lib/api/use-change";
 
 type Tab = "overview" | "issues" | "updates";
 type It = Project | Objective;
@@ -271,11 +270,7 @@ function Actions({ project: { kind, id, name } }: { project: It }) {
   const { workspace } = useShell();
   const navigate = useNavigate();
   const [isTrashing, setIsTrashing] = useState(false);
-  const trash = useChange(workspace.id, () =>
-    kind === "project"
-      ? call(endpoints.trashProject, { workspaceId: workspace.id, projectId: id }, null)
-      : call(endpoints.trashObjective, { workspaceId: workspace.id, objectiveId: id }, null),
-  );
+  const trash = useTrashProject(workspace.id, kind, id);
   return (
     <>
       <CopyLink path={projectPath(workspace.id, { kind, id })} />
