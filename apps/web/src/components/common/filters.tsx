@@ -171,8 +171,8 @@ export function FilterMenu({
   );
   return opener ? (
     <DropdownMenu open={opener.isOpen} onOpenChange={opener.onOpen}>
-      <Hint label="Filter" shortcut="F">
-        <DropdownMenuTrigger render={<Button variant="outline" size="sm" aria-keyshortcuts="f" />}>
+      <Hint label="Filter" shortcut="f">
+        <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
           <ListFilter aria-hidden data-icon="inline-start" />
           <Words>Filter</Words>
         </DropdownMenuTrigger>

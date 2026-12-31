@@ -53,9 +53,28 @@ tester.run("named-icon", rules["named-icon"], {
     '<Button size="sm" aria-label={`Restore ${name}`}>Restore</Button>;',
     '<Hint label="Bold"><Toggle size="sm" aria-label="Bold" /></Hint>;',
     "<span title={name}>{name}</span>;",
+    '<Hint label="Write"><a className={buttonVariants({ size: "icon-sm" })} /></Hint>;',
+    '<Hint label="Pages"><button aria-label="Pages"><Plus aria-hidden /></button></Hint>;',
+    '<button aria-label="Open Billing"><Box aria-hidden /> Billing</button>;',
+    '<Badge size="iconic" />;',
+    'buttonVariants({ size: "sm", variant: "icon" });',
+    '<Transaction aria-label="Paid" title="Paid in June" />;',
+    '<Triggered aria-label="Paid" title="Paid in June" />;',
+    // Only a guess could tell what these are.
+    '<Button size={size} aria-label="Close">{icon}</Button>;',
   ],
   invalid: [
     { code: '<Button size="icon-sm" aria-label="Close" />;', errors: errors("icon") },
+    {
+      code: '<Button size="icon" aria-label="Close"><X aria-hidden /></Button>;',
+      errors: errors("icon"),
+    },
+    { code: '<button aria-label="Close"><X aria-hidden /></button>;', errors: errors("icon") },
+    {
+      code: 'const look = buttonVariants({ variant: "ghost", size: "icon" });',
+      errors: errors("icon"),
+    },
+    { code: '<DropdownMenuTrigger aria-label="More" title="More" />;', errors: errors("title") },
     { code: '<LinkButton size={isSmall ? "sm" : "icon"} to={to} />;', errors: errors("icon") },
     { code: '<button aria-label="Close" title="Close" />;', errors: errors("title") },
   ],

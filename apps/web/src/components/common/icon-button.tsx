@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 interface Named {
   /** What it does. A screen reader says it, and a tooltip shows it. */
   label: string;
-  /** The keys that do the same. */
+  /** The keys that do the same, such as `Mod-Shift-k`. */
   shortcut?: string;
 }
 

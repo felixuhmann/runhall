@@ -7,7 +7,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { COMMANDS } from "@/features/editor/parts/commands";
 import type { Controls } from "@/features/editor/parts/commands";
-import { keyText } from "@/features/editor/parts/keys";
+import { keyText } from "@/lib/keys";
 
 const panels = [COMMANDS.find, COMMANDS.outline, COMMANDS.shortcuts];
 const settings = [COMMANDS.toolbar, COMMANDS.completion];

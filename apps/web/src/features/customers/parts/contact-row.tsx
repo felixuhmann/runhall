@@ -1,6 +1,7 @@
 import type { ContactSummary } from "@company/shared";
 import { Mail, Star, StarOff } from "lucide-react";
 import type { ReactNode } from "react";
+import { Hint } from "@/components/common/hint";
 import { RowMenu } from "@/components/common/row-menu";
 import { TextLink } from "@/components/common/text-link";
 import { Badge } from "@/components/ui/badge";
@@ -49,14 +50,15 @@ export function ContactRow({
         ) : null}
       </div>
       {email !== undefined && !doNotContact ? (
-        <a
-          href={`mailto:${email}`}
-          aria-label={`Write to ${name}`}
-          title={email}
-          className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
-        >
-          <Mail aria-hidden />
-        </a>
+        <Hint label={`Write to ${email}`}>
+          <a
+            href={`mailto:${email}`}
+            aria-label={`Write to ${name}`}
+            className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
+          >
+            <Mail aria-hidden />
+          </a>
+        </Hint>
       ) : null}
       {children}
     </li>

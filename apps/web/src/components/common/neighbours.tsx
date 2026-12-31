@@ -36,8 +36,8 @@ export function Neighbours({
       <span className="text-sm text-muted-foreground tabular-nums max-sm:hidden">
         {position} of {count}
       </span>
-      <IconLink label={`Previous ${what}`} shortcut="K" icon={ChevronUp} to={previous} />
-      <IconLink label={`Next ${what}`} shortcut="J" icon={ChevronDown} to={next} />
+      <IconLink label={`Previous ${what}`} shortcut="k" icon={ChevronUp} to={previous} />
+      <IconLink label={`Next ${what}`} shortcut="j" icon={ChevronDown} to={next} />
     </>
   );
 }

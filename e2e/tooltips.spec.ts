@@ -37,4 +37,5 @@ test("a button with only an icon tells its name under the pointer and by keyboar
   // The keys that do the same stand beside the name.
   await button("Bold").hover();
   await expect(tooltip).toHaveText(/^Bold (?:⌘|Ctrl\+?)B$/u);
+  await expect(button("Bold")).toHaveAttribute("aria-keyshortcuts", /^(?:Meta|Control)\+B$/u);
 });
