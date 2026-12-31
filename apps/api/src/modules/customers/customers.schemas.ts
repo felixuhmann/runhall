@@ -96,3 +96,5 @@ export const readCustomerTool = {
 /** What a tool that saves a company, a contact, a deal or its activity gives back. */
 export const changedCustomer = z.object({ text: z.string(), customer: salesRef });
 export type ChangedCustomer = z.infer<typeof changedCustomer>;
+
+export const text = z.string().nullable();

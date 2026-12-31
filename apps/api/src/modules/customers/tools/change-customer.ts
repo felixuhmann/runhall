@@ -1,437 +1,57 @@
-import { randomUUID } from "node:crypto";
 import {
   EMAIL_LIMIT,
-  NO_COMPANY,
-  NO_OWNER,
-  SEARCH_LIMIT,
-  byField,
   changeCompanyInput,
   changeContactInput,
-  companyHasWords,
-  companyMatches,
-  contactHasWords,
-  contactMatches,
-  byId,
-  createCompanyInput,
-  createContactInput,
   customerKind,
-  customerOf,
-  customersInOrder,
-  domainOfEmail,
-  domainOfEmails,
   fieldValue,
-  healthName,
-  isOpen,
-  issueKey,
-  nameOfDomain,
   relationship,
   relationshipName,
 } from "@company/shared";
-import type {
-  CompanyActivity,
-  CompanyLine,
-  CompanySummary,
-  ContactActivity,
-  ContactSummary,
-  Currency,
-  FieldChange,
-  RequestContent,
-  IssueSummary,
-  SalesField,
-  SalesKind,
-} from "@company/shared";
+import type { SalesKind } from "@company/shared";
 import { z } from "zod";
-import type { WorkspaceRecords } from "../../../database/records.ts";
 import { isProblem } from "../../../platform/problem.ts";
 import { aboutDeals } from "../../deals/deals.service.ts";
-import { dealForModel, inOneLine, inWords } from "../../deals/deals.text.ts";
-import { filterOfLabels, labelsCalled } from "../../issues/filter-by-name.rules.ts";
+import { dealForModel } from "../../deals/deals.text.ts";
+import { labelsCalled } from "../../issues/filter-by-name.rules.ts";
 import { allIssues } from "../../issues/list.service.ts";
-import { projectForModel } from "../../projects/projects.text.ts";
-import type { ToldLine } from "../../sales-activity/sales-activity.schemas.ts";
 import { newestOf, toldOf } from "../../sales-activity/sales-activity.text.ts";
-import {
-  fieldCalled,
-  filtersCalled,
-  namedIds,
-  valuesCalled,
-} from "../../sales-fields/by-name.rules.ts";
+import { namedIds, valuesCalled } from "../../sales-fields/by-name.rules.ts";
 import type { NamedValue } from "../../sales-fields/by-name.rules.ts";
-import { givenValues } from "../../sales-fields/sales-fields.schemas.ts";
 import {
   FIND_FIELDS,
   OWN_FIELDS,
   SET_FIELDS,
   describeFields,
-  describeValues,
-  fieldInWords,
-  valueInWords,
 } from "../../sales-fields/sales-fields.text.ts";
 import { linkFields } from "../../tools/links.ts";
 import { memberCalled } from "../../tools/people.ts";
 import { prepared, refused, saved, signerOf } from "../../tools/plan.ts";
 import { reads, writes } from "../../tools/tool.ts";
-import type { Approvable, Call, Reading } from "../../tools/tool.ts";
-import { ended, listOf, problemsIn, LINKED_ALREADY, NOT_FOUND } from "../../tools/wording.text.ts";
-import { filterOfPeople } from "../../workspaces/people-by-name.rules.ts";
+import type { Approvable, Call } from "../../tools/tool.ts";
+import { ended, problemsIn, LINKED_ALREADY, NOT_FOUND } from "../../tools/wording.text.ts";
 import type { CompanyRow, ContactRow } from "../activity.schemas.ts";
 import { noCustomerCalled } from "../by-name.rules.ts";
 import { customerWith } from "../by-name.service.ts";
-import {
-  activityOfCompany,
-  addCompany,
-  checkCompany,
-  planCompanyChange,
-  saveCompanyChange,
-} from "../companies.service.ts";
+import { activityOfCompany, planCompanyChange, saveCompanyChange } from "../companies.service.ts";
 import type { CompanyPlan } from "../companies.service.ts";
-import {
-  activityOfContact,
-  addContact,
-  checkContact,
-  planContactChange,
-  saveContactChange,
-} from "../contacts.service.ts";
+import { activityOfContact, planContactChange, saveContactChange } from "../contacts.service.ts";
 import type { ContactPlan } from "../contacts.service.ts";
-import { findCustomersTool, readCustomerTool } from "../customers.schemas.ts";
-import type { ChangedCustomer, FoundCustomer } from "../customers.schemas.ts";
-
-type Fields = Extract<RequestContent, { kind: "fields" }>["fields"];
-
-/** `own` are the fields of companies. */
-const companyForModel = (
-  {
-    id,
-    name,
-    website,
-    domain,
-    about,
-    relationship: now,
-    owner,
-    labels,
-    mainContact,
-    contactCount,
-    dealCount,
-    lastContact,
-    fields,
-  }: CompanySummary,
-  own: Array<SalesField>,
-) => ({
-  kind: "company" as const,
-  id,
-  name,
-  website,
-  domain,
-  about,
-  relationship: now,
-  owner: owner?.name ?? null,
-  labels: labels.map((label) => label.name),
-  mainContact,
-  contactCount,
-  dealCount,
-  lastContact,
-  fields: describeValues(fields, own),
-});
-/** `own` are the fields of contacts. */
-const contactForModel = (
-  {
-    id,
-    name,
-    role,
-    company,
-    emails,
-    phone,
-    link,
-    owner,
-    doNotContact,
-    lastContact,
-    fields,
-  }: ContactSummary,
-  own: Array<SalesField>,
-) => ({
-  kind: "contact" as const,
-  id,
-  name,
-  role,
-  company,
-  emails,
-  phone,
-  link,
-  owner: owner?.name ?? null,
-  doNotContact,
-  lastContact,
-  fields: describeValues(fields, own),
-});
-
-/** Why something cannot be saved. Whoever has a domain or an address is named, to go on with. */
-function whyNot(error: unknown, otherwise: string): string {
-  if (!isProblem(error)) {
-    throw error;
-  }
-  const { known } = error;
-  if (!known) {
-    return otherwise;
-  }
-  const what = known.kind === "company" ? "domain" : "email address";
-  const { kind, name, id, isTrashed } = known;
-  return `The ${kind} “${name}” (${id}) has this ${what} already.${isTrashed ? " It is in Trash. Bring it back with restore instead." : " Use that one."}`;
-}
-
-const answer = (found: Array<FoundCustomer>, own: Array<SalesField>) => ({
-  total: found.length,
-  ownFields: describeFields(own),
-  customers: found.slice(0, SEARCH_LIMIT),
-});
-/** The same filter and order as in the tables of people. They come before the limit. */
-function findCustomers(
-  { reader, inRecords }: Reading,
-  { kind, words = "", order = "name", ...given }: z.output<typeof findCustomersTool.input>,
-): Promise<z.output<typeof findCustomersTool.output> | string> {
-  return inRecords(async ({ records }) => {
-    const me = "userId" in reader ? reader.userId : reader.privateTo;
-    const people = (await records.members.list()).map(({ userId, user }) => ({
-      userId,
-      name: user.name,
-    }));
-    const owner = filterOfPeople(given.owner ?? [], people, me);
-    if (typeof owner === "string") {
-      return owner;
-    }
-    const own = (await records.fields.all()).filter((field) => field.kind === kind);
-    const fields = filtersCalled(own, kind, given.fields ?? []);
-    if (typeof fields === "string") {
-      return fields;
-    }
-    const field = given.orderField === undefined ? null : fieldCalled(own, kind, given.orderField);
-    if (typeof field === "string") {
-      return field;
-    }
-    // Without a field they stay in the order of their names.
-    const compare = field ? byField(field) : () => 0;
-    if (kind === "contact") {
-      if (given.relationship || given.label) {
-        return "Only companies have relationship and label. Leave them out, or look for companies.";
-      }
-      const contact =
-        given.doNotContact === undefined
-          ? []
-          : [given.doNotContact ? ("never" as const) : ("allowed" as const)];
-      return answer(
-        customersInOrder(await records.contacts.live(), order)
-          .filter((row) => contactMatches(row, { owner, contact, fields }, me))
-          .filter((row) => contactHasWords(row, words, own))
-          .toSorted(compare)
-          .map((row) => contactForModel(row, own)),
-        own,
-      );
-    }
-    if (given.doNotContact !== undefined) {
-      return "Only contacts have doNotContact. Leave it out, or look for contacts.";
-    }
-    const label = filterOfLabels(given.label ?? [], await records.labels.all());
-    if (typeof label === "string") {
-      return label;
-    }
-    // An address says which company it belongs to, also when nobody has it yet.
-    const wanted = words.replaceAll(/\S+@\S+/gu, (address) => domainOfEmail(address) ?? address);
-    const filter = { owner, label, relationship: given.relationship ?? [], fields };
-    return answer(
-      customersInOrder(await records.companies.live(), order)
-        .filter((row) => companyMatches(row, filter, me))
-        .filter((row) => companyHasWords(row, wanted, own))
-        .toSorted(compare)
-        .map((row) => companyForModel(row, own)),
-      own,
-    );
-  });
-}
-
-const text = z.string().nullable();
-const createInput = z.object({
-  kind: customerKind,
-  name: z.string(),
-  owner: text.optional(),
-  website: text.optional(),
-  about: text.optional(),
-  relationship: relationship.optional(),
-  labels: z.array(z.string()).optional(),
-  role: text.optional(),
-  company: text.optional(),
-  emails: z.array(z.string()).optional(),
-  phone: text.optional(),
-  link: text.optional(),
-  doNotContact: z.boolean().optional(),
-  fields: givenValues.optional(),
-});
-type New = z.output<typeof createInput>;
-const OF_COMPANIES = ["website", "about", "relationship", "labels"] as const;
-const OF_CONTACTS = ["role", "company", "emails", "phone", "link", "doNotContact"] as const;
-
-/** Only what is set, because most of it is not. */
-const filled = (fields: Array<[string, string | null | undefined]>): Fields =>
-  fields.flatMap(([name, value]) => (value ? [{ name, value }] : []));
-const said = (values: Array<NamedValue>) =>
-  values.map((it): [string, string | null] => [it.field.name, valueInWords(it)]);
-/** Of a new one, so it says nothing of its own. */
-async function setValues({ fields }: WorkspaceRecords, id: string, values: Array<NamedValue>) {
-  for (const { field, value } of values) {
-    await fields.set(id, field, value);
-  }
-}
-const EVERYONE = { name: "Readers", value: "Everyone in the workspace" };
-
-async function planCompany(
-  call: Call,
-  given: New,
-  owner: { userId: string; name: string } | null,
-  values: Array<NamedValue>,
-): Promise<Approvable | string> {
-  const { records } = call;
-  const labels = labelsCalled(await records.labels.all(), given.labels ?? []);
-  if (typeof labels === "string") {
-    return refused(labels);
-  }
-  const { data, error } = createCompanyInput.safeParse({
-    id: randomUUID(),
-    name: given.name,
-    website: given.website ?? null,
-    about: given.about ?? null,
-    relationship: given.relationship ?? "prospect",
-    ownerId: owner?.userId ?? null,
-    labelIds: labels.map(({ id }) => id),
-  });
-  if (error) {
-    return refused(problemsIn(error));
-  }
-  try {
-    await checkCompany(records, data);
-  } catch (error_) {
-    return refused(whyNot(error_, NOT_FOUND));
-  }
-  return {
-    title: `Create the company “${data.name}”`,
-    content: {
-      kind: "fields",
-      fields: [
-        ...filled([
-          ["Relationship", relationshipName[data.relationship]],
-          ["Website", data.website],
-          ["About", data.about],
-          ["Owner", owner?.name ?? NO_OWNER],
-          ["Labels", listOf(labels.map(({ name }) => name))],
-          ...said(values),
-        ]),
-        EVERYONE,
-      ],
-    },
-    plan: {
-      ids: [...(owner ? [owner.userId] : []), ...data.labelIds, ...values.flatMap(namedIds)],
-    },
-    run: async () => {
-      await addCompany(records, signerOf(call), data);
-      await setValues(records, data.id, values);
-      const { id, name } = data;
-      return saved({
-        text: `Created the company “${name}”.`,
-        customer: { kind: "company", id, name },
-      });
-    },
-  };
-}
-
-/** Where a new contact works: at the company named, or else at that of its address. */
-function companyFor({ company, emails = [] }: New) {
-  if (typeof company === "string") {
-    return { kind: "known", id: company.trim() };
-  }
-  const domain = company === null ? null : domainOfEmails(emails);
-  return domain ? { kind: "new", id: randomUUID(), name: nameOfDomain(domain) } : { kind: "none" };
-}
-
-async function planContact(
-  call: Call,
-  given: New,
-  owner: { userId: string; name: string } | null,
-  values: Array<NamedValue>,
-): Promise<Approvable | string> {
-  const { records } = call;
-  const { data, error } = createContactInput.safeParse({
-    id: randomUUID(),
-    name: given.name,
-    role: given.role ?? null,
-    company: companyFor(given),
-    emails: given.emails ?? [],
-    phone: given.phone ?? null,
-    link: given.link ?? null,
-    ownerId: owner?.userId ?? null,
-    doNotContact: given.doNotContact ?? false,
-  });
-  if (error) {
-    return refused(problemsIn(error));
-  }
-  let company: Awaited<ReturnType<typeof checkContact>>;
-  try {
-    company = await checkContact(records, data);
-  } catch (error_) {
-    return refused(whyNot(error_, noCustomerCalled(given.company ?? "", "company")));
-  }
-  return {
-    title: `Create the contact “${data.name}”`,
-    content: {
-      kind: "fields",
-      fields: [
-        ...filled([
-          ["Role", data.role],
-          [company?.isNew ? "New company" : "Company", company?.name ?? NO_COMPANY],
-          ["Email", data.emails.join(", ")],
-          ["Phone", data.phone],
-          ["Link", data.link],
-          ["Owner", owner?.name ?? NO_OWNER],
-          ["Do not contact", data.doNotContact ? "Yes" : null],
-          ...said(values),
-        ]),
-        EVERYONE,
-      ],
-    },
-    // A new company has another ID each time, and its name is on the card.
-    plan: {
-      ids: [
-        ...(owner ? [owner.userId] : []),
-        ...(company && !company.isNew ? [company.id] : []),
-        ...values.flatMap(namedIds),
-      ],
-    },
-    run: async () => {
-      await addContact(records, signerOf(call), data);
-      await setValues(records, data.id, values);
-      const { id, name } = data;
-      const at = company ? ` at ${company.isNew ? "the new company " : ""}“${company.name}”` : "";
-      return saved({
-        text: `Created the contact “${name}”${at}.`,
-        customer: { kind: "contact", id, name },
-      });
-    },
-  };
-}
-
-async function planNew(call: Call, given: New): Promise<Approvable | string> {
-  const isCompany = given.kind === "company";
-  const wrong = (isCompany ? OF_CONTACTS : OF_COMPANIES).filter((key) => given[key] !== undefined);
-  if (wrong.length > 0) {
-    return refused(`A ${given.kind} has no ${listOf(wrong)}.`);
-  }
-  const owner = given.owner ? await memberCalled(call, given.owner) : null;
-  if (typeof owner === "string") {
-    return refused(owner);
-  }
-  const values = valuesCalled(await call.records.fields.all(), given.kind, given.fields ?? []);
-  if (typeof values === "string") {
-    return refused(values);
-  }
-  return isCompany
-    ? planCompany(call, given, owner, values)
-    : planContact(call, given, owner, values);
-}
+import { findCustomersTool, readCustomerTool, text } from "../customers.schemas.ts";
+import type { ChangedCustomer } from "../customers.schemas.ts";
+import type { Fields } from "../customers.text.ts";
+import {
+  line,
+  PROPERTY,
+  fieldLine,
+  whyNot,
+  sayChange,
+  contactForModel,
+  toldOfCompany,
+  companyForModel,
+} from "../customers.text.ts";
+import { createInput, planNew } from "./create-customer.ts";
+import { findCustomers } from "./find-customers.ts";
+import { workFor } from "./read-customer.ts";
 
 const changeInput = z.object({
   kind: customerKind,
@@ -545,29 +165,6 @@ function ofContact(row: ContactRow, given: Given, { ownerId, value }: Meant) {
   }
 }
 
-const PROPERTY = {
-  name: "Name",
-  website: "Website",
-  about: "About",
-  relationship: "Relationship",
-  owner: "Owner",
-  mainContact: "Main contact",
-  role: "Role",
-  company: "Company",
-  phone: "Phone",
-  link: "Link",
-  email: "Email",
-  doNotContact: "Do not contact",
-};
-const say = (value: string | boolean | null) =>
-  value === null ? "None" : typeof value === "boolean" ? (value ? "Yes" : "No") : value;
-const line = (name: string, from: string | boolean | null, to: string | boolean | null) => [
-  { name, value: `${say(from)} → ${say(to)}` },
-];
-const fieldLine = ({ field, from, to }: FieldChange) => {
-  const shown = (value: typeof from) => (value === null ? null : fieldInWords(value));
-  return line(field.name, shown(from), shown(to));
-};
 /** What a card says about a change. `names` are those of the people and customers in it, by ID. */
 function fieldsOf(
   events: CompanyPlan["events"] | ContactPlan["events"],
@@ -599,56 +196,6 @@ function fieldsOf(
         return line(PROPERTY[kind], detail.from, detail.to);
     }
   });
-}
-
-const called = (other: { name: string | null } | null) => other && (other.name ?? "deleted");
-
-/** What happened to a company or a contact, as its activity says it. */
-function sayChange(change: CompanyActivity | ContactActivity): string {
-  switch (change.kind) {
-    case "created":
-      return "Created";
-    case "imported":
-      return `Imported from ${change.file}`;
-    case "merged":
-      return `${change.name} was merged into it`;
-    case "trashed":
-      return "Moved to Trash";
-    case "restored":
-      return "Restored";
-    case "owner_left":
-      return `Owner ${change.who.name} left the workspace`;
-    case "label":
-      return `${change.added ? "Adds" : "Removes"} the label ${change.label.name}`;
-    case "owner":
-    case "mainContact":
-    case "company":
-      return line(PROPERTY[change.kind], called(change.from), called(change.to))
-        .map(inOneLine)
-        .join("");
-    case "relationship":
-      return line(PROPERTY[change.kind], relationshipName[change.from], relationshipName[change.to])
-        .map(inOneLine)
-        .join("");
-    case "field":
-      return fieldLine(change).map(inOneLine).join("");
-    default:
-      return line(PROPERTY[change.kind], change.from, change.to).map(inOneLine).join("");
-  }
-}
-function toldOfCompany(it: CompanyLine, currencyNow: Currency): Array<ToldLine> {
-  if (it.kind === "deal") {
-    return toldOf(it.line, (change) => inOneLine(inWords(change, currencyNow)), {
-      kind: "deal",
-      ...it.deal,
-    });
-  }
-  if (it.kind === "update") {
-    const { at, by, project, health, body } = it;
-    const what = `Update of the project ${project.name}, ${healthName[health]}`;
-    return [{ at, by: by.name, what, text: body }];
-  }
-  return toldOf(it, sayChange);
 }
 
 type Member = { userId: string; name: string } | null;
@@ -836,35 +383,6 @@ async function planChange(
   return kind === "company"
     ? planCompanyPart(call, id, change, owner, value)
     : planContactPart(call, id, change, owner, value);
-}
-
-/** The work for a company: its projects, and the open issues that have it as customer, the newest first. */
-async function workFor(
-  { projects, deals, workspaces }: WorkspaceRecords,
-  companyId: string,
-  all: Array<IssueSummary>,
-) {
-  const places = { projects: byId(await projects.choices()), deals: byId(await deals.choices()) };
-  const open = all.filter(
-    (issue) => isOpen(issue.status) && customerOf(issue, places) === companyId,
-  );
-  const prefix = await workspaces.prefix();
-  return {
-    projects: (await projects.live())
-      .filter(({ company }) => company?.id === companyId)
-      .map(projectForModel),
-    openIssues: {
-      total: open.length,
-      issues: open.slice(0, SEARCH_LIMIT).map(({ number, title, status, priority, assignee }) => ({
-        key: issueKey(prefix, number),
-        number,
-        title,
-        status,
-        priority,
-        assignee: assignee?.name ?? null,
-      })),
-    },
-  };
 }
 
 /** Everyone in a workspace can see and change its companies and contacts, and so can every agent. */
