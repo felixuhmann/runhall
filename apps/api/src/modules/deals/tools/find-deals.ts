@@ -105,7 +105,7 @@ function find(
       total: found.length,
       sum: { once: once / 100, monthly: monthly / 100, currency },
       stages: stages.map(({ name }) => name),
-      ofCustomers: wanted.customers,
+      ofCustomers: wanted.customers.slice(0, SEARCH_LIMIT),
       ownFields: describeFields(own),
       deals: found.slice(0, SEARCH_LIMIT).map((deal) => dealForModel(deal, about)),
     };
