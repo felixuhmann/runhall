@@ -378,8 +378,7 @@ function CheckFile({
                       preview={shown}
                       stages={stages}
                       onChange={(name, to) => {
-                        const others = { ...choice.stages };
-                        delete others[name.toLowerCase()];
+                        const { [name.toLowerCase()]: _changed, ...others } = choice.stages;
                         change({
                           columns: shown.columns.map((column) => column.to),
                           stages: to === null ? others : { ...others, [name.toLowerCase()]: to },

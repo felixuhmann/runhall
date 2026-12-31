@@ -96,7 +96,9 @@ class Refused extends Error {
 function describe(tool: Tool) {
   const definition = JSON.stringify(tool, (_key, value: unknown) =>
     value && typeof value === "object" && !Array.isArray(value)
-      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : Number(a > b))))
+      ? Object.fromEntries(
+          Object.entries(value).toSorted(([a], [b]) => (a < b ? -1 : Number(a > b))),
+        )
       : value,
   );
   return {

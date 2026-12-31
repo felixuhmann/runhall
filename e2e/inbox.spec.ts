@@ -87,6 +87,7 @@ test("the owners of a thread allow a call, one in the inbox and one in the chat,
     await page.route(/\/requests\/[^/]+$/u, async (route) => {
       if (route.request().method() === "POST") {
         pressed += 1;
+        // oxlint-disable-next-line playwright/no-conditional-expect -- it waits here, and checks nothing
         await expect.poll(() => pressed).toBe(2);
       }
       await route.continue();

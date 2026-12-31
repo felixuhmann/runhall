@@ -72,6 +72,7 @@ export function FindBar({
   };
   const isMissing = words !== "" && count === 0;
   return (
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- it hears the keys of the fields in it
     <search
       aria-label="Find in this page"
       className="grid gap-2 border-b px-4 py-2"

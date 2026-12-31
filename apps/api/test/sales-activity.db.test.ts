@@ -361,7 +361,7 @@ describe("a call, meeting or email", () => {
     expect(written.map(({ id }) => id)).toEqual([answers[0].id]);
 
     // Whoever wrote it down in the wrong place deletes it and logs it again.
-    const [author] = [jay, sam].filter(({ id }) => id === written[0]?.authorId);
+    const author = [jay, sam].find(({ id }) => id === written[0]?.authorId);
     await erase(author!, at, answers[0].id);
     const again = await ana.ask(
       endpoints.logActivity,

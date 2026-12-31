@@ -45,12 +45,12 @@ const kinds: Record<
   { path: (workspaceId: Workspace["id"], saved?: string) => string; mine: string; stay: string }
 > = {
   issue: {
-    path: (workspaceId, saved = undefined) => issuesPath(workspaceId, saved ? { saved } : {}),
+    path: (workspaceId, saved) => issuesPath(workspaceId, saved ? { saved } : {}),
     mine: "My issues",
     stay: "The issues in it stay as they are.",
   },
   deal: {
-    path: (workspaceId, saved = undefined) => dealsPath(workspaceId, saved ? { saved } : {}),
+    path: (workspaceId, saved) => dealsPath(workspaceId, saved ? { saved } : {}),
     mine: "My deals",
     stay: "The deals in it stay as they are.",
   },

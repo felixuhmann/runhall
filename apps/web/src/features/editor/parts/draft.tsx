@@ -43,8 +43,7 @@ export function useDraft<Saved extends Version>({
   onDraft: (isUnsaved: boolean) => void;
 }) {
   const handle = useRef<DraftHandle>(null);
-  // It reads when it saves, never while rendering.
-  // oxlint-disable-next-line react/refs
+  // oxlint-disable-next-line react/refs -- it reads when it saves, never while rendering
   const [autosave] = useState(() => new Autosave(newest, () => handle.current?.read(), send));
   const state = useSyncExternalStore(autosave.subscribe, autosave.getState);
   const [start, setStart] = useState({ text: newest, caret });
@@ -216,8 +215,7 @@ export function useTitleAndText(
     } else if (caret !== null) {
       text.current?.focus(caret);
     }
-    // Only where someone starts. After that the caret is theirs.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only where someone starts, then the caret is theirs
   }, []);
   return { title, setTitle, titleBox, text };
 }

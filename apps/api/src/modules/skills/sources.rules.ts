@@ -259,7 +259,7 @@ export function listSkills(entries: Array<SkillEntry>, path?: string, exact = fa
   const skills: Array<Candidate> = [];
   const hashes = new Set<string>();
   const roots: Array<string> = [];
-  for (const folder of folders.sort()) {
+  for (const folder of folders.toSorted()) {
     if (roots.some((outer) => folder.startsWith(outer))) {
       continue;
     }

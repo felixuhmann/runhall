@@ -528,7 +528,7 @@ describe.concurrent("recording", () => {
       await computer.call("POST", "/recordings/one/stop?person=mira&thread=a"),
     );
     expect(kept.page).toContain("Order 27 is placed.");
-    expect(kept.actions.filter(({ kind }) => kind === "navigate").at(-1)?.url).toBe(
+    expect(kept.actions.findLast(({ kind }) => kind === "navigate")?.url).toBe(
       SITE + "/checkout/(hidden)/(hidden)",
     );
     expect(JSON.stringify(kept)).not.toMatch(/hunter|pasted|482|913|4111/u);

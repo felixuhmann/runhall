@@ -245,9 +245,9 @@ it("keeps Always in a private agent to the person who chose it", async () => {
   const again = await ask(calls(delegate("Wait 100")), helper, jay, false);
   await vi.waitFor(async () => expect((await read(jay, again)).tasks).toHaveLength(1), 15_000);
   await onlyCard(await ask(calls(delegate("Wait 100")), helper, owner, false));
-  const [tool] = (
-    await owner.ask(endpoints.agentTools, { workspaceId, agentId: helper }, null)
-  ).filter((it) => it.tool === "delegate");
+  const tool = (await owner.ask(endpoints.agentTools, { workspaceId, agentId: helper }, null)).find(
+    (it) => it.tool === "delegate",
+  );
   expect(tool).toMatchObject({
     rule: "ask",
     set: { by: "Mira" },

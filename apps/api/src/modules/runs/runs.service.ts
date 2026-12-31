@@ -185,28 +185,27 @@ async function nextRequest(work: Work): Promise<boolean> {
   // Runhall's go first, because a harness can wait for them before it goes on to its own.
   const onMac = open.pending.filter(({ toolName }) => toolName === MAC);
   const pending = open.pending.filter(({ toolName }) => toolName !== MAC);
-  if (pending.length || open.due.length) {
+  if (
+    (pending.length > 0 || open.due.length > 0) &&
     // The model was offered these tools when it made the calls, even if it has changed since.
-    if (
-      !(await settleCalls(
-        {
-          ...work,
-          agentId,
-          version: agent.version,
-          skills: [],
-          loads: null,
-          serverSkills: [],
-          serverAccess: new Map(),
-          readsPictures: true,
-          onDevice,
-        },
-        { pending, due: open.due },
-        connected.tools,
-        work.turns.passOn,
-      ))
-    ) {
-      return false;
-    }
+    !(await settleCalls(
+      {
+        ...work,
+        agentId,
+        version: agent.version,
+        skills: [],
+        loads: null,
+        serverSkills: [],
+        serverAccess: new Map(),
+        readsPictures: true,
+        onDevice,
+      },
+      { pending, due: open.due },
+      connected.tools,
+      work.turns.passOn,
+    ))
+  ) {
+    return false;
   }
   if (onMac.length > 0 && !(await settleMacCalls({ ...work, agentId, deviceId }, onMac))) {
     return false;
@@ -584,8 +583,7 @@ async function unlessGone(work: Promise<void>, failure: string) {
   } catch (error) {
     if (!isProblem(error) || error.code !== "not_found") {
       logFailure(failure, error);
-      // pg-boss stores what it catches with every cause, and those can quote a thread.
-      // oxlint-disable-next-line preserve-caught-error
+      // oxlint-disable-next-line preserve-caught-error -- pg-boss stores every cause, which can quote a thread
       throw new Error("Failed");
     }
   }

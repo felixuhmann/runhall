@@ -185,7 +185,7 @@ export function connectedCall(
         account,
         label,
         fields: Object.entries(input)
-          .sort(([a], [b]) => {
+          .toSorted(([a], [b]) => {
             return Number(first.has(b)) - Number(first.has(a)) || (a < b ? -1 : Number(a > b));
           })
           .map(([field, value]) => ({

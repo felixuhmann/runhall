@@ -6,10 +6,8 @@ import { found, join, person, pickModel, read, stored, untilRun, work } from "./
 import type { Person, Target } from "./harness.ts";
 
 /** Mira, Jay and a public agent whose model makes the calls that a message lists. */
-export let owner: Person;
-export let jay: Person;
+export const [owner, jay] = await Promise.all([person("Mira"), person("Jay")]);
 beforeAll(async () => {
-  [owner, jay] = await Promise.all([person("Mira"), person("Jay")]);
   await work();
   await work();
 });

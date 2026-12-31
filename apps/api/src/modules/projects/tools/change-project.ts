@@ -54,7 +54,7 @@ import type { ChangedProject, FoundProject } from "../projects.text.ts";
 
 const signerOf = ({ agentId, run }: Call): Signer => ({ id: agentId, runId: run.id });
 const refused = (why: string) => `${why} Nothing was saved.`;
-const saved = <Output extends ChangedProject>(output: Output): Outcome => ({
+const saved = (output: ChangedProject): Outcome => ({
   output,
   isDone: true,
 });
@@ -204,11 +204,9 @@ async function planNew(
     plan: { ids: [...(lead ? [lead.userId] : []), ...(company ? [company.id] : [])] },
     run: async () => {
       const { id, home } = await createWithHome(call.records, signerOf(call), kind, data);
-      return saved({
-        text: `Created the ${kind} “${data.name}”.`,
-        project: { kind, id, name: data.name },
-        home,
-      });
+      const project = { kind, id, name: data.name };
+      const text = `Created the ${kind} “${data.name}”.`;
+      return { output: { text, project, home }, isDone: true };
     },
   };
 }

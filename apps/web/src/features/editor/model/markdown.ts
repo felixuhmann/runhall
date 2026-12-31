@@ -396,7 +396,7 @@ function toBlock(node: DocNode): Block {
           };
     }
     case "codeBlock": {
-      const [, lang = null, meta = null] = /^(\S+)(?:\s+(.*))?$/u.exec(language ?? "") ?? [];
+      const [, lang = null, meta = null] = /^(\S+)(?:\s+(\S.*)?)?$/u.exec(language ?? "") ?? [];
       return { type: "code", lang, meta, value: node.textContent };
     }
     case "table":

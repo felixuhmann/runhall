@@ -61,7 +61,7 @@ test("an agent writes and changes a page, which leads to its thread, and an earl
   await say(mira, "Write the report");
   await expect(answer(mira)).toContainText("Created the page Report.");
   await button(mira, "Wrote 1 page").click();
-  await mira.getByRole("button", { name: /^Wrote Report · Everyone at / }).click();
+  await mira.getByRole("button", { name: /^Wrote Report · Everyone at /u }).click();
   await link(mira, "Open Report").click();
   await expect(textOf(mira)).toHaveText("Costs fell.");
   await expect(mira.getByText(/Edited by 🧮 Finance desk/u)).toBeVisible();

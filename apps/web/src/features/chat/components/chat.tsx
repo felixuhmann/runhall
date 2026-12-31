@@ -163,7 +163,11 @@ export function Chat({
     convertMessage: toThreadMessage,
     isRunning: activity !== undefined || sending !== undefined,
     onNew,
-    onCancel: stop && (async () => void (await stop())),
+    onCancel:
+      stop &&
+      (async () => {
+        await stop();
+      }),
     // Lets people write during the work. The server decides what a message does then.
     queue: {
       items: [],

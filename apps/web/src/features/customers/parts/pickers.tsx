@@ -424,10 +424,12 @@ export function AmountPicker(props: PickerProps<number | null> & { label: string
   );
 }
 
+const NOBODY: Array<string> = [];
+
 /** Contacts by name, those of one company first. */
 export function ContactOptions({
   companyId,
-  without = [],
+  without = NOBODY,
   chosen = null,
   onChoose,
   none,

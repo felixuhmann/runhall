@@ -72,7 +72,7 @@ function header(
     // A common unquoted description contains a colon followed by a space.
     if (warnings && /^description: +[^"' #\n].*: /mu.test(text)) {
       const fixed = text.replace(
-        /^description: +(.+)$/mu,
+        /^description: +([^ \n].*)$/mu,
         (_, value: string) => "description: " + JSON.stringify(value),
       );
       warnings.push("Added quotes around the description.");
@@ -178,7 +178,7 @@ export function skillPath(path: string, limit = limits.path) {
 
 export function checkPaths(entries: Array<{ path: string }>) {
   // The trailing slash puts each file immediately before any paths that use it as a folder.
-  const paths = entries.map(({ path }) => path.toLowerCase() + "/").sort();
+  const paths = entries.map(({ path }) => path.toLowerCase() + "/").toSorted();
   let previous;
   for (const path of paths) {
     if (previous && path.startsWith(previous)) {
@@ -288,7 +288,7 @@ export function changedFiles(before: Skill, after: Skill) {
   const next = fingerprints(after);
   return [...new Set([...old.keys(), ...next.keys()])]
     .filter((path) => old.get(path) !== next.get(path))
-    .sort();
+    .toSorted();
 }
 
 export function readFolder(entries: Array<SkillEntry>, name?: string) {
@@ -334,7 +334,7 @@ export function readFolder(entries: Array<SkillEntry>, name?: string) {
 
 export function folderHash(folder: Skill) {
   const hash = createHash("sha256");
-  const hashes = [...fingerprints(folder)].sort(([a], [b]) => (a < b ? -1 : 1));
+  const hashes = [...fingerprints(folder)].toSorted(([a], [b]) => (a < b ? -1 : 1));
   hash.update(JSON.stringify(hashes));
   return hash.digest("hex");
 }

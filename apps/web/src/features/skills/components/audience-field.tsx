@@ -32,10 +32,12 @@ const audiences = [
   },
 ] as const;
 
+const ALL_KINDS: Array<Audience["kind"]> = ["team", "mine", "agent"];
+
 /** Asks whom a new skill or plugin is for. */
 export function AudienceField({
   value,
-  kinds = ["team", "mine", "agent"],
+  kinds = ALL_KINDS,
   onChange,
 }: {
   value: AudienceChoice;

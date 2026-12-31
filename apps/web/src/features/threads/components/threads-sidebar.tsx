@@ -172,7 +172,7 @@ export function NewMessage({ agentId }: { agentId: string | null }) {
   }
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger title="New message" className={look}>
+      <DropdownMenuTrigger title="New message" render={<button type="button" className={look} />}>
         <Plus aria-hidden />
         <span className="sr-only">New message</span>
       </DropdownMenuTrigger>

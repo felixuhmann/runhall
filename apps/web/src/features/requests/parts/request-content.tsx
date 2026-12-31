@@ -229,22 +229,22 @@ function NewPage({
 export function Whole({
   label,
   text,
-  children = <p className="wrap-anywhere whitespace-pre-wrap">{text}</p>,
+  children,
 }: {
   label: string;
   text: string;
   children?: ReactNode;
 }) {
   const [isWhole, setIsWhole] = useState(false);
+  const shown = children ?? <p className="wrap-anywhere whitespace-pre-wrap">{text}</p>;
   if (text.length <= LONG_TEXT) {
-    return children;
+    return shown;
   }
   return (
     <div className="grid gap-2">
       <section
         aria-label={label}
-        // Lets people scroll it with the keyboard.
-        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the keyboard can scroll it too
         tabIndex={0}
         className={
           isWhole
@@ -252,7 +252,7 @@ export function Whole({
             : "max-h-80 overflow-y-auto rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         }
       >
-        {children}
+        {shown}
       </section>
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         {text.length.toLocaleString("en")} characters.
