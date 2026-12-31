@@ -1,5 +1,7 @@
 import { z } from "zod";
-import { budget, personBudget, uuid as id } from "../threads/conversation.ts";
+import { id } from "../primitives.ts";
+import { budget } from "./budget.ts";
+import { modelConnection } from "./model.ts";
 
 /** A calendar month in UTC, such as 2026-12. */
 const month = z.string().regex(/^\d{4}-(?:0[1-9]|1[0-2])$/u);
@@ -11,6 +13,14 @@ const usage = z.object({
   tokensOut: z.number(),
   /** Those of the tokens above whose cost nobody reported. */
   tokensWithoutPrice: z.number(),
+});
+
+/** `unpriced` are the models that a budget in dollars cannot count. */
+export const personBudget = z.object({
+  budget: budget.nullable(),
+  /** What counted for this person this week, with all agents and providers. */
+  used: modelConnection.shape.used,
+  unpriced: z.array(z.object({ provider: z.string(), model: z.string() })),
 });
 
 /** What a budget allows, and what is used of it now. */
@@ -78,3 +88,5 @@ export type UsageReport = z.infer<typeof usageReport>;
 export type OwnUsage = z.infer<typeof ownUsage>;
 export type SpendingInput = z.infer<typeof spendingInput>;
 export type Spending = z.infer<typeof spending>;
+
+export type PersonBudget = z.infer<typeof personBudget>;

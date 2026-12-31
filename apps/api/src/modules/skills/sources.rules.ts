@@ -1,15 +1,10 @@
 import { guardedFetch } from "guarded-fetch";
 import { z } from "zod";
-import { SKILL_LIMITS as limits } from "../runs/limits.rules.ts";
-import {
-  checkPaths,
-  fileBytes,
-  readFolder,
-  SkillError,
-  skillPath,
-  skipSkillFile,
-} from "./markdown.rules.ts";
-import type { SkillEntry, SkillFolder } from "./markdown.rules.ts";
+import { checkPaths, fileBytes, SkillError, skillPath, skipSkillFile } from "./files.rules.ts";
+import type { SkillEntry } from "./files.rules.ts";
+import { readFolder } from "./folder.rules.ts";
+import type { SkillFolder } from "./folder.rules.ts";
+import { SKILL_LIMITS as limits } from "./limits.rules.ts";
 import { readZip } from "./zip.rules.ts";
 
 const commitId = /^[a-f0-9]{40}$/iu;

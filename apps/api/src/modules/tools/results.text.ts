@@ -1,195 +1,32 @@
-import {
-  change,
-  connectedChange,
-  customerName,
-  projectRef,
-  lastSeen,
-  MAC,
-  PAGE_BODY_LENGTH,
-  readerNames,
-  routineRef,
-  salesRef,
-  searchInput,
-  threadPlace,
-} from "@company/shared";
+import { change, connectedChange, MAC, routineRef } from "@company/shared";
 import type { Change, Lookup } from "@company/shared";
 import { z } from "zod";
 import { partOf } from "../../platform/text-part.ts";
-import { changeIn, handedOver, receiptIn } from "../computers/receipts.text.ts";
+import { changeIn, receiptIn } from "../computers/receipts.text.ts";
 import { isConnected } from "../connections/connected-tools.rules.ts";
+import { connectedResult } from "../connections/connected-tools.text.ts";
 import { customerChange, customerLookup, customersInWords } from "../customers/customers.text.ts";
 import { dealLookup, dealsInWords } from "../deals/deals.text.ts";
 import { reportInWords, reportLookup } from "../deals/report.text.ts";
-import { macResult } from "../devices/call-card.rules.ts";
-import {
-  changedIssue,
-  findIssuesTool,
-  issueLookup,
-  readIssueTool,
-} from "../issues/issues.schemas.ts";
+import { macResult } from "../devices/calls.schemas.ts";
+import { changedIssue, findIssuesTool, readIssueTool } from "../issues/issues.schemas.ts";
+import { issueLookup, didToIssue } from "../issues/issues.text.ts";
+import { searchPagesTool, pageName, written } from "../pages/pages.schemas.ts";
 import { projectChange, projectLookup, projectsInWords } from "../projects/projects.text.ts";
+import { changedRoutine } from "../routines/routines.schemas.ts";
+import { foundRoutines } from "../routines/routines.text.ts";
 import { DIFFERS, UNKNOWN } from "../runs/requests.text.ts";
-import { foundSkills, skillLookup } from "../skills/loaded-skill.text.ts";
+import { foundSkills, skillLookup } from "../skills/skills.text.ts";
+import {
+  findThreadsTool,
+  readThreadTool,
+  readStepTool,
+  changedThread,
+  organized,
+} from "../threads/threads.schemas.ts";
+
 export { partOf };
 export { PART_LENGTH } from "../../platform/text-part.ts";
-
-export const searchPagesTool = {
-  input: z.object({ query: z.string() }),
-  output: z.object({
-    pages: z.array(z.object({ id: z.string(), title: z.string(), snippet: z.string() })),
-    sales: z.array(salesRef.extend({ company: z.string().nullable(), snippet: z.string() })),
-  }),
-};
-const pageName = z.object({ id: z.string(), title: z.string() });
-export const readPageTool = {
-  input: z.object({ pageId: z.string(), from: z.int().min(0).max(PAGE_BODY_LENGTH).optional() }),
-  output: z.object({
-    id: z.string(),
-    title: z.string(),
-    lastEdit: z.object({ by: z.string(), at: z.string() }),
-    parent: pageName.optional(),
-    related: z.array(pageName),
-    projects: z.array(projectRef),
-    companies: z.array(customerName),
-    deals: z.array(customerName),
-    readers: readerNames,
-    text: z.string(),
-    more: z.string().optional(),
-  }),
-};
-/** The largest INTEGER in PostgreSQL. Looking up a larger position fails instead of finding nothing. */
-const MAX_POSITION = 2_147_483_647;
-export const readStepTool = {
-  input: z.object({
-    step: z.int().positive().max(MAX_POSITION),
-    toolCallId: z.string().optional(),
-    from: z.int().min(0).optional(),
-  }),
-};
-
-const threadStatus = z.enum(["working", "waiting", "idle"]);
-export type ThreadStatus = z.infer<typeof threadStatus>;
-/** Lower case, because threads are locked in the order of their IDs. */
-const threadId = z.uuid().toLowerCase();
-/** Only what was copied from a private thread has it, and says so. */
-const history = z.string().optional();
-const threadName = z.object({ id: z.string(), title: z.string(), agentId: z.string() });
-/**
- * Where a page of found threads ended. With words it is how many came before, because how well each
- * fits changes a little with everything that people write.
- */
-const shownBefore = z.object({ skip: z.int().positive() });
-export type ThreadCursor = z.infer<typeof shownBefore> | z.infer<typeof lastSeen>;
-export const findThreadsTool = {
-  input: z.object({
-    words: searchInput.shape.query.optional(),
-    agentId: z.uuid().optional(),
-    status: threadStatus.optional(),
-    place: threadPlace.optional(),
-    before: z.union([shownBefore, lastSeen]).optional(),
-  }),
-  output: z.object({
-    threads: z.array(
-      z.object({
-        id: z.string(),
-        title: z.string(),
-        agent: z.object({ id: z.string(), name: z.string() }),
-        status: threadStatus,
-        place: threadPlace,
-        lastActivity: z.string(),
-        /** The agent whose task it is. */
-        handedOverBy: z.string().optional(),
-        /** Says who wrote it when it was copied. */
-        found: z
-          .object({ position: z.int(), text: z.string(), by: z.string().optional(), history })
-          .optional(),
-      }),
-    ),
-    next: z.union([shownBefore, lastSeen]).optional(),
-  }),
-};
-export const readThreadTool = {
-  input: z.object({
-    threadId,
-    before: z.int().positive().max(MAX_POSITION).optional(),
-    from: z
-      .int()
-      .min(0)
-      .max(MAX_POSITION - 1)
-      .optional(),
-  }),
-  output: z.object({
-    thread: threadName,
-    status: threadStatus,
-    place: threadPlace,
-    messages: z.array(
-      z.object({ position: z.int(), by: z.string(), at: z.string(), text: z.string(), history }),
-    ),
-    more: z.string().optional(),
-  }),
-};
-const message = z.string().trim().min(1);
-export const messageThreadTool = {
-  input: z.object({
-    threadId,
-    text: message,
-    wake: z.boolean(),
-    files: handedOver,
-  }),
-};
-export const startThreadTool = {
-  input: z.object({ agentId: z.uuid().optional(), text: message }),
-};
-/** What both of them answer when they did something. Otherwise it is a sentence. */
-const changedThread = z.object({ thread: threadName, text: z.string() });
-export type ChangedThread = z.infer<typeof changedThread>;
-
-export const NO_THREAD = "There is no thread with this ID.";
-/** What `write_page` and `edit_page` give back. The page is null when nothing was saved. */
-const written = z.object({
-  text: z.string(),
-  page: pageName.extend({ revision: z.int(), readers: readerNames }).nullable(),
-});
-export type Written = z.infer<typeof written>;
-
-/** What `organize_thread` gives back, and whether that changed the thread. */
-const organized = z.object({ text: z.string(), isDone: z.boolean() });
-export type Organized = z.infer<typeof organized>;
-
-export const NOT_FOUND = "There is no page with this ID.";
-
-export const connectedResult = connectedChange.extend({ text: z.string() });
-
-/** Store the complete receipt once. The model pages through it without making the call again. */
-export function forModel({
-  output,
-  step,
-  toolCallId,
-}: {
-  output: z.core.util.JSONType;
-  step: number;
-  toolCallId: string;
-}) {
-  const receipt = connectedResult.safeParse(output).data;
-  if (!receipt) {
-    return output;
-  }
-  const { text, more } = partOf(receipt.text);
-  if (!more) {
-    return output;
-  }
-  return {
-    ...receipt,
-    text,
-    more:
-      more +
-      " Use read_step with step " +
-      step +
-      " and toolCallId " +
-      toolCallId +
-      ". Do not make the call again.",
-  };
-}
 
 const escaped = (text: string) => text.replaceAll(/[\\[\]]/gu, String.raw`\$&`);
 
@@ -292,8 +129,6 @@ export function resultOf(output: unknown, tool?: string): string {
   return part?.text ?? (typeof output === "string" ? output : "");
 }
 
-const foundRoutines = z.object({ routines: z.array(z.unknown()) });
-
 export function lookupOf(
   { toolName, input }: { toolName: string; input: unknown },
   output?: unknown,
@@ -350,20 +185,6 @@ export function lookupOf(
         reportLookup(toolName, input, output) ??
         skillLookup(toolName, input, output));
 }
-
-const didToIssue = {
-  create_issue: "created",
-  change_issue: "changed",
-  comment_on_issue: "commented",
-} as const;
-
-/** What `save_routine` and `control_routine` give back when they did something. Otherwise a sentence. */
-const changedRoutine = z.object({
-  routine: routineRef,
-  did: z.enum(["created", "changed", "paused", "resumed", "started", "ended", "deleted"]),
-  text: z.string(),
-});
-export type ChangedRoutine = z.infer<typeof changedRoutine>;
 
 /** What a call did that a thread shows. Null for calls that do something else. */
 export function changeBy({ tool, output }: { tool: string; output: unknown }): Change | null {

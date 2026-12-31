@@ -1,4 +1,4 @@
-import { dayAfter, todayIn } from "../issues/filter.ts";
+import { dayAfter, todayIn } from "../days.ts";
 import { instantOf } from "../local-time.ts";
 import { clockTimes, LEAST_MINUTES, weekday } from "./routine.ts";
 import type { Repeated, StartDays, Times, Weekday, When } from "./routine.ts";

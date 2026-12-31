@@ -1,17 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
+import type { AboutSales, PauseReason, ThreadFile } from "@company/shared";
+import { MAC } from "@company/shared";
 import { actorFields, nameOf } from "../../database/actors.ts";
 import type { LookBack, Queue } from "../../platform/queue.ts";
 import { storable, storableText } from "../../platform/stored-json.ts";
 import { noteRecords } from "../agents/notes.repository.ts";
 import type { NoteKey } from "../agents/notes.repository.ts";
 import { isLeftOut, withoutNote } from "../agents/notes.rules.ts";
-import { MAC_TOOL } from "../devices/call-card.rules.ts";
-import type { SentFile } from "../files/files.rules.ts";
 import { modelColumns, threadModel, unlessModelRemoved } from "../models/picked-model.rules.ts";
 import type { ThreadModel } from "../models/picked-model.rules.ts";
-import type { About } from "../sales-activity/sales-activity.rules.ts";
+import { wordsIn } from "../search/search.rules.ts";
 import type { skillRecords } from "../skills/skills.repository.ts";
 import {
   salesOf,
@@ -20,8 +20,10 @@ import {
   workColumn,
 } from "../threads/threads.repository.ts";
 import type { WorkOn } from "../threads/threads.rules.ts";
-import { openCalls, personIn, readEvent, routineIn, wordsIn } from "./history.rules.ts";
-import type { Cost, Draft, Reason, RunEvent, Step, Summary, Waited } from "./history.rules.ts";
+import { openCalls, personIn, routineIn } from "./history.rules.ts";
+import { OPEN } from "./runs.rules.ts";
+import { readEvent } from "./runs.schemas.ts";
+import type { Cost, Draft, RunEvent, Step, Summary, Waited } from "./runs.schemas.ts";
 
 export interface RunKey {
   conversationId: string;
@@ -46,7 +48,7 @@ interface Said {
   for: string | null;
   /** The routine that caused what an agent says. */
   routineId: string | null;
-  files: Array<SentFile>;
+  files: Array<ThreadFile>;
 }
 
 /** Words for the teammates in `to`. Those of an agent name nobody. */
@@ -90,9 +92,6 @@ const WAKING = new Set<RunEvent["kind"]>(["question", "message", "note", "contin
 
 export const isWaiting = ({ status }: { status: RunStatus }, jobId: string | null) =>
   status === "queued" && jobId === null;
-
-/** What goes on, or could be continued. */
-export const OPEN: Array<RunStatus> = ["queued", "running", "paused"];
 
 /** A row of `workIn`, which has seen the newest work of its run. */
 const workFrom = ({ forId, ...work }: { forId: string; kind: string; content: unknown }) => {
@@ -200,7 +199,7 @@ export function runRecords(
       requestId: string;
       handOffs: number;
       group?: string;
-      reason?: Reason;
+      reason?: PauseReason;
       /** Started with `/` in a question. */
       skillIds?: Array<string>;
       /** The run whose work this one goes on with. It has the same skills and belongs to the same start of a routine. */
@@ -266,7 +265,7 @@ export function runRecords(
       Array<{
         id: string;
         status: RunStatus;
-        reason: Reason | null;
+        reason: PauseReason | null;
         claim: number;
         requestId: string;
         handOffs: number;
@@ -328,7 +327,7 @@ export function runRecords(
         conversationId,
         state: "allowed",
         result: { equals: Prisma.DbNull },
-        tool: { not: MAC_TOOL },
+        tool: { not: MAC },
       },
     })) > 0;
 
@@ -633,7 +632,7 @@ export function runRecords(
         question: string;
         delegateTo: string | null;
         skillIds: Array<string>;
-        files: Array<SentFile>;
+        files: Array<ThreadFile>;
         /** The ID of the words and whom they are for, when they open the thread as a note. */
         note: Pick<Note, "id" | "to"> | null;
         picked: ThreadModel;
@@ -698,7 +697,7 @@ export function runRecords(
           /** The issue that the thread is the work on, unless that is in Trash. */
           issueNumber: number | null;
           /** The same for a company or a deal. */
-          sales: About | null;
+          sales: AboutSales | null;
           agent: { id: string; name: string; face: string; kind: "private" | "public" };
         }>
       >`
@@ -747,7 +746,7 @@ export function runRecords(
           /** The key of the issue that the thread is the work on, unless that is in Trash. */
           issue: string | null;
           /** The same for a company or a deal. */
-          sales: About | null;
+          sales: AboutSales | null;
         }>
       >`
         SELECT c."agent_id" AS "id", c."agent_kind"::text AS "kind", a."name", v."instructions", v."number" AS version, v.tools, r.connected, r."for_id" AS "forId",
@@ -1098,7 +1097,7 @@ export function runRecords(
 
     /** Needs `hold`, and a paused run. */
     continue: async (
-      { conversationId, runId, claim, reason }: Claim & { reason: Reason | null },
+      { conversationId, runId, claim, reason }: Claim & { reason: PauseReason | null },
       { skillIds, ...said }: Omit<Said, "text" | "for" | "routineId"> & { text: string | null },
       group?: string,
     ) => {
@@ -1218,7 +1217,7 @@ export function runRecords(
      * the thread comes back to them. Returns `due` and changes nothing when an allowed call has to
      * run first.
      */
-    pause: async (claim: Claim, reason: Reason, isCutOff: boolean) => {
+    pause: async (claim: Claim, reason: PauseReason, isCutOff: boolean) => {
       await keepWorkspace();
       const { count } = await tx.run.updateMany({
         where: held(claim),

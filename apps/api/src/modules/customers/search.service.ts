@@ -2,8 +2,9 @@ import { withNames } from "@company/shared";
 import type { SalesKind } from "@company/shared";
 import type { Wanted } from "../../database/ranking.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
-import { LEAST_OF_BEST, snippetOf } from "../search/search.rules.ts";
+import { LEAST_OF_BEST } from "../search/search.rules.ts";
 import type { FoundSales } from "../search/search.rules.ts";
+import { snippetOf } from "../search/snippet.rules.ts";
 
 const KINDS: Array<SalesKind> = ["company", "contact", "deal"];
 

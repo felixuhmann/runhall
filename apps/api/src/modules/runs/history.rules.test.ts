@@ -1,16 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vite-plus/test";
-import {
-  contextSize,
-  reasonToPause,
-  toMessages,
-  usedBy,
-  withoutOldReasoning,
-  wordsIn,
-} from "./history.rules.ts";
-import type { RunEvent, Step } from "./history.rules.ts";
+import { wordsIn } from "../search/search.rules.ts";
+import { contextSize, usedBy } from "./context.rules.ts";
+import { reasonToPause, toMessages, withoutOldReasoning } from "./history.rules.ts";
 import { HAND_OFFS } from "./limits.rules.ts";
+import type { RunEvent, Step } from "./runs.schemas.ts";
 
 /** The model that wrote every step, unless one says otherwise. */
 const SCRIPTED = { connectionId: randomUUID(), model: "scripted" };

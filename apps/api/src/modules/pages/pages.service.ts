@@ -17,16 +17,16 @@ import type {
 } from "@company/shared";
 import type { Actor, Runtime } from "../../app/runtime.ts";
 import { authorOf, byPerson } from "../../database/actors.ts";
-import type { Signer } from "../../database/actors.ts";
-import type { Reader as ThreadReader } from "../../database/database.ts";
+import type { Signer, Reader as ThreadReader } from "../../database/actors.ts";
 import { enter, enterAs } from "../../database/gate.ts";
 import type { Entry } from "../../database/gate.ts";
 import type { Wanted } from "../../database/ranking.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
-import { snippetOf } from "../search/search.rules.ts";
-import { canManageAccess } from "../workspaces/workspaces.rules.ts";
-import { daysLeft, nextRevision } from "./pages.rules.ts";
+import { snippetOf } from "../search/snippet.rules.ts";
+import { daysLeft } from "../workspaces/trash.rules.ts";
+import { canManageAccess, nextRevision, areSameReaders } from "./pages.rules.ts";
+import type { Selected } from "./pages.rules.ts";
 
 interface Target {
   workspaceId: string;
@@ -69,11 +69,6 @@ async function livePage({ records }: Entry, pageId: string): Promise<PageRow> {
 const describePage = async (entry: Entry, actor: Reader, pageId: string) =>
   toPage(await livePage(entry, pageId), entry, actor);
 
-export interface Selected {
-  readerIds: Array<string>;
-  roleIds: Array<string>;
-}
-
 /** Null means everyone. Whoever chooses the readers stays one of them. */
 const wanted = (access: PageAccessInput, actor: Actor): Selected | null =>
   access.kind === "selected"
@@ -82,9 +77,6 @@ const wanted = (access: PageAccessInput, actor: Actor): Selected | null =>
         roleIds: [...new Set(access.roleIds)],
       }
     : null;
-
-const sameIds = (some: Array<string>, others: Array<string>) =>
-  some.length === others.length && some.every((id) => others.includes(id));
 
 export const readersOf = ({ selected }: PageRow): Selected | null =>
   selected && {
@@ -99,11 +91,6 @@ export const readerNamesOf = ({ selected }: PageRow): ReaderNames =>
         roles: selected.roles.map(({ name }) => name),
       }
     : "everyone";
-
-export const areSameReaders = (some: Selected | null, others: Selected | null) =>
-  some && others
-    ? sameIds(some.readerIds, others.readerIds) && sameIds(some.roleIds, others.roleIds)
-    : some === others;
 
 /** Needs either workspace lock, so that nobody and no role chosen here can go in between. */
 async function restrict(records: WorkspaceRecords, pageId: string, access: Selected) {

@@ -15,13 +15,9 @@ import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { differs } from "../../platform/changes.ts";
 import { Problem } from "../../platform/problem.ts";
-import {
-  alone,
-  checkOwner,
-  planCompanyChange,
-  saveCompanyChange,
-} from "../customers/customers.service.ts";
-import { plannedChange, savePlannedChange } from "../issues/issues.service.ts";
+import { planCompanyChange, saveCompanyChange } from "../customers/companies.service.ts";
+import { alone, checkOwner } from "../customers/customers.service.ts";
+import { plannedChange, savePlannedChange } from "../issues/change.service.ts";
 import type { IssueRow } from "../issues/issues.service.ts";
 import { createWithHome } from "../projects/projects.service.ts";
 import type { DealEvent, DealRow, DealValues } from "./deals.schemas.ts";

@@ -38,9 +38,9 @@ import {
   readPhone,
   readUrl,
   readYesNo,
-  sayDay,
   typesFor,
 } from "./cells.rules.ts";
+import { sayDay } from "./sales-import.text.ts";
 
 /** What an import can give one that has nothing there. All of them are empty without it. */
 interface Values {

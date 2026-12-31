@@ -1,4 +1,6 @@
 import type { SalesMatch } from "@company/shared";
+import type { RunEvent } from "../runs/runs.schemas.ts";
+import { replyOf } from "../runs/timeline.rules.ts";
 
 /** A company, a contact or a deal that was found, and how well it fits. */
 export type FoundSales = SalesMatch & { fit: number };
@@ -57,64 +59,46 @@ export function termsOf(query: string): { terms: Array<Term>; said: string } {
   return { terms, said: said.join(" ") };
 }
 
-export type Snippet = Array<{ text: string; hit: boolean }>;
-
-/** Without the Markdown of links, headings, bold text, code and tables. */
-const plain = (markdown: string) =>
-  markdown
-    .replaceAll(/!?\[([^\][\n]*)\]\([^()\s]*\)/gu, "$1")
-    .replaceAll(
-      /^#{1,6} |^\|[\s|:-]+\|$|\*\*|`|<(?:page|issue|company|contact|deal):[^>\n]*>/gmu,
-      "",
-    )
-    .replaceAll(/\s+/gu, " ")
-    .trim();
-
-/** How much before the first hit is shown. */
-const BEFORE = 60;
-
-/** For a regular expression that finds the text as it is written. */
-export const literal = (text: string) => text.replaceAll(/[$()*+.?[\\\]^{|}]/gu, String.raw`\$&`);
-
-/** The part of a passage with the most of the found words, which are marked in it. */
-export function snippetOf(passage: string, found: Array<string>, length: number): Snippet {
-  const text = plain(passage);
-  const words = found
-    .flatMap((word) => /[\p{L}\p{N}](?:.*[\p{L}\p{N}])?/su.exec(word)?.[0] ?? [])
-    .toSorted((a, b) => b.length - a.length)
-    .map(literal);
-  const hits =
-    words.length === 0
-      ? []
-      : [
-          ...text.matchAll(
-            new RegExp(`(?<![\\p{L}\\p{N}])(?:${words.join("|")})(?![\\p{L}\\p{N}])`, "giu"),
-          ),
-        ].map(({ index, 0: hit }) => ({ start: index, end: index + hit.length, hit }));
-  const countFrom = (start: number) =>
-    new Set(
-      hits
-        .filter((it) => it.start >= start && it.end <= start + length - BEFORE)
-        .map(({ hit }) => hit.toLowerCase()),
-    ).size;
-  let best = { start: 0, count: 0 };
-  for (const { start } of hits) {
-    const count = countFrom(start);
-    if (count > best.count) {
-      best = { start, count };
+/**
+ * What people and agents wrote, for the search and for agents that read a thread. Never what a tool
+ * was asked or answered: that would find every page an agent ever read, and what it noted about a
+ * person. A report stands in the thread it comes from.
+ */
+export function wordsIn({ kind, content }: RunEvent): string {
+  switch (kind) {
+    case "task":
+      return `${content.title}\n\n${content.text}`;
+    case "step":
+      return replyOf(content.messages).text;
+    case "question":
+    case "message":
+    case "note":
+    case "stopped":
+    case "copied":
+      return content.text;
+    case "continued":
+      return content.text ?? "";
+    case "decided": {
+      const { decision } = content;
+      return decision.kind === "answer"
+        ? decision.answers.map(({ question, text }) => `${question}\n${text}`).join("\n\n")
+        : decision.kind === "decline"
+          ? (decision.reason ?? "")
+          : "";
     }
+    // Each run repeats the instruction.
+    case "routine":
+    case "sent":
+    case "result":
+    case "made":
+    case "closed":
+    case "results":
+    case "summary":
+    case "learned":
+    case "undone":
+    case "waited":
+    case "spent":
+    case "company":
+      return "";
   }
-  // Both ends stand between two words.
-  const early = Math.max(0, Math.min(best.start - BEFORE, text.length - length));
-  const start = early === 0 ? 0 : Math.min(text.indexOf(" ", early) + 1, best.start);
-  const late = start + length;
-  const end = late >= text.length ? text.length : Math.max(text.lastIndexOf(" ", late), start);
-  const segments: Snippet = [];
-  let at = start;
-  for (const hit of hits.filter((it) => it.start >= start && it.end <= end)) {
-    segments.push({ text: text.slice(at, hit.start), hit: false }, { text: hit.hit, hit: true });
-    at = hit.end;
-  }
-  segments.push({ text: text.slice(at, end), hit: false });
-  return segments.filter((segment) => segment.text !== "");
 }

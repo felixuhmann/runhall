@@ -1,12 +1,13 @@
 import { expect, it } from "vite-plus/test";
-import { followUpsIn } from "../issues/filter.ts";
-import type { IssueSummary } from "../issues/issue.ts";
-import { dealState } from "./closing.ts";
-import { changeSalesSettingsInput, createDealInput, formatValue } from "./deal.ts";
+import { followUpsIn } from "../issues/order.ts";
+import type { IssueSummary } from "../issues/status.ts";
+import { changeSalesSettingsInput, createDealInput } from "./deal.ts";
 import type { DealSummary } from "./deal.ts";
 import { dealHasWords, dealsByStage, dealsInOrder, noDealFilter, sumOfDeals } from "./filter.ts";
 import type { DealFilter, DealOrder } from "./filter.ts";
+import { formatValue } from "./money.ts";
 import { renewalName, renewalOf, toRenew } from "./renewal.ts";
+import { dealState } from "./state.ts";
 
 const [jay, mira] = ["jay", "mira"];
 const [lead, proposal] = [

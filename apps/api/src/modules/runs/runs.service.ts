@@ -1,36 +1,34 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { MAC, modelKey } from "@company/shared";
-import type { ThreadModel } from "@company/shared";
+import type { PauseReason, ThreadModel } from "@company/shared";
 import type { Runtime } from "../../app/runtime.ts";
-import type { Reader } from "../../database/database.ts";
+import type { Reader } from "../../database/actors.ts";
 import { enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { logFailure } from "../../platform/failure-log.ts";
 import { isProblem } from "../../platform/problem.ts";
-import type { Delivery, Listener } from "../../platform/queue.ts";
+import type { Delivery } from "../../platform/queue.ts";
 import { newestShown, withoutNote } from "../agents/notes.rules.ts";
 import { withNote } from "../agents/notes.text.ts";
 import { sendTo } from "../computers/computer.client.ts";
-import type { Address } from "../computers/computer.client.ts";
-import { checkHandBack } from "../computers/desktop.service.ts";
-import { serverAccess } from "../connections/connections.service.ts";
-import { toolsAtStart } from "../connections/tools/connected-tools.ts";
+import type { Address } from "../computers/computers.schemas.ts";
+import { serverAccess } from "../connections/access.service.ts";
+import { toolsAtStart } from "../connections/connected-tools.service.ts";
 import { dropAllowed, settleMacCalls } from "../devices/calls.service.ts";
-import { isOnDevice } from "../devices/turns.schemas.ts";
+import { isOnDevice } from "../devices/devices.rules.ts";
 import { ASIDE, deviceTurns } from "../devices/turns.service.ts";
 import type { Session } from "../devices/turns.service.ts";
-import { lookBack } from "../learning/look-back.service.ts";
-import { findPlace } from "../models/models.service.ts";
+import { findPlace } from "../models/open-model.service.ts";
+import { requestModel, TICK_MS } from "../models/request.client.ts";
+import type { Spent } from "../models/request.client.ts";
 import { skillNotes } from "../skills/loaded-skill.text.ts";
 import { messagesWithin } from "../threads/sharing.rules.ts";
 import { settingOf, toolsFor } from "../tools/registry.ts";
 import { placeOf, settleCalls } from "./calls.service.ts";
 import { findOlder, SUMMARY_INSTRUCTIONS, summaryPrompt } from "./compaction.text.ts";
+import { contextSize, hasNewSummary } from "./context.rules.ts";
 import {
-  namedIn,
-  contextSize,
   hasMacCalls,
-  hasNewSummary,
   isWaitingForPerson,
   LAST_STEP,
   reasonToPause,
@@ -38,16 +36,13 @@ import {
   stepsSinceContinue,
   withoutOldReasoning,
 } from "./history.rules.ts";
-import type { Draft, Reason } from "./history.rules.ts";
-import { instructionsFor, requestModel, TICK_MS } from "./instructions.text.ts";
-import type { Spent } from "./instructions.text.ts";
-import { CONTEXT_SHARE, LONGEST_WAIT_MS, LOOK_BACKS_AT_ONCE } from "./limits.rules.ts";
+import { instructionsFor } from "./instructions.text.ts";
+import { CONTEXT_SHARE, LONGEST_WAIT_MS } from "./limits.rules.ts";
 import { newPictures, pictureFor } from "./pictures.service.ts";
 import type { Claim } from "./runs.repository.ts";
-import { deliver, transition } from "./tasks.service.ts";
-
-/** How many runs one worker process takes on. They mostly wait for models. */
-const CONCURRENCY = 20;
+import { namedIn } from "./runs.schemas.ts";
+import type { Draft } from "./runs.schemas.ts";
+import { transition } from "./tasks.service.ts";
 
 /**
  * Every transaction enters as whoever reads in the thread. With a private agent that is its
@@ -81,7 +76,7 @@ interface Work {
  * reason only for the latter. Returns true when the run goes on, because an allowed call has to run first
  * or the person tried again meanwhile.
  */
-async function pause(work: Work, reason: Reason | null, isCutOff = false) {
+async function pause(work: Work, reason: PauseReason | null, isCutOff = false) {
   const { runtime, job, reader, claim } = work;
   return enterAs(runtime.database, job.workspaceId, reader, async ({ records }) => {
     await records.turns.holdTree(job.conversationId);
@@ -285,7 +280,7 @@ async function nextRequest(work: Work): Promise<boolean> {
   }
 
   const tools = connected.tools.filter(
-    (tool) => settingOf(last.allowed.saved.rules, tool.alias)?.rule !== "off",
+    (tool) => settingOf(runtime.tools, last.allowed.saved.rules, tool.alias)?.rule !== "off",
   );
   const active = new Set(tools.map((tool) => tool.serverId));
   const serverSkills = connected.skills.filter((skill) => active.has(skill.serverId));
@@ -308,7 +303,8 @@ async function nextRequest(work: Work): Promise<boolean> {
   }
   const kept = withoutOldReasoning(saved, { runId, model: ask.picked });
   const { contextWindow } = ask;
-  const canReadOn = settingOf(last.allowed.saved.rules, "read_thread")?.rule !== "off";
+  const canReadOn =
+    settingOf(runtime.tools, last.allowed.saved.rules, "read_thread")?.rule !== "off";
   const inOrder = (rows: typeof kept) =>
     messagesWithin(rows, last.names, thread.shared, {
       contextWindow,
@@ -520,7 +516,7 @@ async function nextRequest(work: Work): Promise<boolean> {
 }
 
 /** Returns false when another worker has to try again. */
-async function workOnRun(runtime: Runtime, job: Delivery, signal: AbortSignal) {
+export async function workOnRun(runtime: Runtime, job: Delivery, signal: AbortSignal) {
   try {
     const reader = await runtime.database.threadReader(job.workspaceId, job.conversationId);
     const claim =
@@ -574,36 +570,4 @@ async function workOnRun(runtime: Runtime, job: Delivery, signal: AbortSignal) {
     logFailure("Working on a run failed", error);
     return false;
   }
-}
-
-/** What a thread needs beside its runs. Nothing is left to do once the thread is gone. */
-async function unlessGone(work: Promise<void>, failure: string) {
-  try {
-    await work;
-  } catch (error) {
-    if (!isProblem(error) || error.code !== "not_found") {
-      logFailure(failure, error);
-      // oxlint-disable-next-line preserve-caught-error -- pg-boss stores every cause, which can quote a thread
-      throw new Error("Failed");
-    }
-  }
-}
-
-export async function workOnRuns(runtime: Runtime, listener: Listener) {
-  await runtime.database.queue.ready();
-  await listener.runs(CONCURRENCY, async (job, signal) => {
-    if (!(await workOnRun(runtime, job, signal))) {
-      // pg-boss stores what it catches with every cause, and those can quote a page.
-      throw new Error("Failed");
-    }
-  });
-  await listener.threads((job) =>
-    unlessGone(
-      job.kind === "hand_back" ? checkHandBack(runtime, job) : deliver(runtime, job),
-      "Delivering a thread update failed",
-    ),
-  );
-  await listener.lookBacks(LOOK_BACKS_AT_ONCE, (job, signal) =>
-    unlessGone(lookBack(runtime, job, signal), "Looking back failed"),
-  );
 }

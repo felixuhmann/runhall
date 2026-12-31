@@ -1,23 +1,5 @@
 import { z } from "zod";
-
-const id = z.uuid().toLowerCase();
-
-/** Bytes of one file, uploaded or attached by an agent. */
-export const FILE_SIZE_LIMIT = 25_000_000;
-/** Files that one message can bring. */
-export const FILE_LIMIT = 10;
-
-/** The files that go with a message, uploaded before. */
-export const sentFileIds = z
-  .array(id)
-  .overwrite((ids) => [...new Set(ids)])
-  .max(FILE_LIMIT);
-
-/** `name` is the one it has in its thread, where no two files share one. */
-export const threadFile = z.object({ id, name: z.string(), size: z.int() });
-
-/** The header that carries the name of an uploaded file, percent-encoded. */
-export const FILE_NAME_HEADER = "x-file-name";
+import { id } from "../primitives.ts";
 
 /** Why a computer did not wake up. */
 const wakeProblem = z.enum([
@@ -46,7 +28,6 @@ export const computer = z.discriminatedUnion("state", [
   z.object({ state: z.literal("lost") }),
 ]);
 
-export type ThreadFile = z.infer<typeof threadFile>;
 export type WakeProblem = z.infer<typeof wakeProblem>;
 export type ComputerProblem = z.infer<typeof computerProblem>;
 export type Computer = z.infer<typeof computer>;

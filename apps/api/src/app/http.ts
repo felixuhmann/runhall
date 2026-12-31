@@ -12,9 +12,10 @@ import type { RunnerFiles } from "../modules/devices/devices.service.ts";
 import { deviceSockets } from "../modules/devices/sockets.routes.ts";
 import { onError } from "../platform/http/errors.ts";
 import { Problem } from "../platform/problem.ts";
+import { closeRuntime, createRuntime } from "./create-runtime.ts";
+import type { RuntimeOptions } from "./create-runtime.ts";
 import { registerRoutes } from "./routes.ts";
-import { closeRuntime, createRuntime } from "./runtime.ts";
-import type { Actor, RuntimeOptions } from "./runtime.ts";
+import type { Actor } from "./runtime.ts";
 
 export interface AppEnv {
   Bindings: HttpBindings;

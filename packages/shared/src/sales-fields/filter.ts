@@ -1,6 +1,6 @@
 import { z } from "zod";
+import { id } from "../primitives.ts";
 import { hasWords } from "../text.ts";
-import { uuid as id } from "../threads/conversation.ts";
 import { fieldValue } from "./field.ts";
 import type { FieldValues, SalesField } from "./field.ts";
 

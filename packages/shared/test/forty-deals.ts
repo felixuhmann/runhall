@@ -1,7 +1,6 @@
-import type { LostReason } from "../src/deals/closing.ts";
 import type { DealSummary } from "../src/deals/deal.ts";
+import type { LostReason, DealSource } from "../src/deals/state.ts";
 import { monthAfter } from "../src/period.ts";
-import type { DealSource } from "../src/sales-activity/activity.ts";
 
 /**
  * Forty deals for the tests of Reports. Every number below them was counted by hand and is no

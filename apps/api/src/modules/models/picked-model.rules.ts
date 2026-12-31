@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { deviceModelOf } from "../devices/turns.schemas.ts";
+import { deviceModelOf } from "../devices/devices.rules.ts";
 
 export interface PickedModel {
   connectionId: string;

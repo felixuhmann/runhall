@@ -5,19 +5,12 @@ import { deviceLookups } from "../modules/devices/devices.repository.ts";
 import { routineReader, threadReader } from "../modules/threads/readers.repository.ts";
 import { openQueue } from "../platform/queue.ts";
 import type { DraftJob } from "../platform/queue.ts";
+import type { Reader } from "./actors.ts";
 import { vector } from "./ranking.ts";
 import { workspaceRecords } from "./records.ts";
 import type { WorkspaceRecords } from "./records.ts";
 
 export type Database = ReturnType<typeof openDatabase>;
-
-/**
- * Whose access a thread works with: its person's, or its public agent's own. `signsAs` is the
- * private agent that works for the person. A public agent signs as itself.
- */
-export type Reader =
-  | { userId: string; signsAs?: string }
-  | { agentId: string; privateTo: string | null };
 
 export function openDatabase(url: string, onQueueError: (error: Error) => void) {
   const db = connect(url);

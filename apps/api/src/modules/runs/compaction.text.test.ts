@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { findOlder, summaryMessage, summaryPrompt } from "./compaction.text.ts";
-import type { Placed } from "./compaction.text.ts";
+import type { Placed } from "./context.rules.ts";
 
 const said = (position: number, content: string): Placed => ({ role: "user", content, position });
 /** A step that found this. */

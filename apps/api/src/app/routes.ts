@@ -21,22 +21,19 @@ import {
   signUpInvited,
 } from "../modules/accounts/joining.service.ts";
 import {
-  createAgent,
   deleteAgent,
   listAgents,
-  listAgentVersions,
   readAgent,
   readAgentChanges,
-  restoreAgent,
   setAgentRoles,
-  setAgentTools,
   setLearns,
-  saveAgent,
   shareAgent,
   stopSharingAgent,
   updateAgent,
 } from "../modules/agents/agents.service.ts";
+import { createAgent, setAgentTools, saveAgent } from "../modules/agents/change.service.ts";
 import { readNote, saveNote } from "../modules/agents/notes.service.ts";
+import { listAgentVersions, restoreAgent } from "../modules/agents/versions.service.ts";
 import {
   readComputer,
   resetComputer,
@@ -55,20 +52,24 @@ import {
 import { callbackPath } from "../modules/connections/oauth.client.ts";
 import {
   changeCompany,
-  changeContact,
   createCompany,
+  listCompanies,
+  readCompany,
+} from "../modules/customers/companies.service.ts";
+import {
+  changeContact,
   createContact,
   deleteContact,
-  listCompanies,
   listContacts,
-  listTrashedCustomers,
-  readCompany,
   readContact,
+} from "../modules/customers/contacts.service.ts";
+import { mergeCompanies, mergeContacts, previewMerge } from "../modules/customers/merge.service.ts";
+import {
+  listTrashedCustomers,
   restoreCompany,
   restoreContact,
   trashCustomer,
-} from "../modules/customers/customers.service.ts";
-import { mergeCompanies, mergeContacts, previewMerge } from "../modules/customers/merge.service.ts";
+} from "../modules/customers/trash.service.ts";
 import { closeDeal, renewDeal } from "../modules/deals/closing.service.ts";
 import {
   changeDeal,
@@ -93,19 +94,18 @@ import { readPlanUsage } from "../modules/devices/plan-usage.service.ts";
 import type { deviceSockets } from "../modules/devices/sockets.routes.ts";
 import { downloadFile, uploadFile } from "../modules/files/files.service.ts";
 import { markRead, readInbox, readRequest } from "../modules/inbox/inbox.service.ts";
+import { saveIssueText } from "../modules/issues/change.service.ts";
 import {
   deleteComment,
   editComment,
   followIssue,
   readIssueNews,
 } from "../modules/issues/comments.service.ts";
+import { createIssue } from "../modules/issues/create.service.ts";
 import {
-  createIssue,
-  listIssues,
   listTrashedIssues,
   readIssue,
   restoreIssue,
-  saveIssueText,
   trashIssue,
 } from "../modules/issues/issues.service.ts";
 import {
@@ -114,6 +114,7 @@ import {
   listLabels,
   renameLabel,
 } from "../modules/issues/labels.service.ts";
+import { listIssues } from "../modules/issues/list.service.ts";
 import { changeIssue, createComment } from "../modules/issues/work.service.ts";
 import {
   answerDraft,
@@ -138,6 +139,7 @@ import {
   saveConnection,
   setBudget,
 } from "../modules/models/models.service.ts";
+import { readBudget, setPersonBudget } from "../modules/models/person-budgets.service.ts";
 import { readOwnUsage, readSpending } from "../modules/models/spending.service.ts";
 import {
   createPage,
@@ -154,8 +156,8 @@ import {
   trashPage,
 } from "../modules/pages/pages.service.ts";
 import { complete, rewrite } from "../modules/pages/writing.service.ts";
+import { changeProject } from "../modules/projects/change.service.ts";
 import {
-  changeProject,
   createProject,
   listObjectives,
   listProjects,
@@ -175,12 +177,8 @@ import {
   readRoutine,
   startRoutine,
 } from "../modules/routines/routines.service.ts";
-import {
-  allowInRoutine,
-  askAgain,
-  decide,
-  readRequestContent,
-} from "../modules/runs/requests.service.ts";
+import { allowInRoutine, askAgain, decide } from "../modules/runs/decide.service.ts";
+import { readRequestContent } from "../modules/runs/requests.service.ts";
 import {
   changeActivity,
   deleteActivity,
@@ -198,29 +196,30 @@ import {
   undoImport,
 } from "../modules/sales-import/sales-import.service.ts";
 import { search } from "../modules/search/search.service.ts";
+import { copySkill, createSkill, saveSkill } from "../modules/skills/change.service.ts";
+import { installSkills, previewSkills } from "../modules/skills/install.service.ts";
 import { listPlugins, removePlugin } from "../modules/skills/plugins.service.ts";
 import {
-  applySkillUpdate,
   archiveSkill,
-  checkSkill,
-  copySkill,
-  createSkill,
-  installSkills,
   listAllSkills,
-  listSkillVersions,
   makeTeamSkill,
-  previewSkills,
   readSkill,
-  readSkillFile,
-  readSkillUpdate,
-  readSkillVersion,
-  restoreSkill,
-  saveSkill,
   setSkillForAll,
   switchSkillOf,
   unarchiveSkill,
-  zipSkill,
 } from "../modules/skills/skills.service.ts";
+import {
+  applySkillUpdate,
+  checkSkill,
+  readSkillUpdate,
+} from "../modules/skills/updates.service.ts";
+import {
+  listSkillVersions,
+  readSkillFile,
+  readSkillVersion,
+  restoreSkill,
+  zipSkill,
+} from "../modules/skills/versions.service.ts";
 import {
   ask,
   followConversation,
@@ -246,12 +245,10 @@ import {
   changeRole,
   invite,
   listPeople,
-  readBudget,
   removeMember,
   resendInvitation,
   revokeInvitation,
   sendPasswordReset,
-  setPersonBudget,
   transferOwnership,
 } from "../modules/workspaces/people.service.ts";
 import { deleteReadRole, saveReadRole } from "../modules/workspaces/read-roles.service.ts";

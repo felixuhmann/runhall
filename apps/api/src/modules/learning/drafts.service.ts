@@ -5,13 +5,11 @@ import type { ModelMessage, Tool } from "ai";
 import type { Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
-import { logFailure } from "../../platform/failure-log.ts";
-import { isProblem } from "../../platform/problem.ts";
-import type { DraftJob, Listener } from "../../platform/queue.ts";
+import type { DraftJob } from "../../platform/queue.ts";
 import { ASIDE, deviceTurns } from "../devices/turns.service.ts";
-import { findPlace } from "../models/models.service.ts";
+import { findPlace } from "../models/open-model.service.ts";
+import { requestModel, TICK_MS } from "../models/request.client.ts";
 import { openCalls } from "../runs/history.rules.ts";
-import { requestModel, TICK_MS } from "../runs/instructions.text.ts";
 import { LONGEST_WAIT_MS } from "../runs/limits.rules.ts";
 import {
   DRAFT_INSTRUCTIONS,
@@ -21,8 +19,6 @@ import {
   readDraft,
 } from "./drafts.text.ts";
 import type { Failure } from "./drafts.text.ts";
-
-const CONCURRENCY = 5;
 
 /** What comes back is checked again, because the SDK passes on a call that does not fit. */
 const saves: Tool = tool({
@@ -36,7 +32,7 @@ const tools = { [DRAFT_TOOL]: saves };
  * gone. A worker that takes the job over asks again, and only one of them can save. On a device it is a
  * session of its own, beside whatever the thread does there.
  */
-async function writeDraft(runtime: Runtime, job: DraftJob, signal: AbortSignal) {
+export async function writeDraft(runtime: Runtime, job: DraftJob, signal: AbortSignal) {
   const { workspaceId, userId, recordingId, attempt } = job;
   const inWorkspace = <T>(work: (records: WorkspaceRecords) => Promise<T>) =>
     enter(runtime.database, { workspaceId, userId, lock: "shared" }, ({ records }) =>
@@ -161,21 +157,3 @@ async function writeDraft(runtime: Runtime, job: DraftJob, signal: AbortSignal) 
     }
   }
 }
-
-export const workOnDrafts = (runtime: Runtime, listener: Listener) =>
-  listener.drafts(CONCURRENCY, async (job, signal) => {
-    try {
-      await writeDraft(runtime, job, signal);
-      // A worker that has to stop gives the job to another one, which goes on with this attempt.
-      if (!signal.aborted) {
-        await runtime.database.endDraftAttempt(job);
-      }
-    } catch (error) {
-      // Its person has left, and the recording went with them.
-      if (!isProblem(error) || error.code !== "not_found") {
-        logFailure("Writing a draft failed", error);
-        // oxlint-disable-next-line preserve-caught-error -- pg-boss stores every cause, which can quote a recording
-        throw new Error("Failed");
-      }
-    }
-  });

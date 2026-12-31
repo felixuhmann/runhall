@@ -13,7 +13,7 @@ import {
   docker as dockerApi,
   placesIn,
 } from "../../../packages/computer/test/harness.ts";
-import { createRuntime } from "../src/app/runtime.ts";
+import { createRuntime } from "../src/app/create-runtime.ts";
 import { screenServer } from "../src/app/sockets.ts";
 import { computerOptions, removeLeftovers } from "../src/modules/computers/host.service.ts";
 import { dockerClient } from "../src/platform/docker.ts";

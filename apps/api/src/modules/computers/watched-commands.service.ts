@@ -1,11 +1,18 @@
+import { createHash } from "node:crypto";
 import { commandOutput, problemStatus } from "@company/computer";
 import type { CommandNow } from "@company/shared";
+import { z } from "zod";
 import type { Actor, Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
+import { keepFile } from "../files/files.service.ts";
+import type { Bringing, Dispatch, RunContext } from "../tools/tool.ts";
 import { isNobody, isRefused, oldestCommand, pathOf, sendTo } from "./computer.client.ts";
-import { destination, outcomeOf, plain, readCommandId, runInput, TAIL } from "./receipts.text.ts";
+import { destination, readCommandId, runInput } from "./computers.schemas.ts";
+import { hostOf } from "./host.service.ts";
+import type { AgentThread, Host } from "./host.service.ts";
+import { outcomeOf, plain, TAIL } from "./receipts.text.ts";
 
 /** A command that this thread sent, by the name that the model gave it, and where it went. */
 export async function findCommand({ runs }: WorkspaceRecords, conversationId: string, id: string) {
@@ -86,3 +93,66 @@ export const readCommand = (runtime: Runtime, actor: Actor, target: Target) =>
 
 export const stopCommand = (runtime: Runtime, actor: Actor, target: Target) =>
   ask(runtime, actor, target, true);
+
+export const onComputer = ({ runtime }: RunContext) => hostOf(runtime) !== null;
+
+/** For a call of a tool offered on this computer. */
+export function placeIn({ runtime, reader, job, agentId }: RunContext): {
+  host: Host;
+  thread: AgentThread;
+} {
+  const host = hostOf(runtime);
+  if (!host) {
+    throw new Error("Only a server with computers has these tools");
+  }
+  const { workspaceId, conversationId } = job;
+  return { host, thread: { workspaceId, conversationId, agentId, reader } };
+}
+
+/** Repeating the call uses the same file and no second one. `parts` tell several of a call apart. */
+export function fileIdOf(
+  { job, step, call }: Pick<Dispatch, "job" | "step" | "call">,
+  ...parts: Array<number>
+): string {
+  const hash = createHash("sha256")
+    .update([job.conversationId, step, call, ...parts].join(" "))
+    .digest("hex");
+  return z
+    .uuid()
+    .parse(
+      [
+        hash.slice(0, 8),
+        hash.slice(8, 12),
+        "8" + hash.slice(13, 16),
+        "8" + hash.slice(17, 20),
+        hash.slice(20, 32),
+      ].join("-"),
+    );
+}
+
+/**
+ * Keeps the files of each message that this call sends to other agents, or says which one is missing.
+ * The call finds them by `fileIdOf` with the place of the message and that of the file in it.
+ */
+export async function bringFiles(
+  context: Bringing,
+  messages: Array<Array<string>>,
+): Promise<string | null> {
+  const wanted = messages.flatMap((paths, message) =>
+    paths.map((path, index) => ({ id: fileIdOf(context, message, index), path })),
+  );
+  if (wanted.length === 0) {
+    return null;
+  }
+  if (!hostOf(context.runtime)) {
+    return "You have no computer, so you have no files to send. Nothing was sent.";
+  }
+  const { host, thread } = placeIn(context);
+  for (const file of wanted) {
+    const refused = await keepFile(host, thread, file, context.signal);
+    if (refused !== null) {
+      return `${file.path}: ${refused} Nothing was sent.`;
+    }
+  }
+  return null;
+}

@@ -2,7 +2,8 @@ import type { ReaderNames } from "@company/shared";
 import { z } from "zod";
 import { CLEARED } from "../../agents/notes.rules.ts";
 import { editNote } from "../../agents/notes.service.ts";
-import type { Written } from "../../tools/results.text.ts";
+import type { Plan } from "../../runs/approvals.rules.ts";
+import { refused } from "../../tools/plan.ts";
 import { works, writes } from "../../tools/tool.ts";
 import type { Call, Outcome } from "../../tools/tool.ts";
 import {
@@ -13,14 +14,14 @@ import {
   savePlannedPage,
   writePage,
 } from "../agent-pages.service.ts";
-import type { Plan, Writer } from "../agent-pages.service.ts";
+import type { Writer } from "../agent-pages.service.ts";
+import type { Written } from "../pages.schemas.ts";
 import { readerNamesOf } from "../pages.service.ts";
 
 const edits = z.array(z.object({ old: z.string(), new: z.string() })).min(1);
 
 const writerOf = ({ agentId, reader, run }: Call): Writer => ({ agentId, reader, runId: run.id });
 
-const refused = (why: string) => `${why} Nothing was saved.`;
 const outcomeOf = (written: Written): Outcome => ({
   output: written,
   isDone: written.page !== null,

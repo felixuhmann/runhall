@@ -3,8 +3,9 @@ import type { Transaction } from "@company/db";
 import { namesOf } from "../../database/actors.ts";
 import type { Signer } from "../../database/actors.ts";
 import { fieldsOf } from "../sales-fields/sales-fields.repository.ts";
-import { contactEvent, customersIn, ownersIn, toContactActivity } from "./activity.rules.ts";
-import type { ContactEvent, ContactRow, ContactValues } from "./activity.rules.ts";
+import { toContactActivity } from "./activity.rules.ts";
+import { contactEvent, customersIn, ownersIn } from "./activity.schemas.ts";
+import type { ContactEvent, ContactRow, ContactValues } from "./activity.schemas.ts";
 import {
   customerNames,
   historyOf,

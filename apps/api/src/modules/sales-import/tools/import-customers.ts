@@ -12,17 +12,17 @@ import {
 import type { SalesField } from "@company/shared";
 import { z } from "zod";
 import { isProblem } from "../../../platform/problem.ts";
-import type { ImportedSales } from "../../customers/customers.text.ts";
-import { stageCalled } from "../../deals/tools/change-deal.ts";
-import { ended, listOf, noneCalled } from "../../issues/filter-by-name.rules.ts";
-import { prepared, workOf, writes } from "../../tools/tool.ts";
+import { stageCalled } from "../../deals/by-name.service.ts";
+import { prepared, unchanged } from "../../tools/plan.ts";
+import { workOf, writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
+import { ended, listOf, noneCalled } from "../../tools/wording.text.ts";
 import { roleOf } from "../../workspaces/workspaces.rules.ts";
 import { guessTargets } from "../cells.rules.ts";
+import type { ImportedSales } from "../sales-import.schemas.ts";
 import { describeImport, planOf, savePlan, tableIn } from "../sales-import.service.ts";
 import { countOf, importInWords, previewInWords } from "../sales-import.text.ts";
 
-const refused = (why: string) => `${why} Nothing was changed.`;
 const ofFile = {
   file: z.string(),
   kind: salesKind,
@@ -89,7 +89,7 @@ async function planFile(call: Call, action: OfFile): Promise<Approvable | string
   const given = action.file.split("/").at(-1) ?? "";
   const file = files.findLast(({ name }) => isSame(name, given));
   if (!file) {
-    return refused(
+    return unchanged(
       noneCalled(
         action.file,
         ["file", "files in this thread"],
@@ -102,7 +102,7 @@ async function planFile(call: Call, action: OfFile): Promise<Approvable | string
   for (const { inFile, stage } of action.stages ?? []) {
     const found = stageCalled(stages, stage);
     if (typeof found === "string") {
-      return refused(found);
+      return unchanged(found);
     }
     chosen[inFile.trim().toLowerCase()] = found.id;
   }
@@ -110,7 +110,7 @@ async function planFile(call: Call, action: OfFile): Promise<Approvable | string
     const table = await tableIn(records, file.id);
     const columns = columnsOf(action, table.header, fields);
     if (typeof columns === "string") {
-      return refused(columns);
+      return unchanged(columns);
     }
     const plan = await planOf(records, table, { kind, columns, stages: chosen });
     const preview = { file: table.file, ...plan.preview };
@@ -121,7 +121,7 @@ async function planFile(call: Call, action: OfFile): Promise<Approvable | string
     const member = await records.member((await workOf(call)).personId);
     const canAddFields = workspace && member && can(roleOf(workspace, member), "workspace.edit");
     if (plan.fields.length > 0 && !canAddFields) {
-      return refused(
+      return unchanged(
         "Only the owner and admins can add fields, and you work for neither here. Leave these columns out, or ask one of them.",
       );
     }
@@ -149,7 +149,7 @@ async function planFile(call: Call, action: OfFile): Promise<Approvable | string
     if (!isProblem(error)) {
       throw error;
     }
-    return refused(
+    return unchanged(
       error.detail ??
         (error.code === "invalid"
           ? "Two columns cannot make the same new field, and the values of a column have to fit the type of a new field. Look at the file first."
@@ -166,12 +166,12 @@ async function planUndo(call: Call, given: string): Promise<Approvable | string>
   const found = all.find((it) => it.id === id);
   if (!found) {
     const names = all.map(({ file, id: importId }) => `${file} (${importId})`);
-    return refused(
+    return unchanged(
       `There is no import “${given}”. ${names.length > 0 ? `Those of the last ${IMPORT_DAYS} days are ${listOf(names)}.` : `Nobody imported anything in the last ${IMPORT_DAYS} days.`}`,
     );
   }
   if (found.undoneAt) {
-    return refused(`The import of ${found.file} was undone already.`);
+    return unchanged(`The import of ${found.file} was undone already.`);
   }
   const { changed, fields } = await describeImport(records, found.id);
   const fieldNames = (stays: boolean) =>
@@ -229,7 +229,7 @@ export const salesImportTools = {
       action.what === "import" && action.columns?.some(({ newField }) => newField !== undefined)
         ? {
             tool: "change_sales_settings",
-            refusal: refused(
+            refusal: unchanged(
               "“Change the settings of Sales” is switched off for you, so you cannot add fields. Leave out the columns with newField, or ask the owner or an admin to add these fields first.",
             ),
           }

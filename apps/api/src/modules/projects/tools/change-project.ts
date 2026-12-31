@@ -1,89 +1,43 @@
 import { randomUUID } from "node:crypto";
 import {
-  NO_CUSTOMER,
   changeObjectiveInput,
   changeProjectInput,
   createProjectInput,
   healthName,
-  leadName,
-  noLead,
   postUpdateInput,
   projectKind,
   projectStatus,
-  projectStatusName,
   SEARCH_LIMIT,
   uuid,
   workHealth,
 } from "@company/shared";
-import type {
-  ChangeObjectiveInput,
-  ChangeProjectInput,
-  CustomerName,
-  ProjectKind,
-} from "@company/shared";
+import type { CustomerName, ProjectKind } from "@company/shared";
 import { z } from "zod";
-import type { Signer } from "../../../database/actors.ts";
-import { enterAs } from "../../../database/gate.ts";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { isProblem } from "../../../platform/problem.ts";
-import {
-  ended,
-  filterOfCustomers,
-  noCustomerCalled,
-  noProjectCalled,
-} from "../../issues/filter-by-name.rules.ts";
-import { problemsIn } from "../../pages/agent-pages.service.ts";
-import { memberCalled } from "../../runs/tools/ask-person.ts";
+import { filterOfCustomers, noCustomerCalled } from "../../customers/by-name.rules.ts";
 import { wantedBy } from "../../search/passages.service.ts";
-import { LINKED_ALREADY, linkFields } from "../../tools/links.ts";
-import { NOT_FOUND } from "../../tools/results.text.ts";
-import { prepared, reads, writes } from "../../tools/tool.ts";
-import type { Approvable, Call, Outcome } from "../../tools/tool.ts";
-import { countProject, countProjects } from "../projects.rules.ts";
-import type { ProjectEvent, ProjectRow, ProjectValues } from "../projects.rules.ts";
+import { linkFields } from "../../tools/links.ts";
+import { memberCalled } from "../../tools/people.ts";
+import { prepared, refused, saved, signerOf } from "../../tools/plan.ts";
+import { reads, writes } from "../../tools/tool.ts";
+import type { Approvable, Call } from "../../tools/tool.ts";
+import { ended, problemsIn } from "../../tools/wording.text.ts";
+import { planProjectChange, saveProjectChange } from "../change.service.ts";
+import type { ProjectPlan } from "../change.service.ts";
+import { countProject } from "../projects.rules.ts";
+import type { ProjectRow } from "../projects.rules.ts";
+import { findProjectsTool, readProjectTool } from "../projects.schemas.ts";
+import type { FoundProject } from "../projects.schemas.ts";
+import { addUpdate, createWithHome, recordsOf } from "../projects.service.ts";
 import {
-  addUpdate,
-  createWithHome,
-  planProjectChange,
-  recordsOf,
-  saveProjectChange,
-} from "../projects.service.ts";
-import type { ProjectPlan } from "../projects.service.ts";
-import { findProjectsTool, readProjectTool } from "../projects.text.ts";
-import type { ChangedProject, FoundProject } from "../projects.text.ts";
-
-const signerOf = ({ agentId, run }: Call): Signer => ({ id: agentId, runId: run.id });
-const refused = (why: string) => `${why} Nothing was saved.`;
-const saved = (output: ChangedProject): Outcome => ({
-  output,
-  isDone: true,
-});
-
-const valuesFor = (row: ProjectRow) => ({
-  id: row.id,
-  name: row.name,
-  summary: row.summary,
-  status: row.status,
-  lead: row.lead?.name ?? null,
-  start: row.startOn,
-  target: row.targetOn,
-  latest: row.latest && { ...row.latest, by: row.latest.by.name },
-});
-export function projectForModel(row: ProjectRow) {
-  const { progress, milestones } = countProject(row);
-  return {
-    kind: "project" as const,
-    ...valuesFor(row),
-    customer: row.company,
-    issues: progress,
-    milestones,
-  };
-}
-const objectiveForModel = (row: ProjectRow) => ({
-  kind: "objective" as const,
-  ...valuesFor(row),
-  completed: countProjects(row.projects),
-});
+  noProjectCalled,
+  propertiesOf,
+  sayMilestone,
+  whyNot,
+  projectForModel,
+  objectiveForModel,
+} from "../projects.text.ts";
 
 /** The project or the objective with this ID, or why there is none. */
 async function projectWith(records: WorkspaceRecords, kind: ProjectKind, given: string) {
@@ -107,40 +61,6 @@ async function customerCalled(
     : noCustomerCalled(given, "company");
 }
 const NO_CUSTOMER_HERE = "Only a project has a customer. An objective has none.";
-
-type Stands = Omit<ProjectValues, "name" | "leadId" | "companyId"> & {
-  name: string;
-  lead: { name: string } | null;
-  company: CustomerName | null;
-};
-/** What people and models read about each property, and which changes are about it. */
-const propertiesOf = (
-  kind: ProjectKind,
-): Array<{
-  name: string;
-  kinds: Array<ProjectEvent["kind"]>;
-  say: (project: Stands) => string;
-}> => [
-  { name: "Name", kinds: ["name"], say: ({ name }) => name },
-  { name: "Summary", kinds: ["summary"], say: ({ summary }) => summary ?? "No summary" },
-  { name: "Status", kinds: ["status"], say: ({ status }) => projectStatusName[kind][status] },
-  {
-    name: leadName[kind],
-    kinds: ["lead", "lead_left"],
-    say: ({ lead }) => lead?.name ?? noLead[kind],
-  },
-  ...(kind === "project"
-    ? [
-        {
-          name: "Customer",
-          kinds: ["customer" as const],
-          say: ({ company }: Stands) => company?.name ?? NO_CUSTOMER,
-        },
-      ]
-    : []),
-  { name: "Start", kinds: ["start"], say: ({ startOn }) => startOn ?? "No day" },
-  { name: "Target", kinds: ["target"], say: ({ targetOn }) => targetOn ?? "No day" },
-];
 
 const createInput = z.object({
   kind: projectKind,
@@ -270,7 +190,6 @@ function asChange(row: ProjectRow, given: Given, leadId: string | null) {
   }
 }
 
-const sayMilestone = ({ name, dueOn }: { name: string; dueOn: string }) => `${name}, ${dueOn}`;
 /** What a card says about a milestone, a link or a project of an objective. */
 async function partIn(
   { projects }: WorkspaceRecords,
@@ -301,16 +220,6 @@ async function partIn(
   }
   return linkFields(part, (await projects.links(row.id)).links);
 }
-
-/** Why a link or a project cannot be there. Of everything else the agent saw what stands there now. */
-const whyNot = (input: ChangeProjectInput | ChangeObjectiveInput) =>
-  input.property === "project"
-    ? noProjectCalled(input.projectId)
-    : input.property === "customer"
-      ? noCustomerCalled(input.to ?? "", "company")
-      : input.property === "link" && input.to.kind === "web"
-        ? LINKED_ALREADY
-        : NOT_FOUND;
 
 async function planChange(
   call: Call,
@@ -447,7 +356,7 @@ export const projectTools = {
       "Finds projects, or objectives, which are goals that projects serve. The best match of words first, or all by name without words. At most 20 of total come. customer has IDs of companies from find_customers, or none, and is only for projects. issues and completed say how much is done, without what is canceled or a duplicate.",
     input: findProjectsTool.input,
     run: async (
-      { runtime, reader, job: { workspaceId } },
+      { runtime, inRecords },
       { kind, words, customer = [] },
     ): Promise<z.output<typeof findProjectsTool.output> | string> => {
       if (kind === "objective" && customer.length > 0) {
@@ -456,7 +365,7 @@ export const projectTools = {
       const wanted = words === undefined ? null : await wantedBy(runtime, words);
       const forModel: (row: ProjectRow) => FoundProject =
         kind === "project" ? projectForModel : objectiveForModel;
-      return enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
+      return inRecords(async ({ records }) => {
         const projects = recordsOf(records, kind);
         const wantedCustomers = filterOfCustomers(
           customer,
@@ -489,58 +398,53 @@ export const projectTools = {
     description:
       "Returns a project with its customer, its milestones by day, its links, the objectives it serves and the deals behind it, or an objective with its projects. home is a page: open it with read_page and write it with edit_page. Pages that you cannot open are left out.",
     input: readProjectTool.input,
-    run: ({ runtime, reader, job: { workspaceId } }, { kind, id: given }) =>
-      enterAs(
-        runtime.database,
-        workspaceId,
-        reader,
-        async ({ records }): Promise<z.output<typeof readProjectTool.output> | string> => {
-          const row = await projectWith(records, kind, given);
-          if (typeof row === "string") {
-            return row;
-          }
-          const projects = recordsOf(records, kind);
-          const { home, links } = await projects.links(row.id);
-          const [update] = await projects.updates(row.id, 1);
-          const latest = update
-            ? { health: update.health, by: update.by.name, at: update.at, text: update.body }
-            : null;
-          if (kind === "objective") {
-            const served = await records.projects.withIds(row.projects.map(({ id }) => id));
-            return {
-              ...objectiveForModel(row),
-              latest,
-              home,
-              projects: served.map(projectForModel),
-            };
-          }
+    run: ({ inRecords }, { kind, id: given }) =>
+      inRecords(async ({ records }): Promise<z.output<typeof readProjectTool.output> | string> => {
+        const row = await projectWith(records, kind, given);
+        if (typeof row === "string") {
+          return row;
+        }
+        const projects = recordsOf(records, kind);
+        const { home, links } = await projects.links(row.id);
+        const [update] = await projects.updates(row.id, 1);
+        const latest = update
+          ? { health: update.health, by: update.by.name, at: update.at, text: update.body }
+          : null;
+        if (kind === "objective") {
+          const served = await records.projects.withIds(row.projects.map(({ id }) => id));
           return {
-            ...projectForModel(row),
+            ...objectiveForModel(row),
             latest,
-            milestones: countProject(row).milestoneDetails.map(
-              ({ id, name, dueOn, progress, isDone }) => ({
-                id,
-                name,
-                due: dueOn,
-                issues: progress,
-                isDone,
-              }),
-            ),
-            objectives: row.objectives,
-            deals: (await records.deals.ofProject(row.id)).map(({ once, monthly, ...deal }) => ({
-              ...deal,
-              once: once === null ? null : once / 100,
-              monthly: monthly === null ? null : monthly / 100,
-            })),
             home,
-            links: links.map((link) =>
-              link.kind === "page"
-                ? { id: link.id, title: link.title, pageId: link.pageId }
-                : { id: link.id, title: link.title, url: link.url },
-            ),
+            projects: served.map(projectForModel),
           };
-        },
-      ),
+        }
+        return {
+          ...projectForModel(row),
+          latest,
+          milestones: countProject(row).milestoneDetails.map(
+            ({ id, name, dueOn, progress, isDone }) => ({
+              id,
+              name,
+              due: dueOn,
+              issues: progress,
+              isDone,
+            }),
+          ),
+          objectives: row.objectives,
+          deals: (await records.deals.ofProject(row.id)).map(({ once, monthly, ...deal }) => ({
+            ...deal,
+            once: once === null ? null : once / 100,
+            monthly: monthly === null ? null : monthly / 100,
+          })),
+          home,
+          links: links.map((link) =>
+            link.kind === "page"
+              ? { id: link.id, title: link.title, pageId: link.pageId }
+              : { id: link.id, title: link.title, url: link.url },
+          ),
+        };
+      }),
   }),
   create_project: writes({
     setting: {

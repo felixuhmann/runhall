@@ -1,8 +1,5 @@
 import type { LinkTarget, WorkLink } from "@company/shared";
 
-export const LINKED_ALREADY =
-  "It links to this address already, with another title. Take that link away first.";
-
 /** Not everyone who sees a card can open a page that it names, so its title stays out. */
 const said = (link: LinkTarget | WorkLink) =>
   link.kind === "page" ? `<page:${link.pageId}>` : `${link.title}, ${link.url}`;

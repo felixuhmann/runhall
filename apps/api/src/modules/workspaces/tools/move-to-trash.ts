@@ -3,17 +3,16 @@ import type { TrashItem } from "@company/shared";
 import { z } from "zod";
 import type { Signer } from "../../../database/actors.ts";
 import type { WorkspaceRecords } from "../../../database/records.ts";
-import { setCustomerTrashed, trashedCustomers } from "../../customers/customers.service.ts";
-import type { MovedItem } from "../../customers/customers.text.ts";
-import { ended, listOf } from "../../issues/filter-by-name.rules.ts";
+import { setCustomerTrashed, trashedCustomers } from "../../customers/trash.service.ts";
+import { issueNumberIn } from "../../issues/by-name.service.ts";
 import { setIssueTrashed } from "../../issues/issues.service.ts";
-import { issueNumberIn } from "../../issues/tools/change-issue.ts";
 import { recordsOf, setProjectTrashed } from "../../projects/projects.service.ts";
-import { prepared, writes } from "../../tools/tool.ts";
+import { prepared, unchanged, signerOf } from "../../tools/plan.ts";
+import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
+import { ended, listOf } from "../../tools/wording.text.ts";
+import type { MovedItem } from "../trash.schemas.ts";
 
-const signerOf = ({ agentId, run }: Call): Signer => ({ id: agentId, runId: run.id });
-const refused = (why: string) => `${why} Nothing was changed.`;
 const kinds = z.enum([...salesKind.options, "issue", "project", "objective"]);
 type Kind = z.infer<typeof kinds>;
 const input = z.object({ kind: kinds, id: z.string() });
@@ -139,21 +138,21 @@ const plan =
     const { records } = call;
     const found = await find(records, kind, id);
     if (!found && isTrashed) {
-      return refused(`There is no ${kind} “${id}”. Look with ${FINDERS[kind]}.`);
+      return unchanged(`There is no ${kind} “${id}”. Look with ${FINDERS[kind]}.`);
     }
     if (!found) {
       const items = await inTrash(records, kind);
-      return refused(
+      return unchanged(
         `There is no ${kind} “${id}” in Trash. ${items.length > 0 ? `In Trash are ${listOf(items)}.` : `No ${kind} is there.`}`,
       );
     }
     const { item, along, first, stays, move } = found;
     const name = called(item);
     if (found.isTrashed === isTrashed) {
-      return refused(`This ${kind} is ${isTrashed ? "in Trash already" : "not in Trash"}.`);
+      return unchanged(`This ${kind} is ${isTrashed ? "in Trash already" : "not in Trash"}.`);
     }
     if (first && !isTrashed) {
-      return refused(
+      return unchanged(
         `Its customer “${first.name}” (${first.id}) is in Trash. Restore that company first.`,
       );
     }

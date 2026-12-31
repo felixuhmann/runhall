@@ -1,7 +1,7 @@
 import { pauseReason, threadFile, waitReason } from "@company/shared";
 import type { RunStatus, WaitReason } from "@company/shared";
 import { z } from "zod";
-import { filesText } from "../files/files.rules.ts";
+import { filesText } from "../files/files.text.ts";
 import { RESULTS_LENGTH } from "./limits.rules.ts";
 import { nameIn } from "./requests.text.ts";
 import type { Names } from "./requests.text.ts";

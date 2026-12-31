@@ -9,9 +9,9 @@ import type { WorkspaceRecords } from "../../database/records.ts";
 import { isProblem, Problem } from "../../platform/problem.ts";
 import type { HandBack } from "../../platform/queue.ts";
 import { returned } from "../runs/requests.service.ts";
-import type { Address } from "./computer.client.ts";
 import { isNobody, sendTo } from "./computer.client.ts";
-import { computerKey } from "./receipts.text.ts";
+import type { Address } from "./computers.schemas.ts";
+import { computerKey } from "./docker.rules.ts";
 
 interface Target {
   workspaceId: string;

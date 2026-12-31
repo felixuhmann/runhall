@@ -9,13 +9,6 @@ export interface Place {
   userId: string | null;
 }
 
-/** One request of a person to wake a computer. The agent can have another computer by the time a worker reads it. */
-export interface Wake extends Place {
-  id: string;
-  /** Tells it apart from later requests for the same computer. */
-  askedAt: string;
-}
-
 /** Row-level security shows whoever acts only the computers they work on. */
 export function computerRecords(tx: Transaction, workspaceId: string, queue: Queue) {
   const find = ({ agentId, userId }: Place) =>
