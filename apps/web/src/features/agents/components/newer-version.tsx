@@ -1,4 +1,3 @@
-import { endpoints } from "@company/shared";
 import type { Agent, AgentVersion } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { FileDiff, RefreshCw } from "lucide-react";
@@ -16,12 +15,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useUpdateAgent } from "@/features/agents/api/mutations";
 import { isSameModel, isSameSkills } from "@/features/agents/model/agents";
 import { skillsQuery } from "@/features/skills/api/queries";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
-import { useChange } from "@/lib/api/use-change";
 import { formatInstant } from "@/lib/format/time";
 
 /** For a teammate who still uses `yours`. They see what is new before they take it. */
@@ -37,13 +35,7 @@ export function NewerVersion({ agent, yours }: { agent: Agent; yours: AgentVersi
       )
       .toSorted()
       .join("\n") || "No skills";
-  const update = useChange(workspace.id, () =>
-    call(
-      endpoints.updateAgent,
-      { workspaceId: workspace.id, agentId: agent.id },
-      { version: newest.number },
-    ),
-  );
+  const update = useUpdateAgent(workspace.id, agent.id, newest.number);
   const takeIt = (size: "sm" | "default") => (
     <PendingButton
       icon={RefreshCw}

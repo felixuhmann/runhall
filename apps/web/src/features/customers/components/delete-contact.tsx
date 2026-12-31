@@ -1,11 +1,9 @@
-import { endpoints } from "@company/shared";
 import type { CustomerName } from "@company/shared";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Confirm } from "@/components/common/confirm";
+import { useDeleteContact } from "@/features/customers/api/mutations";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
-import { useChange } from "@/lib/api/use-change";
 
 /** For good and at once, as someone may ask of a company that keeps their data. */
 export function DeleteContact({
@@ -20,9 +18,7 @@ export function DeleteContact({
   onDone?: () => void;
 }) {
   const { workspace } = useShell();
-  const remove = useChange(workspace.id, () =>
-    call(endpoints.deleteContact, { workspaceId: workspace.id, contactId: id }, null),
-  );
+  const remove = useDeleteContact(workspace.id, id);
   return (
     <Confirm
       isOpen={isOpen}

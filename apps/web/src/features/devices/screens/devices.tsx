@@ -1,4 +1,3 @@
-import { endpoints } from "@company/shared";
 import type { Device, DeviceHarness } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Copy, Laptop, SquarePen, Unplug } from "lucide-react";
@@ -29,12 +28,11 @@ import {
 } from "@/components/ui/item";
 import { agentsQuery } from "@/features/agents/api/queries";
 import { onlyMePath } from "@/features/agents/model/agents";
+import { useDisconnectDevice } from "@/features/devices/api/mutations";
 import { devicesQuery } from "@/features/devices/api/queries";
 import { harnessText, platformName } from "@/features/devices/model/wording";
 import { ManageUsage } from "@/features/usage/parts/chat-gpt";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
-import { useChange } from "@/lib/api/use-change";
 import { formatInstant } from "@/lib/format/time";
 
 /** The computers that this person connected to this workspace. */
@@ -96,9 +94,7 @@ function DeviceItem({
 }) {
   const { workspace } = useShell();
   const [isAsking, setIsAsking] = useState(false);
-  const disconnect = useChange(workspace.id, () =>
-    call(endpoints.disconnectDevice, { workspaceId: workspace.id, deviceId: id }, null),
-  );
+  const disconnect = useDisconnectDevice(workspace.id, id);
   return (
     <Item variant="outline" role="listitem">
       <ItemMedia variant="icon">

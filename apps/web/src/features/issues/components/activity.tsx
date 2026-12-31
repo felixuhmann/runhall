@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useRef, useState } from "react";
+import { useIssueComments } from "@/features/comments/api/mutations";
 import { commentsIn } from "@/features/comments/model/comments";
 import type { CommentDrafts } from "@/features/comments/model/comments";
 import { ChangeLine } from "@/features/comments/parts/activity";
@@ -25,7 +26,6 @@ import type { SaveText } from "@/features/comments/parts/comment-box";
 import { Box, Comment } from "@/features/comments/parts/comments";
 import type { OpenBox } from "@/features/comments/parts/comments";
 import { Follow } from "@/features/comments/parts/follow";
-import { useIssueComments } from "@/features/comments/parts/use-comment-place";
 import { describeActivity } from "@/features/issues/model/issues";
 import type { IssueEvent } from "@/features/issues/model/issues";
 import { PriorityIcon, StatusIcon } from "@/features/issues/parts/icons";

@@ -1,4 +1,4 @@
-import { endpoints, inviteInput, memberRole } from "@company/shared";
+import { inviteInput, memberRole } from "@company/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Send } from "lucide-react";
 import { Controller, useForm, useWatch } from "react-hook-form";
@@ -26,10 +26,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useInvite } from "@/features/workspace/api/mutations";
 import { explainInvite, roleAccess, roleName } from "@/features/workspace/model/wording";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
-import { useChange } from "@/lib/api/use-change";
 import { formatInstant } from "@/lib/format/time";
 
 export function InviteDialog({
@@ -66,9 +65,7 @@ const roles = memberRole.options.map((value) => ({ value, label: roleName[value]
 
 function InviteForm({ onSent }: { onSent: () => void }) {
   const { workspace } = useShell();
-  const invite = useChange(workspace.id, (input: z.infer<typeof inviteInput>) =>
-    call(endpoints.invite, { workspaceId: workspace.id }, input),
-  );
+  const invite = useInvite(workspace.id);
   const form = useForm<z.infer<typeof inviteInput>>({
     resolver: zodResolver(inviteInput),
     defaultValues: { email: "", role: "member" },

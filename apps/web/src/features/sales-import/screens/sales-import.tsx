@@ -3,7 +3,6 @@ import {
   IMPORT_DAYS,
   IMPORT_ROW_LIMIT,
   IMPORT_SIZE_LIMIT,
-  endpoints,
   leftOutText,
   salesKind,
 } from "@company/shared";
@@ -16,7 +15,7 @@ import type {
   SalesImportDetail,
   SalesKind,
 } from "@company/shared";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { FileUp, List, Merge, Undo2, Upload, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -67,6 +66,11 @@ import { CustomerLink } from "@/features/customers/parts/customer-link";
 import { dealsQuery } from "@/features/deals/api/queries";
 import { customerIcon } from "@/features/deals/parts/icons";
 import { useFields } from "@/features/sales-fields/parts/use-fields";
+import {
+  useImportSales,
+  useUndoImport,
+  useUploadTable,
+} from "@/features/sales-import/api/mutations";
 import { importPreviewQuery, importQuery, importsQuery } from "@/features/sales-import/api/queries";
 import {
   LEFT_OUT,
@@ -77,10 +81,8 @@ import {
 } from "@/features/sales-import/model/sales-import";
 import type { Goal } from "@/features/sales-import/model/sales-import";
 import { useShell } from "@/hooks/use-shell";
-import { call, uploadFile } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
 import { isUnanswered } from "@/lib/api/refusal";
-import { useChange } from "@/lib/api/use-change";
 import { formatNames } from "@/lib/format/names";
 import { formatInstant } from "@/lib/format/time";
 
@@ -113,18 +115,7 @@ function ChooseFile({ kind, onFile }: { kind: SalesKind; onFile: (fileId: string
   const navigate = useNavigate();
   const input = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const upload = useMutation({
-    mutationFn: (file: File) =>
-      uploadFile(
-        { workspaceId: workspace.id, fileId: crypto.randomUUID() },
-        file,
-        () => undefined,
-        new AbortController().signal,
-      ),
-    onSuccess: ({ id }) => {
-      onFile(id);
-    },
-  });
+  const upload = useUploadTable(workspace.id, onFile);
   const take = (files: FileList | null) => {
     const file = files?.[0];
     if (file) {
@@ -286,13 +277,7 @@ function CheckFile({
   const [id, setId] = useState(() => crypto.randomUUID());
   const { query: fieldsQuery, fields } = useFields(kind);
   const { data: { stages } = { stages: [] } } = useQuery(dealsQuery(workspace.id));
-  const save = useChange(workspace.id, (columns: Array<string | null>) =>
-    call(
-      endpoints.importSales,
-      { workspaceId: workspace.id },
-      { id, kind, fileId, columns, stages: choice.stages },
-    ),
-  );
+  const save = useImportSales(workspace.id);
   const query = useQuery({
     ...importPreviewQuery(workspace.id, { kind, fileId, ...choice }),
     // Until someone tries again, nobody knows whether the file is imported, and all of it could be known now.
@@ -323,7 +308,13 @@ function CheckFile({
             onClick={() => {
               if (preview) {
                 save.mutate(
-                  preview.columns.map(({ to }) => to),
+                  {
+                    id,
+                    kind,
+                    fileId,
+                    columns: preview.columns.map(({ to }) => to),
+                    stages: choice.stages,
+                  },
                   {
                     onSuccess: (made) => {
                       toast.success(`${made.file} is imported.`);
@@ -757,10 +748,9 @@ const newOnes = ({ kind, newCount, companyCount }: SalesImport) =>
 function UndoImport({ imported }: { imported: SalesImportDetail }) {
   const { workspace } = useShell();
   const [isOpen, setIsOpen] = useState(false);
-  const target = { workspaceId: workspace.id, importId: imported.id };
   // Somebody can have changed something since this screen was opened.
   const { data = imported, isFetching, refetch } = useQuery(importQuery(workspace.id, imported.id));
-  const undo = useChange(workspace.id, () => call(endpoints.undoImport, target, null));
+  const undo = useUndoImport(workspace.id, imported.id);
   const gone = newOnes(data);
   const kept = data.changed.length;
   return (

@@ -16,7 +16,7 @@ import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/co
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { DealProjectPicker, useCustomer } from "@/features/customers/parts/pickers";
-import { useCloseDeal } from "@/features/deals/hooks/use-closing";
+import { useClosing } from "@/features/deals/hooks/use-closing";
 import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
 import { NO_AMOUNT, readAmount, writeAmount } from "@/features/deals/model/deals";
 import { projectPath } from "@/features/projects/model/projects";
@@ -133,7 +133,7 @@ function WonForm({ deal, onClose }: Props) {
     }
     setSaw(next);
   };
-  const { close, isPending, problem, setProblem } = useCloseDeal(deal, follow);
+  const { close, isPending, problem, setProblem } = useClosing(deal, follow);
   const draft = useFormDraft(isTouched, "", isPending);
   const owner = deal.owner?.userId;
   const leadId =

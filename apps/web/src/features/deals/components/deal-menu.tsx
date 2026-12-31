@@ -1,4 +1,4 @@
-import { TRASH_DAYS, endpoints } from "@company/shared";
+import { TRASH_DAYS } from "@company/shared";
 import type { DealStage, DealSummary } from "@company/shared";
 import {
   ArrowRight,
@@ -26,14 +26,13 @@ import {
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
 import { stageOptions } from "@/features/customers/parts/pickers";
+import { useTrashDeal } from "@/features/deals/api/mutations";
 import { LostDialog } from "@/features/deals/components/lost-dialog";
 import { WonDialog } from "@/features/deals/components/won-dialog";
 import { useReopen } from "@/features/deals/hooks/use-closing";
 import type { DealEdits } from "@/features/deals/hooks/use-deal-edit";
 import { dealPath } from "@/features/deals/model/deals";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
-import { useChange } from "@/lib/api/use-change";
 
 /** What can be done with a deal in a list. */
 export function DealMenu({
@@ -157,9 +156,7 @@ export function TrashDeal({
   onDone?: () => void;
 }) {
   const { workspace } = useShell();
-  const trash = useChange(workspace.id, () =>
-    call(endpoints.trashDeal, { workspaceId: workspace.id, dealId: id }, null),
-  );
+  const trash = useTrashDeal(workspace.id, id);
   return (
     <Confirm
       isOpen={isOpen}

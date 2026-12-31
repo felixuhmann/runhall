@@ -1,25 +1,20 @@
-import { endpoints, isPlanPause } from "@company/shared";
+import { isPlanPause } from "@company/shared";
 import type { Conversation, Task } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Cpu, Play, RotateCcw, Square } from "lucide-react";
 import { use, useEffect, useState } from "react";
 import { ErrorText } from "@/components/common/feedback";
 import { Button } from "@/components/ui/button";
+import { useSteerTask } from "@/features/chat/api/mutations";
 import { conversationQuery } from "@/features/chat/api/queries";
 import { SendFailed } from "@/features/chat/components/send-failed";
-import {
-  connectedActivity,
-  mergeResponse,
-  nameOf,
-  shortCommand,
-} from "@/features/chat/model/conversations";
+import { connectedActivity, nameOf, shortCommand } from "@/features/chat/model/conversations";
 import type { Work } from "@/features/chat/model/conversations";
 import { pauseText } from "@/features/chat/model/pauses";
 import { TaskContext } from "@/features/chat/parts/thread-context";
 import type { Open } from "@/features/chat/parts/thread-context";
 import { AgentFace } from "@/features/people/parts/names";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { blockedIn, codeOf, providerOf } from "@/lib/api/refusal";
 
 export function TaskGroup({ work }: { work: Array<Work> }) {
@@ -127,18 +122,7 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
     workspace: { id: workspaceId },
   } = useShell();
   const { conversationId, title, agent, state, reason } = task;
-  const change = useMutation({
-    onMutate: () => pick.reset(),
-    // Both go through the thread that handed the task over, so they work for everyone who can
-    // write there, also for those who cannot open the thread of the task.
-    mutationFn: (action: "stopTask" | "continueTask") =>
-      call(endpoints[action], { workspaceId, conversationId: caller.id, taskId: task.id }, null),
-    onSuccess: (update) => {
-      client.setQueryData(conversationQuery(workspaceId, caller.id).queryKey, (saved) =>
-        mergeResponse(saved, update),
-      );
-    },
-  });
+  const change = useSteerTask(workspaceId, caller.id, task.id);
   // After a refused Continue it is the thread that was refused, not the one this row names.
   const blocked = blockedIn(change.error);
   // Continue can work again next month, so this offers another model beside it.
@@ -183,6 +167,10 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
       }
     },
   });
+  const steer = (action: "stopTask" | "continueTask") => {
+    pick.reset();
+    change.mutate(action);
+  };
   const needsHelp =
     (goesOnThere || canPick) &&
     (!conversationId || pick.data === false || codeOf(pick.error) === "not_found");
@@ -216,7 +204,7 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
             variant="outline"
             aria-label={`${again} ${title}`}
             disabled={change.isPending || pick.isPending}
-            onClick={goesOnThere ? () => pick.mutate() : () => change.mutate("continueTask")}
+            onClick={goesOnThere ? () => pick.mutate() : () => steer("continueTask")}
           >
             <Icon aria-hidden data-icon="inline-start" />
             {again}
@@ -240,7 +228,7 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
             variant="ghost"
             aria-label={`Stop ${title}`}
             disabled={change.isPending}
-            onClick={() => change.mutate("stopTask")}
+            onClick={() => steer("stopTask")}
           >
             <Square aria-hidden data-icon="inline-start" className="fill-current" />
             Stop

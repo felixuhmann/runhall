@@ -1,0 +1,107 @@
+import { endpoints } from "@company/shared";
+import type { Page, PageAccessInput, SavePageInput } from "@company/shared";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { NEW_PAGE_TITLE, accessInput, withMoved } from "@/features/pages/model/pages";
+import type { PageMove } from "@/features/pages/model/pages";
+import { call } from "@/lib/api/call";
+import { codeOf } from "@/lib/api/refusal";
+import { sendAndShow } from "@/lib/api/send-and-show";
+import { useChange } from "@/lib/api/use-change";
+import { pageQuery, pagesQuery, revisionsQuery } from "./queries.ts";
+
+/** Creates an empty page. It starts with the readers of the page above it, if any. */
+export function useCreatePage(workspaceId: string) {
+  const client = useQueryClient();
+  return useChange(workspaceId, async (parentId: string | null) => {
+    const access: PageAccessInput = parentId
+      ? accessInput((await client.query(pageQuery(workspaceId, parentId))).access)
+      : { kind: "everyone" };
+    const created = await call(
+      endpoints.createPage,
+      { workspaceId },
+      { title: NEW_PAGE_TITLE, body: "", parentId, access },
+    );
+    const { id, title } = created;
+    client.setQueryData(pageQuery(workspaceId, id).queryKey, created);
+    client.setQueryData(pagesQuery(workspaceId).queryKey, (pages) =>
+      pages?.concat({ id, title, parentId, restricted: access.kind === "selected" }),
+    );
+    return id;
+  });
+}
+
+/** Saves without loading the whole workspace again, because it happens every few seconds. */
+export function useSavePage(workspaceId: string, pageId: string) {
+  const client = useQueryClient();
+  const current = pageQuery(workspaceId, pageId);
+  const { mutateAsync } = useMutation({
+    mutationFn: ({ input, isLast }: { input: SavePageInput; isLast: boolean }) =>
+      sendAndShow(client, current, () =>
+        call(endpoints.savePage, { workspaceId, pageId }, input, undefined, isLast),
+      ),
+    onSuccess: (saved) => {
+      const { title } = client.getQueryData(current.queryKey) ?? saved;
+      client.setQueryData(pagesQuery(workspaceId).queryKey, (pages) =>
+        pages?.map((listed) => (listed.id === pageId ? { ...listed, title } : listed)),
+      );
+      void client.invalidateQueries(revisionsQuery(workspaceId, pageId));
+    },
+    onError: (error) => {
+      if (codeOf(error) === "changed_elsewhere") {
+        void client.invalidateQueries(current);
+      }
+    },
+  });
+  return (input: SavePageInput, isLast: boolean) => mutateAsync({ input, isLast });
+}
+
+/** Moves a page in the list at once. When the server refuses, the list loads as it was. */
+export function useSaveMove(workspaceId: string) {
+  const client = useQueryClient();
+  const { queryKey } = pagesQuery(workspaceId);
+  return useChange(
+    workspaceId,
+    async (move: PageMove) => {
+      const { pageId, ...place } = move;
+      await client.cancelQueries({ queryKey });
+      client.setQueryData(queryKey, (pages) => pages && withMoved(pages, workspaceId, move));
+      client.setQueryData(queryKey, await call(endpoints.movePage, { workspaceId, pageId }, place));
+    },
+    "move",
+  );
+}
+
+/** Quick clicks run one after another, and each starts from the answer to the one before. */
+export function useSetPageAccess(workspaceId: string, page: Page) {
+  const client = useQueryClient();
+  const { queryKey } = pageQuery(workspaceId, page.id);
+  return useChange(
+    workspaceId,
+    async (next: (now: PageAccessInput) => PageAccessInput) => {
+      const base = accessInput((client.getQueryData(queryKey) ?? page).access);
+      const saved = await call(
+        endpoints.setPageAccess,
+        { workspaceId, pageId: page.id },
+        { access: next(base), base },
+      );
+      await client.cancelQueries({ queryKey });
+      client.setQueryData(queryKey, saved);
+    },
+    `access ${page.id}`,
+  );
+}
+
+export const useTrashPage = (workspaceId: string, pageId: string) =>
+  useChange(workspaceId, () => call(endpoints.trashPage, { workspaceId, pageId }, null));
+
+export const useRestorePage = (workspaceId: string, pageId: string) =>
+  useChange(workspaceId, () => call(endpoints.restorePage, { workspaceId, pageId }, null));
+
+export const useRestoreRevision = (workspaceId: string, page: Page, revision: string) =>
+  useChange(workspaceId, () =>
+    call(
+      endpoints.restoreRevision,
+      { workspaceId, pageId: page.id, revision },
+      { baseRevision: page.revision },
+    ),
+  );

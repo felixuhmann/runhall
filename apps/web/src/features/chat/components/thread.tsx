@@ -1,6 +1,6 @@
-import { endpoints, isPlanPause, isUnderWay, mayChangeModel } from "@company/shared";
+import { isPlanPause, isUnderWay, mayChangeModel } from "@company/shared";
 import type { Conversation, Task, ThreadModel } from "@company/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ErrorText, Loaded } from "@/components/common/feedback";
@@ -13,8 +13,8 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { agentQuery, agentsQuery } from "@/features/agents/api/queries";
-import { conversationQuery } from "@/features/chat/api/queries";
-import { useConversation, useSay } from "@/features/chat/api/stream";
+import { useReadThread, useSay, useStopRun } from "@/features/chat/api/mutations";
+import { useConversation } from "@/features/chat/api/stream";
 import { Chat } from "@/features/chat/components/chat";
 import { Audience } from "@/features/chat/components/composer/audience";
 import { CompanyButton, ContinueOnCompany } from "@/features/chat/components/continue-on-company";
@@ -24,15 +24,12 @@ import {
   activityOf,
   interruptionOf,
   mayCostAgain,
-  mergeResponse,
   messagesOf,
   turnsOf,
 } from "@/features/chat/model/conversations";
 import { pauseText } from "@/features/chat/model/pauses";
 import { TaskContext } from "@/features/chat/parts/thread-context";
 import { ComputerPanel, ComputerSpace } from "@/features/computers/parts/computer-panel";
-import { markSeen } from "@/features/inbox/api/mark-seen";
-import { inboxQuery } from "@/features/inbox/api/queries";
 import { modelChoicesQuery } from "@/features/models/api/queries";
 import {
   ModelName,
@@ -50,7 +47,6 @@ import { threadsKey } from "@/features/threads/api/queries";
 import { ThreadBar } from "@/features/threads/parts/thread-bar";
 import { ChatGptPlan } from "@/features/usage/parts/chat-gpt";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
 
@@ -119,38 +115,7 @@ export function Thread({
   useEffect(() => {
     void client.invalidateQueries({ queryKey: threadsKey(workspace.id) });
   }, [client, workspace.id, run.id, run.status, hasTasks, isWaiting]);
-  const { data: through } = useQuery({
-    ...inboxQuery(workspace.id),
-    select: ({ news }) => news.find(({ thread }) => thread.id === conversationId)?.items[0]?.at,
-  });
-  // Whoever looks at the thread has seen what happened in it, so it is no news in their inbox.
-  useEffect(() => {
-    if (!through) {
-      return;
-    }
-    const read = async () => {
-      if (document.visibilityState === "visible") {
-        markSeen(client, workspace.id, conversationId, through);
-        // The inbox can know of something that is not on this screen yet.
-        const { queryKey } = conversationQuery(workspace.id, conversationId);
-        await client.refetchQueries({ queryKey }, { throwOnError: true });
-        const target = { workspaceId: workspace.id, conversationId };
-        await call(endpoints.readThread, target, { through });
-        await client.invalidateQueries({ queryKey: inboxQuery(workspace.id).queryKey });
-      }
-    };
-    const look = () => {
-      // If this fails, the next load of the inbox brings the news back, and this runs again.
-      read().catch(() => {
-        markSeen(client, workspace.id, conversationId, "");
-      });
-    };
-    look();
-    document.addEventListener("visibilitychange", look);
-    return () => {
-      document.removeEventListener("visibilitychange", look);
-    };
-  }, [client, workspace.id, conversationId, through]);
+  useReadThread(workspace.id, conversationId);
   const lessons = conversation.events.filter(
     ({ kind }) => kind === "learned" || kind === "undone",
   ).length;
@@ -166,14 +131,7 @@ export function Thread({
       }
     }
   }, [client, workspace.id, agentId, lessons]);
-  const stop = useMutation({
-    mutationFn: () =>
-      call(endpoints.stopRun, { workspaceId: workspace.id, conversationId }, { runId: run.id }),
-    onSuccess: (stopped) => {
-      const { queryKey } = conversationQuery(workspace.id, conversationId);
-      client.setQueryData(queryKey, (saved) => mergeResponse(saved, stopped));
-    },
-  });
+  const stop = useStopRun(workspace.id, conversationId, run.id);
   const waitsFor = run.waitsForDevice ? (device ?? undefined) : undefined;
   const turns = turnsOf(conversation);
   const latest = turns.at(-1);

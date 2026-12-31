@@ -1,4 +1,4 @@
-import { endpoints, saveReadRoleInput } from "@company/shared";
+import { saveReadRoleInput } from "@company/shared";
 import type { Member, ReadRole, SaveReadRoleInput } from "@company/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Check } from "lucide-react";
@@ -22,10 +22,9 @@ import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { PeopleGroup } from "@/features/people/parts/people-group";
+import { useSaveRole } from "@/features/workspace/api/mutations";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
-import { useChange } from "@/lib/api/use-change";
 
 interface Props {
   /** Absent for a new one. */
@@ -60,9 +59,7 @@ function RoleForm({ role, members, onSaved }: Props) {
   const { workspace } = useShell();
   // Sending a new role again after a lost answer must not add a second one.
   const [roleId] = useState(() => role?.id ?? crypto.randomUUID());
-  const save = useChange(workspace.id, (input: SaveReadRoleInput) =>
-    call(endpoints.saveReadRole, { workspaceId: workspace.id, roleId }, input),
-  );
+  const save = useSaveRole(workspace.id, roleId);
   const form = useForm<SaveReadRoleInput>({
     resolver: zodResolver(saveReadRoleInput),
     defaultValues: {

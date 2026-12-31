@@ -1,4 +1,3 @@
-import { endpoints } from "@company/shared";
 import RFB from "@novnc/novnc";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
@@ -8,10 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { desktopQuery } from "@/features/computers/api/queries";
+import { desktopQuery, screenAddress } from "@/features/computers/api/queries";
 import { useIsSeen } from "@/hooks/use-is-seen";
 import { useShell } from "@/hooks/use-shell";
-import { fillPath } from "@/lib/api/call";
 
 /** Discard the canvas as soon as the connection ends, including when somebody takes over. */
 export default function Picture({
@@ -48,12 +46,7 @@ export default function Picture({
     }
   }
   const [state, setState] = useState<"connecting" | "live" | "ended">("connecting");
-  const url = new URL(
-    fillPath(endpoints.screen.path, { workspaceId, conversationId }),
-    location.href,
-  );
-  url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
-  const address = url.href;
+  const address = screenAddress(workspaceId, conversationId);
   const ended = state === "ended";
   const fit = useEffectEvent(() => {
     const client = remote.current;

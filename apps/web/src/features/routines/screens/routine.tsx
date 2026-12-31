@@ -13,8 +13,9 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { agentsPath } from "@/features/agents/model/agents";
 import { AgentFace } from "@/features/people/parts/names";
 import { routineQuery } from "@/features/routines/api/queries";
-import { useEdit, useStart } from "@/features/routines/api/routines";
+import { useStart } from "@/features/routines/api/routines";
 import { RunHistory } from "@/features/routines/components/run-history";
+import { useEdit } from "@/features/routines/hooks/use-edit";
 import { routinesPath } from "@/features/routines/model/routines";
 import { DeleteRoutine } from "@/features/routines/parts/delete-routine";
 import {

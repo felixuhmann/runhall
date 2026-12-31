@@ -469,7 +469,7 @@ flowchart LR
   W -->|log_activity| T
 ```
 
-**Comments are those of issues.** The box, the replies, `@` for teammates and agents and the rule that only the author changes or deletes one are the same code, with `use-comment-place.ts` saying where it is saved. They have a table of their own, `sales_activity`, because the key of a comment of an issue contains the issue.
+**Comments are those of issues.** The box, the replies, `@` for teammates and agents and the rule that only the author changes or deletes one are the same code, with `comments/api/mutations.ts` saying where it is saved. They have a table of their own, `sales_activity`, because the key of a comment of an issue contains the issue.
 
 **A call, a meeting or an email has a day, contacts and a short text.** The day cannot be one to come, counted in the time zone of the workspace. The activity shows the newest first, and these stand at their day, so one that is logged late does not look new. What someone wrote belongs to a deal or to a company, never to both, and goes to Trash and is deleted with it. A contact who is deleted for good leaves the entry without the name.
 

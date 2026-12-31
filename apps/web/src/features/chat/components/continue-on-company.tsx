@@ -1,6 +1,5 @@
-import { endpoints } from "@company/shared";
 import type { CompanyInput, Conversation, PickedModel } from "@company/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Server } from "lucide-react";
 import { useState } from "react";
 import { PendingButton } from "@/components/common/buttons";
@@ -15,13 +14,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { conversationQuery } from "@/features/chat/api/queries";
-import { mergeResponse } from "@/features/chat/model/conversations";
+import { useContinueOnCompany } from "@/features/chat/api/mutations";
 import { modelChoicesQuery } from "@/features/models/api/queries";
 import { endpointsOf, ModelPicker } from "@/features/models/parts/model-picker";
 import { NoModels } from "@/features/models/parts/no-models";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
 
@@ -51,31 +48,12 @@ export function ContinueOnCompany({
   onClose: () => void;
 }) {
   const { workspace } = useShell();
-  const client = useQueryClient();
   const choices = useQuery(modelChoicesQuery(workspace.id));
   const [model, setModel] = useState<PickedModel | null>(null);
-  // The same for every try, so that trying again does it once.
-  const [id, setId] = useState(() => crypto.randomUUID());
-  const { queryKey } = conversationQuery(workspace.id, conversationId);
-  const go = useMutation({
-    mutationFn: (picked: PickedModel) =>
-      call(
-        endpoints.continueOnCompany,
-        { workspaceId: workspace.id, conversationId },
-        { id, ...interrupted, model: picked },
-      ),
-    onSuccess: (update) => {
-      client.setQueryData(queryKey, (saved) => mergeResponse(saved, update));
-      onClose();
-    },
-    onError: async (error) => {
-      if (codeOf(error) === "already_created") {
-        setId(crypto.randomUUID());
-      }
-      if (codeOf(error) === "model_removed") {
-        setModel(null);
-      }
-      await Promise.all([client.invalidateQueries({ queryKey }), choices.refetch()]);
+  const go = useContinueOnCompany(workspace.id, conversationId, {
+    onContinued: onClose,
+    onModelRemoved: () => {
+      setModel(null);
     },
   });
   const sources = choices.data && endpointsOf(choices.data);
@@ -139,7 +117,7 @@ export function ContinueOnCompany({
             disabled={!model}
             onClick={() => {
               if (model) {
-                go.mutate(model);
+                go.mutate({ ...interrupted, model });
               }
             }}
           >

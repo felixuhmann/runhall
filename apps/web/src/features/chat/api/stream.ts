@@ -1,11 +1,9 @@
 import { endpoints } from "@company/shared";
-import type { SayInput, ThreadModel } from "@company/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { mergeConversation, mergeResponse } from "@/features/chat/model/conversations";
-import { modelChoicesQuery } from "@/features/models/api/queries";
+import { mergeConversation } from "@/features/chat/model/conversations";
 import { useIsSeen } from "@/hooks/use-is-seen";
-import { call, fillPath } from "@/lib/api/call";
+import { fillPath } from "@/lib/api/call";
 import { codeOf } from "@/lib/api/refusal";
 import { conversationQuery } from "./queries.ts";
 
@@ -52,47 +50,4 @@ export function useConversation(workspaceId: string, conversationId: string) {
   }, [client, workspaceId, conversationId, isFollowed, runId, attempt]);
 
   return query;
-}
-
-/**
- * Adds to a question that is under way, continues a paused one, or asks the next one. `model` goes
- * along when the thread takes another one. `onTaken` runs once the thread has it, or cannot have it.
- */
-export function useSay(
-  workspaceId: string,
-  conversationId: string,
-  model: ThreadModel | null,
-  onTaken: () => void,
-) {
-  const client = useQueryClient();
-  // The same for every try, so that sending again says it once.
-  const [id, setId] = useState(() => crypto.randomUUID());
-  return useMutation({
-    mutationFn: (words: Pick<SayInput, "text" | "files" | "skills" | "mention">) =>
-      call(
-        endpoints.say,
-        { workspaceId, conversationId },
-        { id, ...words, ...(model && { model }) },
-      ),
-    onSuccess: (update) => {
-      setId(crypto.randomUUID());
-      const { queryKey } = conversationQuery(workspaceId, conversationId);
-      client.setQueryData(queryKey, (saved) => mergeResponse(saved, update));
-      onTaken();
-    },
-    onError: async (error) => {
-      if (codeOf(error) === "already_created") {
-        setId(crypto.randomUUID());
-      }
-      if (["model_removed", "changed_elsewhere"].includes(codeOf(error) ?? "")) {
-        onTaken();
-        // The thread shows the model it has now, or none, and the picker shows what is left.
-        await Promise.all(
-          [conversationQuery(workspaceId, conversationId), modelChoicesQuery(workspaceId)].map(
-            ({ queryKey }) => client.invalidateQueries({ queryKey }),
-          ),
-        );
-      }
-    },
-  });
 }

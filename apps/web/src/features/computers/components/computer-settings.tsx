@@ -1,6 +1,5 @@
-import { endpoints } from "@company/shared";
 import type { Agent, Computer } from "@company/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { FolderX, Monitor, MonitorOff, Moon, Power, RotateCcw } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useState } from "react";
@@ -10,10 +9,10 @@ import { EmptyState, ErrorText, Loaded } from "@/components/common/feedback";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useWakeComputer, useResetComputer } from "@/features/computers/api/mutations";
 import { computerQuery } from "@/features/computers/api/queries";
 import { wakeProblems } from "@/features/computers/model/wording";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
 import { formatSize } from "@/lib/format/numbers";
 
@@ -89,7 +88,8 @@ function describe(computer: Working): string {
 }
 
 function State({ agent, computer }: { agent: Agent; computer: Working }) {
-  const wake = useAsk(agent, endpoints.wakeComputer);
+  const { workspace } = useShell();
+  const wake = useWakeComputer(workspace.id, agent.id);
   const { icon: Icon, title } = looks[computer.state];
   return (
     <>
@@ -128,7 +128,8 @@ function State({ agent, computer }: { agent: Agent; computer: Working }) {
 }
 
 function Lost({ agent }: { agent: Agent }) {
-  const reset = useAsk(agent, endpoints.resetComputer);
+  const { workspace } = useShell();
+  const reset = useResetComputer(workspace.id, agent.id);
   const [isAsking, setIsAsking] = useState(false);
   return (
     <Alert variant="destructive">
@@ -164,18 +165,4 @@ function Lost({ agent }: { agent: Agent }) {
       </AlertDescription>
     </Alert>
   );
-}
-
-function useAsk(
-  agent: Agent,
-  endpoint: typeof endpoints.wakeComputer | typeof endpoints.resetComputer,
-) {
-  const { workspace } = useShell();
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: () => call(endpoint, { workspaceId: workspace.id, agentId: agent.id }, null),
-    onSuccess: (computer) => {
-      client.setQueryData(computerQuery(workspace.id, agent.id).queryKey, computer);
-    },
-  });
 }

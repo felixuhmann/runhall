@@ -4,12 +4,12 @@ import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { Button } from "@/components/ui/button";
+import { useSalesComments } from "@/features/comments/api/mutations";
+import type { SalesPlace } from "@/features/comments/api/mutations";
 import { CommentDrafts } from "@/features/comments/model/comments";
 import { Box, Comment } from "@/features/comments/parts/comments";
 import type { Boxes, OpenBox } from "@/features/comments/parts/comments";
 import { Follow } from "@/features/comments/parts/follow";
-import { useSalesComments } from "@/features/comments/parts/use-comment-place";
-import type { SalesPlace } from "@/features/comments/parts/use-comment-place";
 import { SeeNews } from "@/features/inbox/parts/see-news";
 import { LogBox, Logged } from "@/features/sales-activity/components/logged";
 
