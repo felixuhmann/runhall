@@ -96,6 +96,7 @@ function Stages({ list: { stages, deals } }: { list: DealList }) {
             label="Stages"
             items={stages}
             isPending={isPending}
+            canEdit={isEditor}
             isKept={stages.length === 1}
             onOrder={(from, to) => {
               mutate({ change: "orderStages", from, to });
