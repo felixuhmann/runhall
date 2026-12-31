@@ -24,6 +24,7 @@ import { run } from "../../runner/src/commands/run.ts";
 import { createApp } from "../src/controllers/app.ts";
 import type { AppOptions } from "../src/controllers/app.ts";
 import { screenServer } from "../src/controllers/screen-server.ts";
+import { checkAnswer } from "./extra-fields.ts";
 import {
   env,
   found,
@@ -49,7 +50,8 @@ export async function listen(overrides: Partial<AppOptions> = {}, port = 0) {
   const server = serve({
     hostname: "127.0.0.1",
     port,
-    fetch: app.fetch,
+    fetch: async (request, ...rest) =>
+      checkAnswer(request.method, new URL(request.url).pathname, await app.fetch(request, ...rest)),
     websocket: { server: screenServer() },
   });
   await once(server, "listening");

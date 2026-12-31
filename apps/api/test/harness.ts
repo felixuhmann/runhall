@@ -24,6 +24,7 @@ import { readEnv } from "../src/infra/env.ts";
 import { computerOptions } from "../src/services/computer-host.ts";
 import type { Docker } from "../src/services/computer-host.ts";
 import { runtimeOptions } from "../src/infra/options.ts";
+import { checkAnswer } from "./extra-fields.ts";
 import { startGitHub } from "./github-server.ts";
 import { startModelServer } from "./model-server.ts";
 import type { HeldAnswer } from "./model-server.ts";
@@ -153,7 +154,7 @@ export function browser(target = app, address = newAddress()) {
         cookies.delete(name);
       }
     }
-    return response;
+    return checkAnswer(method, path, response);
   }
 
   const call = <Input extends z.ZodType, Output extends z.ZodType>(
