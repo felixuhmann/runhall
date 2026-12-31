@@ -17,7 +17,7 @@ import { z } from "zod";
 import { noticeLostWorkersAfter, startWorkerProcess } from "./worker-process.ts";
 import { changing, doing, lessonsIn, loading, undo } from "./learning-harness.ts";
 import { addSkill, upload } from "./skill-harness.ts";
-import { aliasOf } from "../src/domain/connected.ts";
+import { aliasOf } from "../src/modules/connections/connected-tools.rules.ts";
 import { openToolCaller } from "./tool-calls.ts";
 import {
   holdAnswer,

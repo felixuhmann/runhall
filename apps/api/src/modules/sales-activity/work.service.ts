@@ -1,0 +1,40 @@
+import { loggedKindName, mentionedIn, withNames } from "@company/shared";
+import type { LogActivityInput, LoggedActivity } from "@company/shared";
+import { byPerson } from "../../database/actors.ts";
+import { reachAgents } from "../threads/work.service.ts";
+import { alone } from "../customers/customers.service.ts";
+import { enter } from "../../database/gate.ts";
+import type { Actor, Runtime } from "../../app/runtime.ts";
+import { addActivity, liveTarget } from "./sales-activity.service.ts";
+
+/** Each agent that something new names gets its words once. */
+export async function logActivity(
+  runtime: Runtime,
+  actor: Actor,
+  workspaceId: string,
+  input: LogActivityInput,
+): Promise<LoggedActivity> {
+  const { database } = runtime;
+  const { kind, about, body } = input;
+  const named = mentionedIn(body);
+  const agentIds = named.flatMap((it) => (it.kind === "agent" ? [it.id] : []));
+  await database.queue.ready();
+  return enter(database, alone(actor, workspaceId), async (entry) => {
+    const { records } = entry;
+    if (agentIds.length === 0) {
+      return (await addActivity(records, byPerson(actor), input)).activity;
+    }
+    const { name } = await liveTarget(records, about);
+    const work = { on: about, title: `Work on ${name}` };
+    const send = await reachAgents(runtime, entry, actor, work, agentIds);
+    const { activity, told } = await addActivity(records, byPerson(actor), input);
+    const names = await records.runs.names(named.map((it) => it.id));
+    const words = withNames(body, (each) => names.get(each));
+    const what =
+      kind === "comment" ? (input.parentId === null ? "Comment" : "Reply") : loggedKindName[kind];
+    for (const agentId of told) {
+      await send(agentId, `${what} on the ${about.kind} “${name}”:\n\n${words}`);
+    }
+    return activity;
+  });
+}

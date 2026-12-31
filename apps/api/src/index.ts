@@ -1,9 +1,9 @@
-import { screenServer } from "./controllers/screen-server.ts";
+import { screenServer } from "./app/sockets.ts";
 import { serve } from "@hono/node-server";
-import { createApp } from "./controllers/app.ts";
-import { readEnv } from "./infra/env.ts";
-import { runtimeOptions } from "./infra/options.ts";
-import { readRunner } from "./infra/runner-files.ts";
+import { createApp } from "./app/http.ts";
+import { readEnv } from "./platform/env.ts";
+import { runtimeOptions } from "./app/options.ts";
+import { readRunner } from "./app/runner-files.ts";
 
 const env = readEnv(process.env);
 const options = runtimeOptions(env);

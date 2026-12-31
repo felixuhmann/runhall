@@ -9,7 +9,7 @@ import {
   monthAfter,
   writeDays,
 } from "../packages/shared/src/index.ts";
-import { FORTY, YEAR_2026 } from "../packages/shared/src/forty-deals.ts";
+import { FORTY, YEAR_2026 } from "../packages/shared/test/forty-deals.ts";
 import { addCompany, addDeal, callApi, heading, test, workspaceIn } from "./person.ts";
 
 const region = (page: Page, name: string) => page.getByRole("list", { name, exact: true });

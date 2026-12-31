@@ -4,7 +4,7 @@ import { endpoints } from "@company/shared";
 import { serve } from "@hono/node-server";
 import { afterAll, expect, it, vi } from "vite-plus/test";
 import { WebSocket } from "ws";
-import { screenServer } from "../src/controllers/screen-server.ts";
+import { screenServer } from "../src/app/sockets.ts";
 import { z } from "zod";
 import { agentWithComputer, controlServer, giveComputer } from "./control-server.ts";
 import { askNew, env, found, join, person, pickModel, startApp } from "./harness.ts";

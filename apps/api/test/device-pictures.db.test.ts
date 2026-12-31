@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { DEVICE_ENVELOPE, DEVICE_MESSAGE_LIMIT, endpoints } from "@company/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
-import { dockerClient } from "../src/infra/docker.ts";
-import { withPictures } from "../src/services/pictures.ts";
-import { createRuntime } from "../src/services/runtime.ts";
+import { dockerClient } from "../src/platform/docker.ts";
+import { withPictures } from "../src/modules/runs/pictures.service.ts";
+import { createRuntime } from "../src/app/runtime.ts";
 import {
   agentWithComputer,
   controlServer,

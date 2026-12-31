@@ -4,13 +4,13 @@ import { randomInt } from "node:crypto";
 import { endpoints } from "@company/shared";
 import { expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
-import type { logFailure } from "../src/services/failure-log.ts";
+import type { logFailure } from "../src/platform/failure-log.ts";
 import { bareApp, standIn } from "./bare-app.ts";
 
 vi.setConfig({ testTimeout: 120_000 });
 
 // Everyone is signed in, and what comes after the path fails, because there is no database.
-vi.mock(import("../src/services/auth.ts"), async (original) => ({
+vi.mock(import("../src/modules/accounts/auth.service.ts"), async (original) => ({
   ...(await original()),
   createAuth: () =>
     standIn({
@@ -22,7 +22,7 @@ vi.mock(import("../src/services/auth.ts"), async (original) => ({
         }),
     }),
 }));
-vi.mock(import("../src/services/failure-log.ts"), async (original) => ({
+vi.mock(import("../src/platform/failure-log.ts"), async (original) => ({
   ...(await original()),
   logFailure: vi.fn<typeof logFailure>(),
 }));

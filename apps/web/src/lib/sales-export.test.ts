@@ -1,7 +1,7 @@
 import { readCsv, salesReport, writeCsv } from "@company/shared";
 import type { ContactSummary, DealSummary, SalesField } from "@company/shared";
 import { expect, it } from "vite-plus/test";
-import { YEAR_2026, fortyDeals } from "../../../../packages/shared/src/forty-deals.ts";
+import { YEAR_2026, fortyDeals } from "../../../../packages/shared/test/forty-deals.ts";
 import { contactsTable, dealsTable, reportTable } from "./sales-export.ts";
 
 const field = (id: string, name: string, type: SalesField["type"]): SalesField => ({

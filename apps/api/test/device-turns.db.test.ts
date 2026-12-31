@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
 import type { Conversation, ThreadModel, TurnBegin } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
-import { runtimeOptions } from "../src/infra/options.ts";
+import { runtimeOptions } from "../src/app/options.ts";
 import { scripted } from "../../runner/test/scripted.ts";
 import { listen, startDevice, untilOffered, untilOnline } from "./devices.ts";
 import {

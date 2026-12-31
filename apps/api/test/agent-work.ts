@@ -1,9 +1,14 @@
 import { afterAll } from "vite-plus/test";
-import type { Edit } from "../src/domain/edits.ts";
-import { editPage, plannedEdit, plannedPage, writePage } from "../src/services/agent-pages.ts";
-import { enterAs } from "../src/services/gate.ts";
-import { editNote } from "../src/services/notes.ts";
-import { createRuntime } from "../src/services/runtime.ts";
+import type { Edit } from "../src/platform/text-edits.ts";
+import {
+  editPage,
+  plannedEdit,
+  plannedPage,
+  writePage,
+} from "../src/modules/pages/agent-pages.service.ts";
+import { enterAs } from "../src/database/gate.ts";
+import { editNote } from "../src/modules/agents/notes.service.ts";
+import { createRuntime } from "../src/app/runtime.ts";
 import { options, unrestricted } from "./harness.ts";
 import type { Target } from "./harness.ts";
 

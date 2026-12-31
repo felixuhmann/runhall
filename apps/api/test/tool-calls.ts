@@ -1,8 +1,8 @@
-import { enterAs } from "../src/services/gate.ts";
-import { closeRuntime, createRuntime } from "../src/services/runtime.ts";
-import type { RuntimeOptions } from "../src/services/runtime.ts";
-import { callTool, prepareCall } from "../src/services/tool-accounts.ts";
-import type { AgentWork } from "../src/services/tool-accounts.ts";
+import { enterAs } from "../src/database/gate.ts";
+import { closeRuntime, createRuntime } from "../src/app/runtime.ts";
+import type { RuntimeOptions } from "../src/app/runtime.ts";
+import { callTool, prepareCall } from "../src/modules/connections/accounts.service.ts";
+import type { AgentWork } from "../src/modules/connections/accounts.service.ts";
 
 /** Exercises the gateway separately from the worker and its queue. */
 export function openToolCaller(options: RuntimeOptions) {

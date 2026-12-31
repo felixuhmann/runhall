@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { BEATS, beatsIn } from "../../runner/test/desk.ts";
 import type { Act, Same } from "../../runner/test/desk.ts";
 import { JPEG } from "../../runner/test/picture.ts";
-import { dockerClient } from "../src/infra/docker.ts";
+import { dockerClient } from "../src/platform/docker.ts";
 import { controlServer, giveComputer, NO_DOCKER } from "./control-server.ts";
 import { listen } from "./devices.ts";
 import { read, say, stop, untilRun, work } from "./harness.ts";

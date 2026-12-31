@@ -13,7 +13,7 @@ import {
 import { describe, expect, it, vi } from "vite-plus/test";
 import { WebSocket } from "ws";
 import { z } from "zod";
-import { hashToken } from "../src/domain/token.ts";
+import { hashToken } from "../src/platform/token.ts";
 import {
   browser,
   env,

@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { registerFamily } from "../src/services/tools/registry.ts";
-import { outside } from "../src/services/tools/tool.ts";
+import { registerFamily } from "../src/modules/tools/registry.ts";
+import { outside } from "../src/modules/tools/tool.ts";
 
 /** Each checkpoint is observed by the parent process, which can cut the reply or kill this one. */
 for (const rule of ["ask", "on"] as const) {

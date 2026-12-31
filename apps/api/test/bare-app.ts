@@ -1,7 +1,7 @@
 import { endpoints } from "@company/shared";
 import { z } from "zod";
-import { createApp } from "../src/controllers/app.ts";
-import type { AppOptions } from "../src/controllers/app.ts";
+import { createApp } from "../src/app/http.ts";
+import type { AppOptions } from "../src/app/http.ts";
 
 /** Passes for whatever a test needs. Give it all that the code under test reads. */
 export const standIn = <T>(value: unknown) => z.custom<T>().parse(value);

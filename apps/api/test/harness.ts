@@ -17,18 +17,18 @@ import type {
 } from "@company/shared";
 import { afterAll, expect, vi } from "vite-plus/test";
 import type { z } from "zod";
-import { createApp } from "../src/controllers/app.ts";
-import type { AppOptions } from "../src/controllers/app.ts";
-import { startWorker } from "../src/controllers/worker.ts";
-import { readEnv } from "../src/infra/env.ts";
-import { computerOptions } from "../src/services/computer-host.ts";
-import type { Docker } from "../src/services/computer-host.ts";
-import { runtimeOptions } from "../src/infra/options.ts";
+import { createApp } from "../src/app/http.ts";
+import type { AppOptions } from "../src/app/http.ts";
+import { startWorker } from "../src/app/jobs.ts";
+import { readEnv } from "../src/platform/env.ts";
+import { computerOptions } from "../src/modules/computers/host.service.ts";
+import type { Docker } from "../src/modules/computers/host.service.ts";
+import { runtimeOptions } from "../src/app/options.ts";
 import { checkAnswer } from "./extra-fields.ts";
 import { startGitHub } from "./github-server.ts";
 import { startModelServer } from "./model-server.ts";
 import type { HeldAnswer } from "./model-server.ts";
-import { hashToken } from "../src/domain/token.ts";
+import { hashToken } from "../src/platform/token.ts";
 import { runner } from "./runner.ts";
 
 // Vitest replaces BASE_URL with its own value.

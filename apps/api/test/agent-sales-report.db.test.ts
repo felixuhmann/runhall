@@ -9,8 +9,8 @@ import {
 } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
-import { COUNTED, YEAR_2026 } from "../../../packages/shared/src/forty-deals.ts";
-import { readSalesReportTool } from "../src/domain/sales-report-tools.ts";
+import { COUNTED, YEAR_2026 } from "../../../packages/shared/test/forty-deals.ts";
+import { readSalesReportTool } from "../src/modules/deals/report.text.ts";
 import { calls, jay, owner, team } from "./cards.ts";
 import { addForty } from "./forty.ts";
 import { db, read, untilRun } from "./harness.ts";

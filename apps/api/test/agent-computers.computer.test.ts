@@ -3,9 +3,9 @@ import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
 import type { Conversation } from "@company/shared";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
-import { dockerClient } from "../src/infra/docker.ts";
-import { computerOptions, removeLeftovers } from "../src/services/computer-host.ts";
-import { createRuntime } from "../src/services/runtime.ts";
+import { dockerClient } from "../src/platform/docker.ts";
+import { computerOptions, removeLeftovers } from "../src/modules/computers/host.service.ts";
+import { createRuntime } from "../src/app/runtime.ts";
 import { run, steps } from "./control-server.ts";
 import { MODEL_KEY } from "./model-server.ts";
 import {

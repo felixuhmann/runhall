@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
 import type { AgentRoles, ToolOwner } from "@company/shared";
 import { beforeAll, beforeEach, expect, it } from "vite-plus/test";
-import { aliasOf } from "../src/domain/connected.ts";
+import { aliasOf } from "../src/modules/connections/connected-tools.rules.ts";
 import {
   found,
   join,
