@@ -389,10 +389,15 @@ export async function sendAndShow<Data>(
   { queryKey }: { queryKey: DataTag<QueryKey, Data, Error> },
   send: () => Promise<Data>,
 ): Promise<Data> {
-  const before = client.getQueryState(queryKey);
+  const cache = client.getQueryCache();
+  const query = cache.find({ queryKey });
+  const before = query?.state;
   const saved = await send();
-  const now = client.getQueryState(queryKey);
+  const found = cache.find({ queryKey });
+  const now = found?.state;
   if (
+    // The counts of one that was removed and made again start from the beginning.
+    found === query &&
     now?.dataUpdateCount === before?.dataUpdateCount &&
     now?.errorUpdateCount === before?.errorUpdateCount &&
     now?.fetchStatus !== "fetching"
@@ -559,6 +564,14 @@ export const conversationQuery = (workspaceId: string, conversationId: string) =
       return mergeResponse(client.getQueryData<Conversation>(queryKey), loaded);
     },
   });
+
+/** Adds the answer to a change to its thread, unless the app has forgotten that meanwhile. */
+export function addToThread(client: QueryClient, workspaceId: string, update: Conversation) {
+  client.setQueryData(
+    conversationQuery(workspaceId, update.id).queryKey,
+    (saved) => saved && mergeResponse(saved, update),
+  );
+}
 
 /** Whatever shows where threads stand, so that a change to one reloads all of it. */
 export const threadsKey = (workspaceId: string) => [...workspaceKey(workspaceId), "threads"];

@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { agentSettingsPath } from "@/features/agents/model/agents";
 import { TaskContext } from "@/features/chat/components/messages/task-group";
-import { mergeResponse, nameFor } from "@/features/chat/model/conversations";
+import { nameFor } from "@/features/chat/model/conversations";
 import type { Authors, Learned } from "@/features/chat/model/conversations";
 import { ChangedFile } from "@/features/skills/components/skill-update";
 import { skillPath } from "@/features/skills/model/skills";
@@ -26,9 +26,9 @@ import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api/call";
 import { explain } from "@/lib/messages";
 import {
+  addToThread,
   agentsQuery,
   agentVersionsQuery,
-  conversationQuery,
   skillFileQuery,
   skillsQuery,
   skillVersionQuery,
@@ -58,9 +58,7 @@ export function LearnedLine({
       { ...target, position: String(lesson.position) },
       null,
     );
-    client.setQueryData(conversationQuery(workspace.id, undone.id).queryKey, (saved) =>
-      mergeResponse(saved, undone),
-    );
+    addToThread(client, workspace.id, undone);
   });
   const { name, reason, change, undoneBy } = lesson;
   const isSkill = change.of === "skill";
