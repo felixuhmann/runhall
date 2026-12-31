@@ -1,21 +1,18 @@
 import { cn } from "cn";
 import type { LucideIcon } from "lucide-react";
 import { Pencil, Plus } from "lucide-react";
-import { useRef } from "react";
 import type { ComponentProps } from "react";
 import { Link } from "react-router";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { useOnce } from "@/hooks/use-once";
 
 interface Labelled {
   /** Every button that does something important shows one beside its words. */
   icon: LucideIcon;
 }
 
-/**
- * While `pending` it ignores clicks but keeps keyboard focus. A change says one timeout after its
- * click that it is on its way, so until then a second click counts as the same one.
- */
+/** While `pending` it ignores clicks but keeps keyboard focus. A double click counts once. */
 export function PendingButton({
   icon: Icon,
   pending,
@@ -24,26 +21,17 @@ export function PendingButton({
   children,
   ...props
 }: ComponentProps<typeof Button> & Labelled & { pending: boolean }) {
-  const isStarting = useRef(false);
+  const once = useOnce();
   return (
     <Button
       {...props}
       disabled={pending || disabled}
       focusableWhenDisabled={pending}
       onClick={(event) => {
-        if (isStarting.current) {
-          // Neither what it does nor the form it sends.
+        // Enter in a field of its form arrives here as a click too.
+        if (!once(() => onClick?.(event))) {
           event.preventDefault();
-          return;
         }
-        isStarting.current = true;
-        // The timeout of the change comes after the first of these two and before the second.
-        setTimeout(() => {
-          setTimeout(() => {
-            isStarting.current = false;
-          });
-        });
-        onClick?.(event);
       }}
     >
       {pending ? (

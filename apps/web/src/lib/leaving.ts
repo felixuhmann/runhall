@@ -12,7 +12,7 @@ export interface Draft {
 }
 
 /** What a draft belongs to. That never depends on what else is on the screen, or came later. */
-export interface Place {
+interface Place {
   /** The keys of the records around it. They stay on the screen when they are gone. */
   records: ReadonlyArray<string>;
   /** The dialog it stands in, which asks before it closes. */
