@@ -1,9 +1,8 @@
-import type { InstallSkillsInput, SkillSummary } from "@company/shared";
-import type { ReactNode } from "react";
+import type { PreviewSkillsInput, SkillPreview as Preview, SkillSummary } from "@company/shared";
 import { Link, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { ErrorText, Loading } from "@/components/common/feedback";
-import { usePreviewSkills } from "@/features/skills/api/mutations";
+import type { usePreviewSkills } from "@/features/skills/api/mutations";
 import { SkillPreview } from "@/features/skills/components/skill-preview";
 import { useGivenAudience } from "@/features/skills/hooks/use-given-audience";
 import {
@@ -16,16 +15,22 @@ import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { formatNames } from "@/lib/format/names";
 
-export interface Kind {
-  /** Whether only a plugin counts. */
-  isPlugin: boolean;
-}
+const sourceOf = ({ gitHub }: Preview, input: PreviewSkillsInput) => {
+  if (input.kind === "upload") {
+    return input;
+  }
+  return gitHub ? { kind: "github" as const, ...gitHub } : null;
+};
 
 /** What the last look found, or why it found nothing. */
 export function FoundSkills({
   look,
   isPlugin,
-}: Kind & { look: ReturnType<typeof usePreviewSkills> }) {
+}: {
+  look: ReturnType<typeof usePreviewSkills>;
+  /** Whether only a plugin counts. */
+  isPlugin: boolean;
+}) {
   const { workspace } = useShell();
   const navigate = useNavigate();
   const given = useGivenAudience();
@@ -36,12 +41,6 @@ export function FoundSkills({
   if (look.error) {
     return <ErrorText>{explain(look.error)}</ErrorText>;
   }
-  const from: InstallSkillsInput["from"] | null =
-    input?.kind === "upload"
-      ? input
-      : preview?.gitHub
-        ? { kind: "github", ...preview.gitHub }
-        : null;
   if (preview && isPlugin !== (preview.plugin !== null)) {
     const list = isPlugin ? skillsPath(workspace.id) : pluginsPath(workspace.id);
     return (
@@ -64,6 +63,7 @@ export function FoundSkills({
       </ErrorText>
     );
   }
+  const from = preview && input ? sourceOf(preview, input) : null;
   return preview && from ? (
     <SkillPreview
       key={look.submittedAt}
@@ -92,7 +92,3 @@ export function FoundSkills({
     />
   ) : null;
 }
-
-export const Explained = ({ children }: { children: ReactNode }) => (
-  <p className="text-sm text-muted-foreground">{children}</p>
-);

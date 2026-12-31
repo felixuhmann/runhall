@@ -10,8 +10,7 @@ import { AudienceField } from "@/features/skills/components/audience-field";
 import { SkillForm } from "@/features/skills/components/skill-form";
 import { useGivenAudience } from "@/features/skills/hooks/use-given-audience";
 import { skillPath } from "@/features/skills/model/address";
-import { encodeText } from "@/features/skills/model/files";
-import { NO_SKILL, isChosen, isSameSkill } from "@/features/skills/model/skill";
+import { NO_SKILL, isChosen, isSameSkill, newFiles } from "@/features/skills/model/skill";
 import type { AudienceChoice } from "@/features/skills/model/skill";
 import { explainAdded } from "@/features/skills/model/wording";
 import { useFormDraft } from "@/hooks/use-form-draft";
@@ -38,12 +37,8 @@ export function WriteSkill() {
         if (!isChosen(audience)) {
           return;
         }
-        const files = values.files.map((file) => ({
-          ...file,
-          content: file.content ?? encodeText(""),
-        }));
         create.mutate(
-          { ...values, audience, files },
+          { ...values, audience, files: newFiles(values.files) },
           {
             onSuccess: ({ id, name }) => {
               draft.set(false);

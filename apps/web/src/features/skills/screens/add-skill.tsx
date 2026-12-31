@@ -3,7 +3,6 @@ import { UnknownScreen } from "@/components/common/loaded-screen";
 import { Screen } from "@/components/common/screen";
 import { AddressTabs } from "@/components/common/screen-tabs";
 import { AddFromGitHub } from "@/features/skills/components/add-from-git-hub";
-import type { Kind } from "@/features/skills/components/found-skills";
 import { UploadSkill } from "@/features/skills/components/upload-skill";
 import { WriteSkill } from "@/features/skills/components/write-skill";
 import { useGivenAudience } from "@/features/skills/hooks/use-given-audience";
@@ -17,7 +16,7 @@ const ways = [
 ];
 
 /** Each way has an address, so that leaving a skill half written asks like leaving the screen. */
-export function AddSkill({ isPlugin }: Kind) {
+export function AddSkill({ isPlugin }: { isPlugin: boolean }) {
   const { workspace } = useShell();
   const { way = "" } = useParams();
   const given = useGivenAudience();

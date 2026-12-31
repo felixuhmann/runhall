@@ -4,11 +4,10 @@ import { useSearchParams } from "react-router";
 import { PendingButton } from "@/components/common/buttons";
 import { TextField } from "@/components/common/text-field";
 import { usePreviewSkills } from "@/features/skills/api/mutations";
-import { Explained, FoundSkills } from "@/features/skills/components/found-skills";
-import type { Kind } from "@/features/skills/components/found-skills";
+import { FoundSkills } from "@/features/skills/components/found-skills";
 import { useShell } from "@/hooks/use-shell";
 
-export function AddFromGitHub({ isPlugin }: Kind) {
+export function AddFromGitHub({ isPlugin }: { isPlugin: boolean }) {
   const { workspace } = useShell();
   const [params] = useSearchParams();
   const given = params.get("link");
@@ -22,13 +21,13 @@ export function AddFromGitHub({ isPlugin }: Kind) {
   }, [given, mutate]);
   return (
     <>
-      <Explained>
+      <p className="text-sm text-muted-foreground">
         {isPlugin
           ? "Paste a link to a public repository or folder with a plugin.json."
           : "Paste a link to a public repository, folder or SKILL.md."}{" "}
         You see everything before it is installed, and it stays at that commit until someone here
         applies a newer one.
-      </Explained>
+      </p>
       <form
         noValidate
         onSubmit={(event) => {

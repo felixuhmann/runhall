@@ -1,60 +1,27 @@
-import { can } from "@company/shared";
 import type {
   Audience,
   InstallSkillsInput,
   SkillPreview as Preview,
   SkillSummary,
 } from "@company/shared";
-import { useQuery } from "@tanstack/react-query";
 import { Download, TriangleAlert } from "lucide-react";
-import { useState } from "react";
-import { Link } from "react-router";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Switch } from "@/components/ui/switch";
-import { agentsQuery } from "@/features/agents/api/queries";
-import { useInstallSkills } from "@/features/skills/api/mutations";
-import { skillsQuery } from "@/features/skills/api/queries";
 import { AudienceField } from "@/features/skills/components/audience-field";
-import { OfferedFiles } from "@/features/skills/components/file-list";
 import { InstalledPlugin } from "@/features/skills/components/installed-plugin";
-import { Details, Instructions, Skipped } from "@/features/skills/components/skill-details";
-import { SkillUpdate } from "@/features/skills/components/skill-update";
-import { skillPath } from "@/features/skills/model/address";
-import { isChosen, isSameAudience } from "@/features/skills/model/skill";
-import type { AudienceChoice } from "@/features/skills/model/skill";
-import { gitHubLink, shortCommit } from "@/features/skills/model/source";
+import { OfferedServer } from "@/features/skills/components/offered-server";
+import { OfferedSkill } from "@/features/skills/components/offered-skill";
+import { Skipped } from "@/features/skills/components/skill-details";
+import { useInstallChoice } from "@/features/skills/hooks/use-install-choice";
+import { shortCommit } from "@/features/skills/model/source";
 import { explainAdded } from "@/features/skills/model/wording";
-import { Part } from "@/features/skills/parts/part";
-import { SkillNeeds } from "@/features/skills/parts/skill-needs";
-import { useShell } from "@/hooks/use-shell";
 import { codeOf } from "@/lib/api/refusal";
-
-const status = {
-  new: "New",
-  changed: "Changed",
-  review: "Changed",
-  same: "Same",
-  manual: "Added by hand · Use the plugin instead",
-};
-
-/** Servers are never Mine: those of a Mine plugin are for everyone. */
-export const audienceOfServers = (audience: AudienceChoice): AudienceChoice =>
-  audience.kind === "mine" ? { kind: "team" } : audience;
 
 /** What is behind a link or in an upload. Nothing is stored until someone installs it. */
 export function SkillPreview({
   from,
-  preview: { gitHub, skills, skipped, servers, plugin },
+  preview,
   given,
   onInstalled,
 }: {
@@ -64,312 +31,98 @@ export function SkillPreview({
   given: Audience | null;
   onInstalled: (skills: Array<SkillSummary>, servers: Array<string>) => void;
 }) {
-  const { workspace } = useShell();
-  const [audience, setAudience] = useState<AudienceChoice>(() => {
-    const known = [
-      ...skills.flatMap((item) => item.installed),
-      ...(plugin?.gone.filter(({ kind }) => kind === "skill") ?? []),
-    ];
-    const kinds = new Set(known.map((it) => it.audience.kind));
-    // Whoever has it only for themselves updates that one.
-    return given ?? { kind: kinds.has("mine") && !kinds.has("team") ? "mine" : "team" };
-  });
-  const ofServers = audienceOfServers(audience);
-  // A name counts only within one agent, or within the team and what is Mine.
-  const known = useQuery(skillsQuery(workspace.id)).data?.filter(
-    ({ isArchived, owner }) =>
-      !isArchived && (audience.kind === "agent" ? owner?.id === audience.agentId : !owner),
-  );
-  // The same for every try, so that sending again after a lost answer installs once.
-  const newIds = () => new Map(skills.map(({ path }) => [path, crypto.randomUUID()]));
-  const [ids, setIds] = useState(newIds);
-  const isHere = (it: { audience: Audience }) => isSameAudience(it.audience, audience);
-  // An update adds and moves nothing by itself.
-  const isUpdate =
-    plugin !== null &&
-    [
-      ...plugin.installed,
-      ...plugin.others,
-      ...plugin.gone,
-      ...skills.flatMap((item) => item.installed),
-    ].some(isHere);
-  const [picked, setPicked] = useState<Array<string> | null>(null);
-  const chosen = picked ?? (skills.length === 1 && !isUpdate ? skills.map(({ path }) => path) : []);
-  const [selected, setSelected] = useState<Array<string>>([]);
-  const choices = skills.map((item) => {
-    const previous = item.installed.find(isHere);
-    const current = known?.find((skill) => skill.id === previous?.id);
-    const isApplied =
-      previous?.state === "review" &&
-      current?.source.kind === "github" &&
-      current.source.commit === gitHub?.commit;
-    const state: keyof typeof status = isApplied ? "same" : (previous?.state ?? "new");
-    const taken = known?.find(
-      (skill) => skill.name === item.skill?.name && skill.id !== previous?.id,
-    );
-    const isElsewhere = plugin !== null && !!previous && previous.plugin !== plugin.name;
-    // It comes back, or into the plugin, as it is here.
-    const isReused = !!previous?.archived || isElsewhere;
-    const selectable =
-      isChosen(audience) &&
-      !!item.skill &&
-      !taken &&
-      (isReused || state === "new" || state === "changed");
-    return { ...item, previous, current, state, taken, isElsewhere, selectable };
-  });
-  const ready = choices.filter(({ path, selectable }) => selectable && chosen.includes(path));
-  const offered = servers.map(({ installed, ...server }) => {
-    const previous = installed.find((it) => isSameAudience(it.audience, ofServers));
-    return { ...server, previous, state: previous?.state ?? ("new" as const) };
-  });
-  const editsAgent = useQuery(agentsQuery(workspace.id)).data?.some(({ canEdit }) => canEdit);
-  const canAddServers =
-    audience.kind === "agent" ? isChosen(audience) : can(workspace.role, "servers.manage");
-  const install = useInstallSkills(workspace.id);
+  const { gitHub, plugin, skipped } = preview;
+  const choice = useInstallChoice({ from, preview, given, onInstalled });
+  const { audience, skills, servers, error, isInstalling } = choice;
   return (
     <form
       className="grid grid-cols-1 gap-6"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!isChosen(audience)) {
-          return;
-        }
-        const input = {
-          from,
-          audience,
-          servers: offered
-            .filter(({ name }) => selected.includes(name))
-            .map(({ name, previous }) => ({
-              name,
-              base: previous ? { id: previous.id, address: previous.address } : null,
-            })),
-          skills: ready.map(({ path, previous }) => ({
-            id: previous?.id ?? ids.get(path) ?? "",
-            path,
-            base: previous?.version ?? null,
-          })),
-        };
-        install.mutate(input, {
-          onSuccess: (skills) => onInstalled(skills, selected),
-          onError: (error) => {
-            if (codeOf(error) === "already_created") {
-              setIds(newIds());
-            }
-          },
-        });
+        choice.install();
       }}
     >
       {plugin ? (
         <InstalledPlugin plugin={plugin} audience={audience} hasServers={servers.length > 0} />
       ) : null}
       {skills.length + servers.length > 0 ? (
-        <fieldset disabled={install.isPending} className="contents">
-          <AudienceField
-            value={audience}
-            // Its servers alone cannot be Mine.
-            {...(skills.length > 0 ? {} : { kinds: ["team", "agent"] })}
-            onChange={(next) => {
-              setAudience(next);
-              setPicked(null);
-              setSelected([]);
+        <>
+          <fieldset disabled={isInstalling} className="contents">
+            <AudienceField
+              value={audience}
+              // Its servers alone cannot be Mine.
+              {...(skills.length > 0 ? {} : { kinds: ["team", "agent"] })}
+              onChange={choice.chooseAudience}
+            />
+          </fieldset>
+          <Alert>
+            <TriangleAlert />
+            <AlertDescription>
+              {skills.length
+                ? "Agents follow what a skill says. Read it before you install it, and its scripts most of all. "
+                : null}
+              {servers.length
+                ? `Servers are added for ${audience.kind === "agent" ? "this agent only" : "the workspace"}. Connect accounts separately. `
+                : null}
+              {gitHub
+                ? `You see commit ${shortCommit(gitHub.commit)}, and that is what gets installed.`
+                : null}
+            </AlertDescription>
+          </Alert>
+        </>
+      ) : null}
+      <fieldset disabled={isInstalling} className="contents">
+        {skills.map((skill) => (
+          <OfferedSkill
+            key={skill.path}
+            choice={skill}
+            gitHub={gitHub}
+            isOfPlugin={plugin !== null}
+            servers={servers}
+            agentId={audience.kind === "agent" ? audience.agentId : null}
+            isOn={choice.hasSkill(skill.path)}
+            onToggle={(isOn) => {
+              choice.toggleSkill(skill.path, isOn);
             }}
           />
-        </fieldset>
-      ) : null}
-      {skills.length + servers.length > 0 ? (
-        <Alert>
-          <TriangleAlert />
-          <AlertDescription>
-            {skills.length
-              ? "Agents follow what a skill says. Read it before you install it, and its scripts most of all. "
-              : null}
-            {servers.length
-              ? `Servers are added for ${audience.kind === "agent" ? "this agent only" : "the workspace"}. Connect accounts separately. `
-              : null}
-            {gitHub
-              ? `You see commit ${shortCommit(gitHub.commit)}, and that is what gets installed.`
-              : null}
-          </AlertDescription>
-        </Alert>
-      ) : null}
-      <fieldset disabled={install.isPending} className="contents">
-        {choices.map((choice) => {
-          const { path, problem, skill, previous, current, state, taken } = choice;
-          const { isElsewhere, selectable } = choice;
-          const name = skill?.name ?? (path || "This folder");
-          return (
-            <Card key={path} role="group" aria-label={name}>
-              <CardHeader>
-                <CardTitle className="wrap-anywhere">{name}</CardTitle>
-                {skill ? (
-                  <CardDescription className="wrap-anywhere">{skill.description}</CardDescription>
-                ) : null}
-                {(plugin || previous) && skill ? (
-                  <CardDescription className="wrap-anywhere">
-                    {isElsewhere && previous?.plugin
-                      ? `Part of ${previous.plugin} · Switch on to move it here`
-                      : previous?.archived
-                        ? "Archived · Install to restore"
-                        : isElsewhere
-                          ? "Installed without this plugin"
-                          : status[state]}
-                  </CardDescription>
-                ) : null}
-                {selectable ? (
-                  <CardAction>
-                    <Switch
-                      aria-label={
-                        isElsewhere && previous?.plugin
-                          ? `Move ${name} here from ${previous.plugin}`
-                          : previous?.archived
-                            ? "Restore " + name
-                            : isElsewhere
-                              ? `Make ${name} part of this plugin`
-                              : previous
-                                ? "Apply update to " + name
-                                : `Install ${name}`
-                      }
-                      checked={chosen.includes(path)}
-                      onCheckedChange={(isOn) => {
-                        setPicked(
-                          isOn ? [...chosen, path] : chosen.filter((other) => other !== path),
-                        );
-                      }}
-                    />
-                  </CardAction>
-                ) : null}
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-1 gap-4">
-                  {gitHub && current && state === "review" ? (
-                    <SkillUpdate skill={current} commit={gitHub.commit} />
-                  ) : null}
-                  {previous?.archived && state === "review" ? (
-                    <p className="text-sm">
-                      This is a newer version. Installing brings back the one you had. Then look for
-                      updates and apply it.
-                    </p>
-                  ) : null}
-                  {problem ? <ErrorText>{problem}</ErrorText> : null}
-                  {taken ? (
-                    <ErrorText>
-                      There already is a skill with this name.{" "}
-                      <Link to={skillPath(workspace.id, taken.id)}>Open it</Link>
-                    </ErrorText>
-                  ) : null}
-                  {skill?.warnings.map((warning) => (
-                    <Alert key={warning}>
-                      <TriangleAlert />
-                      <AlertDescription>{warning}</AlertDescription>
-                    </Alert>
-                  ))}
-                  {skill ? (
-                    <>
-                      {skill.requires
-                        .filter((name) =>
-                          offered.some((server) => server.name === name && !server.previous),
-                        )
-                        .map((name) => (
-                          <p key={name} className="text-sm wrap-anywhere text-muted-foreground">
-                            Needs {name}. Connect an account after installing the server.
-                          </p>
-                        ))}
-                      <SkillNeeds
-                        agentId={audience.kind === "agent" ? audience.agentId : null}
-                        names={skill.requires.filter(
-                          (name) =>
-                            !offered.some((server) => server.name === name && !server.previous),
-                        )}
-                      />
-                      <Part title="Instructions">
-                        <Instructions text={skill.body} />
-                      </Part>
-                      {skill.files.length > 0 ? (
-                        <Part
-                          title={
-                            skill.files.length === 1
-                              ? "1 more file"
-                              : `${skill.files.length} more files`
-                          }
-                        >
-                          <OfferedFiles
-                            files={skill.files}
-                            linkTo={
-                              gitHub &&
-                              ((file) =>
-                                gitHubLink({ ...gitHub.source, path }, gitHub.commit, file))
-                            }
-                          />
-                        </Part>
-                      ) : null}
-                      <Details details={skill.details} />
-                      <Skipped files={skill.skipped} />
-                    </>
-                  ) : null}
-                </div>
-              </CardContent>
-            </Card>
-          );
-        })}
-        {offered.map(({ name, address, state, previous }) => {
-          return (
-            <Card key={name} role="group" aria-label={"MCP server " + name}>
-              <CardHeader>
-                <CardTitle className="wrap-anywhere">MCP server · {name}</CardTitle>
-                <CardDescription className="wrap-anywhere">{address}</CardDescription>
-                <CardDescription>{status[state]}</CardDescription>
-                {previous && previous.address !== address ? (
-                  <CardDescription className="wrap-anywhere">
-                    Replaces {previous.address}. Everyone must sign in again.
-                  </CardDescription>
-                ) : null}
-                {state === "same" ? null : canAddServers ? (
-                  <CardAction>
-                    <Switch
-                      aria-label={(previous ? "Update server " : "Add server ") + name}
-                      checked={selected.includes(name)}
-                      onCheckedChange={(on) =>
-                        setSelected(
-                          on ? [...selected, name] : selected.filter((item) => item !== name),
-                        )
-                      }
-                    />
-                  </CardAction>
-                ) : (
-                  <CardDescription>
-                    {audience.kind === "agent"
-                      ? "Choose the agent first."
-                      : "Ask an admin to add this server for everyone." +
-                        (editsAgent ? " You can add it for an agent that you can edit." : "")}
-                  </CardDescription>
-                )}
-              </CardHeader>
-            </Card>
-          );
-        })}
+        ))}
+        {servers.map((server) => (
+          <OfferedServer
+            key={server.name}
+            server={server}
+            audience={audience}
+            isOn={choice.hasServer(server.name)}
+            onToggle={(isOn) => {
+              choice.toggleServer(server.name, isOn);
+            }}
+          />
+        ))}
         <Skipped files={skipped} />
       </fieldset>
-      {install.error ? (
+      {error ? (
         <ErrorText>
-          {codeOf(install.error) === "skill_exists"
+          {codeOf(error) === "skill_exists"
             ? "Nothing was installed. Two of these have one name, or another skill has it already."
-            : explainAdded(install.error)}
+            : explainAdded(error)}
         </ErrorText>
       ) : null}
       <div className="flex justify-end">
         <PendingButton
           icon={Download}
           type="submit"
-          pending={install.isPending}
-          disabled={!isChosen(audience) || ready.length + selected.length === 0}
+          pending={isInstalling}
+          disabled={!choice.isReady}
         >
-          {plugin
-            ? "Install selected"
-            : ready.length > 1
-              ? `Install ${ready.length} skills`
-              : "Install skill"}
+          {installLabel(plugin !== null, choice.count)}
         </PendingButton>
       </div>
     </form>
   );
+}
+
+function installLabel(isPlugin: boolean, count: number) {
+  if (isPlugin) {
+    return "Install selected";
+  }
+  return count > 1 ? `Install ${count} skills` : "Install skill";
 }

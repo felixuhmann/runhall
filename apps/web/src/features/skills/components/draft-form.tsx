@@ -11,8 +11,7 @@ import { AudienceField } from "@/features/skills/components/audience-field";
 import { DraftButtons, DiscardDraft } from "@/features/skills/components/draft-buttons";
 import { SkillForm } from "@/features/skills/components/skill-form";
 import { skillPath } from "@/features/skills/model/address";
-import { encodeText } from "@/features/skills/model/files";
-import { isChosen, isSameSkill } from "@/features/skills/model/skill";
+import { isChosen, isSameSkill, newFiles } from "@/features/skills/model/skill";
 import type { AudienceChoice, SkillValues } from "@/features/skills/model/skill";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
@@ -60,11 +59,7 @@ export function DraftForm({
         }}
         onSubmit={() => {
           if (isChosen(audience)) {
-            const files = values.files.map((file) => ({
-              ...file,
-              content: file.content ?? encodeText(""),
-            }));
-            save.mutate({ ...values, skillId, audience, files });
+            save.mutate({ ...values, skillId, audience, files: newFiles(values.files) });
           }
         }}
         after={<AudienceField value={audience} onChange={setAudience} />}

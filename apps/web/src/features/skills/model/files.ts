@@ -27,3 +27,7 @@ export async function readFiles(chosen: Iterable<File>) {
     })),
   );
 }
+
+/** How many bytes a file in Base64 has. */
+export const sizeOf = (content: string) =>
+  Math.floor((content.length * 3) / 4) - (/=*$/u.exec(content)?.[0].length ?? 0);

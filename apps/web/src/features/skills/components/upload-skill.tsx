@@ -2,13 +2,12 @@ import { FileUp, FolderUp } from "lucide-react";
 import { useState } from "react";
 import { ErrorText } from "@/components/common/feedback";
 import { usePreviewSkills } from "@/features/skills/api/mutations";
-import { Explained, FoundSkills } from "@/features/skills/components/found-skills";
-import type { Kind } from "@/features/skills/components/found-skills";
+import { FoundSkills } from "@/features/skills/components/found-skills";
 import { PickFiles } from "@/features/skills/components/pick-files";
 import { readFiles } from "@/features/skills/model/files";
 import { useShell } from "@/hooks/use-shell";
 
-export function UploadSkill({ isPlugin }: Kind) {
+export function UploadSkill({ isPlugin }: { isPlugin: boolean }) {
   const { workspace } = useShell();
   const look = usePreviewSkills(workspace.id);
   const [problem, setProblem] = useState<string | null>(null);
@@ -26,12 +25,12 @@ export function UploadSkill({ isPlugin }: Kind) {
   };
   return (
     <>
-      <Explained>
+      <p className="text-sm text-muted-foreground">
         {isPlugin
           ? "Choose a zip or the folder of a plugin."
           : "Choose a zip, a SKILL.md or the folder of a skill."}{" "}
         You see everything before it is installed.
-      </Explained>
+      </p>
       <fieldset disabled={look.isPending} className="flex flex-wrap gap-2">
         <PickFiles
           icon={FileUp}

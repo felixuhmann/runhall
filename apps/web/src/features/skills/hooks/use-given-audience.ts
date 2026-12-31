@@ -11,5 +11,8 @@ export function useGivenAudience(): Audience | null {
   const given = params.get("for");
   const kind = z.enum(["team", "mine"]).safeParse(given).data;
   const agentId = z.uuid().safeParse(given).data;
-  return kind ? { kind } : agentId ? { kind: "agent", agentId } : null;
+  if (kind) {
+    return { kind };
+  }
+  return agentId ? { kind: "agent", agentId } : null;
 }

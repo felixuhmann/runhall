@@ -1,5 +1,6 @@
 import { createSkillInput } from "@company/shared";
 import type { Audience, SaveSkillInput, Skill } from "@company/shared";
+import { encodeText } from "./files.ts";
 
 /** Whom something new is for, also while the agent is not chosen yet. */
 export type AudienceChoice = Audience | { kind: "agent"; agentId: null };
@@ -33,6 +34,22 @@ export const isSameSkill = (one: SkillValues, other: SkillValues) =>
   one.files.every((file) =>
     other.files.some(({ path, content }) => path === file.path && content === file.content),
   );
+
+/** Adds files. One that is there already gets the new text and keeps whether it can run. */
+export function withFiles(
+  files: Array<SkillFileInput>,
+  added: Array<{ path: string; content: string }>,
+) {
+  const next = new Map(files.map((file) => [file.path, file]));
+  for (const file of added) {
+    next.set(file.path, { ...file, isExecutable: next.get(file.path)?.isExecutable ?? false });
+  }
+  return [...next.values()].toSorted((one, other) => one.path.localeCompare(other.path));
+}
+
+/** The files of a skill that is new. Each needs its content, also an empty one. */
+export const newFiles = (files: SkillValues["files"]) =>
+  files.map((file) => ({ ...file, content: file.content ?? encodeText("") }));
 
 const written = createSkillInput.pick({ name: true, description: true, body: true });
 

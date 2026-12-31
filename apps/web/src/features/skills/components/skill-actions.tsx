@@ -7,6 +7,7 @@ import { Confirm } from "@/components/common/confirm";
 import { Button } from "@/components/ui/button";
 import { useArchiveSkill, useMakeTeamSkill } from "@/features/skills/api/mutations";
 import { CopySkillDialog } from "@/features/skills/components/copy-skill-dialog";
+import { describeArchiving } from "@/features/skills/model/agents";
 import { useShell } from "@/hooks/use-shell";
 import { askToLeave } from "@/lib/leaving";
 
@@ -99,13 +100,7 @@ export function ArchiveItem({ skill, onArchived }: { skill: Skill; onArchived: (
         onOpenChange={setIsAsking}
         icon={Archive}
         title={`Archive ${skill.name}?`}
-        body={`${
-          skill.forAll
-            ? "Every agent has it switched on. "
-            : skill.agents.length > 0
-              ? `${skill.agents.length === 1 ? "1 agent has" : `${skill.agents.length} agents have`} it switched on. `
-              : ""
-        }No new message can use it. Bring it back at any time, and it is switched on where it was.`}
+        body={describeArchiving(skill)}
         action="Archive skill"
         mutation={archive}
         onDone={() => {

@@ -15,6 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import { agentsQuery } from "@/features/agents/api/queries";
 import { AgentFace } from "@/features/people/parts/names";
 import { useSetSkillForAll, useSwitchSkill } from "@/features/skills/api/mutations";
+import { agentsFor, describeAgents, switchOf } from "@/features/skills/model/agents";
 import { SkillNeeds } from "@/features/skills/parts/skill-needs";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
@@ -25,13 +26,7 @@ export function SkillAgents({ skill }: { skill: Skill }) {
   const forAll = useSetSkillForAll(workspace.id, skill.id);
   return (
     <div className="grid grid-cols-1 gap-4">
-      <p className="text-sm text-muted-foreground">
-        {skill.owner
-          ? `${skill.maker === skill.owner.id ? `${skill.owner.name} learned this, and no` : "No"} other agent works with it.${skill.canEdit ? " Make it a team skill to switch it on for others." : ""}`
-          : skill.isMine
-            ? "An agent with this skill switched on knows it in your own threads. Threads of others go on without it."
-            : "An agent with this skill switched on knows it from the start and loads it when a task needs it. Any other agent can still find it by searching, and people can start it with /."}
-      </p>
+      <p className="text-sm text-muted-foreground">{describeAgents(skill)}</p>
       {skill.isMine || skill.owner ? null : (
         <Item variant="outline">
           <ItemContent>
@@ -52,12 +47,7 @@ export function SkillAgents({ skill }: { skill: Skill }) {
       )}
       <Loaded query={query}>
         {(agents) => {
-          const shown = agents.filter(
-            // A skill of one person works only in their own threads.
-            ({ id, canEdit, canUse }) =>
-              skill.agents.some((agent) => agent.id === id) ||
-              (canEdit && !skill.owner && (canUse || !skill.isMine)),
-          );
+          const shown = agentsFor(skill, agents);
           return shown.length > 0 ? (
             <ItemGroup>
               {shown.map((agent) => (
@@ -76,25 +66,7 @@ export function SkillAgents({ skill }: { skill: Skill }) {
 function AgentSwitch({ skill, agent }: { skill: Skill; agent: AgentSummary }) {
   const { workspace } = useShell();
   const change = useSwitchSkill(workspace.id, skill.id, agent.id);
-  const isOn = skill.agents.some(({ id }) => id === agent.id);
-  const isPublic = agent.access.kind === "public";
-  const isRefused = skill.isMine && isPublic;
-  const isMaker = skill.maker === agent.id;
-  const isOwner = skill.owner?.id === agent.id;
-  const toTakeAway = skill.canEdit ? " Archive the skill to take it away." : "";
-  const note = isRefused
-    ? "A public agent uses no skill that is only yours."
-    : isMaker
-      ? "Learned it, so it always has it." + toTakeAway
-      : isOwner
-        ? "It is only for this agent, so it always has it." + toTakeAway
-        : agent.canEdit
-          ? skill.forAll && !isOn
-            ? "Has it, because every agent does."
-            : isPublic
-              ? "Public"
-              : "Private"
-          : "You cannot change this agent.";
+  const { isOn, isLocked, isUsed, note } = switchOf(skill, agent);
   return (
     <Item variant="outline" size="xs" role="listitem">
       <ItemMedia>
@@ -103,21 +75,13 @@ function AgentSwitch({ skill, agent }: { skill: Skill; agent: AgentSummary }) {
       <ItemContent className="min-w-0">
         <ItemTitle className="wrap-anywhere">{agent.name}</ItemTitle>
         <ItemDescription>{note}</ItemDescription>
-        {!skill.isArchived && !isRefused && (isOn || skill.forAll || isMaker) ? (
-          <SkillNeeds names={skill.requires} agentId={agent.id} />
-        ) : null}
+        {isUsed ? <SkillNeeds names={skill.requires} agentId={agent.id} /> : null}
       </ItemContent>
       <ItemActions>
         <Switch
           aria-label={agent.name}
           checked={change.isPending ? change.variables : isOn}
-          disabled={
-            isMaker ||
-            isOwner ||
-            !agent.canEdit ||
-            change.isPending ||
-            (!isOn && (isRefused || skill.isArchived))
-          }
+          disabled={isLocked || change.isPending}
           onCheckedChange={(next) => {
             change.mutate(next, { onError: (error) => toast.error(explain(error)) });
           }}

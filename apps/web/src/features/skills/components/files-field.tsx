@@ -11,11 +11,9 @@ import type { Shown } from "@/features/skills/components/file-list";
 import { PickFiles } from "@/features/skills/components/pick-files";
 import { FileDialog, NotText, SavedText } from "@/features/skills/components/saved-files";
 import type { Version } from "@/features/skills/components/saved-files";
-import { decodeText, encodeText, readFiles } from "@/features/skills/model/files";
+import { decodeText, encodeText, readFiles, sizeOf } from "@/features/skills/model/files";
+import { withFiles } from "@/features/skills/model/skill";
 import type { SkillFileInput } from "@/features/skills/model/skill";
-
-const sizeOf = (content: string) =>
-  Math.floor((content.length * 3) / 4) - (/=*$/u.exec(content)?.[0].length ?? 0);
 
 /** The files that someone keeps, changes, adds or removes. What they write is in the form at once. */
 export function FilesField({
@@ -41,12 +39,7 @@ export function FilesField({
     };
   };
   const put = (added: Array<{ path: string; content: string }>) => {
-    const isKnown = new Map(files.map((file) => [file.path, file.isExecutable]));
-    const next = new Map(files.map((file) => [file.path, file]));
-    for (const file of added) {
-      next.set(file.path, { ...file, isExecutable: isKnown.get(file.path) ?? false });
-    }
-    onChange([...next.values()].toSorted((one, other) => one.path.localeCompare(other.path)));
+    onChange(withFiles(files, added));
   };
   const add = () => {
     const name = path.trim();
@@ -156,15 +149,14 @@ export function FilesField({
               }}
             />
           );
-          return open?.isSaved && from ? (
-            <SavedText version={from} path={name}>
-              {editor}
-            </SavedText>
-          ) : text === null ? (
-            <NotText />
-          ) : (
-            editor("")
-          );
+          if (open?.isSaved && from) {
+            return (
+              <SavedText version={from} path={name}>
+                {editor}
+              </SavedText>
+            );
+          }
+          return text === null ? <NotText /> : editor("");
         }}
       </FileDialog>
     </Field>

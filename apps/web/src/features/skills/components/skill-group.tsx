@@ -11,6 +11,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { skillPath } from "@/features/skills/model/address";
+import { describeUse } from "@/features/skills/model/agents";
 import { describeSource } from "@/features/skills/model/source";
 import { SkillNeeds } from "@/features/skills/parts/skill-needs";
 import { useShell } from "@/hooks/use-shell";
@@ -35,13 +36,8 @@ export function SkillGroup({ title, skills }: { title: string; skills: Array<Ski
 }
 
 function SkillItem({ skill }: { skill: SkillSummary }) {
-  const { id, name, description, forAll, agents, source, isArchived, owner, plugin } = skill;
+  const { id, name, description, source, isArchived, plugin } = skill;
   const { workspace } = useShell();
-  const usedBy = owner
-    ? `Only for ${owner.name}${skill.maker === owner.id ? ", which learned it" : ""}`
-    : forAll
-      ? "Every agent"
-      : agents.length > 0 && (agents.length === 1 ? "1 agent" : `${agents.length} agents`);
   const hasUpdate = source.kind === "github" && source.latest !== null && !isArchived;
   return (
     <Item
@@ -61,7 +57,7 @@ function SkillItem({ skill }: { skill: SkillSummary }) {
           <span className="block truncate">{description}</span>
         </ItemDescription>
         <p className="text-xs wrap-anywhere text-muted-foreground">
-          {[describeSource(skill), plugin && `Plugin ${plugin.name}`, usedBy]
+          {[describeSource(skill), plugin && `Plugin ${plugin.name}`, describeUse(skill)]
             .filter(Boolean)
             .join(" · ")}
         </p>
