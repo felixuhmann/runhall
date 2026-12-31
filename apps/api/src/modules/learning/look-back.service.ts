@@ -70,7 +70,7 @@ export async function lookBack(runtime: Runtime, job: LookBack, signal: AbortSig
     reader,
     claim: { conversationId, runId, claim: -attempt },
     isHeld: async (records) =>
-      (await records.runs.hold(conversationId)) !== null && (await isDue(records)),
+      (await records.runs.hold(conversationId)) !== undefined && (await isDue(records)),
   });
   await look({ runtime, reader, job, signal, inRecords, isDue, turns });
   // A worker that has to let go leaves it to the next one.
