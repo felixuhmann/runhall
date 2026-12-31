@@ -1,6 +1,8 @@
 import {
   ANSWER_HEADER,
   COMMAND_MEMORY_MS,
+  commandOutput,
+  driver,
   page,
   status,
   problem as refusal,
@@ -36,14 +38,26 @@ export const sendTo = (
 export const isNobody = ({ headers, status: code }: Response) =>
   !headers.has(ANSWER_HEADER) || code === 503;
 
-const about = status.pick({ idleSeconds: true, homeBytes: true });
+/** Reads one kind of answer. It throws when the answer is something else. */
+const reader =
+  <T>(schema: { parse: (content: unknown) => T }) =>
+  async (answer: Response) =>
+    schema.parse(await answer.json());
+
+export const pageIn = reader(page);
+export const commandIn = reader(commandOutput);
+export const statusIn = reader(status);
+/** Null when nobody drives. */
+export const driverIn = reader(driver.nullable());
+
+const aboutIn = reader(status.pick({ idleSeconds: true, homeBytes: true }));
 
 /** Null while it is not awake. This is no use of the computer, so it can still fall asleep. */
 export async function statusOf(secret: Secret, address: Address) {
   try {
     const signal = AbortSignal.timeout(2000);
     const answer = await sendTo(secret, address, "GET", "/status", { signal });
-    return isNobody(answer) ? null : about.parse(await answer.json());
+    return isNobody(answer) ? null : await aboutIn(answer);
   } catch {
     return null;
   }
@@ -72,6 +86,3 @@ export async function refusalIn(answer: Response): Promise<string> {
   const { data } = refusal.safeParse(await answer.json().catch(() => null));
   return data?.message ?? `The computer failed with error ${answer.status}.`;
 }
-
-/** The page that a computer shows now. Throws when the answer is none. */
-export const pageIn = async (answer: Response) => page.parse(await answer.json());

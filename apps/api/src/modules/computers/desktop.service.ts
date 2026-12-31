@@ -1,4 +1,3 @@
-import { driver as driverSchema, status } from "@company/computer";
 import type { Driver } from "@company/computer";
 import type { Desktop } from "@company/shared";
 import type { Actor, Runtime } from "../../app/runtime.ts";
@@ -7,7 +6,7 @@ import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import type { HandBack } from "../../platform/queue.ts";
 import { returned } from "../runs/requests.service.ts";
-import { isNobody, sendTo } from "./computer.client.ts";
+import { driverIn, isNobody, sendTo, statusIn } from "./computer.client.ts";
 import type { Address } from "./computers.schemas.ts";
 
 export interface Target {
@@ -50,7 +49,7 @@ async function awake(runtime: Runtime, screen: Address) {
   const answer = await sendTo(runtime, screen, "GET", "/status", {
     signal: AbortSignal.timeout(3000),
   });
-  return isNobody(answer) ? null : status.parse(await answer.json());
+  return isNobody(answer) ? null : statusIn(answer);
 }
 
 const endOf = (driver: Driver) => new Date(Date.now() + driver.remainingMs + 1000);
@@ -140,7 +139,7 @@ export async function changeDriver(
     await answer.body?.cancel();
     return;
   }
-  const driver = driverSchema.nullable().parse(await answer.json());
+  const driver = await driverIn(answer);
   if (driver) {
     await forTakeover(
       runtime,

@@ -522,9 +522,9 @@ test("a save that is answered late never hides a newer version", async ({
   await ana.getByLabel("Title", { exact: true }).fill("Autumn plan");
   await pressSave(ana);
   await answered;
-  const read = ana.waitForResponse((answer) => answer.request().method() === "GET");
   old.release();
-  await (await read).finished();
+  // The save may have cancelled that read, so its answer need not arrive in the window.
+  await old.delivered;
   // Long enough to show it.
   await ana.waitForTimeout(200);
   await expect(heading(ana, "Autumn plan")).toBeVisible();

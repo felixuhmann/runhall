@@ -9,19 +9,24 @@ import type {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { z } from "zod";
 import { meQuery } from "@/features/account/api/queries";
+import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { call } from "@/lib/api/call";
 import { sendAndShow } from "@/lib/api/send-and-show";
 import { useChange } from "@/lib/api/use-change";
 import { workspaceQuery } from "./queries.ts";
 
 export const useInvite = (workspaceId: string) =>
-  useChange(workspaceId, (input: z.infer<typeof inviteInput>) =>
-    call(api.people.invite, { param: { workspaceId }, json: input }),
+  useOneAtATime(
+    useChange(workspaceId, (input: z.infer<typeof inviteInput>) =>
+      call(api.people.invite, { param: { workspaceId }, json: input }),
+    ),
   );
 
 export const useResendInvitation = (workspaceId: string, invitationId: string) =>
-  useChange(workspaceId, () =>
-    call(api.people.resendInvitation, { param: { workspaceId, invitationId } }),
+  useOneAtATime(
+    useChange(workspaceId, () =>
+      call(api.people.resendInvitation, { param: { workspaceId, invitationId } }),
+    ),
   );
 
 export const useRevokeInvitation = (workspaceId: string, invitationId: string) =>
@@ -44,8 +49,10 @@ export const useChangeRole = (workspaceId: string, userId: string, role: MemberR
   );
 
 export const useSendPasswordReset = (workspaceId: string, userId: string) =>
-  useChange(workspaceId, () =>
-    call(api.accounts.sendPasswordReset, { param: { workspaceId, userId } }),
+  useOneAtATime(
+    useChange(workspaceId, () =>
+      call(api.accounts.sendPasswordReset, { param: { workspaceId, userId } }),
+    ),
   );
 
 export const useTransferOwnership = (workspaceId: string, userId: string) =>
