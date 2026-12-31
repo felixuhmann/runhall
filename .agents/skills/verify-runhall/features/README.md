@@ -7,7 +7,7 @@ This folder is the maintained source for checking what people can do in Runhall.
 Run these in one shell, from the repository root, after `app up` and a clean `app doctor`.
 
 ```sh
-app() { node scripts/verify-app.mjs "$@"; }
+app() { node scripts/verify/app.ts "$@"; }
 RUN=$(date +%s)
 MIRA=mira.$RUN@forma.example ANA=ana.$RUN@forma.example SAM=sam.$RUN@forma.example
 PASSWORD="a long enough password"

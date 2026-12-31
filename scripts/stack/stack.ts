@@ -5,9 +5,9 @@ import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { parseEnv } from "node:util";
-import { docker, dockerSocket } from "./docker.mjs";
-import { freePort } from "./free-port.mjs";
-import { searchModel } from "./search-model.mjs";
+import { docker, dockerSocket } from "./docker.ts";
+import { freePort } from "./free-port.ts";
+import { searchModel } from "./search-model.ts";
 
 const root = process.cwd();
 const checkout = createHash("sha256").update(root).digest("hex").slice(0, 6);
@@ -18,17 +18,18 @@ const project =
   "-" +
   checkout;
 const computerImage = "runhall-computer:" + checkout;
-const saved = existsSync(".env") ? parseEnv(readFileSync(".env", "utf8")) : {};
+const saved: NodeJS.Dict<string> = existsSync(".env") ? parseEnv(readFileSync(".env", "utf8")) : {};
 const secret = () => randomBytes(24).toString("hex");
 const password = saved.DB_PASSWORD || secret();
 
-const compose = (...args) =>
+const compose = (...args: Array<string>) =>
   execFileSync("docker", ["compose", "-p", project, ...args], {
     encoding: "utf8",
     env: { ...process.env, DB_PASSWORD: password },
     stdio: ["ignore", "pipe", "inherit"],
   }).trim();
-const published = (service, port) => compose("port", service, String(port)).split(":").at(-1);
+const published = (service: string, port: number) =>
+  compose("port", service, String(port)).split(":").at(-1);
 
 if (process.argv[2] === "down") {
   compose("down");
@@ -41,7 +42,7 @@ if (process.argv[2] === "down") {
   const model = await searchModel();
   compose("up", "-d", "--wait");
   // The image used to be another one, which sorted text in another way. An index from then misses rows.
-  const sql = (query) =>
+  const sql = (query: string) =>
     compose("exec", "-T", "db", "psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1", "-Atc", query);
   if (sql("SELECT datcollversion IS NULL FROM pg_database WHERE datname = 'postgres'") === "t") {
     sql("REINDEX DATABASE postgres");

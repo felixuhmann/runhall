@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
-import { databaseUrl, runSql } from "../scripts/fresh-database.mjs";
+import { databaseUrl, runSql } from "../scripts/fresh-database.mts";
 import { callApi, pickModel, test, workspaceIn } from "./person.ts";
 
 const written = {

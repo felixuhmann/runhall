@@ -40,7 +40,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/runhall
-          key: search-model-${{ hashFiles('scripts/search-model.mjs') }}
+          key: search-model-${{ hashFiles('scripts/stack/search-model.ts') }}
       - run: pnpm run stack
       - run: pnpm run test:db --exclude '**/*crashes.db.test.ts' --exclude '**/search-speed.db.test.ts' --shard=${{ matrix.part }}/5
   crashes:
@@ -60,7 +60,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/runhall
-          key: search-model-${{ hashFiles('scripts/search-model.mjs') }}
+          key: search-model-${{ hashFiles('scripts/stack/search-model.ts') }}
       - run: pnpm run stack
       - run: pnpm run test:db crashes.db --shard=${{ matrix.part }}/2
   search-speed:
@@ -75,7 +75,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/runhall
-          key: search-model-${{ hashFiles('scripts/search-model.mjs') }}
+          key: search-model-${{ hashFiles('scripts/stack/search-model.ts') }}
       - run: pnpm run stack
       - run: pnpm run test:db search-speed.db
   browser:
@@ -95,7 +95,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/runhall
-          key: search-model-${{ hashFiles('scripts/search-model.mjs') }}
+          key: search-model-${{ hashFiles('scripts/stack/search-model.ts') }}
       - run: pnpm run stack
       - run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm run test:e2e --shard=${{ matrix.part }}/3

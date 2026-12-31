@@ -2,12 +2,12 @@ import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
-import { databaseUrl, dropDatabase, runSql } from "./fresh-database.mjs";
+import { databaseUrl, dropDatabase, runSql } from "../fresh-database.mts";
 
 const RENAMED = "20261230100000_mcp_servers";
 const RECORDS = "20261230101000_plugin_records";
 const SOURCES = "20261230101500_version_sources";
-const folder = resolve(import.meta.dirname, "../packages/db/prisma/migrations");
+const folder = resolve(import.meta.dirname, "../../packages/db/prisma/migrations");
 const name = "runhall_test_plugins_" + process.pid;
 const url = databaseUrl(name);
 

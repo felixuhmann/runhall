@@ -30,7 +30,7 @@ pnpm exec playwright install chromium
 Then, from the repository root:
 
 ```sh
-app() { node scripts/verify-app.mjs "$@"; }
+app() { node scripts/verify/app.ts "$@"; }
 app up
 ```
 

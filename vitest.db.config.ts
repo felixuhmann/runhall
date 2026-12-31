@@ -4,8 +4,8 @@ import { defineConfig } from "vite-plus";
 export default defineConfig({
   test: {
     include: ["apps/**/*.db.test.ts", "packages/**/*.db.test.ts", "scripts/**/*.db.test.mjs"],
-    globalSetup: "scripts/db-tests.template.mjs",
-    setupFiles: "scripts/db-tests.setup.mjs",
+    globalSetup: "scripts/test/db.template.ts",
+    setupFiles: "scripts/test/db.setup.ts",
     // On a busy computer a test can take ten times as long. None of them measures speed by this.
     // Dropping a database can pass ten seconds.
     testTimeout: 120_000,
