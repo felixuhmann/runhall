@@ -1,16 +1,13 @@
 import { createCompanyInput } from "@company/shared";
 import type { Company, CreateCompanyInput } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
-import { PendingButton } from "@/components/common/buttons";
-import { ErrorText } from "@/components/common/feedback";
-import { CancelButton, FormDialog } from "@/components/common/form-dialog";
-import { LeaveGuard } from "@/components/common/leave-guard";
+import { CreateForm } from "@/components/common/create-form";
+import { FormDialog } from "@/components/common/form-dialog";
 import { TextField } from "@/components/common/text-field";
-import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useCreateCompany } from "@/features/customers/api/mutations";
 import { customerPath } from "@/features/customers/model/address";
 import { newCompany, typedAddress } from "@/features/customers/model/company";
@@ -18,10 +15,11 @@ import { RelationshipPicker } from "@/features/customers/parts/relationship-pick
 import { labelsQuery } from "@/features/labels/api/queries";
 import { LabelPicker } from "@/features/labels/parts/label-picker";
 import { OwnerPicker } from "@/features/people/parts/person-picker";
+import { useCreate } from "@/hooks/use-create";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
-import { codeOf, knownIn } from "@/lib/api/refusal";
+import { knownIn } from "@/lib/api/refusal";
 
 export const NewCompanyDialog = ({ onClose }: { onClose: () => void }) => (
   <FormDialog onClose={onClose} className="sm:max-w-xl">
@@ -33,7 +31,6 @@ export const NewCompanyDialog = ({ onClose }: { onClose: () => void }) => (
   </FormDialog>
 );
 
-/** Whether an earlier try, whose answer got lost, already made the company as it is asked for now. */
 const isAsSent = (made: Company, sent: CreateCompanyInput) =>
   made.name === sent.name &&
   made.website === sent.website &&
@@ -58,74 +55,48 @@ function NewCompanyForm({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
   const { data: labels = [] } = useQuery(labelsQuery(workspace.id));
   const [text, setText] = useState({ name: "", website: "", about: "" });
-  // The same ID for every try, so that sending again after a lost answer makes one.
   const [chosen, setChosen] = useState(() => newCompany({ name: "", ownerId: me.user.id }));
-  const [problem, setProblem] = useState<Partial<Record<keyof typeof text | "form", string>>>({});
-  const create = useCreateCompany(workspace.id);
-  const written = Object.values(text).join("\n\n");
-  const draft = useFormDraft(written.trim() !== "", written, create.isPending);
-  const startAgain = () => {
-    setChosen({ ...chosen, id: crypto.randomUUID() });
-  };
   const open = (company: { id: string }) => {
     draft.set(false);
     onClose();
     void navigate(customerPath(workspace.id, { kind: "company", id: company.id }));
   };
-  const submit = () => {
-    const { data, error } = createCompanyInput.safeParse({
-      ...chosen,
-      name: text.name,
-      website: typedAddress(text.website),
-      about: text.about.trim() || null,
-    });
-    if (error) {
-      const [issue] = error.issues;
-      const field = fields.find((each) => each.field === issue?.path[0])?.field ?? "form";
-      setProblem({ [field]: issue?.message });
-      return;
-    }
-    setProblem({});
-    create.mutate(data, {
-      onSuccess: (made) => {
-        if (!isAsSent(made, data)) {
-          startAgain();
-          setProblem({
-            form: `An earlier try already created ${made.name}, before you changed this. Create company adds this one too.`,
-          });
-          return;
-        }
-        open(made);
-        toast.success(`${made.name} created`);
-      },
-      onError: (failure) => {
-        const known = knownIn(failure);
-        if (known) {
-          open(known);
-          toast.info(explain(failure));
-        } else if (codeOf(failure) === "already_created") {
-          startAgain();
-          setProblem({
-            form: "An earlier try already created this company, and it is in Trash now. Create company adds it again.",
-          });
-        } else {
-          setProblem({ form: explain(failure) });
-        }
-      },
-    });
-  };
+  const create = useCreate({
+    mutation: useCreateCompany(workspace.id),
+    schema: createCompanyInput,
+    what: "company",
+    fieldOf: (key) => fields.find(({ field }) => field === key)?.field,
+    nameOf: ({ name }) => name,
+    isAsSent,
+    onMade: (made) => {
+      open(made);
+      toast.success(`${made.name} created`);
+    },
+    onRefused: (error) => {
+      const known = knownIn(error);
+      if (!known) {
+        return explain(error);
+      }
+      open(known);
+      toast.info(explain(error));
+    },
+  });
+  const { problem } = create;
+  const written = Object.values(text).join("\n\n");
+  const draft = useFormDraft(written.trim() !== "", written, create.isPending);
   return (
-    <form
-      noValidate
-      className="grid grid-cols-1 gap-6"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!create.isPending) {
-          submit();
-        }
+    <CreateForm
+      create={create}
+      draft={draft}
+      onSubmit={() => {
+        create.send({
+          ...chosen,
+          name: text.name,
+          website: typedAddress(text.website),
+          about: text.about.trim() || null,
+        });
       }}
     >
-      <LeaveGuard draft={draft} />
       {fields.map(({ field, label, hint }) => (
         <TextField
           key={field}
@@ -160,13 +131,6 @@ function NewCompanyForm({ onClose }: { onClose: () => void }) {
           }}
         />
       </fieldset>
-      {problem.form ? <ErrorText>{problem.form}</ErrorText> : null}
-      <DialogFooter>
-        <CancelButton isSaving={create.isPending} />
-        <PendingButton icon={Plus} type="submit" pending={create.isPending}>
-          Create company
-        </PendingButton>
-      </DialogFooter>
-    </form>
+    </CreateForm>
   );
 }

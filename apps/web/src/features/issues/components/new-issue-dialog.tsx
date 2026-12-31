@@ -1,18 +1,17 @@
 import { byId, givenCustomerOf, issueKey } from "@company/shared";
 import type { CreateIssueInput, Issue, Label as IssueLabel, ProjectChoice } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Building2, Plus } from "lucide-react";
+import { Building2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
-import { PendingButton } from "@/components/common/buttons";
+import { CreateForm } from "@/components/common/create-form";
 import { ErrorText } from "@/components/common/feedback";
 import { FormDialog } from "@/components/common/form-dialog";
 import { FormField } from "@/components/common/form-field";
-import { LeaveGuard } from "@/components/common/leave-guard";
 import { TextField } from "@/components/common/text-field";
-import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -176,17 +175,22 @@ function NewIssueForm({
   };
 
   return (
-    <form
-      noValidate
-      className="grid grid-cols-1 gap-6"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!create.isPending) {
-          submit();
-        }
-      }}
+    <CreateForm
+      create={create}
+      draft={draft}
+      aside={
+        <div className="flex flex-1 items-center gap-2">
+          <Switch
+            id={switchId}
+            checked={isAnother}
+            disabled={create.isPending}
+            onCheckedChange={setIsAnother}
+          />
+          <Label htmlFor={switchId}>Create another</Label>
+        </div>
+      }
+      onSubmit={submit}
     >
-      <LeaveGuard draft={draft} />
       <TextField
         label="Title"
         error={problem.title}
@@ -283,21 +287,6 @@ function NewIssueForm({
         )}
       </fieldset>
       {lost ? <ErrorText>{lost}</ErrorText> : null}
-      {problem.form ? <ErrorText>{problem.form}</ErrorText> : null}
-      <DialogFooter>
-        <div className="flex flex-1 items-center gap-2">
-          <Switch
-            id={switchId}
-            checked={isAnother}
-            disabled={create.isPending}
-            onCheckedChange={setIsAnother}
-          />
-          <Label htmlFor={switchId}>Create another</Label>
-        </div>
-        <PendingButton icon={Plus} type="submit" pending={create.isPending}>
-          {action}
-        </PendingButton>
-      </DialogFooter>
-    </form>
+    </CreateForm>
   );
 }

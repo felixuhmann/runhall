@@ -1,18 +1,16 @@
 import { createDealInput } from "@company/shared";
 import type { CreateDealInput, Deal } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
-import { PendingButton } from "@/components/common/buttons";
+import { CreateForm } from "@/components/common/create-form";
 import { ErrorText } from "@/components/common/feedback";
-import { CancelButton, FormDialog } from "@/components/common/form-dialog";
+import { FormDialog } from "@/components/common/form-dialog";
 import { FormField } from "@/components/common/form-field";
-import { LeaveGuard } from "@/components/common/leave-guard";
 import { DayPicker } from "@/components/common/picker";
 import { TextField } from "@/components/common/text-field";
-import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useCreateCompany } from "@/features/customers/api/mutations";
 import { companiesQuery, contactsQuery } from "@/features/customers/api/queries";
@@ -26,6 +24,7 @@ import { StagePicker } from "@/features/deals/parts/stage-picker";
 import { labelsQuery } from "@/features/labels/api/queries";
 import { LabelPicker } from "@/features/labels/parts/label-picker";
 import { OwnerPicker } from "@/features/people/parts/person-picker";
+import { useCreate } from "@/hooks/use-create";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
@@ -57,7 +56,6 @@ export const NewDealDialog = (props: Props) => (
   </FormDialog>
 );
 
-/** Whether an earlier try, whose answer got lost, already made the deal as it is asked for now. */
 const isAsSent = (made: Deal, sent: CreateDealInput) =>
   made.name === sent.name &&
   made.description === sent.description &&
@@ -80,15 +78,33 @@ function NewDealForm({ start, pathOf, onClose }: Props) {
   const { data: companies = [] } = useQuery(companiesQuery(workspace.id));
   const { data: contacts = [] } = useQuery(contactsQuery(workspace.id));
   const [text, setText] = useState({ name: "", description: "" });
-  // The same ID for every try, so that sending again after a lost answer makes one.
   const [chosen, setChosen] = useState(() => newDeal({ ...start, stageId: "", companyId: "" }));
   const [stageId, setStageId] = useState(start.stageId);
   const [companyId, setCompanyId] = useState(start.companyId);
   /** Undefined until someone chooses. Then it is whoever is the main contact of the customer. */
   const [contactId, setContactId] = useState<string | null>();
-  const [problem, setProblem] = useState<{ name?: string; form?: string }>({});
   const createCompany = useCreateCompany(workspace.id);
-  const create = useCreateDeal(workspace.id);
+  const create = useCreate({
+    mutation: useCreateDeal(workspace.id),
+    schema: createDealInput,
+    what: "deal",
+    fieldOf: (key) => (key === "name" ? key : undefined),
+    nameOf: ({ name }) => name,
+    isAsSent,
+    onMade: (made) => {
+      draft.set(false);
+      onClose();
+      const path = pathOf(made);
+      toast.success(`${made.name} created`, {
+        action: { label: "Open", onClick: () => void navigate(path) },
+      });
+    },
+    onRefused: (error) =>
+      codeOf(error) === "invalid"
+        ? "The customer, the stage, the owner, the contact or a label is no longer there. Look at them and try again."
+        : explain(error),
+  });
+  const { problem } = create;
   const isPending = create.isPending || createCompany.isPending;
   const written = Object.values(text).join("\n\n");
   const draft = useFormDraft(written.trim() !== "", written, create.isPending);
@@ -96,18 +112,18 @@ function NewDealForm({ start, pathOf, onClose }: Props) {
   const stage = stages.find(({ id }) => id === stageId) ?? stages[0];
   const mainId = contactId === undefined ? company?.mainContact?.id : contactId;
   const contact = contacts.find(({ id }) => id === mainId) ?? null;
-  const startAgain = () => {
-    setChosen({ ...chosen, id: crypto.randomUUID() });
-  };
   const submit = () => {
+    if (createCompany.isPending) {
+      return;
+    }
     if (!company || !stage) {
-      setProblem({
+      create.setProblem({
         ...(text.name.trim() ? null : { name: "Enter a name." }),
         form: "Choose the customer. A deal always has one.",
       });
       return;
     }
-    const { data, error } = createDealInput.safeParse({
+    create.send({
       ...chosen,
       ...text,
       stageId: stage.id,
@@ -116,56 +132,9 @@ function NewDealForm({ start, pathOf, onClose }: Props) {
       // Someone can delete a label while this is open.
       labelIds: chosen.labelIds.filter((id) => labels.some((label) => label.id === id)),
     });
-    if (error) {
-      const [issue] = error.issues;
-      setProblem({ [issue?.path[0] === "name" ? "name" : "form"]: issue?.message });
-      return;
-    }
-    setProblem({});
-    create.mutate(data, {
-      onSuccess: (made) => {
-        if (!isAsSent(made, data)) {
-          startAgain();
-          setProblem({
-            form: `An earlier try already created ${made.name}, before you changed this. Create deal adds this one too.`,
-          });
-          return;
-        }
-        draft.set(false);
-        onClose();
-        const path = pathOf(made);
-        toast.success(`${made.name} created`, {
-          action: { label: "Open", onClick: () => void navigate(path) },
-        });
-      },
-      onError: (failure) => {
-        const code = codeOf(failure);
-        if (code === "already_created") {
-          startAgain();
-        }
-        setProblem({
-          form:
-            code === "already_created"
-              ? "An earlier try already created this deal, and it is in Trash now. Create deal adds it again."
-              : code === "invalid"
-                ? "The customer, the stage, the owner, the contact or a label is no longer there. Look at them and try again."
-                : explain(failure),
-        });
-      },
-    });
   };
   return (
-    <form
-      noValidate
-      className="grid grid-cols-1 gap-6"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!isPending) {
-          submit();
-        }
-      }}
-    >
-      <LeaveGuard draft={draft} />
+    <CreateForm create={create} draft={draft} onSubmit={submit}>
       <TextField
         label="Name"
         hint="What you sell, such as Customer portal."
@@ -257,13 +226,6 @@ function NewDealForm({ start, pathOf, onClose }: Props) {
         />
       </fieldset>
       {createCompany.error ? <ErrorText>{explain(createCompany.error)}</ErrorText> : null}
-      {problem.form ? <ErrorText>{problem.form}</ErrorText> : null}
-      <DialogFooter>
-        <CancelButton isSaving={create.isPending} />
-        <PendingButton icon={Plus} type="submit" pending={create.isPending}>
-          Create deal
-        </PendingButton>
-      </DialogFooter>
-    </form>
+    </CreateForm>
   );
 }

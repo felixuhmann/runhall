@@ -1,25 +1,23 @@
 import { createContactInput } from "@company/shared";
 import type { Contact, CreateContactInput, CustomerName } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
-import { PendingButton } from "@/components/common/buttons";
-import { ErrorText } from "@/components/common/feedback";
-import { CancelButton, FormDialog } from "@/components/common/form-dialog";
-import { LeaveGuard } from "@/components/common/leave-guard";
+import { CreateForm } from "@/components/common/create-form";
+import { FormDialog } from "@/components/common/form-dialog";
 import { TextField } from "@/components/common/text-field";
-import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useCreateContact } from "@/features/customers/api/mutations";
 import { companiesQuery } from "@/features/customers/api/queries";
 import { customerPath } from "@/features/customers/model/address";
 import { companyOfEmail } from "@/features/customers/model/company";
 import { OwnerPicker } from "@/features/people/parts/person-picker";
+import { useCreate } from "@/hooks/use-create";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
-import { codeOf, knownIn } from "@/lib/api/refusal";
+import { knownIn } from "@/lib/api/refusal";
 import { CompanyPicker } from "./company-picker.tsx";
 
 interface New {
@@ -41,7 +39,6 @@ export const NewContactDialog = ({ onClose, ...known }: New) => (
   </FormDialog>
 );
 
-/** Whether an earlier try, whose answer got lost, already made the contact as it is asked for now. */
 const isAsSent = (made: Contact, sent: CreateContactInput) =>
   made.name === sent.name &&
   made.role === sent.role &&
@@ -61,8 +58,6 @@ function NewContactForm({ company, onCreated, onClose }: New) {
   const { me, workspace } = useShell();
   const navigate = useNavigate();
   const { data: companies = [] } = useQuery(companiesQuery(workspace.id));
-  // The same for every try, so that sending again after a lost answer makes one.
-  const [id, setId] = useState(() => crypto.randomUUID());
   const [newCompanyId] = useState(() => crypto.randomUUID());
   const [text, setText] = useState({ name: "", email: "", role: "", phone: "" });
   const [ownerId, setOwnerId] = useState<string | null>(me.user.id);
@@ -70,8 +65,41 @@ function NewContactForm({ company, onCreated, onClose }: New) {
   const [chosen, setChosen] = useState<CreateContactInput["company"] | null>(
     company ? { kind: "known", id: company.id } : null,
   );
-  const [problem, setProblem] = useState<Partial<Record<keyof typeof text | "form", string>>>({});
-  const create = useCreateContact(workspace.id);
+  const open = (contact: { id: string }) => {
+    draft.set(false);
+    onClose();
+    void navigate(customerPath(workspace.id, { kind: "contact", id: contact.id }));
+  };
+  const create = useCreate({
+    mutation: useCreateContact(workspace.id),
+    schema: createContactInput,
+    what: "contact",
+    fieldOf: (key) =>
+      fields.find(({ field }) => field === (key === "emails" ? "email" : key))?.field,
+    nameOf: ({ name }) => name,
+    isAsSent,
+    onMade: (made) => {
+      if (company) {
+        draft.set(false);
+        onClose();
+        onCreated?.(made.id);
+      } else {
+        open(made);
+      }
+      toast.success(`${made.name} created${made.company ? ` at ${made.company.name}` : ""}`);
+    },
+    onRefused: (error) => {
+      const known = knownIn(error);
+      if (known?.kind !== "contact") {
+        return known
+          ? `${explain(error)} Restore it in Trash first, or choose another company or none.`
+          : explain(error);
+      }
+      open(known);
+      toast.info(explain(error));
+    },
+  });
+  const { problem } = create;
   const written = Object.values(text).join("\n\n");
   const draft = useFormDraft(written.trim() !== "", written, create.isPending);
   const found = companyOfEmail(text.email, companies);
@@ -88,81 +116,23 @@ function NewContactForm({ company, onCreated, onClose }: New) {
       : place.kind === "known"
         ? ([...companies, ...(company ? [company] : [])].find((it) => it.id === place.id) ?? null)
         : null;
-  const open = (contact: { id: string }) => {
-    draft.set(false);
-    onClose();
-    void navigate(customerPath(workspace.id, { kind: "contact", id: contact.id }));
-  };
-  const submit = () => {
-    const { data, error } = createContactInput.safeParse({
-      id,
-      name: text.name,
-      emails: text.email.trim() ? [text.email] : [],
-      role: text.role.trim() || null,
-      phone: text.phone.trim() || null,
-      link: null,
-      company: place,
-      ownerId,
-      doNotContact: false,
-    });
-    if (error) {
-      const [issue] = error.issues;
-      const at = issue?.path[0] === "emails" ? "email" : issue?.path[0];
-      const field = fields.find((each) => each.field === at)?.field ?? "form";
-      setProblem({ [field]: issue?.message });
-      return;
-    }
-    setProblem({});
-    create.mutate(data, {
-      onSuccess: (made) => {
-        if (!isAsSent(made, data)) {
-          setId(crypto.randomUUID());
-          setProblem({
-            form: `An earlier try already created ${made.name}, before you changed this. Create contact adds this one too.`,
-          });
-          return;
-        }
-        if (company) {
-          draft.set(false);
-          onClose();
-          onCreated?.(made.id);
-        } else {
-          open(made);
-        }
-        toast.success(`${made.name} created${made.company ? ` at ${made.company.name}` : ""}`);
-      },
-      onError: (failure) => {
-        const known = knownIn(failure);
-        if (known?.kind === "contact") {
-          open(known);
-          toast.info(explain(failure));
-        } else if (known) {
-          setProblem({
-            form: `${explain(failure)} Restore it in Trash first, or choose another company or none.`,
-          });
-        } else if (codeOf(failure) === "already_created") {
-          setId(crypto.randomUUID());
-          setProblem({
-            form: "An earlier try already created this contact, and it is in Trash now. Create contact adds it again.",
-          });
-        } else {
-          setProblem({ form: explain(failure) });
-        }
-      },
-    });
-  };
   return (
-    <form
-      noValidate
-      className="grid grid-cols-1 gap-6"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!create.isPending) {
-          submit();
-        }
+    <CreateForm
+      create={create}
+      draft={draft}
+      onSubmit={() => {
+        create.send({
+          name: text.name,
+          emails: text.email.trim() ? [text.email] : [],
+          role: text.role.trim() || null,
+          phone: text.phone.trim() || null,
+          link: null,
+          company: place,
+          ownerId,
+          doNotContact: false,
+        });
       }}
     >
-      <LeaveGuard draft={draft} />
       {fields.map(({ field, label, hint }) => (
         <TextField
           key={field}
@@ -189,13 +159,6 @@ function NewContactForm({ company, onCreated, onClose }: New) {
         />
         <OwnerPicker value={ownerId} onChange={setOwnerId} />
       </fieldset>
-      {problem.form ? <ErrorText>{problem.form}</ErrorText> : null}
-      <DialogFooter>
-        <CancelButton isSaving={create.isPending} />
-        <PendingButton icon={Plus} type="submit" pending={create.isPending}>
-          Create contact
-        </PendingButton>
-      </DialogFooter>
-    </form>
+    </CreateForm>
   );
 }
