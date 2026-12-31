@@ -31,7 +31,9 @@ export function ComesBack({
       <Clock aria-hidden className="size-4 shrink-0" />
       <p className="min-w-0 flex-1 wrap-anywhere">
         {agent} comes back{" "}
-        {isDue(routine) ? (
+        {nextAt === null ? (
+          "when something happens"
+        ) : isDue(routine) ? (
           "once nothing else goes on here"
         ) : (
           <time dateTime={nextAt}>{formatDayWithin(nextAt)}</time>

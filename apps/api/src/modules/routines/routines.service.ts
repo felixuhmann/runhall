@@ -16,7 +16,14 @@ import { describeRoutine } from "./overview.service.ts";
 import { holdPlace, isItsOwn, isKept } from "./place.service.ts";
 import type { Place } from "./place.service.ts";
 import type { RoutineRow } from "./routines.repository.ts";
-import { LAST_LENGTH, outcomeOf, stateAfter, unavailableTools } from "./routines.rules.ts";
+import {
+  goesOn,
+  isStuck,
+  LAST_LENGTH,
+  outcomeOf,
+  stateAfter,
+  unavailableTools,
+} from "./routines.rules.ts";
 import type { LastRun, RoutineStarted } from "./routines.rules.ts";
 
 interface Target {
@@ -77,10 +84,13 @@ const modelOf = ({ deviceId, harness, model }: RoutineRow, agent: UsableAgent) =
   return deviceId && deviceModelOf({ deviceId, harness, model });
 };
 
-/** Whether one of its open runs works, so that no other begins. */
+/**
+ * Whether one of its open runs works, so that no other begins by time or by hand. Those that events
+ * started never count.
+ */
 export async function isAtWork(records: WorkspaceRecords, routine: RoutineRow, open: Open) {
   for (const run of open) {
-    if (run.isWorking && (await isItsOwn(records, routine, run))) {
+    if (run.isWorking && !run.isByEvent && (await isItsOwn(records, routine, run))) {
       return true;
     }
   }
@@ -100,18 +110,24 @@ export async function beginRun(
     id,
     dueAt,
     startedBy,
+    eventId,
+    happened,
     late,
     isLast,
-  }: { id: string; dueAt: Date; startedBy: RoutineStart } & Pick<RoutineStarted, "late" | "isLast">,
+  }: { id: string; dueAt: Date; startedBy: RoutineStart; eventId: string | null } & Pick<
+    RoutineStarted,
+    "happened" | "late" | "isLast"
+  >,
 ) {
-  const { agents, routines, runs, threads } = records;
+  const { agents, members, routines, runs, threads } = records;
   const [agent] = await agents.usable(routine.agentId);
-  const [first] = whens.parse(routine.when);
-  if (!agent || !first) {
+  if (!agent) {
     throw new Problem("not_found");
   }
+  const timed = whens.parse(routine.when).find((when) => when.on !== "event");
+  const { timeZone } = timed ?? (await members.clockOf(routine.ownerId));
   const isBack = routine.answersIn !== null;
-  const last = isBack ? null : await lastOf(records, routine.id);
+  const last = isBack || happened ? null : await lastOf(records, routine.id);
   const unavailable = await lookAtTools(records, routine, agent);
   const conversationId = routine.answersIn ?? randomUUID();
   const model = modelOf(routine, agent);
@@ -134,7 +150,7 @@ export async function beginRun(
     const owners = await threads.owners(conversationId);
     const userId =
       owners.find((owner) => owner === routine.ownerId) ?? owners[0] ?? routine.ownerId;
-    await routines.addRun({ id, routineId: routine.id, conversationId, dueAt, startedBy });
+    await routines.addRun({ id, routineId: routine.id, conversationId, dueAt, startedBy, eventId });
     await runs.start(
       { userId, version: agent.number },
       { conversationId, runId: id },
@@ -144,8 +160,9 @@ export async function beginRun(
           routine: { id: routine.id, name: routine.name },
           text: routine.instruction,
           at: dueAt.toISOString(),
-          timeZone: first.timeZone,
+          timeZone,
           startedBy,
+          happened,
           isBack,
           isLast,
           late,
@@ -153,7 +170,7 @@ export async function beginRun(
           last,
         },
       },
-      { requestId: id, handOffs: 0, isUnwatched: startedBy === "time" },
+      { requestId: id, handOffs: 0, isUnwatched: startedBy !== "hand" },
     );
   });
 }
@@ -173,6 +190,8 @@ export async function beginByHand(records: WorkspaceRecords, routine: RoutineRow
     id: runId,
     dueAt: new Date(),
     startedBy: "hand",
+    eventId: null,
+    happened: null,
     late: null,
     isLast: false,
   });
@@ -213,11 +232,19 @@ export async function moveOn(
   }
   const now = new Date();
   const nextAt = state === "on" ? await nextOf(records, routine, now) : null;
-  if (state === "on" && !nextAt) {
+  const starts = whens.parse(routine.when);
+  if (state === "on" && (isStuck(starts) || !goesOn({ ...routine, when: starts }, nextAt))) {
     throw new Problem("nothing_left");
   }
   const pausedBy = state === "paused" ? personId : null;
-  const next = { state, stateAt: now, pausedBecause: null, pausedBy, nextAt };
+  const next = {
+    state,
+    stateAt: now,
+    listensSince: state === "on" ? now : routine.listensSince,
+    pausedBecause: null,
+    pausedBy,
+    nextAt,
+  };
   await records.routines.change(routine.id, next);
   return { ...routine, ...next };
 }
@@ -256,16 +283,20 @@ async function endRuns(records: WorkspaceRecords, routine: RoutineRow, open: Ope
 }
 
 /**
- * Makes room for the next run. A thread has one run at a time, so where the routine answers, its own
- * last run that failed or waits for a computer ends. All else in that thread stays, also the cards and
- * tasks of that run. Needs the workspace alone and `holdPlace`.
+ * Makes room for the next run. Those that events started stay. A thread has one run at a time, so where
+ * the routine answers, its own last run that failed or waits for a computer ends. All else in that thread
+ * stays, also the cards and tasks of that run. Needs the workspace alone and `holdPlace`.
  */
 export async function makeRoom(
   records: WorkspaceRecords,
   routine: RoutineRow,
   { open, place: { left } }: { open: Open; place: Place },
 ) {
-  await endRuns(records, routine, open);
+  await endRuns(
+    records,
+    routine,
+    open.filter(({ isByEvent }) => !isByEvent),
+  );
   if (routine.answersIn && left?.routineRunId) {
     const save = await saveOutcome(records, left.routineRunId);
     await records.runs.stop({ conversationId: routine.answersIn, runId: left.id }, OPEN);

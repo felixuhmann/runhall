@@ -1,36 +1,39 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { lastCome, MOST_FAILURES, whens } from "@company/shared";
+import { lastCome, whens } from "@company/shared";
 import type { MissedBecause, RoutineOutcome } from "@company/shared";
-import type { Reader } from "../../database/actors.ts";
 import type { Database } from "../../database/database.ts";
 import { enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { logFailure } from "../../platform/failure-log.ts";
+import { hasPerson, heldBackNow } from "./events.service.ts";
+import { lookAtHappenings } from "./happenings.service.ts";
 import { holdPlace } from "./place.service.ts";
 import type { Place } from "./place.service.ts";
 import type { RoutineRow } from "./routines.repository.ts";
-import { failuresIn, heldBack, isLate, STILL_USEFUL_MS } from "./routines.rules.ts";
+import { goesOn, isLate, STILL_USEFUL_MS } from "./routines.rules.ts";
 import { beginRun, isAtWork, makeRoom, nextOf } from "./routines.service.ts";
 
 const LOOK_MS = 10_000;
 const HEALTH_MS = 5000;
 
-/** Nobody works for a person who can no longer use the agent. */
-const hasPerson = async ({ threads }: WorkspaceRecords, reader: Reader) =>
-  !("agentId" in reader) ||
-  !reader.privateTo ||
-  (await threads.people(reader.agentId)).some(({ userId }) => userId === reader.privateTo);
+const isOn = ({ when, runsLeft }: Pick<RoutineRow, "when" | "runsLeft">, nextAt: Date | null) =>
+  goesOn({ when: whens.parse(when), runsLeft }, nextAt);
 
-/** One without another time is over, whatever became of the last one. */
+/** One that has no other time and waits for no event is over, whatever became of the last one. */
 const moveTo = (
   { routines }: WorkspaceRecords,
-  { id, runsLeft }: Pick<RoutineRow, "id" | "runsLeft">,
+  routine: Pick<RoutineRow, "id" | "when" | "runsLeft">,
   nextAt: Date | null,
-) => routines.change(id, { runsLeft, nextAt, ...(!nextAt && { state: "finished" }) });
+) =>
+  routines.change(routine.id, {
+    runsLeft: routine.runsLeft,
+    nextAt,
+    ...(!isOn(routine, nextAt) && { state: "finished" }),
+  });
 
 /**
- * What becomes of a time that came. Two runs of a routine never stand side by side: while the last one
+ * What becomes of a time that came. Two runs by time never stand side by side: while the last one
  * works, the time is skipped, and one that waits makes room. That needs the workspace alone, because it
  * walks down the tasks of that run. Without `isAlone`, it then does nothing yet and returns false.
  * While other work goes on in the thread where the routine answers, the time stays due, and the next
@@ -75,18 +78,9 @@ async function meet(
   if (await isAtWork(records, routine, open)) {
     return pass({ kind: "skipped", reason: null }, "working");
   }
-  const failures = failuresIn(
-    await routines.recent([routineId], 2 * MOST_FAILURES),
-    routine.stateAt,
-  );
-  const held = heldBack(failures, now);
-  if (held?.isOver && next) {
-    await routines.change(routineId, {
-      state: "paused",
-      stateAt: now,
-      pausedBecause: held.by,
-      nextAt: null,
-    });
+  const held = await heldBackNow(records, routine, now);
+  if (held?.isOver && isOn(routine, next)) {
+    await routines.pause(routineId, held.by, now);
     return true;
   }
   if (held) {
@@ -110,7 +104,9 @@ async function meet(
     id: randomUUID(),
     dueAt: last,
     startedBy: "time",
-    isLast: nextAt === null,
+    eventId: null,
+    happened: null,
+    isLast: !isOn(left, nextAt),
     late: isDelayed ? { since: first.toISOString(), at: now.toISOString() } : null,
   });
   await moveTo(records, left, nextAt);
@@ -123,7 +119,7 @@ async function startOne(
   { workspaceId, id }: { workspaceId: string; id: string },
   at: Date,
 ) {
-  const reader = await database.routineReader(workspaceId, id);
+  const reader = await database.clock.reader(workspaceId, id);
   if (!reader) {
     return;
   }
@@ -150,27 +146,35 @@ async function startOne(
   }
 }
 
-/** Starts what is due at this moment. Any number of workers can do it at once. */
-export async function lookAtClock(database: Database, at: Date) {
+/**
+ * Starts what is due and what waits for something that happened. Any number of workers can do it at once.
+ * Returns whether there is more to do at once.
+ */
+export async function lookAtClock(database: Database, at: Date): Promise<boolean> {
   await database.queue.ready();
-  for (const due of await database.dueRoutines(at)) {
+  for (const due of await database.clock.due(at)) {
     await startOne(database, due, at).catch((error: unknown) => {
       logFailure("Starting a routine failed", error);
     });
   }
-  await database.keepClock(at);
+  const isMore = await lookAtHappenings(database, at);
+  await database.clock.keep(at);
+  return isMore;
 }
 
-/** Looks every ten seconds. Returns how to stop. */
+/** Looks every ten seconds, and at once again while there is more to do. Returns how to stop. */
 export function watchClock(database: Database): () => Promise<void> {
   const stopping = new AbortController();
   const { signal } = stopping;
   const work = async () => {
     while (!signal.aborted) {
-      await lookAtClock(database, new Date()).catch((error: unknown) => {
+      const isMore = await lookAtClock(database, new Date()).catch((error: unknown) => {
         logFailure("Looking which routines are due failed", error);
+        return false;
       });
-      await sleep(LOOK_MS, undefined, { signal }).catch(() => undefined);
+      if (!isMore) {
+        await sleep(LOOK_MS, undefined, { signal }).catch(() => undefined);
+      }
     }
   };
   const working = work();
@@ -182,7 +186,7 @@ export function watchClock(database: Database): () => Promise<void> {
 
 /** Anyone can ask as often as they like, so everyone hears the same answer for five seconds. */
 export function healthOf(database: Database) {
-  const read = async () => ({ clockAt: (await database.clockAt())?.toISOString() ?? null });
+  const read = async () => ({ clockAt: (await database.clock.lastLook())?.toISOString() ?? null });
   let last: { answer: ReturnType<typeof read>; until: number } | undefined;
   return () => {
     if (!last || last.until <= performance.now()) {

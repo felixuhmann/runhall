@@ -34,17 +34,18 @@ import { givenFilters, ownFields, ownValues } from "../sales-fields/sales-fields
 
 const amount = change(z.int().nullable());
 const customer = change(uuid.nullable());
+const stage = z.object({ id: uuid, name: z.string() });
 const worth = { once: z.int().nullable(), monthly: z.int().nullable() };
 /**
  * What is kept of a change. A company and a contact are only IDs here, so that their names go with
- * them. A stage keeps its name, because it can be deleted. An end keeps what the deal was worth, and
+ * them. A stage keeps its name too, because it can be deleted. An end keeps what the deal was worth, and
  * `leadId` is who got a new project to lead.
  */
 export const dealEvent = z.discriminatedUnion("kind", [
   ...plain,
   z.object({ kind: z.literal("description"), detail: z.object({}) }),
   z.object({ kind: z.enum(["company", "sentBy", "mainContact"]), detail: customer }),
-  z.object({ kind: z.literal("stage"), detail: change(z.string()) }),
+  z.object({ kind: z.literal("stage"), detail: change(stage) }),
   z.object({ kind: z.enum(["once", "monthly"]), detail: amount }),
   z.object({ kind: z.enum(["closesOn", "startsOn", "endsOn"]), detail: change(day.nullable()) }),
   z.object({
@@ -105,7 +106,7 @@ export function toDealChange(event: DealEvent, names: Names): DealChange {
     case "monthly":
       return { kind: event.kind, ...event.detail };
     case "stage":
-      return { kind: event.kind, ...event.detail };
+      return { kind: event.kind, from: event.detail.from.name, to: event.detail.to.name };
     case "closesOn":
     case "startsOn":
     case "endsOn":

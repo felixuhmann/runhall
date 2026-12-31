@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
+import type { HistoryPlace } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { holdAnswer, outcome, problem, say, unrestricted, untilRun, work } from "./harness.ts";
 import type { Person } from "./harness.ts";
@@ -43,7 +44,7 @@ const historyOf = (
   who: Person,
   { workspaceId }: Place,
   routineId: string,
-  before: string | null = null,
+  before: HistoryPlace | null = null,
 ) => who.ask(endpoints.routineHistory, { workspaceId, routineId }, { before });
 
 /** Times that came and went, one for each outcome, the first one so many hours ago. */
@@ -175,13 +176,30 @@ describe.concurrent("the history of a routine", () => {
     expect(past?.tookSeconds).toBeLessThan(60);
   });
 
-  it("comes in pages, each time once", async () => {
+  it("comes in pages, each run once, also those that things of the same moment started", async () => {
     const at = await office();
     const id = await addRoutine(at.mira, at, { who: "everyone" });
-    const skipped = Array.from({ length: 60 }, () => ({ kind: "skipped", reason: null }));
+    const skipped = Array.from({ length: 40 }, () => ({ kind: "skipped", reason: null }));
     await add(at, id, 60, skipped);
+    const [dueAt, { workspaceId }] = [hoursAgo(30.5), at];
+    const outcome = { kind: "missed", because: "limit" };
+    // Across the end of the first page and of the second one.
+    await unrestricted((tx) =>
+      tx.routineRun.createMany({
+        data: Array.from({ length: 30 }, () => ({
+          workspaceId,
+          id: randomUUID(),
+          routineId: id,
+          startedBy: "event" as const,
+          eventId: randomUUID(),
+          dueAt,
+          outcome,
+          endedAt: dueAt,
+        })),
+      }),
+    );
     const seen: Array<string> = [];
-    let before: string | null = null;
+    let before: HistoryPlace | null = null;
     const lengths: Array<number> = [];
     do {
       const { runs, next }: Awaited<ReturnType<typeof historyOf>> = await historyOf(
@@ -190,12 +208,12 @@ describe.concurrent("the history of a routine", () => {
         id,
         before,
       );
-      seen.push(...runs.map(({ dueAt }) => dueAt));
+      seen.push(...runs.map((run) => run.id));
       lengths.push(runs.length);
       before = next;
     } while (before);
-    expect(lengths).toEqual([25, 25, 10]);
-    expect(seen).toEqual([...new Set(seen)].toSorted().toReversed());
+    expect(lengths).toEqual([25, 25, 20]);
+    expect(new Set(seen).size).toBe(70);
   });
 
   it("is not there for someone who does not see the routine", async () => {

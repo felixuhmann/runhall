@@ -1,5 +1,5 @@
 import { endpoints } from "@company/shared";
-import type { ListedRoutine } from "@company/shared";
+import type { HistoryPlace, ListedRoutine } from "@company/shared";
 import {
   infiniteQueryOptions,
   queryOptions,
@@ -28,7 +28,7 @@ export const historyQuery = (workspaceId: string, routineId: string) =>
     queryKey: [...threadsKey(workspaceId), "routine-history", routineId],
     queryFn: ({ pageParam: before, signal }) =>
       call(endpoints.routineHistory, { workspaceId, routineId }, { before }, signal),
-    initialPageParam: null as string | null,
+    initialPageParam: null as HistoryPlace | null,
     getNextPageParam: ({ next }) => next,
     refetchInterval: 5000,
   });

@@ -65,6 +65,7 @@ export function RoutineScreen() {
 function Details({ routine }: { routine: Routine }) {
   const trail = useTrail();
   const { name, agent, instruction } = routine;
+  const edit = useEdit(routine);
   return (
     <Screen
       title={name}
@@ -76,7 +77,7 @@ function Details({ routine }: { routine: Routine }) {
     >
       <div className="grid gap-3">
         <RoutineStanding routine={routine} />
-        <RoutineNotices routine={routine} />
+        <RoutineNotices routine={routine} onEdit={edit} />
       </div>
       <div className="@container text-sm">
         <div className="flex flex-col rounded-xl border @lg:flex-row">

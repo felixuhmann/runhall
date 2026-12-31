@@ -39,7 +39,7 @@ export const routinesEndpoints = {
   },
   /**
    * What is as asked for already stays as it is. Answers `nothing_left` to resume one that has no run or
-   * no time left. Stopping it ends its runs like deleting it.
+   * no start left. Stopping it ends its runs like deleting it.
    */
   changeRoutine: { method: "PATCH", path: routinePath, input: changeRoutineInput, output: routine },
   /**

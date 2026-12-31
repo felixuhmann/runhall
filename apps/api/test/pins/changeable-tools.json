@@ -236,7 +236,7 @@
       "rule": "on",
       "isRead": false,
       "title": "Add and change routines",
-      "about": "Writes down what it should do by itself, and when."
+      "about": "Writes down what it should do by itself, at a time or when something happens."
     },
     {
       "key": "control_routine",
@@ -602,7 +602,7 @@
       "rule": "on",
       "isRead": false,
       "title": "Add and change routines",
-      "about": "Writes down what it should do by itself, and when."
+      "about": "Writes down what it should do by itself, at a time or when something happens."
     },
     {
       "key": "control_routine",
