@@ -104,17 +104,17 @@ function WaitingNotice({ routine }: { routine: Routine }) {
     routine.endsWithNext && waiting.every(({ routineRun }) => routineRun?.id === last?.id);
   const next = doEnd ? nextText(routine) : null;
   const path = (threadId: string) => conversationPath(workspace.id, agent.id, threadId);
-  const end = next ? `${more.length > 0 ? "They end" : "It ends"} when the next run starts` : null;
+  const end = next
+    ? `${more.length > 0 ? "They end" : "It ends"} when the next run starts, ${next}.`
+    : null;
   if (first) {
     const { card, thread } = first;
     return (
       <Notice
         icon={Hand}
-        tone="text-amber-600 dark:text-amber-500"
+        tone="text-waiting"
         title={waitsInWords(more.length + 1)}
-        why={[more.length > 0 ? null : card.title, end && `${end}, ${next}.`]
-          .filter(Boolean)
-          .join("\n")}
+        why={[more.length > 0 ? null : card.title, end].filter(Boolean).join("\n")}
       >
         <OpenThread to={`${path(thread.id)}#${placeOf(thread.id, card.id)}`} />
       </Notice>
@@ -128,7 +128,7 @@ function WaitingNotice({ routine }: { routine: Routine }) {
       icon={Hand}
       tone="text-muted-foreground"
       title={outcomeText(last)}
-      why={whyOf(last) ?? (end && `${end}, ${next}.`)}
+      why={whyOf(last) ?? end}
     >
       <OpenThread to={path(last.conversationId)} />
     </Notice>

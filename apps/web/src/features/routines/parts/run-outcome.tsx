@@ -22,7 +22,7 @@ const icons: Record<RoutineRunState, LucideIcon> = {
   failed: CircleAlert,
 };
 const tones: Partial<Record<RoutineRunState, string>> = {
-  waits: "text-amber-600 dark:text-amber-500",
+  waits: "text-waiting",
   missed: "text-destructive",
   failed: "text-destructive",
 };
@@ -40,9 +40,7 @@ export function RunOutcome({
 }) {
   const Icon = icons[run.state];
   const tone =
-    run.state === "done" && hasLine
-      ? "text-emerald-600 dark:text-emerald-500"
-      : (tones[run.state] ?? "text-muted-foreground");
+    run.state === "done" && hasLine ? "text-done" : (tones[run.state] ?? "text-muted-foreground");
   return (
     <span className={`flex items-center gap-1.5 whitespace-nowrap ${tone}`}>
       <Icon aria-hidden className="size-4 shrink-0" />
