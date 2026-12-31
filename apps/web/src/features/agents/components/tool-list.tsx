@@ -1,6 +1,5 @@
-import { endpoints } from "@company/shared";
 import type { Agent, ChosenTools, McpServer, ToolAccount } from "@company/shared";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Package, Plug, Plus, Save, Server, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -27,23 +26,19 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
-import { agentQuery } from "@/features/agents/api/queries";
+import { useSetAgentTools } from "@/features/agents/api/mutations";
 import { serversQuery } from "@/features/connections/api/queries";
 import { Account, RemoveServer } from "@/features/connections/parts/server-account";
 import { ToolSignIn } from "@/features/connections/parts/tool-sign-in";
 import type { Setup } from "@/features/connections/parts/tool-sign-in";
 import { audienceSearch, pluginsPath } from "@/features/skills/model/skills";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
-import { sendAndShow } from "@/lib/api/send-and-show";
-import { useChange } from "@/lib/api/use-change";
 import { formDraft } from "@/lib/leaving";
 
 export function AgentTools({ agent }: { agent: Agent }) {
   const { workspace } = useShell();
   const workspaceId = workspace.id;
-  const client = useQueryClient();
   const query = useQuery(serversQuery(workspaceId, agent.id));
   const [setup, setSetup] = useState<Setup>();
   const [filter, setFilter] = useState("");
@@ -51,10 +46,7 @@ export function AgentTools({ agent }: { agent: Agent }) {
   const tools = edit?.tools ?? agent.newest.tools;
   const [draft] = useState(formDraft);
   useEffect(() => draft.set(!!edit), [draft, edit]);
-  const save = useChange(workspaceId, async (input: NonNullable<typeof edit>) => {
-    await sendAndShow(client, agentQuery(workspaceId, agent.id), () =>
-      call(endpoints.setAgentTools, { workspaceId, agentId: agent.id }, input),
-    );
+  const save = useSetAgentTools(workspaceId, agent.id, () => {
     setEdit(undefined);
   });
   const isPublic = agent.access.kind === "public";
