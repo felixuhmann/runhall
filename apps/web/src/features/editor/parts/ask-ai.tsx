@@ -23,10 +23,10 @@ import { useRewriteText } from "@/features/editor/api/mutations";
 import { passageIn, rangeIn, replacePassage } from "@/features/editor/model/passage";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
+import { keyText } from "@/lib/keys";
 import { lineDiff } from "@/lib/line-diff";
 import { COMMANDS } from "./commands.ts";
 import type { TextSession } from "./commands.ts";
-import { keyText } from "./keys.tsx";
 import { BarSeparator } from "./toolbar.tsx";
 
 const TRANSLATE = "Translate to the following language: ";

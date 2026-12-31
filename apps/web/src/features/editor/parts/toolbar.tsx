@@ -8,7 +8,6 @@ import { Separator } from "@/components/ui/separator";
 import { Toggle } from "@/components/ui/toggle";
 import { COMMANDS } from "./commands.ts";
 import type { EditorCommand, Session, TextSession } from "./commands.ts";
-import { keyText } from "./keys.tsx";
 
 export function CommandButton<On extends TextSession>({
   session,
@@ -35,7 +34,7 @@ export function CommandButton<On extends TextSession>({
     },
   };
   return (
-    <Hint label={label} shortcut={keys && keyText(keys)}>
+    <Hint label={label} shortcut={keys}>
       {command.isActive ? (
         <Toggle {...shared} pressed={isActive}>
           <Icon aria-hidden />

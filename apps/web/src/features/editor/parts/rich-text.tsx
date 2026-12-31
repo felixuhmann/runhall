@@ -24,7 +24,6 @@ import type { Panel, Session } from "./commands.ts";
 import { BlockHandle } from "./drag.tsx";
 import { FindBar } from "./find.tsx";
 import { ImageDialog } from "./image-dialog.tsx";
-import { keyText } from "./keys.tsx";
 import { LinkCard } from "./link-card.tsx";
 import { LinkDialog } from "./link-dialog.tsx";
 import { OutlinePanel } from "./outline-panel.tsx";
@@ -162,7 +161,7 @@ export function RichText({
             <div ref={toolbar} className="grid grid-cols-1 empty:hidden">
               {view.isToolbarOpen ? (
                 <Toolbar session={session}>
-                  <Hint label="Editor commands" shortcut={keyText("Mod-Shift-p")}>
+                  <Hint label="Editor commands" shortcut="Mod-Shift-p">
                     <Button
                       variant="ghost"
                       size="sm"
