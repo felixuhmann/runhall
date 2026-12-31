@@ -1,5 +1,4 @@
 import {
-  EMAIL_LIMIT,
   dealSource,
   dealSourceName,
   domainOfEmails,
@@ -15,11 +14,9 @@ import {
 import type {
   CsvRow,
   CsvTable,
-  Currency,
   FieldType,
   FieldValue,
   ImportPreview,
-  Label,
   LeftOutReason,
   Relationship,
   SalesField,
@@ -41,49 +38,17 @@ import {
 } from "./cells.rules.ts";
 import { guessTargets } from "./columns.rules.ts";
 import { sayDay } from "./sales-import.text.ts";
-import type { KnownRow, Additions, Subject, Values } from "./subjects.rules.ts";
-
-export interface ImportWorld {
-  currency: Currency;
-  members: Array<{ id: string; name: string; email: string }>;
-  labels: Array<Label>;
-  stages: Array<{ id: string; name: string }>;
-  fields: Array<SalesField>;
-  companies: Array<KnownRow>;
-  contacts: Array<KnownRow>;
-  deals: Array<KnownRow>;
-}
-
-const nothing = (): Additions => ({
-  values: {},
-  emails: new Set(),
-  labelIds: new Set(),
-  contactIds: new Set(),
-  fields: new Map(),
-});
-const subjectOf = (kind: SalesKind, row: KnownRow): Subject => ({
-  kind,
-  id: row.id,
-  isNew: false,
-  isTrashed: row.isTrashed,
-  name: row.name,
-  companyId: row.companyId,
-  has: new Set(row.has),
-  emails: new Set(row.emails),
-  labelIds: new Set(row.labelIds),
-  contactIds: new Set(row.contactIds),
-  fieldIds: new Set(row.fieldIds),
-  relationship: null,
-  stageId: null,
-  adds: nothing(),
-});
-const isFilled = ({ adds }: Subject) =>
-  Object.keys(adds.values).length +
-    adds.emails.size +
-    adds.labelIds.size +
-    adds.contactIds.size +
-    adds.fields.size >
-  0;
+import {
+  byName,
+  fill,
+  isFilled,
+  keyOf,
+  newSubject,
+  nothing,
+  placeKey,
+  subjectOf,
+} from "./subjects.rules.ts";
+import type { Additions, ImportWorld, KnownRow, Subject, Values } from "./subjects.rules.ts";
 
 /** What one row says, after everything that cannot be used was left out. */
 interface Draft {
@@ -100,16 +65,6 @@ interface Draft {
   adds: Additions;
 }
 
-const keyOf = (name: string) => name.toLowerCase();
-const byName = <Row extends { name: string }>(rows: Array<Row>) => {
-  const found = new Map<string, Row>();
-  for (const row of rows) {
-    if (!found.has(keyOf(row.name))) {
-      found.set(keyOf(row.name), row);
-    }
-  }
-  return (name: string) => found.get(keyOf(name));
-};
 const wordOf = <Value extends string>(names: Record<Value, string>, values: ReadonlyArray<Value>) =>
   byName(values.map((value) => ({ value, name: names[value] })));
 
@@ -206,21 +161,7 @@ function companyBook(rows: Array<KnownRow>, newId: () => string) {
       );
     },
     create: (name: string): Subject => {
-      const subject: Subject = {
-        ...subjectOf("company", {
-          id: newId(),
-          name,
-          isTrashed: false,
-          has: [],
-          companyId: null,
-          emails: [],
-          domains: [],
-          labelIds: [],
-          contactIds: [],
-          fieldIds: [],
-        }),
-        isNew: true,
-      };
+      const subject = newSubject("company", newId(), name);
       all.push(subject);
       return subject;
     },
@@ -229,7 +170,7 @@ function companyBook(rows: Array<KnownRow>, newId: () => string) {
       if (domain !== null) {
         claim(domains, domain, subject);
         if (domains.get(domain) === subject && !subject.has.has("domain")) {
-          fill(subject, { ...nothing(), values: { domain } });
+          fill(subject, { values: { domain } });
         }
       }
       if (name !== null) {
@@ -249,41 +190,6 @@ function companyBook(rows: Array<KnownRow>, newId: () => string) {
       });
     },
   };
-}
-
-/** Gives it what it does not have, and overwrites nothing. */
-function fill(
-  subject: Subject,
-  adds: Additions,
-  isFree: (address: string) => boolean = () => true,
-) {
-  const given: Array<[string, unknown]> = Object.entries(adds.values);
-  for (const [key, value] of given) {
-    if (!subject.has.has(key)) {
-      subject.has.add(key);
-      Object.assign(subject.adds.values, { [key]: value });
-    }
-  }
-  for (const address of adds.emails) {
-    if (!subject.emails.has(address) && subject.emails.size < EMAIL_LIMIT && isFree(address)) {
-      subject.emails.add(address);
-      subject.adds.emails.add(address);
-    }
-  }
-  for (const part of ["labelIds", "contactIds"] as const) {
-    for (const id of adds[part]) {
-      if (!subject[part].has(id)) {
-        subject[part].add(id);
-        subject.adds[part].add(id);
-      }
-    }
-  }
-  for (const [fieldId, value] of adds.fields) {
-    if (!subject.fieldIds.has(fieldId)) {
-      subject.fieldIds.add(fieldId);
-      subject.adds.fields.set(fieldId, value);
-    }
-  }
 }
 
 export interface ImportChoice {
@@ -307,8 +213,6 @@ const domainOf = ({ name, adds: { values } }: Draft) =>
     : name !== null && isDomain(name)
       ? domainOfWebsite(`https://${name}`)
       : null;
-const placeKey = (name: string, companyId: string | null) => `${companyId ?? ""} ${keyOf(name)}`;
-
 /** What an import would do. Null when a column cannot go where it should. It writes nothing. */
 export function planImport(
   table: CsvTable,
@@ -584,28 +488,12 @@ export function planImport(
       }
       if (!place.isTrashed) {
         book.know(place, domain, written);
-        fill(place, { ...nothing(), values: website === null ? {} : { website } });
+        fill(place, { values: website === null ? {} : { website } });
       }
       places.set(draft, place);
     }
     return places;
   }
-  const newOne = (id: string, name: string): Subject => ({
-    ...subjectOf(kind, {
-      id,
-      name,
-      isTrashed: false,
-      has: [],
-      companyId: null,
-      emails: [],
-      domains: [],
-      labelIds: [],
-      contactIds: [],
-      fieldIds: [],
-    }),
-    isNew: true,
-  });
-
   function placeCompanies() {
     const usable = drafts.filter((draft) => !outcomes.has(draft));
     const ordered = [
@@ -647,16 +535,12 @@ export function planImport(
         outcomes.set(draft, "in_trash");
         continue;
       }
-      const contact = found ?? newOne(newId(), draft.name ?? first);
+      const contact = found ?? newSubject(kind, newId(), draft.name ?? first);
       if (contact.isNew && contact.emails.has(contact.name) && draft.name !== null) {
         contact.name = draft.name;
       }
       outcomes.set(draft, contact);
-      fill(
-        contact,
-        { ...nothing(), emails: draft.adds.emails },
-        (address) => !addresses.has(address),
-      );
+      fill(contact, { emails: draft.adds.emails }, (address) => !addresses.has(address));
       for (const address of contact.adds.emails) {
         addresses.set(address, contact);
       }
@@ -679,7 +563,7 @@ export function planImport(
         }
       } else if (place) {
         contact.companyId = place.id;
-        fill(contact, { ...nothing(), values: { companyId: place.id } });
+        fill(contact, { values: { companyId: place.id } });
       }
     }
     const named = new Map<string, Subject>();
@@ -697,10 +581,10 @@ export function planImport(
         continue;
       }
       const key = placeKey(name, place?.id ?? null);
-      const contact = named.get(key) ?? newOne(newId(), name);
+      const contact = named.get(key) ?? newSubject(kind, newId(), name);
       if (contact.isNew && place) {
         contact.companyId = place.id;
-        fill(contact, { ...nothing(), values: { companyId: place.id } });
+        fill(contact, { values: { companyId: place.id } });
       }
       named.set(key, contact);
       outcomes.set(draft, contact);
@@ -764,7 +648,7 @@ export function planImport(
         known.get(placeKey(name, place.id))?.shift() ??
         (stageId === null
           ? "no_stage"
-          : { ...newOne(newId(), name), stageId, companyId: place.id });
+          : { ...newSubject(kind, newId(), name), stageId, companyId: place.id });
       if (deal === "no_stage" || deal.isTrashed) {
         outcomes.set(draft, deal === "no_stage" ? deal : "in_trash");
         continue;

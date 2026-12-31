@@ -26,8 +26,9 @@ import { alone, together } from "../customers/customers.service.ts";
 import { todayAt } from "../deals/deals.service.ts";
 import { daysLeft } from "../workspaces/trash.rules.ts";
 import { planImport } from "./sales-import.rules.ts";
-import type { ImportChoice, ImportPlan, ImportWorld } from "./sales-import.rules.ts";
+import type { ImportChoice, ImportPlan } from "./sales-import.rules.ts";
 import { inFull } from "./sales-import.text.ts";
+import type { ImportWorld } from "./subjects.rules.ts";
 
 interface Target {
   workspaceId: string;

@@ -1,8 +1,8 @@
 import type { SalesKind } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { planImport } from "./sales-import.rules.ts";
-import type { ImportChoice, ImportWorld } from "./sales-import.rules.ts";
-import type { KnownRow, Subject } from "./subjects.rules.ts";
+import type { ImportChoice } from "./sales-import.rules.ts";
+import type { ImportWorld, KnownRow, Subject } from "./subjects.rules.ts";
 
 const known = (id: string, name: string, more: Partial<KnownRow> = {}): KnownRow => ({
   id,
