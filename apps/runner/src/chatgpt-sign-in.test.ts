@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { describe, expect, it, onTestFinished } from "vite-plus/test";
-import { replaceLogin } from "../test/codex.ts";
+import { replaceLogin, savingLate } from "../test/codex.ts";
 import { startOpenAi } from "../test/openai.ts";
 import { signInTo } from "./chatgpt-sign-in.ts";
 import { accountIn, changeLogin, loginFilesIn, signInsIn, signOut, tokenFor } from "./chatgpt.ts";
@@ -397,6 +397,14 @@ it("loses nothing when many find a broken file at the same time", async () => {
   expect(
     await changeLogin(folder, (now) => Promise.resolve({ next: null, result: now })),
   ).toBeNull();
+});
+
+it("can be read at once after a save that had to wait for another process", async () => {
+  const { folder, login, signIn } = await computer();
+  await signIn();
+  const { saved } = await savingLate(folder);
+  expect(signInsIn(folder)).toContain((await login())?.tokens?.access);
+  expect(await saved).not.toBeNull();
 });
 
 describe("the token", () => {

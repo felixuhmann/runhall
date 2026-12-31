@@ -183,7 +183,9 @@ export async function changeLogin<T>(
     } else {
       database.exec("DELETE FROM login");
     }
-    // Someone who only looks can hold it for a moment.
+    // Someone who only looks can hold it for a moment. SQLite lets nobody else begin to look meanwhile,
+    // so this waits without a pause. In a pause, `signInsIn` would block this process until it gives up.
+    database.exec("PRAGMA busy_timeout = 5000");
     await untilFree(database, "COMMIT");
     return result;
   } finally {

@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { BEATS, beatsIn, codexDesk, costOf, command, heard, patch, script } from "../test/desk.ts";
 import type { Verdict } from "../test/desk.ts";
 import type { OpenAiAnswer } from "../test/openai.ts";
-import { signedIn } from "../test/codex.ts";
+import { savingLate, signedIn } from "../test/codex.ts";
 import { changeLogin, loginFilesIn, signOut } from "./chatgpt.ts";
 import { counting } from "./codex-items.ts";
 import { programIn } from "./folder.ts";
@@ -653,6 +653,14 @@ describe("the end of a turn", { timeout: 30_000 }, () => {
       expect(existsSync(resolve(own.folder, "made"))).toBe(false);
       expect(own.api.asked).toHaveLength(1);
     }
+  });
+
+  it("begins once while the login is saved and another process reads it", async () => {
+    const { turn, api, home } = await codexDesk([{ text: "Done" }]);
+    const { saved } = await savingLate(home);
+    expect(await turn().outcome).toBeNull();
+    expect(await saved).not.toBeNull();
+    expect(api.asked).toHaveLength(1);
   });
 
   it("gives Codex no token of another account", async () => {
