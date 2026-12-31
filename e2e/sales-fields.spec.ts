@@ -81,6 +81,8 @@ test("deleting a stage waits for the change before it", async ({ solo: { page, w
   const answer = await delayAnswer(page, "PATCH", "**/sales-settings");
   await choose(page, "Actions for Negotiation", "Move up");
   await answer.arrived;
+  // The menu before it takes a moment to close, and has the same words.
+  await expect(page.getByRole("menu")).toHaveCount(0);
   await choose(page, "Actions for Lead", "Delete");
   await confirm(page, "Delete stage");
   await expect(
