@@ -2,11 +2,12 @@ import { NOTE_LENGTH, saveNoteInput } from "@company/shared";
 import type { Agent, PersonNote } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Eraser, Save, Undo2 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useParams } from "react-router";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
+import { DraftPlace } from "@/components/common/draft-place";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
@@ -30,34 +31,37 @@ import { formatInstant } from "@/lib/format/time";
 export function AgentNote() {
   const { workspace } = useShell();
   const { agentId = "" } = useParams();
+  const place = useId();
   const agentLoaded = useQuery(agentQuery(workspace.id, agentId));
   const noteLoaded = useQuery(noteQuery(workspace.id, agentId));
   // Losing the agent must not take away text that is saved nowhere. Its writer can still copy it.
-  const [agentKept, noteKept] = [useKept(agentLoaded), useKept(noteLoaded)];
+  const [agentKept, noteKept] = [useKept(agentLoaded, place), useKept(noteLoaded, place)];
   const isGone = [agentLoaded, noteLoaded].some(({ error }) => codeOf(error) === "not_found");
   return (
-    <LoadedScreen query={agentKept}>
-      {(agent) => (
-        <Screen
-          title={`What ${agent.name} knows about you`}
-          trail={[
-            { label: "Agents", to: agentsPath(workspace.id) },
-            { label: agent.name, to: agentPath(workspace.id, agent.id) },
-          ]}
-        >
-          <p className="text-sm wrap-anywhere text-muted-foreground">
-            {agent.name} gets this note each time you begin something with it. Only you can open it,
-            not even those who can change the agent.
-            {agent.access.kind === "public"
-              ? " It counts in shared threads too, where others read the answers, so leave out anything sensitive."
-              : null}
-          </p>
-          <Loaded query={noteKept} workspace={workspace}>
-            {(note) => <NoteForm key={agent.id} agent={agent} note={note} isGone={isGone} />}
-          </Loaded>
-        </Screen>
-      )}
-    </LoadedScreen>
+    <DraftPlace value={place}>
+      <LoadedScreen query={agentKept}>
+        {(agent) => (
+          <Screen
+            title={`What ${agent.name} knows about you`}
+            trail={[
+              { label: "Agents", to: agentsPath(workspace.id) },
+              { label: agent.name, to: agentPath(workspace.id, agent.id) },
+            ]}
+          >
+            <p className="text-sm wrap-anywhere text-muted-foreground">
+              {agent.name} gets this note each time you begin something with it. Only you can open
+              it, not even those who can change the agent.
+              {agent.access.kind === "public"
+                ? " It counts in shared threads too, where others read the answers, so leave out anything sensitive."
+                : null}
+            </p>
+            <Loaded query={noteKept} workspace={workspace}>
+              {(note) => <NoteForm key={agent.id} agent={agent} note={note} isGone={isGone} />}
+            </Loaded>
+          </Screen>
+        )}
+      </LoadedScreen>
+    </DraftPlace>
   );
 }
 

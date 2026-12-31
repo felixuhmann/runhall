@@ -2,7 +2,7 @@ import { issueKey } from "@company/shared";
 import type { Issue } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Link2, MoreHorizontal, Plus, Trash2 } from "lucide-react";
-import { Suspense, lazy, useState } from "react";
+import { Suspense, lazy, useId, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { Boundary } from "@/components/common/boundary";
@@ -60,12 +60,13 @@ import { codeOf } from "@/lib/api/refusal";
 const IssueEditor = lazy(() => import("@/features/issues/components/issue-editor"));
 
 export function IssueScreen() {
+  const place = useId();
   const { workspace } = useShell();
   const { number = "" } = useParams();
   const query = useQuery(issueQuery(workspace.id, number));
   const gone = codeOf(query.error) === "not_found" ? query.error : null;
   return (
-    <Shown query={useKept(query)} missing={<MissingIssue number={number} />}>
+    <Shown place={place} query={useKept(query, place)} missing={<MissingIssue number={number} />}>
       {(issue) => <IssueView key={issue.id} issue={issue} gone={gone} />}
     </Shown>
   );

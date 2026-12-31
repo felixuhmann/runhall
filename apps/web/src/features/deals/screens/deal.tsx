@@ -1,7 +1,7 @@
 import type { Deal } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { MoreHorizontal, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { CopyLink } from "@/components/common/copy-link";
 import { DetailLayout } from "@/components/common/detail-layout";
@@ -39,12 +39,14 @@ import { useShell } from "@/hooks/use-shell";
 import { placeAmong } from "@/lib/place-among";
 
 export function DealScreen() {
+  const place = useId();
   const { workspace } = useShell();
   const { dealId = "" } = useParams();
   return (
     <Shown
+      place={place}
       missing={<MissingCustomer kind="deal" id={dealId} />}
-      query={useKept(useQuery(dealQuery(workspace.id, dealId)))}
+      query={useKept(useQuery(dealQuery(workspace.id, dealId)), place)}
     >
       {(deal) => <DealView key={deal.id} deal={deal} />}
     </Shown>

@@ -21,12 +21,12 @@ interface Question {
  * One for each `LeaveGuard` on screen, by its ID and the newest last, so that a dialog stands after
  * what opened it. A guard keeps its place when it gets its draft later.
  */
-const drafts = new Map<string, Draft | undefined>();
+const drafts = new Map<string, { draft: Draft | undefined; place: string | null }>();
 let question: Question | null = null;
 const listeners = new Set<() => void>();
 
 const newest = () => [...drafts.keys()].at(-1);
-const known = () => [...drafts.values()].flatMap((draft) => draft ?? []);
+const known = () => [...drafts.values()].flatMap(({ draft }) => draft ?? []);
 function ask(next: Question | null) {
   question = next;
   for (const listener of listeners) {
@@ -48,8 +48,9 @@ export const tellOfDraft = () => {
   ask(question);
 };
 
-export function guardDraft(guard: string, draft: Draft | undefined) {
-  drafts.set(guard, draft);
+/** `place` is the record on whose screen someone writes it. */
+export function guardDraft(guard: string, draft: Draft | undefined, place: string | null = null) {
+  drafts.set(guard, { draft, place });
   ask(question);
 }
 export function dropGuard(guard: string) {
@@ -61,6 +62,10 @@ export function dropGuard(guard: string) {
 export const isSavingInFront = () => known().at(-1)?.isSaving() ?? false;
 
 export const isUnsaved = () => known().some((draft) => draft.isUnsaved());
+
+/** Whether something is not saved that someone wrote on the screen of this record. */
+export const isUnsavedIn = (record: string) =>
+  [...drafts.values()].some(({ draft, place }) => place === record && draft?.isUnsaved() === true);
 
 /** What nobody has saved on the screen, as text to copy. */
 export const unsavedText = () =>

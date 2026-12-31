@@ -1,11 +1,12 @@
 import type { Page } from "@company/shared";
 import { Eye, FolderInput, History, MoreHorizontal, Trash2 } from "lucide-react";
-import { Suspense, lazy, useState } from "react";
+import { Suspense, lazy, useId, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Boundary } from "@/components/common/boundary";
 import { Confirm } from "@/components/common/confirm";
+import { DraftPlace } from "@/components/common/draft-place";
 import { LoadedScreen } from "@/components/common/loaded-screen";
 import { Screen } from "@/components/common/screen";
 import { useKept } from "@/components/common/shown";
@@ -38,9 +39,12 @@ const PageEditor = lazy(() => import("@/features/pages/components/page-editor"))
 
 export function PageScreen() {
   // Losing access must not take away text that is saved nowhere. Its writer can still copy it.
-  const query = useKept(usePage());
+  const place = useId();
+  const query = useKept(usePage(), place);
   return (
-    <LoadedScreen query={query}>{(page) => <PageView key={page.id} page={page} />}</LoadedScreen>
+    <DraftPlace value={place}>
+      <LoadedScreen query={query}>{(page) => <PageView key={page.id} page={page} />}</LoadedScreen>
+    </DraftPlace>
   );
 }
 

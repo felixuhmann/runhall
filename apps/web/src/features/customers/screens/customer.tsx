@@ -2,7 +2,7 @@ import { TRASH_DAYS } from "@company/shared";
 import type { Company, Contact, CustomerKind } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Box, Merge, MoreHorizontal, Plus, Trash2, UserX, Users } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { ReactNode } from "react";
 import { Navigate, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
@@ -63,13 +63,15 @@ const tabs: Array<{ value: Tab; label: string }> = [
 ];
 
 export function CompanyScreen({ tab }: { tab: Tab }) {
+  const place = useId();
   const { workspace } = useShell();
   const { companyId = "" } = useParams();
   const { fields } = useFields("contact");
   return (
     <Shown
+      place={place}
       missing={<MissingCustomer kind="company" id={companyId} />}
-      query={useKept(useQuery(companyQuery(workspace.id, companyId)))}
+      query={useKept(useQuery(companyQuery(workspace.id, companyId)), place)}
     >
       {(company) => {
         const path = customerPath(workspace.id, { kind: "company", id: company.id });
@@ -222,12 +224,14 @@ function CompanyProjects({ company, tabs: shown }: InTab) {
 }
 
 export function ContactScreen() {
+  const place = useId();
   const { workspace } = useShell();
   const { contactId = "" } = useParams();
   return (
     <Shown
+      place={place}
       missing={<MissingCustomer kind="contact" id={contactId} />}
-      query={useKept(useQuery(contactQuery(workspace.id, contactId)))}
+      query={useKept(useQuery(contactQuery(workspace.id, contactId)), place)}
     >
       {(contact) =>
         contact.id === contactId ? (

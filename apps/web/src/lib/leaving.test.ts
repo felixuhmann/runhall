@@ -7,6 +7,7 @@ import {
   formDraft,
   isSavingInFront,
   isUnsaved,
+  isUnsavedIn,
   questionFor,
   saveLast,
   unsavedText,
@@ -127,4 +128,16 @@ it("stays without a question while a form is on its way", async () => {
   await answered();
   expect(asking()).toBe("dialog");
   expect(leave).not.toHaveBeenCalled();
+});
+
+it("tells the drafts of a record from those that stand elsewhere", () => {
+  guardDraft("text", draft(""), "page");
+  guardDraft("dialog", draft("A company"));
+  expect([isUnsaved(), isUnsavedIn("page")]).toEqual([true, false]);
+  guardDraft("comment", draft("A comment"), "issue");
+  expect([isUnsavedIn("page"), isUnsavedIn("issue")]).toEqual([false, true]);
+  guardDraft("text", draft("A text"), "page");
+  expect(isUnsavedIn("page")).toBe(true);
+  dropGuard("text");
+  expect(isUnsavedIn("page")).toBe(false);
 });
