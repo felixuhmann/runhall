@@ -114,13 +114,8 @@ interface TabProps {
 }
 
 /** Tells the guard and the screen around a form whether something in it is not saved. */
-function useDraft(
-  isUnsaved: boolean,
-  text: string,
-  isSaving: boolean,
-  onDraft: TabProps["onDraft"],
-) {
-  const draft = useFormDraft(isUnsaved, text, isSaving);
+function useDraft(isUnsaved: boolean, text: string, onDraft: TabProps["onDraft"]) {
+  const draft = useFormDraft(isUnsaved, text);
   useEffect(() => {
     onDraft(isUnsaved);
     return () => {
@@ -203,7 +198,7 @@ function General({ agent, isGone, onDraft }: TabProps) {
     isNewer: (now, seen) => !isSameInput(inputOf(now), inputOf(seen)),
   });
   const change = useSaveAgent(workspace.id, agent.id, settle);
-  const draft = useDraft(isUnsaved, writtenIn(values), change.isPending, onDraft);
+  const draft = useDraft(isUnsaved, writtenIn(values), onDraft);
   const save = () => {
     change.mutate(
       { ...values, base: baseOf(agent) },
@@ -421,7 +416,7 @@ function RolesForm({
   const change = useSetAgentRoles(workspace.id, agent.id, { reads, edits, base }, () => {
     setWritten(null);
   });
-  const draft = useDraft(isUnsaved, "", change.isPending, onDraft);
+  const draft = useDraft(isUnsaved, "", onDraft);
   const onSaved = (changed: Agent) => {
     draft.set(false);
     toast.success("Roles saved. They count from now on, also for what the agent is doing.");

@@ -226,7 +226,7 @@ function OneQuestion({
   const [answer, setAnswer] = useState("");
   const [problem, setProblem] = useState<string>();
   const change = useAnswerDraft(workspace.id, recording.id);
-  const guard = useFormDraft(answer.trim() !== "", answer, change.isPending);
+  const guard = useFormDraft(answer.trim() !== "", answer);
   return (
     <form
       noValidate

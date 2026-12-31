@@ -47,7 +47,7 @@ export function AgentTools({ agent }: { agent: Agent }) {
   const save = useSetAgentTools(workspaceId, agent.id, () => {
     setEdit(undefined);
   });
-  const draft = useFormDraft(edit !== undefined, "", save.isPending);
+  const draft = useFormDraft(edit !== undefined, "");
   const isPublic = agent.access.kind === "public";
   const change = (next: ChosenTools) =>
     setEdit({ base: edit?.base ?? agent.newest.number, tools: next });

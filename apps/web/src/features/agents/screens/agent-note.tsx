@@ -86,7 +86,7 @@ function NoteForm({
   /** The note as it was when someone chose to clear it. */
   const [toClear, setToClear] = useState<PersonNote | null>(null);
   const change = useSaveNote(workspace.id, agent.id);
-  const draft = useFormDraft(isUnsaved, text, change.isPending);
+  const draft = useFormDraft(isUnsaved, text);
   const clear = useClearNote(workspace.id, agent.id, (toClear ?? note).revision);
   /** The question is about the note that was on screen. Another one has to be looked at first. */
   const isOther = toClear !== null && !clear.isPending && toClear.revision !== note.revision;

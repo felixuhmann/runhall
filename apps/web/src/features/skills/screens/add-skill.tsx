@@ -265,7 +265,7 @@ function Write() {
   const given = useGivenAudience();
   const [audience, setAudience] = useState<AudienceChoice>(given ?? { kind: "team" });
   const create = useCreateSkill(workspace.id, skillId);
-  const draft = useFormDraft(!isSameSkill(values, NO_SKILL), "", create.isPending);
+  const draft = useFormDraft(!isSameSkill(values, NO_SKILL), "");
   return (
     <SkillForm
       values={values}

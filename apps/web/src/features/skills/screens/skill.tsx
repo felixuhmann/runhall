@@ -360,7 +360,7 @@ function EditSkill({
     forget();
     setReason("");
   });
-  const guard = useFormDraft(isUnsaved, "", change.isPending);
+  const guard = useFormDraft(isUnsaved, "");
   const save = () => {
     change.mutate(
       { ...values, reason, base: skill.newest.number },
