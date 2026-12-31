@@ -29,6 +29,7 @@ export default defineConfig({
       "eslint-plugin-playwright",
       "oxlint-plugin-react-doctor",
       "@shadcn/lint",
+      "./scripts/lint/runhall.ts",
     ],
   },
   test: {

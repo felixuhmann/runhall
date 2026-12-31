@@ -1,0 +1,85 @@
+import { RuleTester } from "vite-plus/lint/plugins-dev";
+import { describe, expect, test } from "vite-plus/test";
+import { rules } from "./runhall.ts";
+
+RuleTester.describe = describe;
+RuleTester.it = (name, run) => {
+  test(name, () => {
+    expect(run).not.toThrow();
+  });
+};
+const tester = new RuleTester({ languageOptions: { parserOptions: { lang: "tsx" } } });
+const errors = (...ids: Array<string>) => ids.map((messageId) => ({ messageId }));
+
+tester.run("explained-disable", rules["explained-disable"], {
+  valid: [
+    "// oxlint-disable-next-line no-alert -- The page has no dialog of its own.\nalert(1);",
+    "// This is not oxlint-disable.\nf();",
+    "// oxlint-enable no-alert\nf();",
+  ],
+  invalid: [
+    { code: "// oxlint-disable-next-line no-alert\nalert(1);", errors: errors("why") },
+    { code: "/* eslint-disable no-alert -- */\nalert(1);", errors: errors("why") },
+  ],
+});
+
+tester.run("no-lost-callback", rules["no-lost-callback"], {
+  valid: [
+    "edit.mutate(input);",
+    "edit.mutate(input, { onSuccess: () => { setWritten(null); } });",
+    "useMutation({ mutationFn, onSuccess: (saved) => client.setQueryData(key, saved) });",
+    "void edit.mutateAsync(input).then((saved) => { client.setQueryData(key, saved); });",
+  ],
+  invalid: [
+    {
+      code: "edit.mutate(input, { onSuccess: (saved) => { client.setQueryData(key, saved); } });",
+      errors: errors("cache"),
+    },
+    {
+      code: "mutate(input, { onSettled(saved) { if (saved) { client.setQueriesData(key, saved); } } });",
+      errors: errors("cache"),
+    },
+  ],
+});
+
+tester.run("check-aborted", rules["check-aborted"], {
+  valid: [
+    "function f(signal) { signal.addEventListener('abort', stop); if (signal.aborted) { stop(); } }",
+    "function f(signal) { if (signal.aborted) { return; } signal.addEventListener('abort', stop); }",
+    "async function f(signal) { while (!signal.aborted) { await new Promise((resolve) => { signal.addEventListener('abort', resolve); }); } }",
+    "async function f(signal) { signal.throwIfAborted(); await once(signal, 'abort'); }",
+    "request.addEventListener('load', done);",
+    "import { once } from 'node:events'; await once(server, 'listening');",
+  ],
+  invalid: [
+    { code: "const closing = once(io.closing, 'abort');", errors: errors("unchecked") },
+    {
+      code: "function f(signal) { signal.addEventListener('abort', stop); }",
+      errors: errors("unchecked"),
+    },
+    {
+      // It can abort during the wait.
+      code: "async function f(signal) { if (signal.aborted) { return; } await listen(); signal.addEventListener('abort', stop); }",
+      errors: errors("unchecked"),
+    },
+    {
+      // The look belongs to what runs later, and to another signal.
+      code: "function f(signal, other) { signal.addEventListener('abort', () => signal.aborted); other.aborted; }",
+      errors: errors("unchecked"),
+    },
+  ],
+});
+
+tester.run("no-app-clock", rules["no-app-clock"], {
+  valid: [
+    "const day = new Date(row.day);",
+    "const at = new Date(0);",
+    "await tx.$queryRaw`SELECT clock_timestamp()`;",
+    "performance.now();",
+  ],
+  invalid: [
+    { code: "const at = new Date();", errors: errors("clock") },
+    { code: "const at = new Date;", errors: errors("clock") },
+    { code: "const until = Date.now() + 1000;", errors: errors("clock") },
+  ],
+});
