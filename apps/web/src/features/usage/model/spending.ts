@@ -1,7 +1,7 @@
 import type { Budget, SpendingInput, Usage } from "@company/shared";
 import { createParser } from "nuqs";
 
-type Whose = SpendingInput["whose"];
+export type Whose = SpendingInput["whose"];
 
 /** In an address and as the value of a choice: `everyone`, `person.<id>` or `role.<id>`. */
 export const writeWhose = (whose: Whose): string =>
