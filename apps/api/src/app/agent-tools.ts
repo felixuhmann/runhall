@@ -27,7 +27,9 @@ import { createIssue } from "../modules/issues/tools/create-issue.ts";
 import { createLabel } from "../modules/issues/tools/create-label.ts";
 import { findIssues } from "../modules/issues/tools/find-issues.ts";
 import { readIssue } from "../modules/issues/tools/read-issue.ts";
-import { learningTools } from "../modules/learning/tools/change-skill.ts";
+import { changeOwnSettings } from "../modules/learning/tools/change-own-settings.ts";
+import { changeSkill } from "../modules/learning/tools/change-skill.ts";
+import { createSkill } from "../modules/learning/tools/create-skill.ts";
 import { pageTools } from "../modules/pages/tools/search-pages.ts";
 import { writingTools } from "../modules/pages/tools/write-page.ts";
 import { changeProject } from "../modules/projects/tools/change-project.ts";
@@ -42,8 +44,9 @@ import { saveRoutine } from "../modules/routines/tools/save-routine.ts";
 import { peopleTools } from "../modules/runs/tools/ask-person.ts";
 import { logActivity } from "../modules/sales-activity/tools/log-activity.ts";
 import { changeSalesSettings } from "../modules/sales-fields/tools/change-sales-settings.ts";
-import { salesImportTools } from "../modules/sales-import/tools/import-customers.ts";
-import { skillTools } from "../modules/skills/tools/load-skill.ts";
+import { importCustomers } from "../modules/sales-import/tools/import-customers.ts";
+import { findSkills } from "../modules/skills/tools/find-skills.ts";
+import { loadSkill } from "../modules/skills/tools/load-skill.ts";
 import { flagTools } from "../modules/threads/tools/flag-result.ts";
 import { threadTools } from "../modules/threads/tools/message-thread.ts";
 import { organizeTools } from "../modules/threads/tools/organize-thread.ts";
@@ -89,8 +92,11 @@ export const toolFamilies: Array<Family> = [
       read_routine: readRoutine,
       save_routine: saveRoutine,
       control_routine: controlRoutine,
-      ...skillTools,
-      ...learningTools,
+      load_skill: loadSkill,
+      find_skills: findSkills,
+      create_skill: createSkill,
+      change_skill: changeSkill,
+      change_own_settings: changeOwnSettings,
     },
   },
   {
@@ -118,7 +124,7 @@ export const toolFamilies: Array<Family> = [
       restore,
       change_sales_settings: changeSalesSettings,
       merge_customers: mergeCustomers,
-      ...salesImportTools,
+      import_customers: importCustomers,
     },
   },
 ];
