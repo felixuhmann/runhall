@@ -8,7 +8,6 @@ import { RowMenu } from "@/components/common/row-menu";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { AgentFace } from "@/features/people/parts/names";
 import { useRead, useRetry, useStart } from "@/features/routines/api/mutations";
-import { useEdit } from "@/features/routines/hooks/use-edit";
 import {
   canRun,
   describeTrouble,
@@ -30,11 +29,13 @@ export function RoutineRow({
   routine,
   isLast,
   onSwitch,
+  onEdit,
 }: {
   routine: ListedRoutine;
   /** Whether someone switched this one last. */
   isLast: boolean;
   onSwitch: () => void;
+  onEdit: () => void;
 }) {
   const { workspace } = useShell();
   const retry = useRetry(routine);
@@ -81,7 +82,7 @@ export function RoutineRow({
         {canRun(routine) ? (
           <RoutineSwitch routine={routine} isLast={isLast} onSwitch={onSwitch} />
         ) : null}
-        <Actions routine={routine} />
+        <Actions routine={routine} onEdit={onEdit} />
       </div>
     </li>
   );
@@ -121,12 +122,11 @@ function Standing({ routine }: { routine: ListedRoutine }) {
   );
 }
 
-function Actions({ routine }: { routine: ListedRoutine }) {
+function Actions({ routine, onEdit }: { routine: ListedRoutine; onEdit: () => void }) {
   const [isTrashing, setIsTrashing] = useState(false);
   const start = useStart(routine.id);
   const retry = useRetry(routine);
   const read = useRead(routine);
-  const edit = useEdit(routine);
   const isRetry = hasFailed(routine);
   return (
     <>
@@ -139,7 +139,7 @@ function Actions({ routine }: { routine: ListedRoutine }) {
           {isRetry ? <RotateCcw aria-hidden /> : <Play aria-hidden />}
           {isRetry ? "Try again" : "Run now"}
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={edit}>
+        <DropdownMenuItem onClick={onEdit}>
           <Pencil aria-hidden />
           Edit
         </DropdownMenuItem>

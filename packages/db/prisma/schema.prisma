@@ -151,33 +151,34 @@ model Membership {
   role        MemberRole
   joinedAt    DateTime   @default(now()) @map("joined_at") @db.Timestamptz(3)
 
-  workspace    Workspace        @relation("member", fields: [workspaceId], references: [id], onDelete: Cascade)
-  user         User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  workspace     Workspace        @relation("member", fields: [workspaceId], references: [id], onDelete: Cascade)
+  user          User             @relation(fields: [userId], references: [id], onDelete: Restrict)
   /// The migration makes this key deferrable. A member can sign what they write.
-  actor        Actor            @relation(fields: [workspaceId, userId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  owns         Workspace?       @relation("owner")
-  invited      Invitation[]
-  reads        PageReader[]
-  readRoles    ReadRoleMember[]
-  threads      Conversation[]
-  owned        ThreadOwner[]
-  seen         ThreadRead[]
-  agents       AgentShare[]
-  notes        PersonNote[]
-  grants       ToolGrant[]
-  skills       Skill[]
-  plugins      Plugin[]
-  connections  Connection[]
-  attempts     OAuthAttempt[]
-  computers    Computer[]
-  recordings   Recording[]
-  devices      Device[]
-  planUsage    PlanUsage[]
-  budget       PersonBudget?
-  follows      IssueFollower[]
-  watches      SalesFollower[]
-  routines     Routine[]
-  routineReads RoutineRead[]
+  actor         Actor            @relation(fields: [workspaceId, userId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  owns          Workspace?       @relation("owner")
+  invited       Invitation[]
+  reads         PageReader[]
+  readRoles     ReadRoleMember[]
+  threads       Conversation[]
+  owned         ThreadOwner[]
+  seen          ThreadRead[]
+  agents        AgentShare[]
+  notes         PersonNote[]
+  grants        ToolGrant[]
+  skills        Skill[]
+  plugins       Plugin[]
+  connections   Connection[]
+  attempts      OAuthAttempt[]
+  computers     Computer[]
+  recordings    Recording[]
+  devices       Device[]
+  planUsage     PlanUsage[]
+  budget        PersonBudget?
+  follows       IssueFollower[]
+  watches       SalesFollower[]
+  routines      Routine[]
+  routineReads  RoutineRead[]
+  routineOwners RoutineOwner[]
 
   @@id([workspaceId, userId])
   @@index([userId])
@@ -973,16 +974,20 @@ model Routine {
   /// While it is in Trash, for 30 days. It is never on then.
   trashedAt     DateTime?    @map("trashed_at") @db.Timestamptz(3)
   createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Goes up each time that someone saves its settings, so that two people do not undo each other.
+  revision      Int          @default(1)
 
-  agent    Agent         @relation(fields: [workspaceId, agentId, agentKind], references: [workspaceId, id, kind], onDelete: Cascade, onUpdate: NoAction)
-  person   Membership?   @relation(fields: [workspaceId, privateTo], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
-  owner    Actor         @relation("owner", fields: [workspaceId, ownerId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  pauser   Actor?        @relation("pauser", fields: [workspaceId, pausedBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  thread   Conversation? @relation(fields: [workspaceId, answersIn], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  agent    Agent          @relation(fields: [workspaceId, agentId, agentKind], references: [workspaceId, id, kind], onDelete: Cascade, onUpdate: NoAction)
+  person   Membership?    @relation(fields: [workspaceId, privateTo], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+  owner    Actor          @relation("owner", fields: [workspaceId, ownerId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  pauser   Actor?         @relation("pauser", fields: [workspaceId, pausedBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  thread   Conversation?  @relation(fields: [workspaceId, answersIn], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   /// The migration sets only `deviceId` to null.
-  device   Device?       @relation(fields: [workspaceId, privateTo, deviceId], references: [workspaceId, userId, id], onDelete: SetNull, onUpdate: NoAction)
+  device   Device?        @relation(fields: [workspaceId, privateTo, deviceId], references: [workspaceId, userId, id], onDelete: SetNull, onUpdate: NoAction)
   runs     RoutineRun[]
   reads    RoutineRead[]
+  /// Besides its owner.
+  owners   RoutineOwner[]
   grants   ToolGrant[]
   passages Passage[]
 
@@ -1047,6 +1052,20 @@ model Happening {
   @@id([workspaceId, source, id])
   @@index([workspaceId, at, id])
   @@map("happening")
+}
+
+/// Someone else who hears of a routine for everyone, and so owns the threads of its runs. They count while
+/// they can use its agent.
+model RoutineOwner {
+  workspaceId String @map("workspace_id") @db.Uuid
+  routineId   String @map("routine_id") @db.Uuid
+  userId      String @map("user_id") @db.Uuid
+
+  routine Routine    @relation(fields: [workspaceId, routineId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  member  Membership @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, routineId, userId])
+  @@map("routine_owner")
 }
 
 /// Up to when a person has seen what the inbox says about a routine.

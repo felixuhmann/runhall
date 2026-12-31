@@ -34,6 +34,7 @@ const problems: Record<Exclude<ProblemCode, BudgetUsedUp["kind"]>, string> = {
   already_running:
     "Its last run, or other work in the thread where it answers, is not over yet. Start it again after that.",
   nothing_left: "It has no run or no start left. Edit it to give it a new one.",
+  routine_refused: "This routine cannot be saved so.",
   still_working: "Agents still work in this thread. Settle it when they are done.",
   not_finished:
     "This thread is still working, waiting or paused. Share it once it is done or stopped.",
@@ -119,7 +120,9 @@ export function explain(error: unknown): string {
   if (triesLeft !== undefined) {
     return `${problems.wrong_code} You have ${triesLeft} ${triesLeft === 1 ? "try" : "tries"} left.`;
   }
-  const detail = ["skill_refused", "file_unreadable"].includes(codeOf(error) ?? "")
+  const detail = ["skill_refused", "file_unreadable", "routine_refused"].includes(
+    codeOf(error) ?? "",
+  )
     ? detailOf(error)
     : undefined;
   if (detail) {

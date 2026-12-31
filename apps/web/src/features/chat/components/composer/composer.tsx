@@ -106,7 +106,11 @@ export function Composer({
     if (written === null) {
       return;
     }
-    aui.composer.setText(written + aui.composer.getState().text);
+    const { text: before } = aui.composer.getState();
+    // Someone can ask for the same words twice, and React runs this twice in development.
+    if (!before.startsWith(written)) {
+      aui.composer.setText(written + before);
+    }
     input.current?.focus();
     // Once, and not again when someone loads the page later.
     void navigate({ pathname, search }, { replace: true, state: null });

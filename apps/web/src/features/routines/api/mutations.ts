@@ -1,5 +1,5 @@
 import { api } from "@company/shared";
-import type { ListedRoutine, Routine } from "@company/shared";
+import type { CreateRoutineInput, EditRoutineInput, ListedRoutine, Routine } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { canRun } from "@/features/routines/model/routines";
 import { threadsKey } from "@/features/threads/api/queries";
@@ -24,6 +24,22 @@ function useRoutineChange<Input = void>(
 }
 
 const useTarget = (routineId: string) => ({ workspaceId: useShell().workspace.id, routineId });
+
+/** Sending the same one again after a lost answer adds no second one. */
+export function useCreateRoutine() {
+  const { workspace } = useShell();
+  return useRoutineChange(workspace.id, (json: CreateRoutineInput) =>
+    call(api.routines.create, { param: { workspaceId: workspace.id }, json }),
+  );
+}
+
+/** Refuses when someone else changed it since the version that this names. */
+export function useEditRoutine(routineId: string) {
+  const target = useTarget(routineId);
+  return useRoutineChange(target.workspaceId, (json: EditRoutineInput) =>
+    call(api.routines.edit, { param: target, json }),
+  );
+}
 
 /** Resumes a routine with true, and pauses it with false. */
 export function useSwitch(routineId: string) {

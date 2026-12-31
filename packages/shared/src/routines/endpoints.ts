@@ -13,6 +13,7 @@ import {
   startRoutineInput,
   trashedRoutine,
 } from "./routine.ts";
+import { createRoutineInput, editRoutineInput } from "./saving.ts";
 
 const routinePath = `${workspacePath}/routines/:routineId` as const;
 const ofRoutine = inWorkspace.extend({ routineId: id });
@@ -32,6 +33,17 @@ export const routines = {
     param: inWorkspace,
     response: z.array(listedRoutine),
   },
+  /**
+   * Answers `routine_refused` with the setting that has to change, and `already_created` when the ID
+   * belongs to something else.
+   */
+  create: {
+    method: "POST",
+    path: `${workspacePath}/routines`,
+    param: inWorkspace,
+    json: createRoutineInput,
+    response: routine,
+  },
   /** Those in Trash that the caller could see before, the last one first. */
   listTrash: {
     method: "GET",
@@ -47,6 +59,17 @@ export const routines = {
     param: ofRoutine,
     json: routineHistoryInput,
     response: routineHistory,
+  },
+  /**
+   * Changes its settings. Answers `routine_refused` as above, and `changed_elsewhere` when someone saved
+   * others since. What is so already is saved.
+   */
+  edit: {
+    method: "PATCH",
+    path: `${routinePath}/settings`,
+    param: ofRoutine,
+    json: editRoutineInput,
+    response: routine,
   },
   /**
    * What is as asked for already stays as it is. Answers `nothing_left` to resume one that has no run or

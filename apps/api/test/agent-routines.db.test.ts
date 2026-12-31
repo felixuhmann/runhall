@@ -27,6 +27,7 @@ import {
   control,
   doing,
   FRIDAY,
+  heard,
   office,
   PLAIN,
   routineOf,
@@ -45,16 +46,6 @@ beforeAll(async () => {
 
 const routinesOf = (who: Person, at: Office) =>
   who.ask(api.routines.listOfAgent, at.agentOf(), null);
-
-/** What a tool answered the model, in the last thread that asked with these words. */
-async function heard(who: Person, at: Office, calls: Array<ToolCall>) {
-  const words = `Show tools ${randomUUID()}.`;
-  const target = await ask(who, at, calls, { words });
-  await untilRun(who, target, "complete");
-  const { events } = await read(who, target);
-  const last = events.findLast((event) => event.kind === "step");
-  return last?.kind === "step" ? last.text : "";
-}
 
 const every = (minutes: number) => [
   {
@@ -117,6 +108,16 @@ describe.concurrent("an agent that is asked for a routine", () => {
     expect(refused).toMatchObject({ routine: null });
     expect(refused?.text).toContain("Others read this thread");
     await expect(routinesOf(at.jay, at)).resolves.toHaveLength(1);
+  });
+
+  it("hears the time zone of each start when they differ", async () => {
+    const at = await office();
+    const late = { ...FRIDAY, times: { at: ["18:00"] }, timeZone: "America/New_York" };
+    const when = [FRIDAY, { on: "event", event: "deal_added" }, late];
+    const [change] = await tell(at.jay, at, [save({ name: "Weekly", instruction: PLAIN, when })]);
+    expect(change?.text).toContain(
+      "It runs: Fridays at 16:00, Europe/Vienna · When a deal is added · Fridays at 18:00, America/New_York.",
+    );
   });
 
   it("changes only what is given", async () => {

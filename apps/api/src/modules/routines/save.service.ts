@@ -1,0 +1,247 @@
+import { isDeepStrictEqual } from "node:util";
+import { areSameStarts, planStarts, routinePause, whens } from "@company/shared";
+import type {
+  CreateRoutineInput,
+  EditRoutineInput,
+  Routine,
+  RoutineChoices,
+  SaveProblem,
+} from "@company/shared";
+import type { Actor, Runtime } from "../../app/runtime.ts";
+import { enter } from "../../database/gate.ts";
+import type { Entry } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
+import { Problem } from "../../platform/problem.ts";
+import { openPlace } from "../models/open-model.service.ts";
+import { describeRoutine } from "./overview.service.ts";
+import type { RoutineRow } from "./routines.repository.ts";
+import { computerOf } from "./routines.rules.ts";
+import { ONLY_THEIRS } from "./routines.text.ts";
+
+/** What someone chooses. Undefined stays as it is. */
+export type Given = { [Key in keyof RoutineChoices]?: RoutineChoices[Key] | undefined };
+type NewRoutine = Pick<
+  RoutineRow,
+  "id" | "agentId" | "agentKind" | "privateTo" | "ownerId" | "answersIn"
+>;
+/** A new one needs all its settings, and one that exists only what changes. */
+type Saving = { old: RoutineRow; given: Given } | { fresh: NewRoutine; given: RoutineChoices };
+
+const NO_COMPUTER = { deviceId: null, harness: null, model: null };
+
+const refusal = (field: SaveProblem["field"], text: string): { problem: SaveProblem } => ({
+  problem: { field, text },
+});
+
+/** The others who hear of it, and who of them is new, or why that cannot be. */
+async function hearers(
+  records: WorkspaceRecords,
+  { agentId, privateTo, ownerId }: NewRoutine,
+  known: RoutineRow["alsoHear"],
+  given: Array<string> = known.map(({ id }) => id),
+) {
+  const ids = [...new Set(given)].filter((id) => id !== ownerId);
+  const added = ids.filter((id) => !known.some((it) => it.id === id));
+  if (added.length > 0 && privateTo !== null) {
+    return refusal("alsoHear", ONLY_THEIRS);
+  }
+  const able = added.length > 0 ? await records.threads.people(agentId) : [];
+  const named = [...known, ...able.map(({ userId: id, name }) => ({ id, name }))];
+  const all = ids.flatMap((id) => named.find((it) => it.id === id) ?? []);
+  return all.length === ids.length
+    ? { all, added }
+    : refusal("alsoHear", "Someone whom you chose cannot use this agent.");
+}
+
+function computerProblem({ privateTo, answersIn }: NewRoutine, computer: Given["computer"]) {
+  if (!computer) {
+    return null;
+  }
+  if (privateTo === null) {
+    return refusal("computer", "A routine for everyone cannot run on the computer of one person.");
+  }
+  return answersIn === null
+    ? null
+    : refusal("computer", "A routine that answers in a thread runs where that thread does.");
+}
+
+/**
+ * What a routine will be when these settings are saved, or why they cannot be. The form and
+ * `save_routine` both save it with this, so the same rules hold for them. Needs the lock on the routine.
+ */
+export async function planSave(records: WorkspaceRecords, saving: Saving, timeZone: string) {
+  const { routines, threads } = records;
+  const { given } = saving;
+  const old = "old" in saving ? saving.old : null;
+  const routine: NewRoutine = "old" in saving ? saving.old : saving.fresh;
+  const wrong = computerProblem(routine, given.computer);
+  if (wrong) {
+    return wrong;
+  }
+  const told = await hearers(records, routine, old?.alsoHear ?? [], given.alsoHear);
+  if ("problem" in told) {
+    return told;
+  }
+  // Read again, because what a start names can be gone since someone chose it.
+  const when = whens.parse(given.when ? await routines.named(given.when) : old?.when);
+  const runsLeft = given.runsLeft === undefined ? (old?.runsLeft ?? null) : given.runsLeft;
+  const now = new Date();
+  const plan = planStarts(
+    old && {
+      ...old,
+      ...(await routines.lastTimes(old.id)),
+      when: whens.parse(old.when),
+      pausedBecause: routinePause.nullable().parse(old.pausedBecause),
+    },
+    { when, runsLeft, isGiven: given.when !== undefined || given.runsLeft !== undefined },
+    { now, timeZone },
+  );
+  if ("problem" in plan) {
+    return plan;
+  }
+  const { state, nextAt, isAgain, listensAnew } = plan;
+  const { deviceId, harness, model } =
+    given.computer === undefined && old ? old : (given.computer ?? NO_COMPUTER);
+  const settings = {
+    name: given.name ?? old?.name ?? "",
+    instruction: given.instruction ?? old?.instruction ?? "",
+    when,
+    runsLeft,
+    state,
+    nextAt,
+    deviceId,
+    harness,
+    model,
+  };
+  const alsoHear = told.all.map(({ id }) => id);
+  return {
+    settings,
+    others: told.all.map(({ name }) => name),
+    /** Returns whether it did, which it does not when its ID belongs to something else. */
+    write: async () => {
+      if (old) {
+        await routines.change(old.id, {
+          ...settings,
+          revision: old.revision + 1,
+          ...(isAgain && { stateAt: now, pausedBecause: null, pausedBy: null }),
+          ...(listensAnew && { listensSince: now }),
+        });
+      } else if (!(await routines.create({ ...settings, ...routine }))) {
+        return false;
+      }
+      if (given.alsoHear) {
+        await routines.setAlsoHear(routine.id, alsoHear);
+      }
+      if (routine.privateTo === null && routine.answersIn) {
+        // So that they hear of what comes back, also in the thread of someone else.
+        for (const id of old ? told.added : [routine.ownerId, ...alsoHear]) {
+          await threads.addOwner(routine.answersIn, id);
+        }
+      }
+      return true;
+    },
+  };
+}
+
+const refuse = ({ problem: { field, text } }: { problem: SaveProblem }) =>
+  new Problem("routine_refused", { field, detail: text });
+
+/** Only a computer that offers this now. An agent takes the one that its thread uses already. */
+async function checkComputer(
+  runtime: Runtime,
+  entry: Entry,
+  personId: string,
+  computer: Given["computer"],
+) {
+  if (!computer) {
+    return;
+  }
+  const found = await openPlace(runtime, entry, computer, {
+    personId: null,
+    privateTo: personId,
+    isKept: false,
+  });
+  if ("refusal" in found) {
+    throw refuse(refusal("computer", "Your computer does not offer this model now."));
+  }
+}
+
+async function save(records: WorkspaceRecords, personId: string, saving: Saving) {
+  const { timeZone } = await records.members.clockOf(personId);
+  const plan = await planSave(records, saving, timeZone);
+  if ("problem" in plan) {
+    throw refuse(plan);
+  }
+  if (!(await plan.write())) {
+    throw new Problem("already_created");
+  }
+}
+
+/** Repeating the request finds the one that it added. */
+export function createRoutine(
+  runtime: Runtime,
+  actor: Actor,
+  { workspaceId }: { workspaceId: string },
+  { id, agentId, isShared, ...given }: CreateRoutineInput,
+): Promise<Routine> {
+  const request = { userId: actor.id, workspaceId, lock: "shared" } as const;
+  return enter(runtime.database, request, async (entry) => {
+    const { records } = entry;
+    if (!(await records.routines.find(id))) {
+      const [agent] = await records.agents.usable(agentId);
+      if (!agent) {
+        throw new Problem("not_found");
+      }
+      if (isShared && agent.kind !== "public") {
+        throw new Problem("invalid");
+      }
+      const privateTo = isShared ? null : actor.id;
+      const fresh = { id, agentId, agentKind: agent.kind, privateTo, ownerId: actor.id };
+      await checkComputer(runtime, entry, actor.id, given.computer);
+      await save(records, actor.id, { fresh: { ...fresh, answersIn: null }, given });
+    }
+    return describeRoutine(records, actor.id, id);
+  });
+}
+
+const differs = (one: unknown, other: unknown) =>
+  one !== undefined && !isDeepStrictEqual(one, other);
+
+/** Only what is not so already, so that repeating a request changes nothing. */
+function changesOf(old: RoutineRow, given: Given): Given {
+  const { name, instruction, when, runsLeft, computer, alsoHear } = given;
+  const heard = old.alsoHear.map(({ id }) => id).toSorted();
+  return {
+    ...(differs(name, old.name) && { name }),
+    ...(differs(instruction, old.instruction) && { instruction }),
+    ...(when && !areSameStarts(when, whens.parse(old.when)) && { when }),
+    ...(differs(runsLeft, old.runsLeft) && { runsLeft }),
+    ...(differs(computer, computerOf(old)) && { computer }),
+    ...(differs(alsoHear?.toSorted(), heard) && { alsoHear }),
+  };
+}
+
+export function editRoutine(
+  runtime: Runtime,
+  actor: Actor,
+  { workspaceId, routineId }: { workspaceId: string; routineId: string },
+  { revision, changes }: EditRoutineInput,
+): Promise<Routine> {
+  const request = { userId: actor.id, workspaceId, lock: "shared" } as const;
+  return enter(runtime.database, request, async (entry) => {
+    const { records } = entry;
+    const old = await records.routines.lock(routineId);
+    if (!old) {
+      throw new Problem("not_found");
+    }
+    const given = changesOf(old, changes);
+    if (Object.keys(given).length > 0) {
+      if (revision !== old.revision) {
+        throw new Problem("changed_elsewhere");
+      }
+      await checkComputer(runtime, entry, actor.id, given.computer);
+      await save(records, actor.id, { old, given });
+    }
+    return describeRoutine(records, actor.id, routineId);
+  });
+}

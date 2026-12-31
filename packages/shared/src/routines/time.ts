@@ -76,6 +76,29 @@ export function timeAfter(whens: Array<When>, last: Date, now: Date): Date | nul
   return nextTime(whens, new Date(Math.max(now.getTime(), least)));
 }
 
+/** When the clock last began a run, and the last time that came at all, also without one. */
+export interface LastTimes {
+  ran: Date | null;
+  came: Date | null;
+}
+
+/**
+ * When it runs next, after whatever changed it: never less than 15 minutes after the last run by time, and
+ * never a time again that came already. Null when it has no run or no time left.
+ */
+export function nextStart(
+  { when, runsLeft }: { when: Array<When>; runsLeft: number | null },
+  last: LastTimes | null,
+  now: Date,
+): Date | null {
+  if (runsLeft === 0) {
+    return null;
+  }
+  const { ran, came } = last ?? { ran: null, came: null };
+  const after = came && came > now ? came : now;
+  return ran ? timeAfter(when, ran, after) : nextTime(when, after);
+}
+
 /**
  * The last time that has come by `now`, from `first` on, which has come. Null when that was as long ago
  * as `within` says, in milliseconds.
@@ -123,16 +146,16 @@ function daysInWords(days: StartDays): string {
     : listed.format(chosen.map(nameOf));
 }
 
-function timesInWords(times: Times): string {
-  if ("at" in times) {
-    return `at ${listed.format(clockTimes(times))}`;
-  }
-  const { every, from, to } = times;
-  const hours = every / 60;
-  const often =
-    every === 60 ? "hour" : Number.isInteger(hours) ? `${hours} hours` : `${every} minutes`;
-  return `every ${often}, ${from} to ${to}`;
+/** Such as every hour or every 15 minutes. */
+export function everyInWords(minutes: number): string {
+  const hours = minutes / 60;
+  return `every ${hours === 1 ? "hour" : Number.isInteger(hours) ? `${hours} hours` : `${minutes} minutes`}`;
 }
+
+const timesInWords = (times: Times) =>
+  "at" in times
+    ? `at ${listed.format(clockTimes(times))}`
+    : `${everyInWords(times.every)}, ${times.from} to ${times.to}`;
 
 const onceDay = new Intl.DateTimeFormat("en-GB", {
   weekday: "short",
@@ -140,8 +163,16 @@ const onceDay = new Intl.DateTimeFormat("en-GB", {
   month: "short",
   timeZone: "UTC",
 });
-const onceInWords = (at: string) =>
-  `Once, on ${onceDay.format(new Date(`${at}Z`)).replace(",", "")} at ${at.slice(11)}`;
+/** Also while someone still chooses its day or its time. */
+function onceInWords(at: string): string {
+  const [day = "", time = ""] = at.split("T");
+  const date = new Date(day);
+  const parts = [
+    ...(Number.isNaN(date.getTime()) ? [] : [`on ${onceDay.format(date).replace(",", "")}`]),
+    ...(time === "" ? [] : [`at ${time}`]),
+  ];
+  return ["Once", ...(parts.length > 0 ? [parts.join(" ")] : [])].join(", ");
+}
 
 /**
  * Such as Weekdays at 08:30, Every hour, 08:00 to 18:00, Once, on Thu 7 Jan at 09:00, or When a deal is
@@ -164,6 +195,22 @@ export function whenInWords(when: When): string {
 export const runsInWords = (runsLeft: number) =>
   runsLeft === 1 ? "One run left" : `${runsLeft} runs left`;
 export const whensInWords = (whens: Array<When>) => whens.map(whenInWords).join(" · ");
+
+/** The time zones of those that are times. */
+export const zonesOf = (whens: Array<When>) => [
+  ...new Set(whens.flatMap((when) => (when.on === "event" ? [] : [when.timeZone]))),
+];
+/** With their time zone at the end, or at each time when they differ. `nameOf` is what a zone is called. */
+export function whensInZones(whens: Array<When>, nameOf = (timeZone: string) => timeZone): string {
+  const zones = zonesOf(whens);
+  return zones.length > 1
+    ? whens
+        .map((when) =>
+          [whenInWords(when), ...zonesOf([when]).map((zone) => nameOf(zone))].join(", "),
+        )
+        .join(" · ")
+    : [whensInWords(whens), ...zones.map((zone) => nameOf(zone))].join(", ");
+}
 
 /** Whether something that happens can start it. */
 export const hasEvents = (whens: Array<When>) => whens.some(({ on }) => on === "event");

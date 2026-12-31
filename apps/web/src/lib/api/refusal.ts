@@ -6,8 +6,8 @@ import { z } from "zod";
  * A request the server turned down. `error` is the contract's code or Better Auth's. `agents` names
  * the agents that keep a role from being deleted, and `people` the teammates who cannot open the
  * thread of words for them, or the one who has used their budget. `requests` has the titles of the
- * cards that keep a thread from settling. `detail` says what is wrong with a skill, and `provider`
- * whose budget is used up. `blocked` is the thread below a task that needs another model, and
+ * cards that keep a thread from settling. `detail` says what is wrong with a skill or a routine, `field`
+ * which setting of the routine has to change, and `provider` whose budget is used up. `blocked` is the thread below a task that needs another model, and
  * `triesLeft` how often a wrong code can still be entered. `known` is who has a domain or an address,
  * and `clash` the project and the deal of two customers.
  */
@@ -17,6 +17,7 @@ export class Refusal extends Error {
   readonly people: Array<string>;
   readonly requests: Array<string>;
   readonly detail: string | undefined;
+  readonly field: string | undefined;
   readonly provider: string | undefined;
   readonly blocked: Blocked | undefined;
   readonly triesLeft: number | undefined;
@@ -30,6 +31,7 @@ export class Refusal extends Error {
       people = [],
       requests = [],
       detail,
+      field,
       provider,
       blocked,
       triesLeft,
@@ -43,6 +45,7 @@ export class Refusal extends Error {
     this.people = people;
     this.requests = requests;
     this.detail = detail;
+    this.field = field;
     this.provider = provider;
     this.blocked = blocked;
     this.triesLeft = triesLeft;
@@ -56,6 +59,7 @@ export interface Named {
   people?: Array<string> | undefined;
   requests?: Array<string> | undefined;
   detail?: string | undefined;
+  field?: string | undefined;
   provider?: string | undefined;
   blocked?: Blocked | undefined;
   triesLeft?: number | undefined;
@@ -80,9 +84,14 @@ export function requestsOf(error: unknown): Array<string> {
   return refusal.extend({ requests: z.array(z.string()) }).safeParse(error).data?.requests ?? [];
 }
 
-/** What is wrong with a skill or its source, in the words of the server. */
+/** What is wrong with a skill, its source or a routine, in the words of the server. */
 export function detailOf(error: unknown): string | undefined {
   return refusal.extend({ detail: z.string() }).safeParse(error).data?.detail;
+}
+
+/** The setting of a routine that has to change, when that is why the server refused. */
+export function fieldOf(error: unknown): string | undefined {
+  return problem.safeParse(error).data?.field;
 }
 
 /** The provider that has used its budget, when that is why the server refused. */

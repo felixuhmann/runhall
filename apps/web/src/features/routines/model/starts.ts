@@ -1,0 +1,129 @@
+import { eventStart } from "@company/shared";
+import type { EventStart, Repeated, StartDays, Times, Weekday, When } from "@company/shared";
+
+/** The kinds of starts that someone chooses from. */
+export const startKinds = [
+  { value: "daily", label: "Every day" },
+  { value: "weekdays", label: "Weekdays" },
+  { value: "week", label: "Certain weekdays" },
+  { value: "month", label: "Days of the month" },
+  { value: "once", label: "Once" },
+  { value: "event", label: "When something happens" },
+] as const;
+export type StartKind = (typeof startKinds)[number]["value"];
+
+const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday"] as const;
+const WEEK = [...WEEKDAYS, "saturday", "sunday"] as const;
+
+const daysOf = {
+  daily: { week: [...WEEK] },
+  weekdays: { week: [...WEEKDAYS] },
+  week: { week: ["monday"] },
+  month: { month: [1] },
+} satisfies Record<string, Repeated["days"]>;
+
+export function kindOf(start: When): StartKind {
+  if (start.on !== "time") {
+    return start.on;
+  }
+  const { days } = start;
+  if ("month" in days) {
+    return "month";
+  }
+  const has = (all: ReadonlyArray<Weekday>) =>
+    new Set(days.week).size === all.length && all.every((day) => days.week.includes(day));
+  return has(WEEK) ? "daily" : has(WEEKDAYS) ? "weekdays" : "week";
+}
+
+const MORNING = "09:00";
+
+/** A start of this kind to begin with. It keeps the times and the time zone that `from` has. */
+export function firstOf(
+  kind: StartKind,
+  { day, timeZone, from }: { day: string; timeZone: string; from?: When },
+): When {
+  const zone = from && from.on !== "event" ? from.timeZone : timeZone;
+  const times = from?.on === "time" ? from.times : { at: [MORNING] };
+  if (kind === "event") {
+    return startOn("deal_added");
+  }
+  if (kind === "once") {
+    const [time = MORNING] = "at" in times ? times.at : [times.from];
+    return { on: "once", at: `${day}T${time}`, timeZone: zone };
+  }
+  return { on: "time", days: daysOf[kind], times, timeZone: zone };
+}
+
+const ofDeal = ["label", "owner"] as const;
+const ofIssue = ["label", "project", "assignee"] as const;
+/** What can narrow down each of the things that happen. */
+const filtersOf = {
+  deal_added: ["stage", ...ofDeal],
+  deal_moved: ["stage", ...ofDeal],
+  deal_won: ofDeal,
+  deal_lost: ofDeal,
+  issue_added: ["status", ...ofIssue],
+  issue_moved: ["status", ...ofIssue],
+  issue_labeled: ofIssue,
+  comment_added: ["about", "project"],
+  contact_added: ["owner"],
+} as const satisfies Record<EventStart["event"], ReadonlyArray<string>>;
+export const startEvents = eventStart.options.flatMap(({ shape: { event } }) =>
+  "options" in event ? event.options : [...event.values],
+);
+export type StartFilter = (typeof filtersOf)[EventStart["event"]][number];
+/** The value of each filter: a name with its ID, or a word. */
+export type Filled = {
+  [Filter in StartFilter]?: string | { id: string; name: string | null } | undefined;
+};
+
+/** Only an issue is in a project. */
+const fits = (event: EventStart["event"], filter: StartFilter, { about }: Filled) =>
+  event !== "comment_added" || filter !== "project" || about === undefined || about === "issue";
+
+/** The filters that can narrow this down now. */
+export const openFilters = (event: EventStart["event"], filled: Filled): Array<StartFilter> =>
+  filtersOf[event].filter((filter) => fits(event, filter, filled));
+
+/** Starts when this happens. What cannot narrow it down is left out. */
+export function startOn(event: EventStart["event"], filled: Filled = {}): EventStart {
+  const only: Filled = {};
+  for (const filter of openFilters(event, filled)) {
+    if (filled[filter] !== undefined) {
+      only[filter] = filled[filter];
+    }
+  }
+  return eventStart.parse({ on: "event", event, only });
+}
+
+/** The steps to choose from, in minutes, for one that runs all through the day. */
+export const STEPS = [15, 20, 30, 60, 120, 180, 240, 360, 720];
+const EVENING = "18:00";
+
+/** From set times to one that runs all through the day, and back. */
+export function timesOf(times: Times): Times {
+  if ("every" in times) {
+    return { at: [times.from] };
+  }
+  const [first = MORNING] = times.at;
+  return { every: 60, from: first < EVENING ? first : MORNING, to: EVENING };
+}
+
+/** A time to begin with beside another one. */
+export function hourAfter(time = MORNING): string {
+  const hour = (Number(time.slice(0, 2)) + 1) % 24;
+  return `${String(hour).padStart(2, "0")}:${time.slice(3) || "00"}`;
+}
+
+/** The days that someone ticked, in the order of the calendar. */
+export const daysFrom = (isMonth: boolean, chosen: Array<string>): StartDays =>
+  isMonth
+    ? {
+        month: [
+          ...chosen
+            .flatMap((day) => (day === "last" ? [] : [Number(day)]))
+            .toSorted((one, other) => one - other),
+          ...(chosen.includes("last") ? (["last"] as const) : []),
+        ],
+      }
+    : { week: WEEK.filter((day) => chosen.includes(day)) };

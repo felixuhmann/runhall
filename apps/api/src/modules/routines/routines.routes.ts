@@ -4,6 +4,7 @@ import type { AppEnv } from "../../app/handler.ts";
 import { defineHandler } from "../../app/handler.ts";
 import { listAgentRoutines, listRoutines, readHistory, readRoutine } from "./overview.service.ts";
 import { changeRoutine, markRoutineRead, startRoutine } from "./routines.service.ts";
+import { createRoutine, editRoutine } from "./save.service.ts";
 import { listTrashedRoutines, restoreRoutine, trashRoutine } from "./trash.service.ts";
 
 const { routines } = api;
@@ -22,6 +23,12 @@ routineRoutes.get(
     listRoutines(runtime, actor, param),
   ),
 );
+routineRoutes.post(
+  routines.create.path,
+  defineHandler(routines.create)(({ var: { runtime, actor } }, { param, json }) =>
+    createRoutine(runtime, actor, param, json),
+  ),
+);
 routineRoutes.get(
   routines.listTrash.path,
   defineHandler(routines.listTrash)(({ var: { runtime, actor } }, { param }) =>
@@ -38,6 +45,12 @@ routineRoutes.get(
   routines.read.path,
   defineHandler(routines.read)(({ var: { runtime, actor } }, { param }) =>
     readRoutine(runtime, actor, param),
+  ),
+);
+routineRoutes.patch(
+  routines.edit.path,
+  defineHandler(routines.edit)(({ var: { runtime, actor } }, { param, json }) =>
+    editRoutine(runtime, actor, param, json),
   ),
 );
 routineRoutes.patch(

@@ -3,11 +3,12 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { api, clockTimes, runsInWords, whensInWords } from "@company/shared";
 import type { Conversation, Routine } from "@company/shared";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import {
   addIssue,
   connectModels,
   found,
+  join,
   modelServer,
   person,
   pickModel,
@@ -189,11 +190,12 @@ const REQUESTS: Array<{
   },
 ];
 
-/** Said one after the other in one thread, about a routine that is there. */
-const UNDO: Array<{
+type Step = {
   text: string;
   right: (now: { all: Array<Routine>; inTrash: number; answer: string; id: string }) => boolean;
-}> = [
+};
+/** Said one after the other in one thread, about a routine that is there. */
+const UNDO: Array<Step> = [
   {
     text: "Delete the weekly project summary, please.",
     right: ({ all, inTrash }) => all.length === 0 && inTrash === 1,
@@ -206,6 +208,24 @@ const UNDO: Array<{
     text: "Which routine is about our projects? Give me a link to it.",
     right: ({ answer, id }) => answer.includes(`<routine:${id}>`),
   },
+];
+
+const isHeardBy = (all: Array<Routine>, names: Array<string>) =>
+  only(all)?.isShared === true &&
+  isDeepStrictEqual(
+    only(all)
+      ?.alsoHear.map(({ name }) => name)
+      .toSorted(),
+    names,
+  );
+/** The same with a public agent, which Mara and Tom can use too. */
+const HEAR: Array<Step> = [
+  {
+    text: "Every Monday at 8, list the open deals for everyone here. Mara should hear about it too.",
+    right: ({ all }) => isHeardBy(all, ["Mara"]),
+  },
+  { text: "Tom as well, please.", right: ({ all }) => isHeardBy(all, ["Mara", "Tom"]) },
+  { text: "Mara does not need it any more.", right: ({ all }) => isHeardBy(all, ["Tom"]) },
 ];
 
 const answerOf = ({ events }: Conversation) =>
@@ -237,14 +257,21 @@ async function room(jay: Person) {
   await addIssue(jay, workspaceId, { title: "Pay the invoice of Halden" });
   await jay.ask(api.labels.create, { workspaceId }, { id: randomUUID(), name: "Urgent" });
   const scripted = await pickModel(jay, workspaceId, "teammate");
-  const connectionId = await connectModels(jay, workspaceId, {
-    name: "Real",
-    address,
-    key: ROUTINES_KEY_FILE ? readFileSync(ROUTINES_KEY_FILE, "utf8").trim() : null,
-    models: [ROUTINES_MODEL],
-  });
+  const connectionId = randomUUID();
+  // So many rooms try the model at once that one of them does not always reach it.
+  await vi.waitFor(
+    () =>
+      connectModels(jay, workspaceId, {
+        connectionId,
+        name: "Real",
+        address,
+        key: ROUTINES_KEY_FILE ? readFileSync(ROUTINES_KEY_FILE, "utf8").trim() : null,
+        models: [ROUTINES_MODEL],
+      }),
+    { timeout: 180_000, interval: 2000 },
+  );
   const real = { connectionId, model: ROUTINES_MODEL };
-  const hire = async () => {
+  const hire = async (kind: "private" | "public" = "private") => {
     const at = { workspaceId, agentId: randomUUID() };
     await jay.ask(api.agents.create, at, {
       skillIds: [],
@@ -253,7 +280,7 @@ async function room(jay: Person) {
       instructions: "Help the office with everyday work.",
       // It only sets up what a request needs.
       model: scripted,
-      access: { kind: "private" },
+      access: kind === "private" ? { kind } : { kind, reads: [], edits: [] },
     });
     return at;
   };
@@ -273,12 +300,14 @@ async function room(jay: Person) {
     const all = await jay.ask(api.routines.listOfAgent, at, null);
     return Promise.all(all.map(({ id }) => routineOf(jay, at, id)));
   };
-  const undo = async () => {
-    const at = await hire();
-    const id = await addRoutine(jay, at, { name: NAME, instruction: INSTRUCTION });
+  const talk = async (
+    at: { workspaceId: string; agentId: string },
+    steps: Array<Step>,
+    id = "",
+  ) => {
     const lines: Array<{ text: string; isRight: boolean; answer: string }> = [];
     let target: Target | null = null;
-    for (const { text, right } of UNDO) {
+    for (const { text, right } of steps) {
       if (target) {
         await say(jay, target, text);
       } else {
@@ -292,7 +321,17 @@ async function room(jay: Person) {
     }
     return lines;
   };
-  return { hire, begin, routinesOf, undo };
+  const undo = async () => {
+    const at = await hire();
+    return talk(at, UNDO, await addRoutine(jay, at, { name: NAME, instruction: INSTRUCTION }));
+  };
+  const hear = async () => {
+    for (const name of ["Mara", "Tom"]) {
+      await join(jay, workspaceId, await person(name));
+    }
+    return talk(await hire("public"), HEAR);
+  };
+  return { hire, begin, routinesOf, undo, hear };
 }
 
 /** Costs money, so it needs a real model. The counts are reported, and nothing fails by them. */
@@ -322,27 +361,23 @@ it.runIf(ROUTINES_ADDRESS)(
       `**The same routine:** ${only(made)?.id === only(changed)?.id ? "yes" : "no"}`,
     ];
 
-    const tries = await Promise.all(
-      REQUESTS.flatMap((request) =>
-        Array.from({ length: TIMES }, async () => {
-          const own = await room(jay);
-          const place = await own.hire();
-          if (request.hasOne) {
-            await addRoutine(jay, place, { name: NAME, instruction: INSTRUCTION });
-          }
-          const { target: asked, first: thread } = await own.begin(place, request.text);
-          const answer = answerOf(thread);
-          const all = await own.routinesOf(place);
-          return {
-            request,
-            thread,
-            answer,
-            all,
-            isRight: request.right(all, answer, asked.conversationId),
-          };
-        }),
-      ),
-    );
+    const ask = async (request: (typeof REQUESTS)[number]) => {
+      const own = await room(jay);
+      const place = await own.hire();
+      if (request.hasOne) {
+        await addRoutine(jay, place, { name: NAME, instruction: INSTRUCTION });
+      }
+      const { target: asked, first: thread } = await own.begin(place, request.text);
+      const answer = answerOf(thread);
+      const all = await own.routinesOf(place);
+      const isRight = request.right(all, answer, asked.conversationId);
+      return { request, thread, answer, all, isRight };
+    };
+    const tries: Array<Awaited<ReturnType<typeof ask>>> = [];
+    // All of them at once are too many for one computer.
+    for (let time = 0; time < TIMES; time += 1) {
+      tries.push(...(await Promise.all(REQUESTS.map(ask))));
+    }
     const right = tries.filter(({ isRight }) => isRight).length;
     const parts = REQUESTS.flatMap((request) => {
       const own = tries.filter((it) => it.request === request);
@@ -366,30 +401,29 @@ it.runIf(ROUTINES_ADDRESS)(
   },
 );
 
-it.runIf(ROUTINES_ADDRESS)(
-  "asks a real model to delete a routine, to bring it back and to link it",
-  { timeout: 1_800_000 },
-  async () => {
-    const jay = await desk();
-    const talks = await Promise.all(
-      Array.from({ length: TIMES }, async () => (await room(jay)).undo()),
-    );
-    const right = talks.flat().filter(({ isRight }) => isRight).length;
-    const report = [
-      `${ROUTINES_MODEL} did the right thing ${right} of ${talks.flat().length} times.`,
-      ...talks.flatMap((lines, index) => [
-        `## Conversation ${index + 1}`,
-        ...lines.map(
-          ({ text, isRight, answer }) =>
-            `**Jay:** ${text}\n\n${isRight ? "Right" : "**Wrong**"}. **Office:** ${answer}`,
-        ),
-      ]),
-    ].join("\n\n");
-    if (ROUTINES_REPORT) {
-      writeFileSync(ROUTINES_REPORT.replace(/(?=\.md$)/u, "-undo"), report);
-    } else {
-      console.info(report);
-    }
-    expect(talks).toHaveLength(TIMES);
-  },
-);
+it.runIf(ROUTINES_ADDRESS).each([
+  { kind: "undo", what: "to delete a routine, to bring it back and to link it" },
+  { kind: "hear", what: "to let others hear about a routine, and to take one off again" },
+] as const)("asks a real model $what", { timeout: 1_800_000 }, async ({ kind }) => {
+  const jay = await desk();
+  const talks = await Promise.all(
+    Array.from({ length: TIMES }, async () => (await room(jay))[kind]()),
+  );
+  const right = talks.flat().filter(({ isRight }) => isRight).length;
+  const report = [
+    `${ROUTINES_MODEL} did the right thing ${right} of ${talks.flat().length} times.`,
+    ...talks.flatMap((lines, index) => [
+      `## Conversation ${index + 1}`,
+      ...lines.map(
+        ({ text, isRight, answer }) =>
+          `**Jay:** ${text}\n\n${isRight ? "Right" : "**Wrong**"}. **Office:** ${answer}`,
+      ),
+    ]),
+  ].join("\n\n");
+  if (ROUTINES_REPORT) {
+    writeFileSync(ROUTINES_REPORT.replace(/(?=\.md$)/u, `-${kind}`), report);
+  } else {
+    console.info(report);
+  }
+  expect(talks).toHaveLength(TIMES);
+});

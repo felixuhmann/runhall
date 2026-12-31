@@ -14,7 +14,7 @@ export function Conflict({
   onDiscard,
   onOverwrite,
 }: {
-  what: "agent" | "skill";
+  what: "agent" | "skill" | "routine";
   /** Where the newer one is. */
   path: string;
   onDiscard: () => void;

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { lastCome, whens } from "@company/shared";
+import { goesOn, lastCome, whens } from "@company/shared";
 import type { MissedBecause, RoutineOutcome } from "@company/shared";
 import type { Database } from "../../database/database.ts";
 import { enterAs } from "../../database/gate.ts";
@@ -11,7 +11,7 @@ import { lookAtHappenings } from "./happenings.service.ts";
 import { holdPlace } from "./place.service.ts";
 import type { Place } from "./place.service.ts";
 import type { RoutineRow } from "./routines.repository.ts";
-import { goesOn, isLate, STILL_USEFUL_MS } from "./routines.rules.ts";
+import { isLate, STILL_USEFUL_MS } from "./routines.rules.ts";
 import { beginRun, isAtWork, makeRoom, nextOf } from "./routines.service.ts";
 
 const LOOK_MS = 10_000;

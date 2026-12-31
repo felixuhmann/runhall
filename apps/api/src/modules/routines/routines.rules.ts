@@ -1,8 +1,6 @@
 import {
   happened,
   happenedInWords,
-  hasEvents,
-  isGone,
   isPlanPause,
   MOST_FAILURES,
   pauseReason,
@@ -13,6 +11,7 @@ import {
   shownIn,
 } from "@company/shared";
 import type {
+  DeviceModel,
   MissedBecause as Because,
   PauseReason,
   RoutineChange,
@@ -21,9 +20,9 @@ import type {
   RoutineRunState,
   RoutineState,
   RoutineTrouble,
-  When,
 } from "@company/shared";
 import { z } from "zod";
+import { deviceModelOf } from "../devices/devices.rules.ts";
 
 export type RunState = RoutineRunState;
 export type Outcome = RoutineOutcome;
@@ -46,15 +45,21 @@ const ENDS = { pause: "paused", resume: "on", stop: "finished" } as const satisf
 export const stateAfter = (state: RoutineState, change: RoutineChange): RoutineState =>
   state === "finished" && change === "pause" ? state : ENDS[change];
 
-/** Whether one of its starts names something that was deleted. Then nothing may switch it on. */
-export const isStuck = (when: Array<When>) =>
-  when.some((start) => start.on === "event" && isGone(start));
-
-/** Whether it has work left: a next time, or something that can happen. */
-export const goesOn = (
-  { when, runsLeft }: { when: Array<When>; runsLeft: number | null },
-  nextAt: Date | null,
-) => nextAt !== null || (runsLeft !== 0 && hasEvents(when));
+/** Its computer, null for the workspace, and undefined once that computer was removed. */
+export function computerOf({
+  deviceId,
+  harness,
+  model,
+}: {
+  deviceId: string | null;
+  harness: string | null;
+  model: string | null;
+}): DeviceModel | null | undefined {
+  if (harness === null || model === null) {
+    return null;
+  }
+  return deviceId ? deviceModelOf({ deviceId, harness, model }) : undefined;
+}
 
 interface Went {
   state: RunState;

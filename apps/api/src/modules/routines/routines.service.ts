@@ -1,13 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { chosenTools, nextTime, timeAfter, whens } from "@company/shared";
+import { chosenTools, goesOn, isStuck, nextStart, whens } from "@company/shared";
 import type { ReadInput, Routine, RoutineChange, RoutineStart } from "@company/shared";
 import type { Actor, Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import { chosenWith } from "../connections/access.service.ts";
-import { deviceModelOf } from "../devices/devices.rules.ts";
 import { modelColumns, pickedModel } from "../models/picked-model.rules.ts";
 import { OPEN } from "../runs/runs.rules.ts";
 import { stopTree } from "../runs/stop.service.ts";
@@ -17,8 +16,7 @@ import { holdPlace, isItsOwn, isKept } from "./place.service.ts";
 import type { Place } from "./place.service.ts";
 import type { RoutineRow } from "./routines.repository.ts";
 import {
-  goesOn,
-  isStuck,
+  computerOf,
   LAST_LENGTH,
   outcomeOf,
   stateAfter,
@@ -74,14 +72,12 @@ async function lookAtTools(records: WorkspaceRecords, routine: RoutineRow, agent
 }
 
 /**
- * The model of its agent, or the one on the computer of its person. Null once either was removed, and
+ * The model of its agent, or the one on the computer of its person. Nothing once either was removed, and
  * then the worker pauses the run and says so.
  */
-const modelOf = ({ deviceId, harness, model }: RoutineRow, agent: UsableAgent) => {
-  if (harness === null || model === null) {
-    return pickedModel(agent);
-  }
-  return deviceId && deviceModelOf({ deviceId, harness, model });
+const modelOf = (routine: RoutineRow, agent: UsableAgent) => {
+  const computer = computerOf(routine);
+  return computer === null ? pickedModel(agent) : computer;
 };
 
 /**
@@ -144,7 +140,9 @@ export async function beginRun(
         ...(model && modelColumns(model)),
       });
       if (!routine.privateTo) {
-        await threads.addOwner(conversationId, routine.ownerId);
+        for (const personId of [routine.ownerId, ...routine.alsoHear.map((it) => it.id)]) {
+          await threads.addOwner(conversationId, personId);
+        }
       }
     }
     const owners = await threads.owners(conversationId);
@@ -198,9 +196,8 @@ export async function beginByHand(records: WorkspaceRecords, routine: RoutineRow
 }
 
 /**
- * When it runs next, after whatever changed it. Every next time comes from here, so that none is less
- * than 15 minutes after the last run by time, or a time again that came already. Null when it has no run
- * or no time left. Needs the lock on it. `begins` is the time of a run that is only about to begin.
+ * When it runs next, after whatever changed it. Needs the lock on it. `begins` is the time of a run that
+ * is only about to begin.
  */
 export async function nextOf(
   { routines }: WorkspaceRecords,
@@ -208,14 +205,8 @@ export async function nextOf(
   now: Date,
   begins?: Date,
 ): Promise<Date | null> {
-  if (runsLeft === 0) {
-    return null;
-  }
-  const starts = whens.parse(when);
   const { ran, came } = await routines.lastTimes(id);
-  const after = came && came > now ? came : now;
-  const last = begins ?? ran;
-  return last ? timeAfter(starts, last, after) : nextTime(starts, after);
+  return nextStart({ when: whens.parse(when), runsLeft }, { ran: begins ?? ran, came }, now);
 }
 
 /** Needs the lock on the routine. */

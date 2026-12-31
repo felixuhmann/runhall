@@ -359,3 +359,12 @@ describe("the last time that came while no worker looked", () => {
     expect(last(daily, "2027-01-04T08:00Z", "2027-01-04T19:59Z")).toBe("2027-01-04T08:00");
   });
 });
+
+it("puts a start that comes once into words also before it has its day and time", () => {
+  const starts = ["T", "T09:00", "2027-01-07T"].map((at) => once(at));
+  expect(starts.map((start) => whensInWords([start]))).toEqual([
+    "Once",
+    "Once, at 09:00",
+    "Once, on Thu 7 Jan",
+  ]);
+});

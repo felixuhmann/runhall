@@ -1,6 +1,6 @@
 # RUN-1 to RUN-3, RUN-5, RUN-7, RUN-8 · Routines
 
-**Approved by the founder on 30 December 2026, together with the [decisions](../meetings/2026-12-30/decisions.md). Parts 1, 2, 4 and 6 are built, [a routine in the chat](README.md#routines) that is reliable alone, one that runs once or a number of times and answers in its thread, and one that starts when something happens in Runhall. Of part 3 the page, the history, links, search and Trash are built. The form and Change in chat come next.** It replaces the first plan, which had steps in a flow editor. The founder chose Grok Bot as the main model and Hermes Agent as the second. [How others do it](../research/schedules.md) is the research, and the [pictures](../../design/routines/) show it in Runhall.
+**Approved by the founder on 30 December 2026, together with the [decisions](../meetings/2026-12-30/decisions.md). Parts 1 to 4 and 6 are built, [a routine in the chat](README.md#routines) that is reliable alone, one that runs once or a number of times and answers in its thread, and one that starts when something happens in Runhall. Part 3 is the page, the history, links, search, Trash and the form. Suggestions and examples, part 5, and starts by something that changed, part 7, come next.** It replaces the first plan, which had steps in a flow editor. The founder chose Grok Bot as the main model and Hermes Agent as the second. [How others do it](../research/schedules.md) is the research, and the [pictures](../../design/routines/) show it in Runhall.
 
 ```mermaid
 flowchart LR
@@ -152,7 +152,7 @@ erDiagram
         uuid device_id "only for Only me, with its harness and model"
         json unavailable "tools that its people know are missing"
         json seen "what a change start saw last"
-        int revision
+        int revision "counts each change, for two who edit at once"
         timestamptz trashed_at
     }
     ROUTINE_RUN {
@@ -168,6 +168,7 @@ erDiagram
     }
     HAPPENING |o--o{ ROUTINE_RUN : "starts, and is then removed"
     ROUTINE ||--o{ ROUTINE_READ : "news seen by"
+    ROUTINE ||--o{ ROUTINE_OWNER : "others who hear of it, by name"
 ```
 
 - **The clock is a query.** Every ten seconds each worker asks for what is due, with `SKIP LOCKED`. pg-boss can repeat jobs too, but then the time would be stored twice.
@@ -241,6 +242,8 @@ flowchart LR
 **What turned out different in part 2.** Who a routine is for never changes. The plan let a person change it, and then old cards, reasons and runs were there for the wrong people. A run that paused reads **Failed** whatever the reason, also a used-up budget, and counts to the five. Waiting for a person or a computer does not count. The pause comes with the sixth time and not with the fifth failure, so **Try again** can still save the last run. A plan or sign-in that failed gets no other four requests: the times until it works again are skipped, or the routine pauses at once when nobody knows until when. **Run now** makes room like a new time does. Many times that passed are one row in the history. The computer of an Only me routine comes from the thread where it is asked for. Choosing it in a form, and others by name who hear of the routine, come with the form in part 3.
 
 **What turned out different in the first third of part 3.** Actions stand in the bar at the top, as on every other screen, also on a phone, where the picture has them at the bottom. The switch replaces the button Pause and the badge On. A run in the history is itself the link to its thread, without a button View. A missed run has **Run now** once in the banner and not in each old row, because it does the work of today and not that of the missed day. The table `routine` keeps who paused it, so that a row can say **Paused by Mira Klein**. **Did not start** is the trouble that the table of risks asks for, on the page and in the inbox. Someone who reads a trouble takes it out of Needs attention for themselves alone, on the page as in the inbox, and the row still says how the last run ended.
+
+**What turned out different in the second third of part 3.** A new routine is for **Only me** until someone chooses otherwise, because that can never change afterwards. The form has no model for a run in the workspace, because it uses the one of its agent. Only on a computer there is a model to choose. **Create in chat** takes the words of the form along, and the agent asks for what is missing. The others who hear of a routine own only the threads that begin after they were added, and the thread in which it answers. Whoever is taken off keeps what they own. The agent can choose them too, with `alsoHear`. When the starts have several time zones, the sentence, the message for the chat and the tools say the zone at each start. Examples in the form come with part 5.
 
 **What turned out different in the last third of part 3.** Agents delete and restore a routine with `control_routine` and not with `move_to_trash` and `restore`. Those ask first and name what goes along, and a routine starts and ends without a card, so a second way with other rules would only confuse. Trash of routines has a screen of its own beside their page, as every area has. Only the routine goes to Trash and not the threads of its runs, because threads have no Trash. `read_routine` opens routines of other agents, as far as its reader sees them. Without that, a link or a search result would lead an agent nowhere. A routine that was on comes back paused, and never makes up for the times that passed or for what happened meanwhile.
 
