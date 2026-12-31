@@ -268,6 +268,10 @@
         "patterns": ["apps/api/test/model-server.ts", "apps/api/test/github-server.ts"]
       },
       {
+        "name": "test-contracts",
+        "patterns": ["apps/api/test/contracts.ts"]
+      },
+      {
         "name": "api-tests",
         "patterns": ["apps/api/test/**"]
       },
@@ -691,6 +695,7 @@
           "runner-connection",
           "runner-commands",
           "scripted-models",
+          "test-contracts",
           "shared",
           "db",
           "routes",
@@ -711,8 +716,12 @@
         ]
       },
       {
+        "from": "test-contracts",
+        "allow": ["shared"]
+      },
+      {
         "from": "verification",
-        "allow": ["verification", "scripted-models", "shared"]
+        "allow": ["verification", "scripted-models", "test-contracts", "shared"]
       }
     ]
   }
