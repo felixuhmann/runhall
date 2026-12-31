@@ -22,15 +22,9 @@ import { problemsIn } from "../../pages/agent-pages.service.ts";
 import type { ChangedRoutine } from "../../tools/results.text.ts";
 import { prepared, reads, refusal, routineOf, workOf, writes } from "../../tools/tool.ts";
 import type { Approvable, Call, Outcome } from "../../tools/tool.ts";
+import { RUNS_SHOWN, runsOf } from "../overview.service.ts";
 import type { RoutineRow } from "../routines.repository.ts";
-import {
-  beginByHand,
-  describeRoutine,
-  moveOn,
-  nextOf,
-  runsOf,
-  stopRuns,
-} from "../routines.service.ts";
+import { beginByHand, moveOn, nextOf, stopRuns } from "../routines.service.ts";
 
 const NO_ROUTINE = "You have no routine with this ID. Look with find_routines.";
 const OTHER_PEOPLE =
@@ -119,11 +113,11 @@ const readRoutine = reads({
       if (row?.agentId !== agentId) {
         return NO_ROUTINE;
       }
-      const { instruction, when: starts, runs } = await describeRoutine(records, row);
+      const runs = await runsOf(records, row.id, RUNS_SHOWN);
       return {
         ...found(row, runs),
-        instruction,
-        starts,
+        instruction: row.instruction,
+        starts: timesOf(row),
         runs: runs.map(({ conversationId, dueAt, startedBy, state }) => ({
           threadId: conversationId,
           at: dueAt,
@@ -413,10 +407,11 @@ const TITLES = {
 
 /** Does it and says what became of the routine. A string says why it did nothing. */
 async function control(
-  { records, job }: Call,
+  call: Call,
   routine: RoutineRow,
   action: z.output<typeof controlInput>["action"],
 ): Promise<Pick<ChangedRoutine, "did" | "text"> | string> {
+  const { records, job } = call;
   const { name } = routine;
   if (action === "run_now") {
     if (routine.answersIn === job.conversationId) {
@@ -442,7 +437,8 @@ async function control(
     await records.routines.remove(routine.id);
     return { did: "deleted", text: `Deleted “${name}”. The threads of its runs stay.` };
   }
-  const now = await moveOn(records, routine, action).catch((error: unknown) => {
+  const { personId } = await workOf(call);
+  const now = await moveOn(records, routine, action, personId).catch((error: unknown) => {
     if (isProblem(error) && error.code === "nothing_left") {
       return null;
     }

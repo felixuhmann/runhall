@@ -168,11 +168,15 @@ import {
 } from "../modules/projects/projects.service.ts";
 import { healthOf } from "../modules/routines/clock.service.ts";
 import {
+  listAgentRoutines,
+  listRoutines,
+  readHistory,
+  readRoutine,
+} from "../modules/routines/overview.service.ts";
+import {
   changeRoutine,
   deleteRoutine,
   markRoutineRead,
-  listRoutines,
-  readRoutine,
   startRoutine,
 } from "../modules/routines/routines.service.ts";
 import {
@@ -821,7 +825,13 @@ export function registerRoutes(
   signedIn(endpoints.stopSharingAgent, (actor, { params }) =>
     stopSharingAgent(runtime, actor, params, params.userId),
   );
-  signedIn(endpoints.agentRoutines, (actor, { params }) => listRoutines(runtime, actor, params));
+  signedIn(endpoints.agentRoutines, (actor, { params }) =>
+    listAgentRoutines(runtime, actor, params),
+  );
+  signedIn(endpoints.routines, (actor, { params }) => listRoutines(runtime, actor, params));
+  signedIn(endpoints.routineHistory, (actor, { input, params }) =>
+    readHistory(runtime, actor, params, input),
+  );
   signedIn(endpoints.routine, (actor, { params }) => readRoutine(runtime, actor, params));
   signedIn(endpoints.changeRoutine, (actor, { input, params }) =>
     changeRoutine(runtime, actor, params, input.change),

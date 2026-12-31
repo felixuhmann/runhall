@@ -185,16 +185,6 @@ export const routineRun = z.object({
 });
 export type RoutineRun = z.infer<typeof routineRun>;
 
-export const routine = routineSummary.extend({
-  instruction,
-  agentId: uuid,
-  /** The computer of its person on which it runs. Its name is null once that was removed. */
-  computer: z.object({ name: z.string().nullable() }).nullable(),
-  /** The newest at the beginning. */
-  runs: z.array(routineRun),
-});
-export type Routine = z.infer<typeof routine>;
-
 export const changeRoutineInput = z.object({ change: routineChange });
 /** The client picks the ID, so that repeating the request starts no second run. */
 export const startRoutineInput = z.object({ runId: uuid });
@@ -218,6 +208,8 @@ const routineTrouble = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("paused"), reason: pauseReason, at: instant }),
   /** Tools that its agent cannot use now, such as those of an account that is signed out. */
   z.object({ kind: z.literal("unavailable"), reasons: z.array(z.string()).min(1), at: instant }),
+  /** Its time passed and no run began, because no worker looks at the clock. */
+  z.object({ kind: z.literal("overdue"), dueAt: instant, at: instant }),
 ]);
 export type RoutineTrouble = z.infer<typeof routineTrouble>;
 /** What the caller has not seen yet, the newest first. Each trouble is one item, however long it lasts. */
@@ -227,3 +219,47 @@ export const routineNews = z.object({
   items: z.array(routineTrouble).min(1),
 });
 export type RoutineNews = z.infer<typeof routineNews>;
+
+const person = z.object({ id: uuid, name: z.string() });
+
+/** One among all that the caller sees. */
+export const listedRoutine = routineSummary.extend({
+  agent: namedAgent,
+  /** The computer of its person on which it runs. Its name is null once that was removed. */
+  computer: z.object({ name: z.string().nullable() }).nullable(),
+  /** The person who paused it, or for whom its agent did. */
+  pausedBy: person.nullable(),
+  /** What keeps it from its work and the caller has not marked as read, the newest first. */
+  trouble: z.array(routineTrouble),
+  /** The newest time that was not skipped. */
+  last: routineRun.nullable(),
+});
+export type ListedRoutine = z.infer<typeof listedRoutine>;
+
+export const routine = listedRoutine.extend({
+  instruction,
+  /** Who hears about it. */
+  owner: person,
+  /** The newest at the beginning. */
+  runs: z.array(routineRun),
+});
+export type Routine = z.infer<typeof routine>;
+
+/** A run as the history shows it. */
+export const pastRun = routineRun.extend({
+  /** What it had to say, in one line. */
+  line: z.string().nullable(),
+  /** How long its agent was at it, without the time that it waited for an answer or a task. */
+  tookSeconds: z.number().nullable(),
+});
+export type PastRun = z.infer<typeof pastRun>;
+export const routineHistoryInput = z.object({
+  /** The time of the last run of the page before. Null for the newest ones. */
+  before: instant.nullable(),
+});
+export const routineHistory = z.object({
+  runs: z.array(pastRun),
+  /** Null on the last page. */
+  next: instant.nullable(),
+});
+export type RoutineHistory = z.infer<typeof routineHistory>;

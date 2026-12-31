@@ -1,13 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { chosenTools, nextTime, pauseReason, timeAfter, whens } from "@company/shared";
-import type {
-  ReadInput,
-  Routine,
-  RoutineChange,
-  RoutineStart,
-  RoutineSummary,
-} from "@company/shared";
+import { chosenTools, nextTime, timeAfter, whens } from "@company/shared";
+import type { ReadInput, Routine, RoutineChange, RoutineStart } from "@company/shared";
 import type { Actor, Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
@@ -18,6 +12,7 @@ import { modelColumns, pickedModel } from "../models/picked-model.rules.ts";
 import { replyOf } from "../runs/history.rules.ts";
 import { OPEN } from "../runs/runs.repository.ts";
 import { stopTree } from "../runs/tasks.service.ts";
+import { describeRoutine } from "./overview.service.ts";
 import type { RoutineRow } from "./routines.repository.ts";
 import { LAST_LENGTH, outcomeOf, stateAfter, unavailableTools } from "./routines.rules.ts";
 import type { LastRun, RoutineStarted } from "./routines.rules.ts";
@@ -25,51 +20,6 @@ import type { LastRun, RoutineStarted } from "./routines.rules.ts";
 interface Target {
   workspaceId: string;
   routineId: string;
-}
-
-/** How many of its runs a routine shows. */
-const RUNS_SHOWN = 5;
-
-export const summaryOf = (row: RoutineRow): RoutineSummary => ({
-  id: row.id,
-  name: row.name,
-  when: whens.parse(row.when),
-  isShared: row.privateTo === null,
-  runsLeft: row.runsLeft,
-  answersIn: row.answersIn,
-  state: row.state,
-  pausedBecause: pauseReason.nullable().parse(row.pausedBecause),
-  nextAt: row.nextAt?.toISOString() ?? null,
-});
-
-/** The newest first. */
-export const runsOf = async (
-  { routines }: WorkspaceRecords,
-  routineId: string,
-  limit: number,
-): Promise<Routine["runs"]> =>
-  (await routines.runs(routineId, limit)).map((run) => ({
-    id: run.id,
-    conversationId: run.conversationId,
-    dueAt: run.dueAt.toISOString(),
-    startedBy: run.startedBy,
-    state: run.state,
-    reason: pauseReason.nullable().parse(run.reason),
-    missedBecause: run.missedBecause,
-    computer: run.isAway || run.state === "missed" ? run.computer : null,
-  }));
-
-export async function describeRoutine(
-  records: WorkspaceRecords,
-  row: RoutineRow,
-): Promise<Routine> {
-  return {
-    ...summaryOf(row),
-    instruction: row.instruction,
-    agentId: row.agentId,
-    computer: row.harness === null ? null : { name: row.computer },
-    runs: await runsOf(records, row.id, RUNS_SHOWN),
-  };
 }
 
 /** The newest run with a thread. Whoever sees the next one can open it, because a routine keeps its people. */
@@ -300,6 +250,8 @@ export async function moveOn(
   records: WorkspaceRecords,
   routine: RoutineRow,
   change: RoutineChange,
+  /** Who wants it. */
+  personId: string,
 ): Promise<RoutineRow> {
   const state = stateAfter(routine.state, change);
   if (state === routine.state) {
@@ -310,7 +262,8 @@ export async function moveOn(
   if (state === "on" && !nextAt) {
     throw new Problem("nothing_left");
   }
-  const next = { state, stateAt: now, pausedBecause: null, nextAt };
+  const pausedBy = state === "paused" ? personId : null;
+  const next = { state, stateAt: now, pausedBecause: null, pausedBy, nextAt };
   await records.routines.change(routine.id, next);
   return { ...routine, ...next };
 }
@@ -402,30 +355,6 @@ async function lockExisting({ routines }: WorkspaceRecords, routineId: string) {
   return routine;
 }
 
-export function listRoutines(
-  { database }: Runtime,
-  actor: Actor,
-  { workspaceId, agentId }: { workspaceId: string; agentId: string },
-): Promise<Array<RoutineSummary>> {
-  return enter(database, { userId: actor.id, workspaceId }, async ({ records }) =>
-    (await records.routines.of(agentId)).map(summaryOf),
-  );
-}
-
-export function readRoutine(
-  { database }: Runtime,
-  actor: Actor,
-  { workspaceId, routineId }: Target,
-): Promise<Routine> {
-  return enter(database, { userId: actor.id, workspaceId }, async ({ records }) => {
-    const routine = await records.routines.find(routineId);
-    if (!routine) {
-      throw new Problem("not_found");
-    }
-    return describeRoutine(records, routine);
-  });
-}
-
 export function changeRoutine(
   { database }: Runtime,
   actor: Actor,
@@ -439,7 +368,8 @@ export function changeRoutine(
     if (change === "stop") {
       await stopRuns(records, routine);
     }
-    return describeRoutine(records, await moveOn(records, routine, change));
+    await moveOn(records, routine, change, actor.id);
+    return describeRoutine(records, actor.id, routineId);
   });
 }
 
@@ -455,7 +385,7 @@ export async function startRoutine(
     if (!(await records.routines.hasRun(routineId, runId))) {
       await beginByHand(records, routine, runId);
     }
-    return describeRoutine(records, routine);
+    return describeRoutine(records, actor.id, routineId);
   });
 }
 
