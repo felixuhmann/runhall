@@ -4,7 +4,6 @@ import {
   Archive,
   ArchiveRestore,
   Bot,
-  Check,
   ChevronRight,
   Copy,
   Download,
@@ -14,16 +13,18 @@ import {
   Users,
 } from "lucide-react";
 import { useState } from "react";
-import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { toast } from "sonner";
+import { ActionItem } from "@/components/common/action-item";
 import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { Conflict } from "@/components/common/conflict";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { LoadedScreen, UnknownScreen } from "@/components/common/loaded-screen";
+import { SaveBar } from "@/components/common/save-bar";
 import { Screen } from "@/components/common/screen";
+import { AddressTabs } from "@/components/common/screen-tabs";
 import { TextField } from "@/components/common/text-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -39,7 +40,6 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { agentsQuery } from "@/features/agents/api/queries";
 import { OnlyFor } from "@/features/agents/parts/only-for";
 import { AgentFace } from "@/features/people/parts/names";
@@ -96,7 +96,6 @@ export function SkillScreen() {
         if (!open) {
           return <UnknownScreen />;
         }
-        const base = skillPath(workspace.id, skill.id);
         return (
           <Screen
             title={skill.name}
@@ -128,23 +127,9 @@ export function SkillScreen() {
               </p>
             </div>
             {skill.isArchived ? <Archived skill={skill} /> : null}
-            <Tabs value={open.path}>
-              <TabsList>
-                {tabs.map(({ path, label }) => (
-                  <TabsTrigger
-                    key={path}
-                    value={path}
-                    nativeButton={false}
-                    render={<Link to={path ? `${base}/${path}` : base} replace />}
-                  >
-                    {label}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-              <TabsContent value={open.path} className="mt-4">
-                <open.Content key={skill.id} skill={skill} />
-              </TabsContent>
-            </Tabs>
+            <AddressTabs base={skillPath(workspace.id, skill.id)} tabs={tabs} open={open.path}>
+              <open.Content key={skill.id} skill={skill} />
+            </AddressTabs>
           </Screen>
         );
       }}
@@ -454,37 +439,10 @@ function EditSkill({
           <ErrorText>{explain(change.error)}</ErrorText>
         ) : null}
         {isBehind ? null : (
-          <div className="flex items-center justify-end gap-3">
-            {isUnsaved ? (
-              <span className="text-sm text-muted-foreground">Unsaved changes</span>
-            ) : null}
-            <PendingButton icon={Check} type="submit" pending={change.isPending}>
-              Save changes
-            </PendingButton>
-          </div>
+          <SaveBar action="Save changes" isUnsaved={isUnsaved} isPending={change.isPending} />
         )}
       </SkillForm>
     </>
-  );
-}
-
-function ActionItem({
-  title,
-  text,
-  children,
-}: {
-  title: string;
-  text: string;
-  children: ReactNode;
-}) {
-  return (
-    <Item variant="outline">
-      <ItemContent className="basis-full sm:basis-0">
-        <ItemTitle>{title}</ItemTitle>
-        <p className="text-sm text-muted-foreground">{text}</p>
-      </ItemContent>
-      <ItemActions>{children}</ItemActions>
-    </Item>
   );
 }
 

@@ -10,8 +10,8 @@ import { ErrorText, Loading } from "@/components/common/feedback";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { UnknownScreen } from "@/components/common/loaded-screen";
 import { Screen } from "@/components/common/screen";
+import { AddressTabs } from "@/components/common/screen-tabs";
 import { TextField } from "@/components/common/text-field";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCreateSkill, usePreviewSkills } from "@/features/skills/api/mutations";
 import { AudienceField } from "@/features/skills/components/audience-field";
 import { PickFiles } from "@/features/skills/components/skill-files";
@@ -62,29 +62,18 @@ export function AddSkill({ isPlugin }: Kind) {
   const list = isPlugin
     ? { label: "Plugins", to: pluginsPath(workspace.id) }
     : { label: "Skills", to: skillsPath(workspace.id) };
-  const base = list.to + "/new";
-  const search = given ? audienceSearch(given) : "";
   return (
     <Screen title={isPlugin ? "Add plugin" : "Add skill"} trail={[list]}>
-      <Tabs value={open.path}>
-        <TabsList>
-          {tabs.map(({ path, label }) => (
-            <TabsTrigger
-              key={path}
-              value={path}
-              nativeButton={false}
-              render={<Link to={(path ? `${base}/${path}` : base) + search} replace />}
-            >
-              {label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        <TabsContent value={open.path} className="mt-4">
-          <div className="grid grid-cols-1 gap-6">
-            <open.Content isPlugin={isPlugin} />
-          </div>
-        </TabsContent>
-      </Tabs>
+      <AddressTabs
+        base={list.to + "/new"}
+        search={given ? audienceSearch(given) : ""}
+        tabs={tabs}
+        open={open.path}
+      >
+        <div className="grid grid-cols-1 gap-6">
+          <open.Content isPlugin={isPlugin} />
+        </div>
+      </AddressTabs>
     </Screen>
   );
 }
