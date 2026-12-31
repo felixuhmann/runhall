@@ -16,9 +16,10 @@ import { labelsCalled } from "../../issues/filter-by-name.rules.ts";
 import { namedIds, valuesCalled } from "../../sales-fields/by-name.rules.ts";
 import type { NamedValue } from "../../sales-fields/by-name.rules.ts";
 import { givenValues } from "../../sales-fields/sales-fields.schemas.ts";
-import { valueInWords } from "../../sales-fields/sales-fields.text.ts";
+import { SET_FIELDS, valueInWords } from "../../sales-fields/sales-fields.text.ts";
 import { memberCalled } from "../../tools/people.ts";
-import { refused, saved, signerOf } from "../../tools/plan.ts";
+import { prepared, refused, saved, signerOf } from "../../tools/plan.ts";
+import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { listOf, problemsIn, NOT_FOUND } from "../../tools/wording.text.ts";
 import { noCustomerCalled } from "../by-name.rules.ts";
@@ -28,7 +29,7 @@ import { text } from "../customers.schemas.ts";
 import type { Fields } from "../customers.text.ts";
 import { whyNot } from "../customers.text.ts";
 
-export const createInput = z.object({
+const input = z.object({
   kind: customerKind,
   name: z.string(),
   owner: text.optional(),
@@ -44,7 +45,7 @@ export const createInput = z.object({
   doNotContact: z.boolean().optional(),
   fields: givenValues.optional(),
 });
-type New = z.output<typeof createInput>;
+type New = z.output<typeof input>;
 const OF_COMPANIES = ["website", "about", "relationship", "labels"] as const;
 const OF_CONTACTS = ["role", "company", "emails", "phone", "link", "doNotContact"] as const;
 
@@ -195,7 +196,7 @@ async function planContact(
   };
 }
 
-export async function planNew(call: Call, given: New): Promise<Approvable | string> {
+async function planNew(call: Call, given: New): Promise<Approvable | string> {
   const isCompany = given.kind === "company";
   const wrong = (isCompany ? OF_CONTACTS : OF_COMPANIES).filter((key) => given[key] !== undefined);
   if (wrong.length > 0) {
@@ -213,3 +214,15 @@ export async function planNew(call: Call, given: New): Promise<Approvable | stri
     ? planCompany(call, given, owner, values)
     : planContact(call, given, owner, values);
 }
+
+export const createCustomer = writes({
+  setting: {
+    title: "Create companies and contacts",
+    about: "Adds them under its own name.",
+  },
+  description: `Creates a company or a contact under your name. Everyone in the workspace and every agent can read it, also when you work in an Only me thread, so leave out what only the person you work for should know. Look with find_customers first: an address belongs to one contact, and a domain to one company. owner is the name of a member. A company can have a website with https://, one line about it, a relationship, which is prospect unless you say otherwise, and labels by name. A contact can have a role, emails with the one to write to first, phone, link, such as a profile, and doNotContact. company is the ID of where they work. Without it, the domain of the first address finds the company or makes a new one, except at mail providers. null is no company. ${SET_FIELDS}`,
+  input,
+  // Nobody adds the same address or domain, and nobody leaves while they become the owner.
+  exclusive: () => true,
+  ...prepared(planNew),
+});

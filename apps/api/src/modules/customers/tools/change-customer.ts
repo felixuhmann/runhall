@@ -7,51 +7,28 @@ import {
   relationship,
   relationshipName,
 } from "@company/shared";
-import type { SalesKind } from "@company/shared";
 import { z } from "zod";
 import { isProblem } from "../../../platform/problem.ts";
-import { aboutDeals } from "../../deals/deals.service.ts";
-import { dealForModel } from "../../deals/deals.text.ts";
 import { labelsCalled } from "../../issues/filter-by-name.rules.ts";
-import { allIssues } from "../../issues/list.service.ts";
-import { newestOf, toldOf } from "../../sales-activity/sales-activity.text.ts";
 import { namedIds, valuesCalled } from "../../sales-fields/by-name.rules.ts";
 import type { NamedValue } from "../../sales-fields/by-name.rules.ts";
-import {
-  FIND_FIELDS,
-  OWN_FIELDS,
-  SET_FIELDS,
-  describeFields,
-} from "../../sales-fields/sales-fields.text.ts";
 import { linkFields } from "../../tools/links.ts";
 import { memberCalled } from "../../tools/people.ts";
 import { prepared, refused, saved, signerOf } from "../../tools/plan.ts";
-import { reads, writes } from "../../tools/tool.ts";
+import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { ended, problemsIn, LINKED_ALREADY, NOT_FOUND } from "../../tools/wording.text.ts";
 import type { CompanyRow, ContactRow } from "../activity.schemas.ts";
 import { noCustomerCalled } from "../by-name.rules.ts";
 import { customerWith } from "../by-name.service.ts";
-import { activityOfCompany, planCompanyChange, saveCompanyChange } from "../companies.service.ts";
+import { planCompanyChange, saveCompanyChange } from "../companies.service.ts";
 import type { CompanyPlan } from "../companies.service.ts";
-import { activityOfContact, planContactChange, saveContactChange } from "../contacts.service.ts";
+import { planContactChange, saveContactChange } from "../contacts.service.ts";
 import type { ContactPlan } from "../contacts.service.ts";
-import { findCustomersTool, readCustomerTool, text } from "../customers.schemas.ts";
+import { text } from "../customers.schemas.ts";
 import type { ChangedCustomer } from "../customers.schemas.ts";
 import type { Fields } from "../customers.text.ts";
-import {
-  line,
-  PROPERTY,
-  fieldLine,
-  whyNot,
-  sayChange,
-  contactForModel,
-  toldOfCompany,
-  companyForModel,
-} from "../customers.text.ts";
-import { createInput, planNew } from "./create-customer.ts";
-import { findCustomers } from "./find-customers.ts";
-import { workFor } from "./read-customer.ts";
+import { PROPERTY, fieldLine, line, whyNot } from "../customers.text.ts";
 
 const changeInput = z.object({
   kind: customerKind,
@@ -385,94 +362,14 @@ async function planChange(
     : planContactPart(call, id, change, owner, value);
 }
 
-/** Everyone in a workspace can see and change its companies and contacts, and so can every agent. */
-export const customerTools = {
-  find_customers: reads({
-    setting: {
-      title: "Find companies and contacts",
-      about: "Finds them by words, owner, relationship, labels and own fields.",
-    },
-    description: `Finds companies, or the contacts who work there, by name. total says how many there are, and at most 20 come. words must all be somewhere in one: its name, website, line about it, labels or main contact, or the role, company, addresses, phone and link of a contact, or an own field. An email address finds its contact, or with kind company the company of its domain. owner has names of members, me for the one person you work for, or none. relationship and label, by name or none, are of companies, and doNotContact is of contacts. lastContact is the newest call, meeting or email. order is name, or lastContact with the newest first and those without one last. Nobody may write to a contact with doNotContact. ${OWN_FIELDS} ${FIND_FIELDS}`,
-    input: findCustomersTool.input,
-    run: findCustomers,
-  }),
-  read_customer: reads({
-    setting: {
-      title: "Read companies and contacts",
-      about:
-        "Opens one with its properties, contacts, deals, projects, open issues, pages, links and activity.",
-    },
-    description:
-      "Returns a company with its contacts, deals, projects, open issues, pages and links, or a contact, and the activity, the newest first. That is what happened, and the comments, calls, meetings and emails that people and agents wrote down, with their id. A company also has those of its deals and the updates of its projects, and a contact the calls, meetings and emails in which they took part. about says which deal or company a line belongs to, if it is another. lastContact is the newest call, meeting or email. Much activity comes in parts. Of the open issues the newest 20 of total come, and find_issues with customer finds the rest. id comes from find_customers. The first of the addresses is the one to write to. Never write to a contact with doNotContact. Open a page with read_page. Pages that you cannot open are left out.",
-    input: readCustomerTool.input,
-    run: ({ inRecords }, { kind, id: given, olderActivity }) =>
-      inRecords(async (entry): Promise<z.output<typeof readCustomerTool.output> | string> => {
-        const { records, workspace } = entry;
-        const { companies, contacts } = records;
-        const fields = await records.fields.all();
-        const ownOf = (of: SalesKind) => fields.filter((field) => field.kind === of);
-        const own = ownOf(kind);
-        if (kind === "contact") {
-          const row = await customerWith(records, kind, given);
-          if (typeof row === "string") {
-            return row;
-          }
-          const activity = (await activityOfContact(records, row.id)).flatMap((it) =>
-            it.kind === "logged" ? toldOf(it, sayChange, it.about) : toldOf(it, sayChange),
-          );
-          return {
-            ...contactForModel(row, own),
-            ownFields: describeFields(own),
-            isMain: row.isMain,
-            ...newestOf(activity, workspace.timeZone, olderActivity),
-          };
-        }
-        const row = await customerWith(records, kind, given);
-        if (typeof row === "string") {
-          return row;
-        }
-        const issues = await allIssues(records);
-        const about = await aboutDeals(entry, issues);
-        const activity = (await activityOfCompany(records, row.id)).flatMap((it) =>
-          toldOfCompany(it, about.currency),
-        );
-        return {
-          ...companyForModel(row, own),
-          ownFields: describeFields(own),
-          contacts: (await contacts.ofCompany(row.id)).map((contact) =>
-            contactForModel(contact, ownOf("contact")),
-          ),
-          deals: (await records.deals.ofCompany(row.id)).map((deal) => dealForModel(deal, about)),
-          ...(await workFor(records, row.id, issues)),
-          links: (await companies.links(row.id)).map(({ id, title, ...link }) =>
-            link.kind === "page"
-              ? { id, title, pageId: link.pageId }
-              : { id, title, url: link.url },
-          ),
-          ...newestOf(activity, workspace.timeZone, olderActivity),
-        };
-      }),
-  }),
-  create_customer: writes({
-    setting: {
-      title: "Create companies and contacts",
-      about: "Adds them under its own name.",
-    },
-    description: `Creates a company or a contact under your name. Everyone in the workspace and every agent can read it, also when you work in an Only me thread, so leave out what only the person you work for should know. Look with find_customers first: an address belongs to one contact, and a domain to one company. owner is the name of a member. A company can have a website with https://, one line about it, a relationship, which is prospect unless you say otherwise, and labels by name. A contact can have a role, emails with the one to write to first, phone, link, such as a profile, and doNotContact. company is the ID of where they work. Without it, the domain of the first address finds the company or makes a new one, except at mail providers. null is no company. ${SET_FIELDS}`,
-    input: createInput,
-    // Nobody adds the same address or domain, and nobody leaves while they become the owner.
-    exclusive: () => true,
-    ...prepared(planNew),
-  }),
-  change_customer: writes({
-    setting: {
-      title: "Change companies and contacts",
-      about: "Changes one property, label, own field, page or link.",
-    },
-    description:
-      "Changes one thing about a company or a contact for everyone, under your name. Read it first. Both have name and owner, the name of a member. A company has website, about, relationship, mainContact, the ID of one of its contacts, label, which puts one on or takes it off, page and web, which link a page or an address, and unlink with the id of a link. A contact has role, company, the ID of where they work, phone, link, doNotContact and email. email with to adds an address, with from removes one, and with both replaces it. null clears a property. Both have field, which sets an own field by its name: a text, a number, a day such as 2027-01-29, or the name of a choice. find_customers says in ownFields which there are.",
-    input: changeInput,
-    exclusive: () => true,
-    ...prepared(planChange),
-  }),
-};
+export const changeCustomer = writes({
+  setting: {
+    title: "Change companies and contacts",
+    about: "Changes one property, label, own field, page or link.",
+  },
+  description:
+    "Changes one thing about a company or a contact for everyone, under your name. Read it first. Both have name and owner, the name of a member. A company has website, about, relationship, mainContact, the ID of one of its contacts, label, which puts one on or takes it off, page and web, which link a page or an address, and unlink with the id of a link. A contact has role, company, the ID of where they work, phone, link, doNotContact and email. email with to adds an address, with from removes one, and with both replaces it. null clears a property. Both have field, which sets an own field by its name: a text, a number, a day such as 2027-01-29, or the name of a choice. find_customers says in ownFields which there are.",
+  input: changeInput,
+  exclusive: () => true,
+  ...prepared(planChange),
+});
