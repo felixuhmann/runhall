@@ -1,8 +1,9 @@
 import type { Transaction } from "@company/db";
 import { actorFields, authorOf, namesOf, runFields, threadOf } from "../../database/actors.ts";
 import type { Signer } from "../../database/actors.ts";
-import { actorsIn, toActivity, workEvent } from "./activity.rules.ts";
-import type { WorkEvent } from "./activity.rules.ts";
+import { toActivity } from "./activity.rules.ts";
+import { actorsIn, workEvent } from "./activity.schemas.ts";
+import type { WorkEvent } from "./activity.schemas.ts";
 import { commentRecords } from "./comments.repository.ts";
 import type { TextLine } from "./comments.rules.ts";
 
