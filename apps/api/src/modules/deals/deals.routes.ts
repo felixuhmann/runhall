@@ -3,8 +3,10 @@ import { Hono } from "hono";
 import type { AppEnv } from "../../app/handler.ts";
 import { defineHandler } from "../../app/handler.ts";
 import { trashCustomer } from "../customers/trash.service.ts";
-import { closeDeal, renewDeal } from "./closing.service.ts";
-import { changeDeal, createDeal, listDeals, readDeal, restoreDeal } from "./deals.service.ts";
+import { changeDeal } from "./change.service.ts";
+import { closeDeal } from "./closing.service.ts";
+import { createDeal, listDeals, readDeal, restoreDeal } from "./deals.service.ts";
+import { renewDeal } from "./renewal.service.ts";
 
 const { deals } = api;
 
