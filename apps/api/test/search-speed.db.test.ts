@@ -119,6 +119,14 @@ it(`answers in ${FAST_MS} ms among ${COUNT} pages, ${COUNT} threads, ${COUNT} is
     },
     { timeout: 60_000 },
   );
+  // PostgreSQL does this by itself within a minute or so. Until then a search takes half as long again,
+  // and this test would measure that.
+  await unrestricted(async (tx) => {
+    await tx.$executeRaw`ANALYZE`;
+    await tx.$queryRaw`
+      SELECT gin_clean_pending_list(c.oid) FROM pg_class c JOIN pg_am a ON a.oid = c.relam
+      WHERE a.amname = 'gin' AND c.relnamespace = 'public'::regnamespace`;
+  });
 
   const queries = Object.values(QUERIES)
     .flat()
