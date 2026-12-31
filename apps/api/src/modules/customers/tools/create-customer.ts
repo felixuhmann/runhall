@@ -11,11 +11,11 @@ import {
   relationshipName,
 } from "@company/shared";
 import { z } from "zod";
-import type { WorkspaceRecords } from "../../../database/records.ts";
 import { labelsCalled } from "../../issues/filter-by-name.rules.ts";
 import { namedIds, valuesCalled } from "../../sales-fields/by-name.rules.ts";
 import type { NamedValue } from "../../sales-fields/by-name.rules.ts";
 import { givenValues } from "../../sales-fields/sales-fields.schemas.ts";
+import { setValues } from "../../sales-fields/sales-fields.service.ts";
 import { SET_FIELDS, valueInWords } from "../../sales-fields/sales-fields.text.ts";
 import { memberCalled } from "../../tools/people.ts";
 import { prepared, refused, saved, signerOf } from "../../tools/plan.ts";
@@ -54,12 +54,6 @@ const filled = (fields: Array<[string, string | null | undefined]>): Fields =>
   fields.flatMap(([name, value]) => (value ? [{ name, value }] : []));
 const said = (values: Array<NamedValue>) =>
   values.map((it): [string, string | null] => [it.field.name, valueInWords(it)]);
-/** Of a new one, so it says nothing of its own. */
-async function setValues({ fields }: WorkspaceRecords, id: string, values: Array<NamedValue>) {
-  for (const { field, value } of values) {
-    await fields.set(id, field, value);
-  }
-}
 const EVERYONE = { name: "Readers", value: "Everyone in the workspace" };
 
 async function planCompany(
