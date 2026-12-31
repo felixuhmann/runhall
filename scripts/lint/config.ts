@@ -337,12 +337,7 @@ export const lint: OxlintConfig = {
     },
     {
       files: [
-        // Until step shared-ui: each uses a part of another screen.
-        "apps/web/src/features/account/screens/sign-in.tsx",
-        "apps/web/src/features/agents/components/tool-list.tsx",
-        "apps/web/src/features/pages/screens/page-history.tsx",
-        "apps/web/src/features/projects/screens/project.tsx",
-        // Stays: the example file is a test of the shared package.
+        // The example file is a test of the shared package.
         "apps/web/src/features/sales-import/model/sales-export.test.ts",
       ],
       rules: { "no-restricted-imports": "off" },
