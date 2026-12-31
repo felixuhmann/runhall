@@ -175,6 +175,10 @@ async function planNew(call: Call, given: Given): Promise<Approvable | string> {
     plan: {
       ids: [
         data.stageId,
+        // One of the same name can be there instead, after a merge.
+        data.companyId,
+        ...data.contactIds,
+        ...(data.sentById ? [data.sentById] : []),
         ...(owner ? [owner.userId] : []),
         ...data.labelIds,
         ...values.flatMap(namedIds),

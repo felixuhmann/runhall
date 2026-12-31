@@ -181,7 +181,8 @@ async function planActivity(call: Call, given: Given): Promise<Approvable | stri
     place,
     said: withNames(data.body, written.nameOf),
     told: written.names.length > 0 ? ` and mentioned ${listOf(written.names)}` : "",
-    ids: written.ids,
+    // A customer can be another one of the same name after a merge.
+    ids: [row.id, ...contacts.contactIds, ...written.ids],
     save: (text: string) => async () => {
       await addActivity(records, signerOf(call), data);
       return saved({ text, customer: { ...about, name: row.name } });

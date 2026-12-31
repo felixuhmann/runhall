@@ -668,6 +668,9 @@
       "plan": {
         "ids": [
           "<stage Lead>",
+          "<Lumen>",
+          "<Kim Berg>",
+          "<Kim Berg>",
           "<Mira>",
           "<Urgent>"
         ]
@@ -796,7 +799,10 @@
         ]
       },
       "plan": {
-        "ids": []
+        "ids": [
+          "<Hosting>",
+          "<Ren Ito>"
+        ]
       }
     },
     "output": {

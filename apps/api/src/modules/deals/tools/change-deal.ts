@@ -221,7 +221,8 @@ async function planChange(call: Call, given: Given): Promise<Approvable | string
   if (plans.length === 0) {
     return `“${row.name}” is already so. Nothing was changed.`;
   }
-  const { owner, stage, added, removed, values } = named;
+  const { owner, stage, added, removed, values, company, contactIds, sentById, mainContactId } =
+    named;
   const fields = await fieldsOf(records, row, plans, owner);
   const isText = plans.some(({ events }) => events.some(({ kind }) => kind === "description"));
   const said = [
@@ -234,12 +235,13 @@ async function planChange(call: Call, given: Given): Promise<Approvable | string
     content: isText
       ? { kind: "changes", fields, text: "Description", edits, skillIds: [] }
       : { kind: "fields", fields },
-    // The call names everything else by its ID.
+    // The other IDs of the call stay the same. A customer can be another one after a merge.
     plan: {
       ids: [
         ...[...(stage ? [stage] : []), ...added, ...removed].map(({ id }) => id),
         ...owners.flatMap((it) => it?.userId ?? []),
         ...values.flatMap(namedIds),
+        ...[company?.id, ...contactIds, sentById, mainContactId].flatMap((id) => id ?? []),
       ],
     },
     run: async () => {
