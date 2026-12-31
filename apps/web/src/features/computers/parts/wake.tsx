@@ -10,6 +10,7 @@ import { wakeProblems } from "@/features/computers/model/wording";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 
+/** Stands in for the picture while the computer is asleep. */
 export function Wake({ agentId }: { agentId: string }) {
   const {
     workspace: { id: workspaceId },

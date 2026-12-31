@@ -1,4 +1,3 @@
-import type { Desktop } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Circle, FilePen, X } from "lucide-react";
 import type { Ref } from "react";
@@ -19,11 +18,10 @@ import {
   useFinishRecording,
 } from "@/features/computers/api/mutations";
 import { recordingsQuery } from "@/features/computers/api/queries";
+import type { Awake } from "@/features/computers/model/desktop";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { formatClock, formatInstant } from "@/lib/format/time";
-
-type Awake = Extract<Desktop, { state: "awake" }>;
 
 const actionsDone = (count: number) => `${count} ${count === 1 ? "action" : "actions"}`;
 

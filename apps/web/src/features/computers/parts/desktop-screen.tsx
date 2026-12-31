@@ -5,16 +5,18 @@ import { EmptyState } from "@/components/common/feedback";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { isWatched } from "@/features/computers/model/desktop";
 import type { Awake } from "@/features/computers/model/desktop";
 import { ComputerContext } from "@/features/computers/parts/computer-context";
 import type { Place } from "@/features/computers/parts/computer-context";
 import { Picture } from "@/features/computers/parts/picture";
 import { Teach } from "@/features/computers/parts/teaching";
 
+/** The picture of the computer, or why it is not shown, and the way to teach a task. */
 export function DesktopScreen({
   agent,
   conversationId,
-  desktop: { driver, canDrive, isPublic, recording },
+  desktop,
   handBack,
   isCovering,
 }: Place & {
@@ -22,6 +24,7 @@ export function DesktopScreen({
   isCovering: boolean;
   handBack: RefObject<HTMLButtonElement | null>;
 }) {
+  const { driver, canDrive, isPublic, recording } = desktop;
   const context = use(ComputerContext);
   const control = driver?.isYou === true;
   const teach = (
@@ -45,7 +48,7 @@ export function DesktopScreen({
       </>
     );
   }
-  const isShown = control || !isPublic || context?.watched === agent.id;
+  const isShown = control || isWatched(desktop, agent.id, context?.watched);
   return (
     <>
       {!isShown ? (

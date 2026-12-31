@@ -2,6 +2,7 @@ import { api } from "@company/shared";
 import type { Computer, Desktop } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { call } from "@/lib/api/call";
 import { computerQuery, desktopQuery, recordingsQuery } from "./queries.ts";
@@ -67,6 +68,15 @@ export function useSetDriver(
 /** The recording can be over, or gone, for another reason than the person thinks. */
 const reloadDesktop = (client: QueryClient, workspaceId: string, conversationId: string) =>
   client.invalidateQueries({ queryKey: desktopQuery(workspaceId, conversationId).queryKey });
+
+/** Asks who has control now. It stays the same function, so an effect can depend on it. */
+export function useReloadDesktop(workspaceId: string, conversationId: string) {
+  const client = useQueryClient();
+  return useCallback(
+    () => reloadDesktop(client, workspaceId, conversationId),
+    [client, workspaceId, conversationId],
+  );
+}
 
 export function useStartRecording(workspaceId: string, conversationId: string) {
   const client = useQueryClient();
