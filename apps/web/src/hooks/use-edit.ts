@@ -4,8 +4,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useIsShown } from "@/hooks/use-is-shown";
 import { useShell } from "@/hooks/use-shell";
-import { codeOf } from "@/lib/api/call";
-import { useChange } from "@/lib/queries";
+import { codeOf } from "@/lib/api/refusal";
+import { useChange } from "@/lib/api/use-change";
 
 /** `now` is the thing as it is, when somebody else changed the same about it meanwhile. */
 export type Answer<Now> = { isSaved: true } | { isSaved: false; now: Now | null };

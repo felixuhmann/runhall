@@ -3,7 +3,7 @@ import { ChevronRight, Clock } from "lucide-react";
 import type { Ref } from "react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import type { RunBegan as Began } from "@/features/routines/model/routines";
-import { formatDay } from "@/lib/messages";
+import { formatDayAndTime } from "@/lib/format/time";
 
 /** Stands where a question would. It keeps the instruction, also after the routine changed. */
 export function RunBegan({
@@ -19,7 +19,11 @@ export function RunBegan({
         <CollapsibleTrigger className="group/line flex items-center gap-2 rounded-sm text-left outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
           <Clock aria-hidden className="size-4 shrink-0" />
           {isBack ? "Came back" : "Started"}{" "}
-          {startedBy === "hand" ? "by hand" : lateAt ? `late · ${formatDay(lateAt)}` : "by itself"}
+          {startedBy === "hand"
+            ? "by hand"
+            : lateAt
+              ? `late · ${formatDayAndTime(lateAt)}`
+              : "by itself"}
           <ChevronRight
             aria-hidden
             className="size-3.5 shrink-0 transition-transform group-data-panel-open/line:rotate-90"

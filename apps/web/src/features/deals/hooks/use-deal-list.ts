@@ -2,12 +2,13 @@ import { dealOrder, dealsByStage, dealsInOrder } from "@company/shared";
 import type { DealStage, DealSummary } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
+import { dealsQuery } from "@/features/deals/api/queries";
 import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
 import { dealFiltersOf, isBoardOf, useDealAddress } from "@/features/deals/model/deals";
 import { lookerAt } from "@/features/issues/model/issues";
 import { useFields } from "@/features/sales-fields/parts/use-fields";
+import { workspaceQuery } from "@/features/workspace/api/queries";
 import { useShell } from "@/hooks/use-shell";
-import { dealsQuery, workspaceQuery } from "@/lib/queries";
 
 /** A column of the board, or the whole table. */
 export interface DealGroup {

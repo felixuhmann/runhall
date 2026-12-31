@@ -6,8 +6,8 @@ import { PendingButton } from "@/components/common/buttons";
 import { manyCustomers } from "@/features/customers/model/customers";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { useChange } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { useChange } from "@/lib/api/use-change";
 
 export function RestoreCustomer({
   customer: { id, kind, name },

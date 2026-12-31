@@ -6,7 +6,7 @@ import { createBrowserRouter, RouterProvider } from "react-router";
 import { App } from "@/app/app";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { createClient } from "@/lib/queries";
+import { createClient } from "./query-client.ts";
 import "@/index.css";
 
 const el = document.querySelector("#root");

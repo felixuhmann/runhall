@@ -20,6 +20,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { companyQuery, contactQuery } from "@/features/customers/api/queries";
 import { Addresses } from "@/features/customers/components/addresses";
 import { AddContact, CompanyContacts } from "@/features/customers/components/company-contacts";
 import { ContactTable } from "@/features/customers/components/customer-table";
@@ -41,6 +42,7 @@ import { CompanyDeals, FewDeals, NewCompanyDeal } from "@/features/deals/compone
 import { IssueView } from "@/features/issues/components/issue-view";
 import { useIssueList } from "@/features/issues/hooks/use-issue-list";
 import { WorkLinks } from "@/features/pages/parts/work-links";
+import { projectsQuery } from "@/features/projects/api/queries";
 import { NewProjectDialog } from "@/features/projects/components/new-project-dialog";
 import { ProjectTable } from "@/features/projects/components/project-table";
 import { CompanyActivity, ContactActivity } from "@/features/sales-activity/components/activity";
@@ -49,7 +51,7 @@ import { useFields } from "@/features/sales-fields/parts/use-fields";
 import { WorkThreads } from "@/features/threads/parts/work-threads";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { companyQuery, contactQuery, projectsQuery, useChange } from "@/lib/queries";
+import { useChange } from "@/lib/api/use-change";
 
 type Tab = "overview" | "deals" | "projects" | "issues" | "contacts";
 const tabs: Array<{ value: Tab; label: string }> = [

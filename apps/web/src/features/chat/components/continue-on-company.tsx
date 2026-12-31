@@ -15,13 +15,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { conversationQuery } from "@/features/chat/api/queries";
 import { mergeResponse } from "@/features/chat/model/conversations";
+import { modelChoicesQuery } from "@/features/models/api/queries";
 import { endpointsOf, ModelPicker } from "@/features/models/parts/model-picker";
 import { NoModels } from "@/features/models/parts/no-models";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { conversationQuery, modelChoicesQuery } from "@/lib/queries";
+import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
 
 /** What the person saw when they chose to go on without their device. It may go on by itself since. */
 export type Interrupted = Pick<CompanyInput, "runId" | "claim"> & { device: string };

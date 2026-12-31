@@ -7,8 +7,8 @@ import type {
   RequestCard,
   SalesNewsItem,
 } from "@company/shared";
+import { pauseText } from "@/features/chat/model/pauses";
 import { manyCustomers } from "@/features/customers/model/customers";
-import { pauseText } from "@/lib/messages";
 
 export const inboxPath = (workspaceId: string) => `/w/${workspaceId}/inbox`;
 export const requestPath = (workspaceId: string, requestId: string) =>

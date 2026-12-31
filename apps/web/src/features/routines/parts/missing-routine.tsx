@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Clock, FileQuestion, Trash2 } from "lucide-react";
 import { LinkButton } from "@/components/common/buttons";
 import { EmptyState, Loading } from "@/components/common/feedback";
-import { trashedRoutinesQuery } from "@/features/routines/api/routines";
+import { trashedRoutinesQuery } from "@/features/routines/api/queries";
 import { routinesPath } from "@/features/routines/model/routines";
 import { RestoreRoutine } from "@/features/routines/parts/restore-routine";
 import { useShell } from "@/hooks/use-shell";

@@ -16,10 +16,11 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { serversQuery } from "@/features/connections/api/queries";
+import { skillsQuery } from "@/features/skills/api/queries";
 import { describeSource, matching, skillPath, skillsPath } from "@/features/skills/model/skills";
 import { SkillNeeds } from "@/features/skills/parts/skill-needs";
 import { useShell } from "@/hooks/use-shell";
-import { serversQuery, skillsQuery } from "@/lib/queries";
 
 /** The team's skills, this person's own and those that belong to one agent. */
 export function Skills() {

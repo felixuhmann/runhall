@@ -16,10 +16,10 @@ import {
   CommandSeparator,
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { agentsQuery } from "@/features/agents/api/queries";
 import { AgentFace } from "@/features/people/parts/names";
 import { useShell } from "@/hooks/use-shell";
-import { explain } from "@/lib/messages";
-import { agentsQuery } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
 
 const REMOVE = "remove";
 const GROUPS = [

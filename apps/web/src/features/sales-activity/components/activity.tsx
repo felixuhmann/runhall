@@ -32,11 +32,13 @@ import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { ChangeLine } from "@/features/comments/parts/activity";
+import { companyQuery } from "@/features/customers/api/queries";
 import {
   customerPath,
   describeCompanyActivity,
   describeContactActivity,
 } from "@/features/customers/model/customers";
+import { dealQuery } from "@/features/deals/api/queries";
 import { describeDealActivity } from "@/features/deals/model/deals";
 import { RelationshipIcon } from "@/features/deals/parts/icons";
 import { AuthorFace, ThreadLink } from "@/features/people/parts/author";
@@ -46,8 +48,7 @@ import { Logged } from "@/features/sales-activity/components/logged";
 import { Lines, Written, WrittenActivity } from "@/features/sales-activity/components/written";
 import type { Writing } from "@/features/sales-activity/components/written";
 import { useShell } from "@/hooks/use-shell";
-import { formatAgo, formatInstant } from "@/lib/messages";
-import { companyQuery, dealQuery } from "@/lib/queries";
+import { formatAgo, formatInstant } from "@/lib/format/time";
 
 const common = {
   created: Plus,

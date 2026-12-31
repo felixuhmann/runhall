@@ -3,8 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import type { Option, PickerProps } from "@/components/common/picker";
 import { Picker } from "@/components/common/picker";
 import { AssigneeIcon } from "@/features/issues/parts/icons";
+import { peopleQuery } from "@/features/workspace/api/queries";
 import { useShell } from "@/hooks/use-shell";
-import { peopleQuery } from "@/lib/queries";
 
 interface Someone {
   userId: string;

@@ -10,11 +10,12 @@ import { ErrorText, Notice } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
 import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { callAuth } from "@/features/account/api/auth";
+import { meQuery } from "@/features/account/api/queries";
 import { accountPath, useAccountSearch } from "@/features/account/model/next";
 import { AccountCard, StillSignedIn } from "@/features/account/parts/account-frame";
-import { callAuth, reasonOf } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { meQuery } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { reasonOf } from "@/lib/api/refusal";
 
 export function ForgotPassword() {
   const { next, email } = useAccountSearch();

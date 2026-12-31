@@ -3,10 +3,11 @@ import type { PageAccessInput } from "@company/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
+import { pageQuery, pagesQuery } from "@/features/pages/api/queries";
 import { NEW_PAGE_TITLE, accessInput, pagePath } from "@/features/pages/model/pages";
 import { call } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { pageQuery, pagesQuery, useChange } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { useChange } from "@/lib/api/use-change";
 
 /** Creates an empty page and opens it. It starts with the readers of the page above it, if any. */
 export function useNewPage(workspaceId: string) {

@@ -3,7 +3,7 @@ import { Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
 import { useRestore } from "@/features/routines/api/routines";
-import { explain } from "@/lib/messages";
+import { explain } from "@/lib/api/explain";
 
 /** Brings a routine back from Trash with its history. It does not run by itself then. */
 export function RestoreRoutine({

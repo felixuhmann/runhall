@@ -1,0 +1,25 @@
+import { endpoints } from "@company/shared";
+import { queryOptions } from "@tanstack/react-query";
+import { withoutSeen, withoutSeenWork } from "@/features/inbox/model/inbox";
+import type { Seen, SeenWork } from "@/features/inbox/model/inbox";
+import { threadsKey } from "@/features/threads/api/queries";
+import { call } from "@/lib/api/call";
+import { workspaceKey } from "@/lib/api/keys";
+
+export const seenKey = (workspaceId: string) => [...workspaceKey(workspaceId), "seen"];
+export const seenWorkKey = (workspaceId: string) => [...workspaceKey(workspaceId), "seen-work"];
+
+/** What waits for this person and what is new for them, also while they look at another window. */
+export const inboxQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: [...threadsKey(workspaceId), "inbox"],
+    queryFn: async ({ client, signal }) => {
+      const loaded = await call(endpoints.inbox, { workspaceId }, null, signal);
+      return withoutSeenWork(
+        withoutSeen(loaded, client.getQueryData<Seen>(seenKey(workspaceId)) ?? {}),
+        client.getQueryData<SeenWork>(seenWorkKey(workspaceId)) ?? {},
+      );
+    },
+    refetchInterval: 5000,
+    refetchIntervalInBackground: true,
+  });

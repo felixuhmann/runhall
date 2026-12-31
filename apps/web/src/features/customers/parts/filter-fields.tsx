@@ -4,8 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Building2, Tag, UserRound } from "lucide-react";
 import type { FilterField } from "@/components/common/filters";
 import { AssigneeIcon } from "@/features/issues/parts/icons";
+import { labelsQuery } from "@/features/labels/api/queries";
+import { peopleQuery } from "@/features/workspace/api/queries";
 import { useShell } from "@/hooks/use-shell";
-import { labelsQuery, peopleQuery } from "@/lib/queries";
 
 const noDeals: Array<DealSummary> = [];
 /** Members, and whoever has left and still owns one of these deals because it is won or lost. */

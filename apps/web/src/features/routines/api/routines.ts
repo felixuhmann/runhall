@@ -9,23 +9,19 @@ import {
 } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { agentPath, onlyMePath } from "@/features/agents/model/agents";
+import { inboxQuery } from "@/features/inbox/api/queries";
+import { useRoutineChange } from "@/features/routines/api/mutations";
 import { canRun, writing } from "@/features/routines/model/routines";
+import { threadsKey } from "@/features/threads/api/queries";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { inboxQuery, threadsKey, useChange, useRoutineChange } from "@/lib/queries";
+import { useChange } from "@/lib/api/use-change";
 
 /** All routines that this person sees. */
 export const routinesQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: [...threadsKey(workspaceId), "all-routines"],
     queryFn: ({ signal }) => call(endpoints.routines, { workspaceId }, null, signal),
-    refetchInterval: 5000,
-  });
-
-export const trashedRoutinesQuery = (workspaceId: string) =>
-  queryOptions({
-    queryKey: [...threadsKey(workspaceId), "routines-trash"],
-    queryFn: ({ signal }) => call(endpoints.trashedRoutines, { workspaceId }, null, signal),
     refetchInterval: 5000,
   });
 

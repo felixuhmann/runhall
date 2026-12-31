@@ -14,10 +14,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { draftPath } from "@/features/agents/model/agents";
+import { desktopQuery, recordingsQuery } from "@/features/computers/api/queries";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { explain, formatClock, formatInstant } from "@/lib/messages";
-import { desktopQuery, recordingsQuery } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { formatClock, formatInstant } from "@/lib/format/time";
 
 type Awake = Extract<Desktop, { state: "awake" }>;
 

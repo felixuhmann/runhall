@@ -20,7 +20,7 @@ import { RoutineSwitch } from "@/features/routines/parts/routine-switch";
 import { RunOutcome } from "@/features/routines/parts/run-outcome";
 import { TrashRoutine } from "@/features/routines/parts/trash-routine";
 import { useShell } from "@/hooks/use-shell";
-import { formatDayWithin } from "@/lib/messages";
+import { formatDayWithin } from "@/lib/format/time";
 
 const hasFailed = ({ trouble }: ListedRoutine) =>
   trouble.some(({ kind }) => kind === "failed" || kind === "paused");

@@ -11,12 +11,14 @@ import { ErrorText, Loaded, Notice } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
 import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { callAuth } from "@/features/account/api/auth";
+import { meQuery, signUpPolicyQuery } from "@/features/account/api/queries";
+import { signInHere } from "@/features/account/api/session";
 import { NeedInvitation, SendConfirmation } from "@/features/account/components/need-invitation";
 import { accountPath, useAccountSearch } from "@/features/account/model/next";
 import { AccountCard } from "@/features/account/parts/account-frame";
-import { callAuth, reasonOf } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { meQuery, signInHere, signUpPolicyQuery } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { reasonOf } from "@/lib/api/refusal";
 
 export function SignIn() {
   const { next, email } = useAccountSearch();

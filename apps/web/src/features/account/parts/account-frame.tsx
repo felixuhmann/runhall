@@ -17,11 +17,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { callAuth } from "@/features/account/api/auth";
+import { signedOutHere } from "@/features/account/api/session";
 import { Logo, PersonAvatar } from "@/features/people/parts/names";
-import { callAuth } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
 import { askToLeave, stopAsking } from "@/lib/leaving";
-import { explain } from "@/lib/messages";
-import { signedOutHere } from "@/lib/queries";
 
 /** Ends the session and loads the next page anew. */
 function useSignOut(next = "/sign-in") {

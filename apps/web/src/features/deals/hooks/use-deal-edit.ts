@@ -2,11 +2,13 @@ import { endpoints } from "@company/shared";
 import type { ChangeDealInput, Deal, DealSummary } from "@company/shared";
 import { useState } from "react";
 import { toast } from "sonner";
+import { dealQuery } from "@/features/deals/api/queries";
 import { describeDealRefusal } from "@/features/deals/model/deals";
 import { useEdit } from "@/hooks/use-edit";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { dealQuery, useChange } from "@/lib/queries";
+import { call } from "@/lib/api/call";
+import { codeOf } from "@/lib/api/refusal";
+import { useChange } from "@/lib/api/use-change";
 
 /** Changes the deal on the screen. */
 export function useDealEdit(deal: Deal) {

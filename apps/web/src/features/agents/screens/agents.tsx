@@ -7,6 +7,7 @@ import { ShellOutlet } from "@/components/common/loaded-screen";
 import { Screen } from "@/components/common/screen";
 import { Button } from "@/components/ui/button";
 import { useSidebar } from "@/components/ui/sidebar";
+import { agentsQuery } from "@/features/agents/api/queries";
 import { NewAgentDialog } from "@/features/agents/components/new-agent-dialog";
 import { agentPath } from "@/features/agents/model/agents";
 import { ThreadList } from "@/features/threads/components/thread-list";
@@ -14,7 +15,6 @@ import { NewMessage, ThreadsSpace } from "@/features/threads/components/threads-
 import { useAreThreadsShown } from "@/features/threads/parts/threads-button";
 import { useShell } from "@/hooks/use-shell";
 import { useIsWide } from "@/hooks/use-wide";
-import { agentsQuery } from "@/lib/queries";
 
 /** Around every screen in Agents, so that the threads stay while the middle changes. */
 export function AgentsFrame() {

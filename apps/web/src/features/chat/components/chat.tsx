@@ -36,10 +36,11 @@ import { targetOf } from "@/features/editor/model/live-links";
 import { LiveLink } from "@/features/editor/parts/live-link";
 import { showCard } from "@/features/requests/model/requests";
 import { namesIn, skillPath, startedIn } from "@/features/skills/model/skills";
+import { useStartable } from "@/features/skills/parts/use-startable";
 import { useShell } from "@/hooks/use-shell";
-import { codeOf } from "@/lib/api/call";
-import { explain, formatNames } from "@/lib/messages";
-import { useStartable } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
+import { formatNames } from "@/lib/format/names";
 
 /** Who wrote in a thread that several people share. Absent where only one person writes. */
 const toThreadMessage = ({ id, role, text }: ChatMessage): ThreadMessageLike => ({

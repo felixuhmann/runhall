@@ -14,6 +14,7 @@ import { DayPicker } from "@/components/common/picker";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { companiesQuery, contactsQuery } from "@/features/customers/api/queries";
 import {
   AmountPicker,
   CompanyPicker,
@@ -23,13 +24,16 @@ import {
   StagePicker,
   useQuickCompany,
 } from "@/features/customers/parts/pickers";
+import { dealsQuery } from "@/features/deals/api/queries";
 import { newDeal } from "@/features/deals/model/deals";
+import { labelsQuery } from "@/features/labels/api/queries";
 import { LabelPicker } from "@/features/labels/parts/labels";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { companiesQuery, contactsQuery, dealsQuery, labelsQuery, useChange } from "@/lib/queries";
+import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
+import { useChange } from "@/lib/api/use-change";
 
 /** What is known already, such as the stage whose column it is added in. */
 type Start = Partial<Pick<CreateDealInput, "ownerId" | "source" | "labelIds">> & {

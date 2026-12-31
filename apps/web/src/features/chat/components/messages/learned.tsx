@@ -16,24 +16,20 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { agentsQuery, agentVersionsQuery } from "@/features/agents/api/queries";
 import { agentSettingsPath } from "@/features/agents/model/agents";
+import { addToThread } from "@/features/chat/api/queries";
 import { nameFor } from "@/features/chat/model/conversations";
 import type { Authors, Learned } from "@/features/chat/model/conversations";
 import { TaskContext } from "@/features/chat/parts/thread-context";
+import { skillFileQuery, skillsQuery, skillVersionQuery } from "@/features/skills/api/queries";
 import { skillPath } from "@/features/skills/model/skills";
 import { ChangedFile } from "@/features/skills/parts/changed-file";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import {
-  addToThread,
-  agentsQuery,
-  agentVersionsQuery,
-  skillFileQuery,
-  skillsQuery,
-  skillVersionQuery,
-  useChange,
-} from "@/lib/queries";
+import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
+import { useChange } from "@/lib/api/use-change";
 
 type Change<Of> = Extract<Learned["change"], { of: Of }>;
 

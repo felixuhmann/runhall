@@ -9,14 +9,15 @@ import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Skeleton } from "@/components/ui/skeleton";
+import { conversationQuery } from "@/features/chat/api/queries";
 import { conversationPath, threadAmongAllPath } from "@/features/chat/model/conversations";
+import { conversationsQuery, threadQuery } from "@/features/threads/api/queries";
 import { ThreadRow } from "@/features/threads/components/thread-row";
 import { ThreadDialog } from "@/features/threads/parts/thread-forms";
 import type { ThreadForm } from "@/features/threads/parts/thread-forms";
 import { inOrder } from "@/features/threads/parts/use-organize";
 import { useShell } from "@/hooks/use-shell";
-import { explain } from "@/lib/messages";
-import { conversationQuery, conversationsQuery, threadQuery } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
 
 const aside = [
   { place: "snoozed", label: "Snoozed" },

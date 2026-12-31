@@ -16,13 +16,14 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { projectsQuery } from "@/features/projects/api/queries";
 import { ProjectTable } from "@/features/projects/components/project-table";
 import { useProjectEdit } from "@/features/projects/hooks/use-project-edit";
 import { countProjects } from "@/features/projects/model/projects";
 import { ProjectProgress } from "@/features/projects/parts/project-progress";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { projectsQuery, useChange } from "@/lib/queries";
+import { useChange } from "@/lib/api/use-change";
 
 /** How many of its projects are completed. That does not complete the objective. */
 export const ObjectiveProgress = ({ objective: { progress } }: { objective: Objective }) => (

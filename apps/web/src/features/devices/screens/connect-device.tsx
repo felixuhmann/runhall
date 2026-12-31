@@ -17,10 +17,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { meQuery } from "@/features/account/api/queries";
 import { AccountCard, SignOutButton } from "@/features/account/parts/account-frame";
-import { call, codeOf } from "@/lib/api/call";
-import { explain, platformName } from "@/lib/messages";
-import { deviceRequestQuery, meQuery } from "@/lib/queries";
+import { deviceRequestQuery } from "@/features/devices/api/queries";
+import { platformName } from "@/features/devices/model/wording";
+import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
 
 /** Where the runner sends its person. The link alone allows nothing, because anyone can send one. */
 export function ConnectDevice({ me }: { me: Me }) {

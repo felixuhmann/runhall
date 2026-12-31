@@ -42,8 +42,15 @@ import {
 } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { agentsQuery } from "@/features/agents/api/queries";
 import { OnlyFor } from "@/features/agents/parts/only-for";
 import { AgentFace } from "@/features/people/parts/names";
+import {
+  skillCheckQuery,
+  skillQuery,
+  skillVersionQuery,
+  skillVersionsQuery,
+} from "@/features/skills/api/queries";
 import { CopySkillDialog } from "@/features/skills/components/copy-skill-dialog";
 import { SavedFiles } from "@/features/skills/components/skill-files";
 import { SkillForm } from "@/features/skills/components/skill-form";
@@ -63,18 +70,13 @@ import type { SkillValues } from "@/features/skills/model/skills";
 import { Part } from "@/features/skills/parts/part";
 import { SkillNeeds } from "@/features/skills/parts/skill-needs";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
+import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
+import { sendAndShow } from "@/lib/api/send-and-show";
+import { useChange } from "@/lib/api/use-change";
+import { formatInstant } from "@/lib/format/time";
 import { askToLeave, formDraft } from "@/lib/leaving";
-import { explain, formatInstant } from "@/lib/messages";
-import {
-  agentsQuery,
-  sendAndShow,
-  skillCheckQuery,
-  skillQuery,
-  skillVersionQuery,
-  skillVersionsQuery,
-  useChange,
-} from "@/lib/queries";
 
 const tabs = [
   { path: "", label: "Skill", Content: General },

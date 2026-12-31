@@ -13,7 +13,7 @@ import {
 import { conversationPath } from "@/features/chat/model/conversations";
 import { AgentFace } from "@/features/people/parts/names";
 import { useShell } from "@/hooks/use-shell";
-import { formatAgo, formatInstant } from "@/lib/messages";
+import { formatAgo, formatInstant } from "@/lib/format/time";
 
 const stateOf = ({ isWaiting, waitsForDevice, status }: WorkThread) =>
   isWaiting

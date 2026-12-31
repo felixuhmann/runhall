@@ -9,6 +9,7 @@ import { LoadedScreen, UnknownScreen } from "@/components/common/loaded-screen";
 import { RowMenu } from "@/components/common/row-menu";
 import { Screen } from "@/components/common/screen";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { agentQuery } from "@/features/agents/api/queries";
 import { AgentChanges, AgentState } from "@/features/agents/components/agent-activity";
 import { CopyAgentDialog } from "@/features/agents/components/copy-agent-dialog";
 import { NewerVersion } from "@/features/agents/components/newer-version";
@@ -26,8 +27,7 @@ import { conversationPath } from "@/features/chat/model/conversations";
 import { AgentFace } from "@/features/people/parts/names";
 import { RoutineSpace } from "@/features/routines/components/routine-panel";
 import { useShell } from "@/hooks/use-shell";
-import { codeOf } from "@/lib/api/call";
-import { agentQuery } from "@/lib/queries";
+import { codeOf } from "@/lib/api/refusal";
 
 /** Opens on a new message. */
 export function AgentScreen() {

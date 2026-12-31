@@ -1,9 +1,9 @@
 import { issueKey } from "@company/shared";
 import type { ChangeIssueInput, Issue } from "@company/shared";
 import { toast } from "sonner";
+import { useIssueEdits } from "@/features/issues/api/mutations";
 import { useIsShown } from "@/hooks/use-is-shown";
 import { useShell } from "@/hooks/use-shell";
-import { useIssueEdits } from "@/lib/queries";
 
 /**
  * Changes one property or relation of the issue on the screen. `refusal` says why that did not work,

@@ -1,6 +1,6 @@
 import { ErrorText } from "@/components/common/feedback";
-import { codeOf } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
 
 /** Why a message did not arrive, and what to do about it. */
 export function SendFailed({ error }: { error: Error }) {

@@ -16,24 +16,26 @@ import { Screen } from "@/components/common/screen";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { agentQuery } from "@/features/agents/api/queries";
 import { agentPath, agentsPath } from "@/features/agents/model/agents";
+import { conversationQuery } from "@/features/chat/api/queries";
 import { conversationPath } from "@/features/chat/model/conversations";
+import { isAboutUsage } from "@/features/chat/model/pauses";
+import { devicesQuery } from "@/features/devices/api/queries";
+import { recordingQuery } from "@/features/skills/api/queries";
 import { AudienceField } from "@/features/skills/components/audience-field";
 import { SkillForm } from "@/features/skills/components/skill-form";
 import { encodeText, isChosen, isSameSkill, skillPath } from "@/features/skills/model/skills";
 import type { AudienceChoice, SkillValues } from "@/features/skills/model/skills";
+import { explainDraft } from "@/features/skills/model/wording";
 import { ManageUsage } from "@/features/usage/parts/chat-gpt";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
+import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
+import { useChange } from "@/lib/api/use-change";
+import { formatInstant } from "@/lib/format/time";
 import { formDraft } from "@/lib/leaving";
-import { explainDraft, explain, formatInstant, isAboutUsage } from "@/lib/messages";
-import {
-  agentQuery,
-  conversationQuery,
-  devicesQuery,
-  recordingQuery,
-  useChange,
-} from "@/lib/queries";
 
 const KEPT_MS = 24 * 60 * 60 * 1000;
 

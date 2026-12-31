@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { formatUntil, snoozeChoices } from "@/features/threads/model/snooze";
 import type { ThreadForm } from "@/features/threads/parts/thread-forms";
-import { formatNames } from "@/lib/messages";
+import { formatNames } from "@/lib/format/names";
 
 /**
  * What anyone in a thread can do with it, apart from Settle, which only its row in the sidebar has.

@@ -12,7 +12,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { agentsPath } from "@/features/agents/model/agents";
-import { trashedRoutinesQuery } from "@/features/routines/api/routines";
+import { trashedRoutinesQuery } from "@/features/routines/api/queries";
 import { routinesPath } from "@/features/routines/model/routines";
 import { RestoreRoutine } from "@/features/routines/parts/restore-routine";
 import { useShell } from "@/hooks/use-shell";

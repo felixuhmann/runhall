@@ -6,10 +6,11 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { agentsQuery } from "@/features/agents/api/queries";
+import { serversQuery, skillServersQuery } from "@/features/connections/api/queries";
 import { ToolSignIn } from "@/features/connections/parts/tool-sign-in";
 import type { Setup } from "@/features/connections/parts/tool-sign-in";
 import { useShell } from "@/hooks/use-shell";
-import { agentsQuery, serversQuery, skillServersQuery } from "@/lib/queries";
 
 export function SkillNeeds({
   names,

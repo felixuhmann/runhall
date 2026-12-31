@@ -21,9 +21,9 @@ import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
 import { NO_AMOUNT, readAmount, writeAmount } from "@/features/deals/model/deals";
 import { projectPath } from "@/features/projects/model/projects";
 import { LeadPicker } from "@/features/projects/parts/pickers";
+import { peopleQuery } from "@/features/workspace/api/queries";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell, useToday } from "@/hooks/use-shell";
-import { peopleQuery } from "@/lib/queries";
 import { Box, CheckField, FollowUpChoices } from "./closing-fields.tsx";
 
 interface Props {

@@ -9,9 +9,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { agentsQuery } from "@/features/agents/api/queries";
 import { AgentFace } from "@/features/people/parts/names";
 import { useShell } from "@/hooks/use-shell";
-import { agentsQuery } from "@/lib/queries";
 
 const EVERY = "every";
 

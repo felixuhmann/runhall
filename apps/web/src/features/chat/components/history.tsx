@@ -5,7 +5,7 @@ import { writerIn } from "@/features/chat/model/conversations";
 import type { Copied } from "@/features/chat/model/conversations";
 import { Markdown } from "@/features/editor/parts/markdown";
 import { useShell } from "@/hooks/use-shell";
-import { formatInstant } from "@/lib/messages";
+import { formatInstant } from "@/lib/format/time";
 
 /** What someone shared from a private thread. Nobody wrote it here, so it looks like no message. */
 export function History({

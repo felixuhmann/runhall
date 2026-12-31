@@ -2,10 +2,10 @@ import { useMutation } from "@tanstack/react-query";
 import { LogIn, Send } from "lucide-react";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { ErrorText, Notice } from "@/components/common/feedback";
+import { callAuth } from "@/features/account/api/auth";
 import { accountPath } from "@/features/account/model/next";
 import { AccountCard } from "@/features/account/parts/account-frame";
-import { callAuth } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
+import { explain } from "@/lib/api/explain";
 
 /** Sends another confirmation link. The answer is the same for an address without an account. */
 export function SendConfirmation({ email, next }: { email: string; next: string }) {

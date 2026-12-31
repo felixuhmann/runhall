@@ -1,8 +1,8 @@
 import { followUpsIn, isOpen } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
+import { issuesQuery } from "@/features/issues/api/queries";
 import { useShell } from "@/hooks/use-shell";
-import { issuesQuery } from "@/lib/queries";
 
 /** The follow-ups of all deals, out of the issues. */
 export function useFollowUps() {

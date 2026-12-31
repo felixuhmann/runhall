@@ -33,7 +33,7 @@ import type { DealEdits } from "@/features/deals/hooks/use-deal-edit";
 import { dealPath } from "@/features/deals/model/deals";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { useChange } from "@/lib/queries";
+import { useChange } from "@/lib/api/use-change";
 
 /** What can be done with a deal in a list. */
 export function DealMenu({

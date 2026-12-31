@@ -46,9 +46,9 @@ import { useNewPage } from "@/features/pages/parts/use-new-page";
 import { AgentFace } from "@/features/people/parts/names";
 import { objectivesPath, projectPath, projectsPath } from "@/features/projects/model/projects";
 import { routinePath } from "@/features/routines/model/routines";
+import { searchQuery } from "@/features/search/api/queries";
 import { useShell } from "@/hooks/use-shell";
-import { explain } from "@/lib/messages";
-import { searchQuery } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
 import { cn } from "@/lib/utils";
 
 /** Opens with a click or with Command or Control and K. */

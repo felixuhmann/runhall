@@ -21,9 +21,9 @@ import { Input } from "@/components/ui/input";
 import { AgentChoice } from "@/features/agents/parts/agent-choice";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { useChange } from "@/lib/api/use-change";
 import { formDraft } from "@/lib/leaving";
-import { explain } from "@/lib/messages";
-import { useChange } from "@/lib/queries";
 
 function field(
   label: string,
