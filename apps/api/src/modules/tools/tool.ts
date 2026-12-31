@@ -7,7 +7,7 @@ import type { Reader } from "../../database/actors.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import type { Job } from "../../platform/queue.ts";
-import type { Address } from "../computers/computer.client.ts";
+import type { Address } from "../computers/computers.schemas.ts";
 import type { ServerSkill } from "../connections/connections.schemas.ts";
 import type { Plan } from "../runs/approvals.rules.ts";
 import { SWITCHED_OFF } from "../runs/requests.text.ts";

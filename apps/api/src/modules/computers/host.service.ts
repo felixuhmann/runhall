@@ -9,11 +9,11 @@ import type { WorkspaceRecords } from "../../database/records.ts";
 import type { Docker } from "../../platform/docker.ts";
 import { logFailure } from "../../platform/failure-log.ts";
 import { isProblem, Problem } from "../../platform/problem.ts";
-import type { Listener } from "../../platform/queue.ts";
+import type { Listener, Wake } from "../../platform/queue.ts";
 import { agentFor } from "../agents/agents.service.ts";
 import { endCommands, sendTo, statusOf } from "./computer.client.ts";
-import type { Address } from "./computer.client.ts";
-import type { Place, Wake } from "./computers.repository.ts";
+import type { Place } from "./computers.repository.ts";
+import type { Address } from "./computers.schemas.ts";
 import {
   computerKey,
   dockerName,

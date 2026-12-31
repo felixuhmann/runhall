@@ -1,13 +1,8 @@
 import { ANSWER_HEADER, COMMAND_MEMORY_MS, status } from "@company/computer";
 import type { Runtime } from "../../app/runtime.ts";
 import type { Ending } from "../../platform/queue.ts";
+import type { Address } from "./computers.schemas.ts";
 import { computerKey } from "./docker.rules.ts";
-
-/** Where the control server of a computer listens while it is awake. */
-export interface Address {
-  id: string;
-  port: number;
-}
 
 /** One attempt. Throws when no answer came back, and then it may still have arrived. */
 export const sendTo = (

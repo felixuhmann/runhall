@@ -1,6 +1,12 @@
 import { FILE_LIMIT } from "@company/shared";
 import { z } from "zod";
 
+/** Where the control server of a computer listens while it is awake. */
+export interface Address {
+  id: string;
+  port: number;
+}
+
 /** How the model names a command: the step that ran it, and which call of that step it was. */
 export const commandId = ({ step, call }: { step: number; call: number }) => `${step}-${call}`;
 export function readCommandId(id: string): { step: number; call: number } | null {

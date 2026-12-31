@@ -1,7 +1,9 @@
-import type { Transaction } from "@company/db";
 import { fromPrisma, PgBoss } from "pg-boss";
-import type { ConstructorOptions, Job as Delivered } from "pg-boss";
-import type { Wake } from "../modules/computers/computers.repository.ts";
+import type {
+  ConstructorOptions,
+  Job as Delivered,
+  PrismaTransactionLike as Transaction,
+} from "pg-boss";
 
 const QUEUE = "ask";
 const THREADS = "threads";
@@ -13,6 +15,16 @@ interface Thread {
 export type HandBack = Thread & { kind: "hand_back"; by: string; id: string };
 export type ThreadJob = (Thread & { kind: "deliver" }) | HandBack;
 const WAKE_QUEUE = "wake";
+/** One request of a person to wake a computer. The agent can have another computer by the time a worker reads it. */
+export interface Wake {
+  workspaceId: string;
+  agentId: string;
+  /** Null for the computer of a public agent. */
+  userId: string | null;
+  id: string;
+  /** Tells it apart from later requests for the same computer. */
+  askedAt: string;
+}
 const ENDINGS = "end_commands";
 /** The commands of runs that were stopped, and where the computer they went to answers. */
 export interface Ending {

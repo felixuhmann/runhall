@@ -11,7 +11,7 @@ import type { Delivery } from "../../platform/queue.ts";
 import { newestShown, withoutNote } from "../agents/notes.rules.ts";
 import { withNote } from "../agents/notes.text.ts";
 import { sendTo } from "../computers/computer.client.ts";
-import type { Address } from "../computers/computer.client.ts";
+import type { Address } from "../computers/computers.schemas.ts";
 import { serverAccess } from "../connections/access.service.ts";
 import { toolsAtStart } from "../connections/connected-tools.service.ts";
 import { dropAllowed, settleMacCalls } from "../devices/calls.service.ts";

@@ -1,6 +1,11 @@
+import type { ReactElement } from "react";
 import { render, toPlainText } from "react-email";
-import type { Email } from "../modules/accounts/emails.text.tsx";
 import { Problem } from "./problem.ts";
+
+export interface Email {
+  subject: string;
+  body: ReactElement;
+}
 
 interface Message {
   to: string;
