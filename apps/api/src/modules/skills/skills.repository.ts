@@ -2,9 +2,13 @@ import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import { z } from "zod";
 import { actorFields } from "../../database/actors.ts";
+import { isScript } from "./files.rules.ts";
 import { loadedSkill, startSkill } from "./loaded-skill.text.ts";
-import type { FileFacts, StartedSkill, UsedSkill } from "./loaded-skill.text.ts";
-import { isScript, requiredServers } from "./markdown.rules.ts";
+import type { FileFacts } from "./loaded-skill.text.ts";
+import { requiredServers } from "./markdown.rules.ts";
+import { ALONE } from "./skills.rules.ts";
+import type { Part } from "./skills.rules.ts";
+import type { StartedSkill, UsedSkill } from "./skills.schemas.ts";
 import { storedSource } from "./sources.schemas.ts";
 import type { StoredSource } from "./sources.schemas.ts";
 
@@ -63,9 +67,6 @@ export interface Owner {
   userId: string | null;
   agentId: string | null;
 }
-/** The place of a skill in the plugin that brought it. */
-type Part = { pluginId: string; pluginFolder: string } | { pluginId: null; pluginFolder: null };
-export const ALONE: Part = { pluginId: null, pluginFolder: null };
 /** A public agent works with team skills and its own, and a private one also with Mine ones. */
 interface Agent {
   id: string;

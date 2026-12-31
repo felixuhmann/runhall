@@ -1,99 +1,27 @@
 import {
   NO_CUSTOMER,
   NO_UPDATE,
-  customerName,
-  dealState,
   healthName,
-  projectKind,
   projectName,
-  projectRef,
-  projectStatus,
   projectStatusName,
-  projectSummary,
-  searchInput,
-  workHealth,
+  leadName,
+  noLead,
 } from "@company/shared";
-import type { Change, Lookup } from "@company/shared";
-import { z } from "zod";
-import { idsInWords } from "../issues/filter-by-name.rules.ts";
-
-const { progress } = projectSummary.shape;
-const latest = z.object({ health: workHealth, by: z.string(), at: z.string() });
-const described = projectName.extend({
-  summary: z.string().nullable(),
-  status: projectStatus,
-  lead: z.string().nullable(),
-  start: z.string().nullable(),
-  target: z.string().nullable(),
-  /** The newest update. */
-  latest: latest.nullable(),
-});
-export const aProject = described.extend({
-  kind: z.literal("project"),
-  customer: customerName.nullable(),
-  issues: progress,
-  milestones: progress,
-});
-/** `completed` counts its projects. */
-const anObjective = described.extend({ kind: z.literal("objective"), completed: progress });
-const page = z.object({ id: z.string(), title: z.string() });
-
-export const findProjectsTool = {
-  input: z.object({
-    kind: projectKind,
-    words: searchInput.shape.query.optional(),
-    customer: z.array(z.string()).optional(),
-  }),
-  output: z.object({
-    /** How many fit, also those that are not here. */
-    total: z.int(),
-    projects: z.array(z.discriminatedUnion("kind", [aProject, anObjective])),
-  }),
-};
-export type FoundProject = z.infer<typeof findProjectsTool.output>["projects"][number];
-const whole = {
-  latest: latest.extend({ text: z.string() }).nullable(),
-  /** Null when the reader cannot open it. */
-  home: page.nullable(),
-};
-export const readProjectTool = {
-  input: z.object({ kind: projectKind, id: z.string() }),
-  output: z.discriminatedUnion("kind", [
-    aProject.extend({
-      ...whole,
-      milestones: z.array(
-        z.object({
-          id: z.string(),
-          name: z.string(),
-          due: z.string(),
-          issues: progress,
-          /** It has issues, and all are closed, also as canceled or duplicates. */
-          isDone: z.boolean(),
-        }),
-      ),
-      objectives: z.array(projectName),
-      /** The deals behind it. Amounts are in the currency itself. */
-      deals: z.array(
-        projectName.extend({
-          state: dealState,
-          once: z.number().nullable(),
-          monthly: z.number().nullable(),
-        }),
-      ),
-      links: z.array(
-        z.union([
-          /** `id` is of the link. */
-          page.extend({ pageId: z.string() }),
-          z.object({ id: z.string(), title: z.string(), url: z.string() }),
-        ]),
-      ),
-    }),
-    anObjective.extend({ ...whole, projects: z.array(aProject) }),
-  ]),
-};
-/** What a tool that saves a project or an objective gives back. */
-const changedProject = z.object({ text: z.string(), project: projectRef });
-export type ChangedProject = z.infer<typeof changedProject>;
+import type {
+  Change,
+  Lookup,
+  CustomerName,
+  ProjectKind,
+  ChangeObjectiveInput,
+  ChangeProjectInput,
+} from "@company/shared";
+import type { z } from "zod";
+import { noCustomerCalled } from "../customers/by-name.rules.ts";
+import { idsInWords, LINKED_ALREADY, NOT_FOUND, lower } from "../tools/wording.text.ts";
+import { countProject, countProjects } from "./projects.rules.ts";
+import type { ProjectEvent, ProjectRow, ProjectValues } from "./projects.rules.ts";
+import { findProjectsTool, readProjectTool, changedProject } from "./projects.schemas.ts";
+import type { FoundProject, progress, aProject, anObjective } from "./projects.schemas.ts";
 
 export function projectLookup(toolName: string, input: unknown, output?: unknown): Lookup | null {
   if (toolName === "find_projects") {
@@ -208,3 +136,84 @@ export function projectsInWords(
     [...parts, ...(home ? [`- <page:${home.id}>`] : []), ...links].join("\n"),
   ].join("\n\n");
 }
+
+/** Several can have one name, so an agent names a project by its ID. */
+export const projectCalled = <Project extends { id: string }>(
+  projects: Array<Project>,
+  id: string,
+) => projects.find((project) => project.id === lower(id));
+export const noProjectCalled = (id: string, kind: ProjectKind = "project") =>
+  `There is no ${kind} with the ID “${id}”. It may be in Trash. Look with find_projects.`;
+
+const valuesFor = (row: ProjectRow) => ({
+  id: row.id,
+  name: row.name,
+  summary: row.summary,
+  status: row.status,
+  lead: row.lead?.name ?? null,
+  start: row.startOn,
+  target: row.targetOn,
+  latest: row.latest && { ...row.latest, by: row.latest.by.name },
+});
+export function projectForModel(row: ProjectRow) {
+  const { progress, milestones } = countProject(row);
+  return {
+    kind: "project" as const,
+    ...valuesFor(row),
+    customer: row.company,
+    issues: progress,
+    milestones,
+  };
+}
+export const objectiveForModel = (row: ProjectRow) => ({
+  kind: "objective" as const,
+  ...valuesFor(row),
+  completed: countProjects(row.projects),
+});
+
+type Stands = Omit<ProjectValues, "name" | "leadId" | "companyId"> & {
+  name: string;
+  lead: { name: string } | null;
+  company: CustomerName | null;
+};
+/** What people and models read about each property, and which changes are about it. */
+export const propertiesOf = (
+  kind: ProjectKind,
+): Array<{
+  name: string;
+  kinds: Array<ProjectEvent["kind"]>;
+  say: (project: Stands) => string;
+}> => [
+  { name: "Name", kinds: ["name"], say: ({ name }) => name },
+  { name: "Summary", kinds: ["summary"], say: ({ summary }) => summary ?? "No summary" },
+  { name: "Status", kinds: ["status"], say: ({ status }) => projectStatusName[kind][status] },
+  {
+    name: leadName[kind],
+    kinds: ["lead", "lead_left"],
+    say: ({ lead }) => lead?.name ?? noLead[kind],
+  },
+  ...(kind === "project"
+    ? [
+        {
+          name: "Customer",
+          kinds: ["customer" as const],
+          say: ({ company }: Stands) => company?.name ?? NO_CUSTOMER,
+        },
+      ]
+    : []),
+  { name: "Start", kinds: ["start"], say: ({ startOn }) => startOn ?? "No day" },
+  { name: "Target", kinds: ["target"], say: ({ targetOn }) => targetOn ?? "No day" },
+];
+
+export const sayMilestone = ({ name, dueOn }: { name: string; dueOn: string }) =>
+  `${name}, ${dueOn}`;
+
+/** Why a link or a project cannot be there. Of everything else the agent saw what stands there now. */
+export const whyNot = (input: ChangeProjectInput | ChangeObjectiveInput) =>
+  input.property === "project"
+    ? noProjectCalled(input.projectId)
+    : input.property === "customer"
+      ? noCustomerCalled(input.to ?? "", "company")
+      : input.property === "link" && input.to.kind === "web"
+        ? LINKED_ALREADY
+        : NOT_FOUND;

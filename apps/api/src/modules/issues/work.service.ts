@@ -5,8 +5,9 @@ import { byPerson } from "../../database/actors.ts";
 import { enter } from "../../database/gate.ts";
 import type { Entry } from "../../database/gate.ts";
 import { reachAgents } from "../threads/work.service.ts";
+import { changeProperty } from "./change.service.ts";
 import { addComment } from "./comments.service.ts";
-import { changeProperty, describeNow, liveIssue } from "./issues.service.ts";
+import { describeNow, liveIssue } from "./issues.service.ts";
 import type { Target } from "./issues.service.ts";
 
 /**

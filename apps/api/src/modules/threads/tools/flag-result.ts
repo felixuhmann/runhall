@@ -1,6 +1,8 @@
 import { z } from "zod";
-import { FLAG_LENGTH } from "../../runs/limits.rules.ts";
 import { routineOf, works } from "../../tools/tool.ts";
+
+/** Characters of the line that an agent puts into the inbox. */
+const FLAG_LENGTH = 140;
 
 export const flagTools = {
   flag_result: works({

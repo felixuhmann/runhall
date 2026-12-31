@@ -2,7 +2,8 @@ import { planUsage } from "@company/shared";
 import type { PlanPeriod, PlanUsage } from "@company/shared";
 import type { Actor, Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
-import { barsOf, costOf } from "../models/prices.rules.ts";
+import { barsOf } from "../models/plan-usage.rules.ts";
+import { costOf } from "../models/prices.rules.ts";
 
 /** What someone used of their own plans here, and what is left of them. Nobody else can ask for it. */
 export async function readPlanUsage(

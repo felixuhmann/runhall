@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import type { RunEvent } from "../runs/history.rules.ts";
+import type { RunEvent } from "../runs/runs.schemas.ts";
 import { askersOf } from "./learning.schemas.ts";
 
 const [MIRA, JAY] = [

@@ -1,67 +1,14 @@
-import { fieldType, fieldTypeName, fieldValue, formatNumber, valueIn } from "@company/shared";
-import type {
-  FieldFilter,
-  FieldType,
-  FieldValue,
-  FieldValues,
-  SalesField,
-  SalesKind,
-} from "@company/shared";
-import { z } from "zod";
-import { noneCalled } from "../issues/filter-by-name.rules.ts";
-
-/** A field and what it takes, as a model reads it. */
-const ownField = z.object({
-  name: z.string(),
-  type: fieldType,
-  /** Only of a choice. */
-  choices: z.array(z.string()).optional(),
-});
-export const ownFields = z.array(ownField);
-/** By the name of the field, without those that have none. A choice is its name. */
-export const ownValues = z.record(z.string(), fieldValue);
-export const describeFields = (fields: Array<SalesField>): z.infer<typeof ownFields> =>
-  fields.map(({ name, type, choices }) => ({
-    name,
-    type,
-    ...(type === "choice" && { choices: choices.map((choice) => choice.name) }),
-  }));
-export const describeValues = (
-  values: FieldValues,
-  fields: Array<SalesField>,
-): z.infer<typeof ownValues> =>
-  Object.fromEntries(
-    fields.flatMap(({ id: fieldId, name, choices }) => {
-      const value = values[fieldId];
-      return value === undefined
-        ? []
-        : [[name, choices.find(({ id }) => id === value)?.name ?? value] as const];
-    }),
-  );
-export const fieldInWords = (value: FieldValue): string =>
-  typeof value === "number" ? formatNumber(value) : value;
-
-export const givenValues = z.array(z.object({ name: z.string(), value: fieldValue.nullable() }));
-export const givenFilters = z.array(
-  z.object({
-    name: z.string(),
-    choices: z.array(z.string()).optional(),
-    words: z.string().optional(),
-    from: fieldValue.optional(),
-    to: fieldValue.optional(),
-    none: z.boolean().optional(),
-  }),
-);
-type GivenFilter = z.infer<typeof givenFilters>[number];
+import { valueIn } from "@company/shared";
+import type { FieldFilter, FieldType, FieldValue, SalesField, SalesKind } from "@company/shared";
+import type { z } from "zod";
+import { noneCalled } from "../tools/wording.text.ts";
+import type { givenValues, GivenFilter } from "./sales-fields.schemas.ts";
 
 export const MANY: Record<SalesKind, string> = {
   company: "companies",
   contact: "contacts",
   deal: "deals",
 };
-/** What a new field takes, for a card. */
-export const typeInWords = ({ type, choices }: Pick<SalesField, "type" | "choices">): string =>
-  [fieldTypeName[type], ...choices.map(({ name }) => name)].join(" · ");
 const isCalled = (name: string) => {
   const wanted = name.trim().toLowerCase();
   return (it: { name: string }) => it.name.toLowerCase() === wanted;
@@ -198,38 +145,9 @@ export function filtersCalled(
   }
   return filters;
 }
-/** As a chat says it. */
-export const filtersInWords = (given: Array<GivenFilter>): Array<string> =>
-  given.map(({ name, choices = [], words, from, to, none }) => {
-    const [first, last] = [from, to].map((end) => (end === undefined ? null : fieldInWords(end)));
-    const parts = [
-      ...choices,
-      ...(words === undefined ? [] : [`“${words}”`]),
-      ...(first && last ? [`${first} to ${last}`] : []),
-      ...(first && !last ? [`from ${first}`] : []),
-      ...(!first && last ? [`up to ${last}`] : []),
-      ...(none ? ["none"] : []),
-    ];
-    return `${name}: ${parts.join(", ")}`;
-  });
 
 /** The field and the choice that a call names by name. */
 export const namedIds = ({ field, value }: NamedValue): Array<string> => [
   field.id,
   ...(field.type === "choice" && value !== null ? [String(value)] : []),
 ];
-
-/** What a card says of a new value. */
-export const valueInWords = ({ field, value }: NamedValue): string | null =>
-  value === null
-    ? null
-    : (field.choices.find(({ id }) => id === value)?.name ?? fieldInWords(value));
-/** Such as “Type of work: App”. */
-export const valuesLine = (values: z.infer<typeof ownValues>): Array<string> =>
-  Object.entries(values).map(([name, value]) => `${name}: ${fieldInWords(value)}`);
-
-/** For the descriptions of tools, which every step sends. So they are short, and a refusal explains the rest. */
-export const OWN_FIELDS = "ownFields are fields that this team made, and fields has their values.";
-export const FIND_FIELDS =
-  "The filter fields takes them by name, with choices, words, from and to for a number or a day, or none for no value. orderField orders by one.";
-export const SET_FIELDS = "fields sets own fields by name, and null clears one.";

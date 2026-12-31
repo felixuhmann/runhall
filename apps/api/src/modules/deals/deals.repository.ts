@@ -2,7 +2,7 @@ import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import { namesOf } from "../../database/actors.ts";
 import type { Signer } from "../../database/actors.ts";
-import { ownersIn } from "../customers/activity.rules.ts";
+import { ownersIn } from "../customers/activity.schemas.ts";
 import {
   customerNames,
   historyOf,

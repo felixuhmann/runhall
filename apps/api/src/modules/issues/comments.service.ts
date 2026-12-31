@@ -12,6 +12,7 @@ import { enter } from "../../database/gate.ts";
 import type { Entry } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
+import { checkPeople } from "../workspaces/people.service.ts";
 import { describeNow, liveIssue } from "./issues.service.ts";
 import type { IssueRow, Target } from "./issues.service.ts";
 
@@ -31,14 +32,6 @@ const onIssue = <T>(
     await entry.records.issues.lock(number);
     return work(entry, await liveIssue(entry, number));
   });
-
-/** Needs either workspace lock, so that nobody named here can go in between. */
-export async function checkPeople(records: WorkspaceRecords, named: Array<string>) {
-  const members = new Set((await records.members()).map(({ userId }) => userId));
-  if (!named.every((id) => members.has(id))) {
-    throw new Problem("invalid");
-  }
-}
 
 /**
  * Adds a comment, which its author and whoever it names follow from then on. Needs the lock of the

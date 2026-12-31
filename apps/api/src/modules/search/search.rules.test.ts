@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import { snippetOf, termsOf } from "./search.rules.ts";
+import { termsOf } from "./search.rules.ts";
+import { snippetOf } from "./snippet.rules.ts";
 
 const short = (query: string) =>
   termsOf(query).terms.map(

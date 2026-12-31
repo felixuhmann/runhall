@@ -1,11 +1,11 @@
 import { workOnComputers } from "../modules/computers/host.service.ts";
-import type { Docker } from "../modules/computers/host.service.ts";
-import { workOnDrafts } from "../modules/learning/drafts.service.ts";
+import { workOnDrafts } from "../modules/learning/drafts.jobs.ts";
 import { watchClock } from "../modules/routines/clock.service.ts";
-import { workOnRuns } from "../modules/runs/runs.service.ts";
-import { readPassages } from "../modules/search/passages.service.ts";
-import { closeRuntime, createRuntime } from "./runtime.ts";
-import type { RuntimeOptions } from "./runtime.ts";
+import { workOnRuns } from "../modules/runs/runs.jobs.ts";
+import { readPassages } from "../modules/search/search.jobs.ts";
+import type { Docker } from "../platform/docker.ts";
+import { closeRuntime, createRuntime } from "./create-runtime.ts";
+import type { RuntimeOptions } from "./create-runtime.ts";
 
 /** `docker` is null when this installation has none. */
 export async function startWorker(options: RuntimeOptions, docker: Docker | null) {

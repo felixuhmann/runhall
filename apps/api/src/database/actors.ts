@@ -37,3 +37,11 @@ export async function namesOf(tx: Transaction, workspaceId: string, ids: Array<s
   const names = new Map(actors.map((actor) => [actor.id, nameOf(actor)]));
   return (id: string) => names.get(id) ?? "";
 }
+
+/**
+ * Whose access a thread works with: its person's, or its public agent's own. `signsAs` is the
+ * private agent that works for the person. A public agent signs as itself.
+ */
+export type Reader =
+  | { userId: string; signsAs?: string }
+  | { agentId: string; privateTo: string | null };

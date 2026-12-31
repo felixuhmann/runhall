@@ -4,18 +4,16 @@ import type { Lesson } from "@company/shared";
 import type { z } from "zod";
 import { applyEdits, explainRefusal } from "../../platform/text-edits.ts";
 import { partOf } from "../../platform/text-part.ts";
-import { changeAgent, editable, isSameWork } from "../agents/agents.service.ts";
+import { editable } from "../agents/agents.service.ts";
+import { changeAgent } from "../agents/change.service.ts";
+import { isSameWork } from "../agents/versions.service.ts";
 import { pickedModel } from "../models/picked-model.rules.ts";
-import { changedFiles, checkWritten, SkillError } from "../skills/markdown.rules.ts";
+import { SkillError } from "../skills/files.rules.ts";
+import { changedFiles } from "../skills/folder.rules.ts";
+import { checkWritten } from "../skills/markdown.rules.ts";
 import type { Owner } from "../skills/skills.repository.ts";
-import {
-  folderOf,
-  held,
-  isForEditors,
-  isOwned,
-  saveVersion,
-  versionOf,
-} from "../skills/skills.service.ts";
+import { held, isForEditors, isOwned } from "../skills/skills.service.ts";
+import { folderOf, saveVersion, versionOf } from "../skills/versions.service.ts";
 import type { Approvable, Call, Outcome } from "../tools/tool.ts";
 import { askersOf } from "./learning.schemas.ts";
 import type { changeSettingsTool, changeSkillTool, createSkillTool } from "./learning.schemas.ts";

@@ -1,6 +1,6 @@
 import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vite-plus/test";
-import type { RunEvent, Saved } from "../runs/history.rules.ts";
+import type { RunEvent, Saved } from "../runs/runs.schemas.ts";
 import { isLeftOut, newestShown, withoutNote } from "./notes.rules.ts";
 
 const JAY = "00000000-0000-4000-8000-000000000001";

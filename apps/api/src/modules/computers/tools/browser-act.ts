@@ -1,13 +1,14 @@
 import { page, pageAction } from "@company/computer";
 import type { PageAction, ScreenAction } from "@company/computer";
 import { z } from "zod";
-import { asks, outside, refusal } from "../../tools/tool.ts";
+import { refusal } from "../../tools/plan.ts";
+import { asks, outside } from "../../tools/tool.ts";
 import type { Call, Dispatch, Outcome } from "../../tools/tool.ts";
 import { reach, refusalIn } from "../commands.service.ts";
 import { isNobody, sendTo } from "../computer.client.ts";
 import { placeOf, wake } from "../host.service.ts";
 import { whyOffText } from "../receipts.text.ts";
-import { onComputer, placeIn } from "./run-command.ts";
+import { onComputer, placeIn } from "../watched-commands.service.ts";
 
 /** Only reads may cross a broken connection twice. For input, wake and check the port
  * before writing sent. A broken connection from then on means the result is unknown. */

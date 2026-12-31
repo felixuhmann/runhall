@@ -1,6 +1,4 @@
-import { TRASH_DAYS } from "@company/shared";
-
-const DAY = 24 * 60 * 60 * 1000;
+import type { Role } from "@company/shared";
 
 /** What a new workspace finds on its home page. */
 export const HOME_PAGE = {
@@ -34,6 +32,31 @@ export const nextRevision = (last: LastSave, author: { id: string; runId: string
     ? { next: { number: last.revision + 1, startedAt: last.startedAt }, replaces: last.revision }
     : { next: { number: last.revision + 1 }, replaces: null };
 
-/** Counts a day that has begun as a whole one, so it reaches 0 only when the page is gone. */
-export const daysLeft = (trashedAt: Date) =>
-  Math.min(TRASH_DAYS, Math.ceil((trashedAt.getTime() - Date.now()) / DAY + TRASH_DAYS));
+/**
+ * Whether this person decides who reads a page they can already read. The home page stays open to
+ * everyone.
+ */
+export function canManageAccess(
+  /** `canEditCreator` is about the agent that created it. False for a page of a person. */
+  page: { id: string; createdBy: string; canEditCreator: boolean },
+  workspace: { id: string },
+  person: { userId: string; role: Role },
+): boolean {
+  return (
+    page.id !== workspace.id &&
+    (page.createdBy === person.userId || page.canEditCreator || person.role !== "member")
+  );
+}
+
+export interface Selected {
+  readerIds: Array<string>;
+  roleIds: Array<string>;
+}
+
+const sameIds = (some: Array<string>, others: Array<string>) =>
+  some.length === others.length && some.every((id) => others.includes(id));
+
+export const areSameReaders = (some: Selected | null, others: Selected | null) =>
+  some && others
+    ? sameIds(some.readerIds, others.readerIds) && sameIds(some.roleIds, others.roleIds)
+    : some === others;

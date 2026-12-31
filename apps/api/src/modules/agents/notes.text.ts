@@ -1,4 +1,4 @@
-import type { Placed } from "../runs/compaction.text.ts";
+import type { Placed } from "../runs/context.rules.ts";
 import { NOTE } from "../runs/history.rules.ts";
 
 /**

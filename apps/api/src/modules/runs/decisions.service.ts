@@ -3,9 +3,9 @@ import { isPlanPause, requestContent } from "@company/shared";
 import type { z } from "zod";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
-import type { RunEvent } from "./history.rules.ts";
 import { HAND_OFFS } from "./limits.rules.ts";
-import type { decided } from "./requests.text.ts";
+import type { decided } from "./requests.schemas.ts";
+import type { RunEvent } from "./runs.schemas.ts";
 import { transition } from "./tasks.service.ts";
 
 type Latest = NonNullable<Awaited<ReturnType<WorkspaceRecords["runs"]["hold"]>>>;

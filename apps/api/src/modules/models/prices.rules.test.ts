@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
-import { barsOf, costOf, readPrices } from "./prices.rules.ts";
+import { barsOf } from "./plan-usage.rules.ts";
+import { costOf, readPrices } from "./prices.rules.ts";
 
 const tokens = { input: 0, cacheRead: 0, cacheWrite: 0, cacheWriteHour: 0, output: 0 };
 

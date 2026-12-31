@@ -1,9 +1,9 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
+import { mentionedIn } from "@company/shared";
 import { namesOf } from "../../database/actors.ts";
 import { closeToBest, foundIn, ranked, rankedBy } from "../../database/ranking.ts";
 import type { Wanted } from "../../database/ranking.ts";
-import { namedIn } from "../issues/activity.rules.ts";
 import type { FoundSales } from "../search/search.rules.ts";
 
 /** One that was found, with the passage that fits best and the words of it that were looked for. */
@@ -47,7 +47,7 @@ export function salesSearchRecords(tx: Transaction, workspaceId: string) {
       const nameOf = await namesOf(
         tx,
         workspaceId,
-        rows.flatMap(({ text }) => namedIn({ body: text })).map(({ id }) => id),
+        rows.flatMap(({ text }) => mentionedIn(text)).map(({ id }) => id),
       );
       return { rows, nameOf };
     },
