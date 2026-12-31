@@ -1,7 +1,7 @@
 import { formatValue } from "@company/shared";
 import type { Project } from "@company/shared";
 import { Link } from "react-router";
-import { dealPath } from "@/features/deals/model/deals";
+import { dealPath } from "@/features/deals/model/address";
 import { StateIcon } from "@/features/deals/parts/icons";
 import { useShell } from "@/hooks/use-shell";
 

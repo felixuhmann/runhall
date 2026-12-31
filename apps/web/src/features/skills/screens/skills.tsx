@@ -18,7 +18,9 @@ import {
 } from "@/components/ui/item";
 import { serversQuery } from "@/features/connections/api/queries";
 import { skillsQuery } from "@/features/skills/api/queries";
-import { describeSource, matching, skillPath, skillsPath } from "@/features/skills/model/skills";
+import { skillPath, skillsPath } from "@/features/skills/model/address";
+import { describeSource } from "@/features/skills/model/source";
+import { matching } from "@/features/skills/model/typing";
 import { SkillNeeds } from "@/features/skills/parts/skill-needs";
 import { useShell } from "@/hooks/use-shell";
 

@@ -21,7 +21,7 @@ import { useTrashPage } from "@/features/pages/api/mutations";
 import { MoveDialog } from "@/features/pages/components/move-dialog";
 import { VisibilityMenu } from "@/features/pages/components/visibility-menu";
 import { usePage, useTrail } from "@/features/pages/hooks/use-page";
-import { pagePath } from "@/features/pages/model/pages";
+import { pagePath } from "@/features/pages/model/address";
 import { describeReaders } from "@/features/pages/model/wording";
 import { PageBody } from "@/features/pages/parts/page-body";
 import { PageRelations } from "@/features/pages/parts/page-relations";

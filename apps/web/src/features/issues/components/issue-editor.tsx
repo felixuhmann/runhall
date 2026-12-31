@@ -1,9 +1,10 @@
 import type { Issue } from "@company/shared";
 import { useEffect } from "react";
-import { DraftNotice, useDraft } from "@/features/editor/parts/draft";
+import { DraftNotice } from "@/features/editor/parts/draft-notice";
+import { useDraft } from "@/features/editor/parts/use-draft";
 import { useSaveIssueText } from "@/features/issues/api/mutations";
 import { RestoreIssue } from "@/features/issues/components/restore-issue";
-import { issuePath } from "@/features/issues/model/issues";
+import { issuePath } from "@/features/issues/model/address";
 import { useShell } from "@/hooks/use-shell";
 import type { Autosave, SaveState } from "@/lib/autosave";
 import { IssueText } from "./issue-text.tsx";
@@ -28,13 +29,12 @@ export default function IssueEditor({
   onState: (draft: IssueDraft) => void;
 }) {
   const { workspace } = useShell();
-  const draft = useDraft({
+  const { handle, autosave, state, start, discard } = useDraft({
     newest: issue,
     caret: null,
     send: useSaveIssueText(workspace.id, issue.number),
     onDraft,
   });
-  const { handle, autosave, state, start } = draft;
   useEffect(() => {
     onState({ state, autosave });
   }, [onState, state, autosave]);
@@ -46,7 +46,9 @@ export default function IssueEditor({
       caret={start.caret}
       notice={
         <DraftNotice
-          draft={draft}
+          autosave={autosave}
+          state={state}
+          discard={discard}
           newest={issue}
           what="issue"
           path={issuePath(workspace.id, issue.number)}

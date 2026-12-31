@@ -34,10 +34,10 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { conversationPath } from "@/features/chat/model/conversations";
-import { ComputerSpace } from "@/features/computers/parts/computer-panel";
-import { customerPath } from "@/features/customers/model/customers";
-import { customerIcon } from "@/features/deals/parts/icons";
+import { conversationPath } from "@/features/chat/model/address";
+import { ComputerSpace } from "@/features/computers/parts/computer-space";
+import { customerPath } from "@/features/customers/model/address";
+import { customerIcon } from "@/features/customers/parts/icons";
 import { Markdown } from "@/features/editor/parts/markdown";
 import type { NewsTarget } from "@/features/inbox/api/mark-seen";
 import { useReadThreadNews, useReadNews } from "@/features/inbox/api/mutations";
@@ -55,7 +55,7 @@ import {
   routineNewsPath,
   salesNewsPath,
 } from "@/features/inbox/model/inbox";
-import { issuePath } from "@/features/issues/model/issues";
+import { issuePath } from "@/features/issues/model/address";
 import { AuthorFace } from "@/features/people/parts/author";
 import { AgentFace } from "@/features/people/parts/names";
 import { inboxRequestQuery } from "@/features/requests/api/queries";

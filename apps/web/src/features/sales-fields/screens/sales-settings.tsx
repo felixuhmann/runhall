@@ -24,10 +24,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { StagePicker } from "@/features/customers/parts/pickers";
 import { useDeals } from "@/features/deals/hooks/use-deal-list";
-import { countDeals } from "@/features/deals/model/deals";
+import { countDeals } from "@/features/deals/model/amount";
 import { StageIcon } from "@/features/deals/parts/icons";
+import { StagePicker } from "@/features/deals/parts/stage-picker";
 import { useChangeSettings, useDeleteFromSettings } from "@/features/sales-fields/api/mutations";
 import { Fields } from "@/features/sales-fields/components/field-settings";
 import { NameDialog } from "@/features/sales-fields/components/name-dialog";

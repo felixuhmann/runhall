@@ -29,7 +29,8 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { agentsQuery } from "@/features/agents/api/queries";
-import { conversationPath, writerIn } from "@/features/chat/model/conversations";
+import { conversationPath } from "@/features/chat/model/address";
+import { writerIn } from "@/features/chat/model/messages";
 import { AgentFace } from "@/features/people/parts/names";
 import { useShareThread } from "@/features/threads/api/mutations";
 import { sharePreviewQuery } from "@/features/threads/api/queries";

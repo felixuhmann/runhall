@@ -24,13 +24,8 @@ import { agentsQuery } from "@/features/agents/api/queries";
 import { OnlyFor } from "@/features/agents/parts/only-for";
 import { useRemovePlugin } from "@/features/connections/api/mutations";
 import { pluginsQuery } from "@/features/connections/api/queries";
-import {
-  audienceSearch,
-  gitHubLink,
-  placeOf,
-  pluginsPath,
-  skillPath,
-} from "@/features/skills/model/skills";
+import { audienceSearch, pluginsPath, skillPath } from "@/features/skills/model/address";
+import { gitHubLink, placeOf } from "@/features/skills/model/source";
 import { Part } from "@/features/skills/parts/part";
 import { useShell } from "@/hooks/use-shell";
 import { formatNames } from "@/lib/format/names";

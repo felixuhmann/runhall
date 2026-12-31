@@ -12,7 +12,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { draftPath } from "@/features/agents/model/agents";
+import { draftPath } from "@/features/agents/model/address";
 import {
   useStartRecording,
   useCancelRecording,

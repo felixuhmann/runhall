@@ -1,6 +1,5 @@
 import type { IssuePriority, IssueStatus } from "@company/shared";
-import { CircleCheck, CircleDashed, CircleEqual, CircleX, UserRound } from "lucide-react";
-import { PersonAvatar } from "@/features/people/parts/names";
+import { CircleCheck, CircleDashed, CircleEqual, CircleX } from "lucide-react";
 
 /** A ring that fills up as the work goes on. `share` is a part of the way around. */
 function Pie({ share, className }: { share: number; className: string }) {
@@ -79,18 +78,5 @@ export function PriorityIcon({ priority }: { priority: IssuePriority }) {
         ),
       )}
     </svg>
-  );
-}
-
-export function AssigneeIcon({ name }: { name: string | undefined }) {
-  return name ? (
-    <PersonAvatar name={name} />
-  ) : (
-    <span
-      aria-hidden
-      className="flex size-6 shrink-0 items-center justify-center rounded-full border border-dashed border-muted-foreground/60 text-muted-foreground"
-    >
-      <UserRound className="size-3" />
-    </span>
   );
 }

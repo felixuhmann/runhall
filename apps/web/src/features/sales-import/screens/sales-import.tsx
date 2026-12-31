@@ -54,17 +54,16 @@ import {
 } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
-  countRecords,
   customerViewName,
   customersPath,
   importPath,
-  manyCustomers,
   newImportPath,
   salesPath,
-} from "@/features/customers/model/customers";
+} from "@/features/customers/model/address";
+import { countRecords, manyCustomers } from "@/features/customers/model/names";
 import { CustomerLink } from "@/features/customers/parts/customer-link";
+import { customerIcon } from "@/features/customers/parts/icons";
 import { dealsQuery } from "@/features/deals/api/queries";
-import { customerIcon } from "@/features/deals/parts/icons";
 import { useFields } from "@/features/sales-fields/parts/use-fields";
 import {
   useImportSales,

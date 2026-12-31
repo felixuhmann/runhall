@@ -7,15 +7,13 @@ import { Fact, PropertyRow } from "@/components/common/property-row";
 import { Outside, TextProperty } from "@/components/common/text-property";
 import { Switch } from "@/components/ui/switch";
 import { useCompanyEdit, useContactEdit } from "@/features/customers/hooks/use-customer-edit";
-import { shortAddress, typedAddress } from "@/features/customers/model/customers";
+import { shortAddress, typedAddress } from "@/features/customers/model/company";
+import { CompanyProperty } from "@/features/customers/parts/company-picker";
 import { LastContactFact } from "@/features/customers/parts/last-contact";
-import {
-  CompanyProperty,
-  OwnerPicker,
-  RelationshipPicker,
-} from "@/features/customers/parts/pickers";
+import { RelationshipPicker } from "@/features/customers/parts/relationship-picker";
 import { labelsQuery } from "@/features/labels/api/queries";
-import { LabelPicker } from "@/features/labels/parts/labels";
+import { LabelPicker } from "@/features/labels/parts/label-picker";
+import { OwnerPicker } from "@/features/people/parts/person-picker";
 import { rowOf } from "@/features/sales-fields/parts/fields";
 import { useFields } from "@/features/sales-fields/parts/use-fields";
 import { savesText } from "@/hooks/use-edit";

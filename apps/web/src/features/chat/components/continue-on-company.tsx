@@ -16,7 +16,8 @@ import {
 } from "@/components/ui/dialog";
 import { useContinueOnCompany } from "@/features/chat/api/mutations";
 import { modelChoicesQuery } from "@/features/models/api/queries";
-import { endpointsOf, ModelPicker } from "@/features/models/parts/model-picker";
+import { endpointsOf } from "@/features/models/model/sources";
+import { ModelPicker } from "@/features/models/parts/model-picker";
 import { NoModels } from "@/features/models/parts/no-models";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";

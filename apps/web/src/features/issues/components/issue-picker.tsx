@@ -18,7 +18,9 @@ import {
 } from "@/components/ui/command";
 import { issuesQuery } from "@/features/issues/api/queries";
 import { IssueLabel } from "@/features/issues/components/issue-label";
-import { issuePath, matchingIssues, useIssueAddress } from "@/features/issues/model/issues";
+import { useIssueAddress } from "@/features/issues/hooks/use-issue-address";
+import { issuePath } from "@/features/issues/model/address";
+import { matchingIssues } from "@/features/issues/model/arrangement";
 import { withinIssue } from "@/features/issues/model/relations";
 import { useShell } from "@/hooks/use-shell";
 

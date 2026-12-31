@@ -3,7 +3,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { changeDeal, useChangeDeal } from "@/features/deals/api/mutations";
 import { dealQuery, newerDeal } from "@/features/deals/api/queries";
-import { describeDealRefusal } from "@/features/deals/model/deals";
+import { describeDealRefusal } from "@/features/deals/model/wording";
 import { useEdit } from "@/hooks/use-edit";
 import { useShell } from "@/hooks/use-shell";
 

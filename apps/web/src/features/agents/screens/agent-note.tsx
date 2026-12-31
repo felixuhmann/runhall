@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useClearNote, useSaveNote } from "@/features/agents/api/mutations";
 import { agentQuery, noteQuery } from "@/features/agents/api/queries";
-import { agentPath, agentsPath } from "@/features/agents/model/agents";
+import { agentPath, agentsPath } from "@/features/agents/model/address";
 import { Author } from "@/features/people/parts/author";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";

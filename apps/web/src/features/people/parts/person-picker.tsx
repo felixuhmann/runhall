@@ -1,10 +1,10 @@
-import { NOBODY } from "@company/shared";
+import { NOBODY, NO_OWNER } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import type { Option, PickerProps } from "@/components/common/picker";
 import { Picker } from "@/components/common/picker";
-import { AssigneeIcon } from "@/features/issues/parts/icons";
 import { peopleQuery } from "@/features/workspace/api/queries";
 import { useShell } from "@/hooks/use-shell";
+import { AssigneeIcon } from "./assignee-icon.tsx";
 
 interface Someone {
   userId: string;
@@ -36,6 +36,21 @@ export function AssigneePicker({
     <Picker
       label="Assignee"
       options={assigneeOptions(data?.members ?? [], { former })}
+      {...props}
+    />
+  );
+}
+
+export function OwnerPicker({
+  former,
+  ...props
+}: PickerProps<string | null> & { former?: { userId: string; name: string } | null }) {
+  const { workspace } = useShell();
+  const { data } = useQuery(peopleQuery(workspace.id));
+  return (
+    <Picker
+      label="Owner"
+      options={assigneeOptions(data?.members ?? [], { former, nobody: NO_OWNER })}
       {...props}
     />
   );

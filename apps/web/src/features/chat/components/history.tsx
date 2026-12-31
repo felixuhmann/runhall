@@ -1,8 +1,8 @@
 import { MessagePrimitive } from "@assistant-ui/react";
 import type { Ref } from "react";
 import { SentFiles } from "@/features/chat/components/files";
-import { writerIn } from "@/features/chat/model/conversations";
-import type { Copied } from "@/features/chat/model/conversations";
+import { writerIn } from "@/features/chat/model/messages";
+import type { Copied } from "@/features/chat/model/turns";
 import { Markdown } from "@/features/editor/parts/markdown";
 import { useShell } from "@/hooks/use-shell";
 import { formatInstant } from "@/lib/format/time";

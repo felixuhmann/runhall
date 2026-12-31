@@ -12,9 +12,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { CustomerLink } from "@/features/customers/parts/customer-link";
-import { AssigneeIcon } from "@/features/issues/parts/icons";
+import { AssigneeIcon } from "@/features/people/parts/assignee-icon";
 import { LatestHealth } from "@/features/projects/components/updates";
-import { countOf, countProjects, percentOf, projectPath } from "@/features/projects/model/projects";
+import { projectPath } from "@/features/projects/model/address";
+import { countOf, countProjects, percentOf } from "@/features/projects/model/progress";
 import { ProjectProgress } from "@/features/projects/parts/project-progress";
 import { ProjectStatusIcon } from "@/features/projects/parts/project-status";
 import { useShell } from "@/hooks/use-shell";

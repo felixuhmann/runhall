@@ -13,15 +13,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { agentsQuery } from "@/features/agents/api/queries";
 import { issuesQuery } from "@/features/issues/api/queries";
-import {
-  arrangementOf,
-  issuePath,
-  lookerAt,
-  useIssueAddress,
-} from "@/features/issues/model/issues";
+import { issuePath } from "@/features/issues/model/address";
+import { arrangementOf } from "@/features/issues/model/arrangement";
 import { tiesIn } from "@/features/issues/model/relations";
+import { lookerAt } from "@/features/people/model/looker";
 import { peopleQuery } from "@/features/workspace/api/queries";
 import { useShell } from "@/hooks/use-shell";
+import { useIssueAddress } from "./use-issue-address.ts";
 
 const noMembers: Array<Member> = [];
 const noLabels: Array<Label> = [];

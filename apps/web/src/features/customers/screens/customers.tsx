@@ -72,19 +72,21 @@ import { DeleteContact } from "@/features/customers/components/delete-contact";
 import { NewCompanyDialog } from "@/features/customers/components/new-company-dialog";
 import { RestoreCustomer } from "@/features/customers/components/restore-customer";
 import {
+  useCompanyAddress,
+  useContactAddress,
+} from "@/features/customers/hooks/use-customer-address";
+import {
   customerOrderName,
   customerViewName,
   customersIn,
   customersPath,
-  manyCustomers,
   salesPath,
-  useCompanyAddress,
-  useContactAddress,
-} from "@/features/customers/model/customers";
-import type { View } from "@/features/customers/model/customers";
+} from "@/features/customers/model/address";
+import type { View } from "@/features/customers/model/address";
+import { manyCustomers } from "@/features/customers/model/names";
 import { useLabelField, useOwnerField } from "@/features/customers/parts/filter-fields";
+import { RelationshipIcon, customerIcon } from "@/features/customers/parts/icons";
 import { NewContactDialog } from "@/features/customers/parts/new-contact-dialog";
-import { RelationshipIcon, customerIcon } from "@/features/deals/parts/icons";
 import { fieldsInTable, nameById } from "@/features/sales-fields/model/fields";
 import { useFieldFilters } from "@/features/sales-fields/parts/field-filters";
 import { useFields } from "@/features/sales-fields/parts/use-fields";

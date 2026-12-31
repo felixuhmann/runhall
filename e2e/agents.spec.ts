@@ -460,11 +460,14 @@ test("a public agent reads with its role, for everyone in it, in shared threads 
   await expect(ana.getByRole("main")).toContainText("This item is unavailable", {
     timeout: 15_000,
   });
-  // Nothing asks for the thread again once it is gone for her.
+  // Nothing asks for the thread again and again once it is gone for her, which would be every 2
+  // seconds. Its row can still be on its way. When that is refused too, the open thread is asked
+  // for one last time.
   const asked: Array<string> = [];
   ana.on("request", (request) => asked.push(request.url()));
   await ana.waitForTimeout(5000);
-  expect(asked.filter((url) => url.includes("/conversations/"))).toEqual([]);
+  const ofThread = asked.filter((url) => url.includes("/conversations/"));
+  expect(ofThread.filter((url, index) => ofThread.indexOf(url) !== index)).toEqual([]);
   await ana.goto(workspace + "/agents");
   await expect(ana.getByRole("main").getByText("No agents yet")).toBeVisible();
 });

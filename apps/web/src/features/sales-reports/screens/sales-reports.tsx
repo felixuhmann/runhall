@@ -3,10 +3,10 @@ import { ChartColumn, Handshake } from "lucide-react";
 import { LinkButton } from "@/components/common/buttons";
 import { EmptyState, Loaded } from "@/components/common/feedback";
 import { Screen } from "@/components/common/screen";
-import { salesPath } from "@/features/customers/model/customers";
+import { salesPath } from "@/features/customers/model/address";
 import { useDeals } from "@/features/deals/hooks/use-deal-list";
-import { dealsPath } from "@/features/deals/model/deals";
-import type { DealAddress } from "@/features/deals/model/deals";
+import { dealsPath } from "@/features/deals/model/address";
+import type { DealAddress } from "@/features/deals/model/address";
 import {
   LostByReason,
   OpenByMonth,
@@ -19,7 +19,7 @@ import {
   OwnerSelect,
   PeriodSelect,
 } from "@/features/sales-reports/components/report-choices";
-import { useReportAddress } from "@/features/sales-reports/model/sales-report";
+import { useReportAddress } from "@/features/sales-reports/hooks/use-report-address";
 import { useShell, useToday } from "@/hooks/use-shell";
 
 /** What was won and lost in a period, and what is open now. */

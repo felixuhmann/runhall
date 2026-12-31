@@ -11,7 +11,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { pagesQuery } from "@/features/pages/api/queries";
-import { isWithin, lastBelow } from "@/features/pages/model/pages";
+import { isBelow, lastBelow } from "@/features/pages/model/tree";
 import { useMovePage } from "@/features/pages/parts/use-move-page";
 
 /** Moves a page without dragging it. It goes last at its new place. */
@@ -31,7 +31,7 @@ export function MoveDialog({
   const places = [
     { id: null, title: "Top level", icon: PanelLeft },
     ...pages
-      .filter(({ id }) => !isWithin(pages, id, page.id))
+      .filter(({ id }) => !isBelow(pages, id, page.id))
       .map(({ id, title }) => ({ id, title, icon: FileText })),
   ].filter(({ title }) => title.toLowerCase().includes(wanted));
   return (

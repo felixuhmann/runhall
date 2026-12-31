@@ -7,15 +7,12 @@ import { useMemo } from "react";
 import { PanelItem } from "@/components/common/panel-item";
 import { SidebarContent, SidebarFooter, SidebarGroup, SidebarMenu } from "@/components/ui/sidebar";
 import { issuesQuery } from "@/features/issues/api/queries";
-import {
-  arrangementOf,
-  isWithin,
-  issuesPath,
-  lookerAt,
-  useIssueAddress,
-  viewName,
-} from "@/features/issues/model/issues";
-import type { IssueAddress } from "@/features/issues/model/issues";
+import { useIssueAddress } from "@/features/issues/hooks/use-issue-address";
+import { isWithinScope, issuesPath } from "@/features/issues/model/address";
+import type { IssueAddress } from "@/features/issues/model/address";
+import { arrangementOf } from "@/features/issues/model/arrangement";
+import { viewName } from "@/features/issues/model/wording";
+import { lookerAt } from "@/features/people/model/looker";
 import { ViewsGroup } from "@/features/views/parts/views-group";
 
 const views: Array<{ view: IssueView; icon: LucideIcon }> = [
@@ -50,7 +47,7 @@ export function IssuesPanel({ me, workspace }: { me: Me; workspace: Workspace })
   const link = (view: IssueAddress["view"]) => ({
     label: viewName[view],
     to: issuesPath(workspace.id, { view, group, order, layout }),
-    isActive: address.view === view && saved === null && !isWithin(address),
+    isActive: address.view === view && saved === null && !isWithinScope(address),
   });
   return (
     <>
@@ -68,7 +65,7 @@ export function IssuesPanel({ me, workspace }: { me: Me; workspace: Workspace })
           open={saved}
           pathOf={(id) => issuesPath(workspace.id, { saved: id })}
           countOf={(id) => counts.get(id)}
-          keep={isThere && !isWithin(address) && address.view !== "trash" ? keep : null}
+          keep={isThere && !isWithinScope(address) && address.view !== "trash" ? keep : null}
         />
       </SidebarContent>
       <SidebarFooter>

@@ -33,16 +33,16 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { ChangeLine } from "@/features/comments/parts/activity";
 import { companyQuery } from "@/features/customers/api/queries";
+import { customerPath } from "@/features/customers/model/address";
 import {
-  customerPath,
   describeCompanyActivity,
   describeContactActivity,
-} from "@/features/customers/model/customers";
+} from "@/features/customers/model/wording";
+import { RelationshipIcon } from "@/features/customers/parts/icons";
 import { dealQuery } from "@/features/deals/api/queries";
-import { describeDealActivity } from "@/features/deals/model/deals";
-import { RelationshipIcon } from "@/features/deals/parts/icons";
+import { describeDealActivity } from "@/features/deals/model/wording";
 import { AuthorFace, ThreadLink } from "@/features/people/parts/author";
-import { projectPath } from "@/features/projects/model/projects";
+import { projectPath } from "@/features/projects/model/address";
 import { Health } from "@/features/projects/parts/health";
 import { Logged } from "@/features/sales-activity/components/logged";
 import { Lines, Written, WrittenActivity } from "@/features/sales-activity/components/written";

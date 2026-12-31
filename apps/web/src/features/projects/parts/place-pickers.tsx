@@ -4,7 +4,7 @@ import { Box, Milestone } from "lucide-react";
 import { useState } from "react";
 import type { Option, PickerProps } from "@/components/common/picker";
 import { Picker } from "@/components/common/picker";
-import { assignmentTo } from "@/features/issues/model/issues";
+import { assignmentTo } from "@/features/issues/model/move";
 
 export const projectOptions = (projects: Array<ProjectChoice>): Array<Option<string | null>> => [
   { value: null, label: NO_PROJECT, icon: <Box aria-hidden /> },

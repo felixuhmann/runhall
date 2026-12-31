@@ -25,13 +25,13 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
-import { stageOptions } from "@/features/customers/parts/pickers";
 import { useTrashDeal } from "@/features/deals/api/mutations";
 import { LostDialog } from "@/features/deals/components/lost-dialog";
 import { WonDialog } from "@/features/deals/components/won-dialog";
 import { useReopen } from "@/features/deals/hooks/use-closing";
 import type { DealEdits } from "@/features/deals/hooks/use-deal-edit";
-import { dealPath } from "@/features/deals/model/deals";
+import { dealPath } from "@/features/deals/model/address";
+import { stageOptions } from "@/features/deals/parts/stage-picker";
 import { useShell } from "@/hooks/use-shell";
 
 /** What can be done with a deal in a list. */

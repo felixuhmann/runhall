@@ -19,11 +19,11 @@ import {
   agentPath,
   agentSettingsPath,
   agentsPath,
-} from "@/features/agents/model/agents";
+} from "@/features/agents/model/address";
 import { useConversation } from "@/features/chat/api/stream";
 import { NewThread } from "@/features/chat/components/new-thread";
 import { Thread } from "@/features/chat/components/thread";
-import { conversationPath } from "@/features/chat/model/conversations";
+import { conversationPath } from "@/features/chat/model/address";
 import { AgentFace } from "@/features/people/parts/names";
 import { RoutineSpace } from "@/features/routines/components/routine-panel";
 import { useShell } from "@/hooks/use-shell";
