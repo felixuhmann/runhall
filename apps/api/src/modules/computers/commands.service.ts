@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { commandOutput, problemStatus } from "@company/computer";
+import { problemStatus } from "@company/computer";
 import type { Runtime } from "../../app/runtime.ts";
 import { enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
@@ -8,6 +8,7 @@ import { skillFolder } from "../skills/loaded-skill.text.ts";
 import { zipOf } from "../skills/versions.service.ts";
 import type { Dispatch, Outcome } from "../tools/tool.ts";
 import {
+  commandIn,
   isNobody,
   isRefused,
   oldestCommand,
@@ -64,7 +65,7 @@ async function readOnce(
   signal: AbortSignal,
 ) {
   const answer = await askAbout(host, thread, key, "GET", query, signal);
-  return "kind" in answer ? answer : commandOutput.parse(await answer.json());
+  return "kind" in answer ? answer : commandIn(answer);
 }
 
 /** Shows the end of what a command wrote so far. Returns false once the run was lost. */
