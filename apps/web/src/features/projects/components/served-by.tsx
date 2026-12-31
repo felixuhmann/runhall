@@ -6,6 +6,7 @@ import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { ErrorText, Loading, SmallError } from "@/components/common/feedback";
 import { RowMenu } from "@/components/common/row-menu";
+import { SideSection } from "@/components/common/side-section";
 import {
   Command,
   CommandDialog,
@@ -25,8 +26,11 @@ import { useShell } from "@/hooks/use-shell";
 
 /** How many of its projects are completed. That does not complete the objective. */
 export const ObjectiveProgress = ({ objective: { progress } }: { objective: Objective }) => (
-  <section aria-label="Progress" className="mt-6 grid content-start gap-3 text-sm">
-    <h2 className="text-muted-foreground tabular-nums">Progress · {countProjects(progress)}</h2>
+  <SideSection
+    label="Progress"
+    title={<span className="tabular-nums">Progress · {countProjects(progress)}</span>}
+    className="gap-3"
+  >
     {progress.of > 0 ? (
       <ProjectProgress
         label="Whole objective"
@@ -34,7 +38,7 @@ export const ObjectiveProgress = ({ objective: { progress } }: { objective: Obje
         words={countProjects(progress)}
       />
     ) : null}
-  </section>
+  </SideSection>
 );
 
 /** The projects that serve an objective. A canceled one is listed, and not counted. */

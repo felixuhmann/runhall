@@ -2,6 +2,7 @@ import type { Deal } from "@company/shared";
 import { CircleUserRound, Plus, UserMinus } from "lucide-react";
 import { useState } from "react";
 import { SmallError } from "@/components/common/feedback";
+import { SideSection } from "@/components/common/side-section";
 import { Button } from "@/components/ui/button";
 import { CommandGroup, CommandItem, CommandSeparator } from "@/components/ui/command";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -20,8 +21,7 @@ export function DealContacts({ deal }: { deal: Deal }) {
   const set = (contactId: string, isOn: boolean) =>
     void send({ property: "contact", contactId, isOn });
   return (
-    <section aria-label="Contacts" className="mt-6 grid content-start gap-1 text-sm">
-      <h2 className="text-muted-foreground">Contacts</h2>
+    <SideSection label="Contacts">
       {contacts.length > 0 ? (
         <ul className="grid gap-1">
           {contacts.map((contact) => (
@@ -98,6 +98,6 @@ export function DealContacts({ deal }: { deal: Deal }) {
           }}
         />
       ) : null}
-    </section>
+    </SideSection>
   );
 }

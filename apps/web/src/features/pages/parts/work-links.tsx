@@ -7,6 +7,7 @@ import { Link } from "react-router";
 import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { SmallError } from "@/components/common/feedback";
+import { SideSection } from "@/components/common/side-section";
 import { TextDialog } from "@/components/common/text-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -53,8 +54,7 @@ export function WorkLinks({
   const addButton = useRef<HTMLButtonElement>(null);
   const [removing, setRemoving] = useState<WorkLink | null>(null);
   return (
-    <section aria-label="Links" className="mt-6 grid content-start gap-1 text-sm">
-      <h2 className="text-muted-foreground">Links</h2>
+    <SideSection label="Links">
       {links.length > 0 ? (
         <ul>
           {links.map((link) => (
@@ -141,7 +141,7 @@ export function WorkLinks({
           }}
         />
       ) : null}
-    </section>
+    </SideSection>
   );
 }
 

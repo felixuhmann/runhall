@@ -1,6 +1,7 @@
 import { formatValue } from "@company/shared";
 import type { Project } from "@company/shared";
 import { Link } from "react-router";
+import { SideSection } from "@/components/common/side-section";
 import { dealPath } from "@/features/deals/model/address";
 import { StateIcon } from "@/features/deals/parts/icons";
 import { useShell } from "@/hooks/use-shell";
@@ -9,8 +10,7 @@ import { useShell } from "@/hooks/use-shell";
 export function ProjectDeals({ project: { deals } }: { project: Project }) {
   const { workspace } = useShell();
   return deals.length === 0 ? null : (
-    <section aria-label="Deals" className="mt-6 grid content-start gap-1 text-sm">
-      <h2 className="text-muted-foreground">Deals</h2>
+    <SideSection label="Deals">
       <ul>
         {deals.map((deal) => (
           <li key={deal.id}>
@@ -28,6 +28,6 @@ export function ProjectDeals({ project: { deals } }: { project: Project }) {
           </li>
         ))}
       </ul>
-    </section>
+    </SideSection>
   );
 }

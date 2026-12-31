@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { PendingButton } from "@/components/common/buttons";
 import { SmallError } from "@/components/common/feedback";
+import { SideSection, SideTitle } from "@/components/common/side-section";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -53,13 +54,13 @@ export function Relations({ issue }: { issue: Issue }) {
   };
   const isDuplicate = issue.pointsTo.some(({ kind }) => kind === "duplicate");
   return (
-    <section aria-label="Relations" className="mt-6 grid content-start gap-4 text-sm">
+    <SideSection label="Relations" title={null} className="gap-4">
       {SIDES.map(({ side, icon }) => {
         const name = sideName[side];
         const others = othersAt(side);
         return others.length > 0 ? (
           <div key={side} className="grid grid-cols-1 gap-1">
-            <h2 className="text-muted-foreground">{name}</h2>
+            <SideTitle>{name}</SideTitle>
             <ul aria-label={name}>
               {others.map(({ id, number, title, status }) => {
                 const key = issueKey(workspace.issuePrefix, number);
@@ -148,6 +149,6 @@ export function Relations({ issue }: { issue: Issue }) {
           }}
         />
       ) : null}
-    </section>
+    </SideSection>
   );
 }

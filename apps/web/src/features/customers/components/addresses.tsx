@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { SmallError } from "@/components/common/feedback";
 import { RowMenu } from "@/components/common/row-menu";
+import { SideSection } from "@/components/common/side-section";
 import { TextDialog } from "@/components/common/text-dialog";
 import { Outside } from "@/components/common/text-property";
 import { Button } from "@/components/ui/button";
@@ -17,8 +18,7 @@ export function Addresses({ contact }: { contact: Contact }) {
   /** The address that is being changed, or null for a new one. */
   const [open, setOpen] = useState<{ from: string | null } | null>(null);
   return (
-    <section aria-label="Addresses" className="mt-6 grid content-start gap-1 text-sm">
-      <h2 className="text-muted-foreground">Email addresses</h2>
+    <SideSection label="Addresses" title="Email addresses">
       {emails.length > 0 ? (
         <ul>
           {emails.map((email) => (
@@ -101,6 +101,6 @@ export function Addresses({ contact }: { contact: Contact }) {
           }}
         />
       ) : null}
-    </section>
+    </SideSection>
   );
 }

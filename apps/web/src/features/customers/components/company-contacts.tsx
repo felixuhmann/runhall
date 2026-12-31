@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { SmallError } from "@/components/common/feedback";
+import { SideSection } from "@/components/common/side-section";
 import { Button } from "@/components/ui/button";
 import { companyQuery } from "@/features/customers/api/queries";
 import { useCompanyEdit } from "@/features/customers/hooks/use-customer-edit";
@@ -14,8 +15,7 @@ export function CompanyContacts({ company }: { company: Company }) {
   const { contacts, mainContact } = company;
   const { send, refusal } = useCompanyEdit(company);
   return (
-    <section aria-label="Contacts" className="mt-6 grid content-start gap-1 text-sm">
-      <h2 className="text-muted-foreground">Contacts</h2>
+    <SideSection label="Contacts">
       {contacts.length > 0 ? (
         <ul className="grid gap-1">
           {contacts.map((contact) => (
@@ -35,7 +35,7 @@ export function CompanyContacts({ company }: { company: Company }) {
       <div>
         <AddContact company={company} isQuiet />
       </div>
-    </section>
+    </SideSection>
   );
 }
 
@@ -79,16 +79,17 @@ export function MainContact({ company: { id, name } }: { company: CustomerName }
   const { data } = useQuery(companyQuery(workspace.id, id));
   const main = data?.contacts.find((contact) => contact.id === data.mainContact?.id);
   return main ? (
-    <section
-      aria-label={`Contacts of ${name}`}
-      className="mt-6 grid grid-cols-1 content-start gap-1 text-sm"
+    <SideSection
+      label={`Contacts of ${name}`}
+      title={
+        <span title={name} className="block truncate">
+          Contacts of {name}
+        </span>
+      }
     >
-      <h2 title={name} className="truncate text-muted-foreground">
-        Contacts of {name}
-      </h2>
       <ul>
         <ContactRow contact={main} isMain />
       </ul>
-    </section>
+    </SideSection>
   ) : null;
 }

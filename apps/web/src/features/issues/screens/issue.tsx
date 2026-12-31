@@ -14,6 +14,7 @@ import { LeaveGuard } from "@/components/common/leave-guard";
 import { LoadedScreen } from "@/components/common/loaded-screen";
 import { Neighbours } from "@/components/common/neighbours";
 import { Screen } from "@/components/common/screen";
+import { SideSection } from "@/components/common/side-section";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -240,14 +241,13 @@ function ContactsOfDeal({ dealId }: { dealId: string }) {
     dealQuery(workspace.id, dealId),
   );
   return contacts.length > 0 ? (
-    <section aria-label="Contacts of the deal" className="mt-6 grid content-start gap-1 text-sm">
-      <h2 className="text-muted-foreground">Contacts of the deal</h2>
+    <SideSection label="Contacts of the deal">
       <ul className="grid gap-1">
         {contacts.map((contact) => (
           <ContactRow key={contact.id} contact={contact} isMain={contact.id === mainContact?.id} />
         ))}
       </ul>
-    </section>
+    </SideSection>
   ) : null;
 }
 

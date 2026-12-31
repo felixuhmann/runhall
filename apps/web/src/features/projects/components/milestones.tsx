@@ -10,6 +10,7 @@ import { CancelButton, FormDialog } from "@/components/common/form-dialog";
 import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { RowMenu } from "@/components/common/row-menu";
+import { SideSection } from "@/components/common/side-section";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -43,11 +44,16 @@ export function ProjectMilestones({ project }: { project: Project }) {
   const [deleting, setDeleting] = useState<Open<MilestoneInput> | null>(null);
   const edit = useProjectEdit(project);
   return (
-    <section aria-label="Progress" className="mt-6 grid content-start gap-3 text-sm">
-      <h2 className="text-muted-foreground tabular-nums">
-        Progress · {countOf(progress, "issue")}
-        {milestones.of > 0 ? ` · ${countOf(milestones, "milestone")}` : null}
-      </h2>
+    <SideSection
+      label="Progress"
+      title={
+        <span className="tabular-nums">
+          Progress · {countOf(progress, "issue")}
+          {milestones.of > 0 ? ` · ${countOf(milestones, "milestone")}` : null}
+        </span>
+      }
+      className="gap-3"
+    >
       <ProjectProgress label="Whole project" progress={progress} />
       {milestoneDetails.length > 0 ? (
         <ul aria-label="Milestones" className="grid gap-3">
@@ -104,7 +110,7 @@ export function ProjectMilestones({ project }: { project: Project }) {
           }}
         />
       ) : null}
-    </section>
+    </SideSection>
   );
 }
 
