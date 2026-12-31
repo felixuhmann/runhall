@@ -691,7 +691,7 @@ it("distinguishes a changed definition, an outage and a stop before dispatch", a
   fixture.description = "different";
   expect.soft(await call(run)).toMatchObject({
     kind: "blocked",
-    why: "tool_changed",
+    why: "changed",
     text: expect.stringMatching(/changed/iu),
   });
   fixture.answer = "offline";

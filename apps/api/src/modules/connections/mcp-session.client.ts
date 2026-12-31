@@ -47,13 +47,8 @@ class Refused extends Error {
 /** Nothing was sent. `why` is for code, and `text` for the model and for people. */
 export interface Blocked {
   kind: "blocked";
-  why:
-    | "tool_changed"
-    | "account_changed"
-    | "invalid_input"
-    | "sign_in_failed"
-    | "unavailable"
-    | "stopped";
+  /** `changed` is the tool or its account. */
+  why: "changed" | "invalid_input" | "sign_in_failed" | "unavailable" | "stopped";
   text: string;
 }
 export const blocked = (why: Blocked["why"], text: string): Blocked => ({

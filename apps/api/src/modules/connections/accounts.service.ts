@@ -383,7 +383,7 @@ function notSent(error: unknown, signal: AbortSignal): Blocked {
     return blocked("sign_in_failed", "Not sent. Reconnect this account.");
   }
   if (isProblem(error) && error.code === "changed_elsewhere") {
-    return blocked("account_changed", "Not sent. The account or tool changed.");
+    return blocked("changed", "Not sent. The account or tool changed.");
   }
   return signal.aborted
     ? blocked("stopped", "Not sent. Stopped.")

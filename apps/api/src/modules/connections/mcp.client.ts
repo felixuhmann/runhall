@@ -200,7 +200,7 @@ export function callTool(
       const { client, signal, redact, afterSend } = context;
       const tool = tools.get(call.name);
       if (!tool || describe(tool).fingerprint !== call.fingerprint) {
-        return blocked("tool_changed", "Not sent. This tool changed or is no longer available.");
+        return blocked("changed", "Not sent. This tool changed or is no longer available.");
       }
       const invalid = invalidInput(schema.parse(tool.inputSchema), call.input);
       if (invalid) {
