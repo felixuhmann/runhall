@@ -755,6 +755,9 @@ beforeAll(async () => {
     await tx.threadRead.createMany({ data: { ...opened, readAt: new Date() } });
     await tx.routineRead.createMany({ data: readNews(juniper, routineId, jay) });
     await tx.routineWatch.createMany({ data: watch(juniper, routineId) });
+    await tx.routineWrite.createMany({
+      data: { workspaceId: juniper, identity: randomUUID(), isMade: true, at: new Date() },
+    });
     await tx.routineOwner.createMany({ data: { workspaceId: juniper, routineId, userId: jay } });
   });
   // Only the trigger adds one, and only while a routine waits for events.
