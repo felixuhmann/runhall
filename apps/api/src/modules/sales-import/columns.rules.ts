@@ -1,5 +1,15 @@
-import { fieldTarget, importProperties } from "@company/shared";
-import type { SalesField, SalesKind } from "@company/shared";
+import { fieldTarget, importProperties, newFieldTarget } from "@company/shared";
+import type { CsvTable, FieldType, SalesField, SalesKind } from "@company/shared";
+import {
+  amountReader,
+  cellsOf,
+  dayReader,
+  numberReader,
+  readLine,
+  typesFor,
+} from "./cells.rules.ts";
+import type { Read } from "./cells.rules.ts";
+import { byName, keyOf } from "./subjects.rules.ts";
 
 const plain = (text: string) =>
   text
@@ -103,4 +113,107 @@ export function guessTargets(
       ? null
       : target,
   );
+}
+
+type Properties = typeof importProperties;
+export type Property = { [Kind in SalesKind]: keyof Properties[Kind] }[SalesKind];
+
+/** A column of the file, with where it goes. It is left out without a property or a field. */
+export interface Column {
+  name: string;
+  /** Without empty ones. */
+  cells: Array<string>;
+  /** The types of a new field that every value fits. */
+  newFields: Array<FieldType>;
+  /** As chosen, or else as guessed. */
+  to: string | null;
+  property: Property | null;
+  field: SalesField | null;
+  /** Amounts in hundredths. Null when it goes to nothing that is a number. */
+  readNumber: Read<number> | null;
+  readDay: Read<string> | null;
+  /** What it says that cannot be used. */
+  ignored: Array<string>;
+}
+export const isMoney = ({ property }: Pick<Column, "property">) =>
+  property === "once" || property === "monthly";
+
+const isProperty = (kind: SalesKind, to: string): to is Property =>
+  Object.hasOwn(importProperties[kind], to);
+const newNameOf = (header: string) => (readLine(header) ?? "").slice(0, 40).trim();
+
+function newField(
+  { kind, name, type }: { kind: SalesKind; name: string; type: FieldType },
+  cells: Array<string>,
+  newId: () => string,
+): SalesField {
+  const written = byName(cells.map((cell) => ({ name: cell })));
+  const names = new Set(cells.map((cell) => written(cell)?.name ?? cell));
+  return {
+    id: newId(),
+    kind,
+    name,
+    type,
+    choices: type === "choice" ? [...names].map((it) => ({ id: newId(), name: it })) : [],
+  };
+}
+
+function numbersIn(
+  { cells, property, field }: Pick<Column, "cells" | "property" | "field">,
+  delimiter: string,
+): Read<number> | null {
+  if (isMoney({ property })) {
+    return amountReader(cells, delimiter);
+  }
+  return field?.type === "number" ? numberReader(cells, delimiter) : null;
+}
+
+/**
+ * Every column with where it goes, and the fields to make for them. Null when one goes to no
+ * property, field or fitting type of this kind.
+ */
+export function readColumns(
+  table: CsvTable,
+  { kind, columns: chosen }: { kind: SalesKind; columns: Array<string | null> | null },
+  fields: Array<SalesField>,
+  newId: () => string,
+): { columns: Array<Column>; made: Array<SalesField> } | null {
+  const { header, delimiter } = table;
+  const targets = chosen ?? guessTargets(kind, header, fields);
+  if (targets.length !== header.length) {
+    return null;
+  }
+  const own = fields.filter((it) => it.kind === kind);
+  const isTaken = byName(own);
+  const made: Array<SalesField> = [];
+  const columns: Array<Column> = [];
+  for (const [index, name] of header.entries()) {
+    const cells = cellsOf(table, index);
+    const newName = newNameOf(name);
+    const newFields = newName === "" || isTaken(newName) ? [] : typesFor(cells, delimiter);
+    const to = targets[index] ?? null;
+    const property = to !== null && isProperty(kind, to) ? to : null;
+    let field = own.find(({ id }) => fieldTarget(id) === to) ?? null;
+    if (to !== null && !property && !field) {
+      const type = newFields.find((it) => newFieldTarget(it) === to);
+      if (!type || made.some((it) => keyOf(it.name) === keyOf(newName))) {
+        return null;
+      }
+      field = newField({ kind, name: newName, type }, cells, newId);
+      made.push(field);
+    }
+    columns.push({
+      name,
+      cells,
+      newFields,
+      to,
+      property,
+      field,
+      readNumber: numbersIn({ cells, property, field }, delimiter),
+      readDay:
+        property === "closesOn" || field?.type === "date" ? dayReader(cells, delimiter) : null,
+      ignored: [],
+    });
+  }
+  return { columns, made };
 }

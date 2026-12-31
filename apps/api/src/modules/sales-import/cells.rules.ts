@@ -1,7 +1,8 @@
 import { day, emailAddress, oneLine, webUrl } from "@company/shared";
 import type { CsvTable, FieldType } from "@company/shared";
 
-type Read<Value> = (cell: string) => Value | null;
+/** Null for a cell that it cannot read. */
+export type Read<Value> = (cell: string) => Value | null;
 const parsed =
   <Value>(schema: { safeParse: (cell: unknown) => { data?: Value } }): Read<Value> =>
   (cell) =>

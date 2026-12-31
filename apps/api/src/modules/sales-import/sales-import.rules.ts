@@ -5,7 +5,6 @@ import {
   domainOfWebsite,
   formatMoney,
   formatNumber,
-  importProperties,
   nameOfDomain,
   relationship,
   relationshipName,
@@ -14,7 +13,6 @@ import {
 import type {
   CsvRow,
   CsvTable,
-  FieldType,
   FieldValue,
   ImportPreview,
   LeftOutReason,
@@ -23,20 +21,16 @@ import type {
   SalesKind,
 } from "@company/shared";
 import {
-  amountReader,
-  cellsOf,
-  dayReader,
   isDomain,
-  numberReader,
   partsOf,
   readEmail,
   readLine,
   readPhone,
   readUrl,
   readYesNo,
-  typesFor,
 } from "./cells.rules.ts";
-import { guessTargets } from "./columns.rules.ts";
+import { isMoney, readColumns } from "./columns.rules.ts";
+import type { Column } from "./columns.rules.ts";
 import { sayDay } from "./sales-import.text.ts";
 import {
   byName,
@@ -60,8 +54,8 @@ interface Draft {
   stage: string | null;
   company: string | null;
   companyWebsite: string | null;
-  contacts: Array<{ column: number; text: string }>;
-  sentBy: { column: number; text: string } | null;
+  contacts: Array<{ column: Column; text: string }>;
+  sentBy: { column: Column; text: string } | null;
   adds: Additions;
 }
 
@@ -82,47 +76,6 @@ const readRelationship = (cell: string): Relationship | null =>
   LEADS.has(keyOf(cell)) ? "prospect" : (relationshipNamed(cell)?.value ?? null);
 
 const addressIn = /[^\s<>(),;]+@[^\s<>(),;]+/gu;
-
-/** Where the columns go, or null when that is no property, field or fitting type of this kind. */
-function targetsOf(
-  { kind, columns }: { kind: SalesKind; columns: Array<string | null> },
-  table: CsvTable,
-  types: Array<Array<FieldType>>,
-  fields: Array<SalesField>,
-  newId: () => string,
-): { targets: Array<string | null>; made: Array<SalesField> } | null {
-  if (columns.length !== table.header.length) {
-    return null;
-  }
-  const made: Array<SalesField> = [];
-  const targets = columns.map((target, index) => {
-    if (target === null || target in importProperties[kind]) {
-      return target;
-    }
-    if (fields.some((it) => it.kind === kind && `field:${it.id}` === target)) {
-      return target;
-    }
-    const type = types[index]?.find((it) => `new:${it}` === target);
-    const name = newNameOf(table.header[index] ?? "");
-    if (!type || made.some((it) => keyOf(it.name) === keyOf(name))) {
-      return undefined;
-    }
-    const choices = byName(cellsOf(table, index).map((cell) => ({ name: cell })));
-    const names = new Set(cellsOf(table, index).map((cell) => choices(cell)?.name ?? cell));
-    const field = {
-      id: newId(),
-      kind,
-      name,
-      type,
-      choices: type === "choice" ? [...names].map((it) => ({ id: newId(), name: it })) : [],
-    };
-    made.push(field);
-    return `field:${field.id}`;
-  });
-  const known = targets.filter((target) => target !== undefined);
-  return known.length === targets.length ? { targets: known, made } : null;
-}
-const newNameOf = (header: string) => (readLine(header) ?? "").slice(0, 40).trim();
 
 const claim = <Key>(map: Map<Key, Subject>, key: Key, subject: Subject) => {
   if (!map.has(key)) {
@@ -213,6 +166,21 @@ const domainOf = ({ name, adds: { values } }: Draft) =>
     : name !== null && isDomain(name)
       ? domainOfWebsite(`https://${name}`)
       : null;
+const fieldValueOf = (column: Column, field: SalesField, cell: string): FieldValue | null => {
+  switch (field.type) {
+    case "text":
+      return readLine(cell);
+    case "number": {
+      const value = column.readNumber?.(cell) ?? null;
+      return value === null ? null : (valueIn(field).safeParse(value).data ?? null);
+    }
+    case "date":
+      return column.readDay?.(cell) ?? null;
+    case "choice":
+      return field.choices.find((it) => keyOf(it.name) === keyOf(cell))?.id ?? null;
+  }
+};
+
 /** What an import would do. Null when a column cannot go where it should. It writes nothing. */
 export function planImport(
   table: CsvTable,
@@ -221,69 +189,16 @@ export function planImport(
   newId: () => string,
 ): ImportPlan | null {
   const { kind } = choice;
-  const { header, rows, delimiter } = table;
-  const cells = header.map((_, index) => cellsOf(table, index));
-  const taken = new Set(
-    world.fields.filter((it) => it.kind === kind).map(({ name }) => keyOf(name)),
-  );
-  const types = header.map((name, index) => {
-    const newName = newNameOf(name);
-    return newName === "" || taken.has(keyOf(newName))
-      ? []
-      : typesFor(cells[index] ?? [], delimiter);
-  });
-  const columns = choice.columns ?? guessTargets(kind, header, world.fields);
-  const chosen = targetsOf({ kind, columns }, table, types, world.fields, newId);
-  if (!chosen) {
+  const read = readColumns(table, choice, world.fields, newId);
+  if (!read) {
     return null;
   }
-  const { targets, made } = chosen;
-  const fields = new Map([...world.fields, ...made].map((field) => [`field:${field.id}`, field]));
-
-  const ignored = new Map<number, { count: number; example: string }>();
-  const ignore = (column: number, example: string) => {
-    ignored.set(column, {
-      example,
-      ...ignored.get(column),
-      count: (ignored.get(column)?.count ?? 0) + 1,
-    });
-  };
-  const numbers = new Map(
-    targets.flatMap((target, index) =>
-      target === "once" || target === "monthly"
-        ? [[index, amountReader(cells[index] ?? [], delimiter)] as const]
-        : fields.get(target ?? "")?.type === "number"
-          ? [[index, numberReader(cells[index] ?? [], delimiter)] as const]
-          : [],
-    ),
-  );
-  const days = new Map(
-    targets.flatMap((target, index) =>
-      target === "closesOn" || fields.get(target ?? "")?.type === "date"
-        ? [[index, dayReader(cells[index] ?? [], delimiter)] as const]
-        : [],
-    ),
-  );
+  const { columns, made } = read;
   const labelNamed = byName(world.labels);
   const memberNamed = byName([
     ...world.members,
     ...world.members.map(({ id, email }) => ({ id, name: email })),
   ]);
-  const fieldValueOf = (column: number, field: SalesField, cell: string): FieldValue | null => {
-    switch (field.type) {
-      case "text":
-        return readLine(cell);
-      case "number": {
-        const value = numbers.get(column)?.(cell) ?? null;
-        return value === null ? null : (valueIn(field).safeParse(value).data ?? null);
-      }
-      case "date":
-        return days.get(column)?.(cell) ?? null;
-      case "choice":
-        return field.choices.find((it) => keyOf(it.name) === keyOf(cell))?.id ?? null;
-    }
-  };
-
   function draftOf(row: CsvRow): Draft {
     const draft: Draft = {
       row,
@@ -300,30 +215,33 @@ export function planImport(
     const { adds } = draft;
     const { values } = adds;
     const names: { first?: string; last?: string } = {};
-    targets.forEach((target, column) => {
-      const cell = row.cells[column] ?? "";
-      if (target === null || cell === "") {
+    columns.forEach((column, index) => {
+      const cell = row.cells[index] ?? "";
+      if (cell === "") {
         return;
       }
       /** The first column that says it counts. */
       const set = <Key extends keyof Values>(key: Key, value: Values[Key] | null) => {
         if (value === null || value === undefined) {
-          ignore(column, cell);
+          column.ignored.push(cell);
         } else {
           values[key] ??= value;
         }
       };
-      const field = fields.get(target);
+      const { field, property } = column;
       if (field) {
         const value = fieldValueOf(column, field, cell);
         if (value === null) {
-          ignore(column, cell);
+          column.ignored.push(cell);
         } else if (!adds.fields.has(field.id)) {
           adds.fields.set(field.id, value);
         }
         return;
       }
-      switch (target) {
+      if (!property) {
+        return;
+      }
+      switch (property) {
         case "name": {
           const name = readLine(cell);
           draft.isNameLong ||= name === null;
@@ -339,7 +257,7 @@ export function planImport(
         case "company": {
           const name = readLine(cell);
           if (name === null) {
-            ignore(column, cell);
+            column.ignored.push(cell);
           }
           draft.company ??= name;
           break;
@@ -347,24 +265,24 @@ export function planImport(
         case "companyWebsite": {
           const website = readUrl(cell);
           if (website === null) {
-            ignore(column, cell);
+            column.ignored.push(cell);
           }
           draft.companyWebsite ??= website;
           break;
         }
         case "website":
         case "link":
-          set(target, readUrl(cell));
+          set(property, readUrl(cell));
           break;
         case "about":
         case "role":
-          set(target, readLine(cell));
+          set(property, readLine(cell));
           break;
         case "phone":
-          set(target, readPhone(cell));
+          set(property, readPhone(cell));
           break;
         case "description":
-          set(target, cell.replaceAll(/\r\n?/gu, "\n").slice(0, 100_000));
+          set(property, cell.replaceAll(/\r\n?/gu, "\n").slice(0, 100_000));
           break;
         case "owner":
           set("ownerId", memberNamed(cell)?.id ?? null);
@@ -372,7 +290,7 @@ export function planImport(
         case "relationship": {
           const value = readRelationship(cell);
           if (value === null) {
-            ignore(column, cell);
+            column.ignored.push(cell);
           }
           draft.relationship ??= value;
           break;
@@ -383,7 +301,7 @@ export function planImport(
         case "doNotContact": {
           const value = readYesNo(cell);
           if (value === null) {
-            ignore(column, cell);
+            column.ignored.push(cell);
           } else if (value) {
             values.doNotContact = true;
           }
@@ -391,21 +309,21 @@ export function planImport(
         }
         case "once":
         case "monthly": {
-          const amount = numbers.get(column)?.(cell) ?? null;
+          const amount = column.readNumber?.(cell) ?? null;
           // Other tools write 0 for no value.
           if (amount !== 0) {
-            set(target, amount !== null && amount <= 100_000_000_000 ? amount : null);
+            set(property, amount !== null && amount <= 100_000_000_000 ? amount : null);
           }
           break;
         }
         case "closesOn":
-          set("closesOn", days.get(column)?.(cell) ?? null);
+          set("closesOn", column.readDay?.(cell) ?? null);
           break;
         case "email": {
           for (const part of partsOf(cell, /[;,\s]+/u)) {
             const address = readEmail(part);
             if (address === null) {
-              ignore(column, part);
+              column.ignored.push(part);
             } else {
               adds.emails.add(address);
             }
@@ -421,7 +339,7 @@ export function planImport(
             if (label) {
               adds.labelIds.add(label.id);
             } else {
-              ignore(column, part);
+              column.ignored.push(part);
             }
           }
           break;
@@ -447,7 +365,7 @@ export function planImport(
     return draft;
   }
 
-  const drafts = rows.map(draftOf);
+  const drafts = table.rows.map(draftOf);
   const book = companyBook(world.companies, newId);
   const outcomes = new Map<Draft, Subject | LeftOutReason>();
   const stageNamed = byName(world.stages);
@@ -623,14 +541,14 @@ export function planImport(
       contactNamed.set(key, [...(contactNamed.get(key) ?? []), contact]);
     }
     /** By the address, or by a name that means only one, first of all at the company. */
-    const contactIn = ({ column, text }: { column: number; text: string }, companyId: string) => {
+    const contactIn = ({ column, text }: { column: Column; text: string }, companyId: string) => {
       const same = contactNamed.get(keyOf(text)) ?? [];
       const [found, ...others] = same.some((it) => it.companyId === companyId)
         ? same.filter((it) => it.companyId === companyId)
         : same;
       const contact = addresses.get(keyOf(text)) ?? (others.length === 0 ? found : undefined);
       if (!contact || contact.isTrashed) {
-        ignore(column, text);
+        column.ignored.push(text);
         return null;
       }
       return contact.id;
@@ -714,19 +632,18 @@ export function planImport(
       unknownStages.set(keyOf(stage), { name, count: before + 1 });
     }
   }
-  const readAs = (index: number, example: string | null) => {
-    const amount = example === null ? null : (numbers.get(index)?.(example) ?? null);
-    const date = example === null ? null : (days.get(index)?.(example) ?? null);
-    const isMoney = targets[index] === "once" || targets[index] === "monthly";
+  const readAs = (column: Column, example: string | null) => {
+    const amount = example === null ? null : (column.readNumber?.(example) ?? null);
+    const date = example === null ? null : (column.readDay?.(example) ?? null);
     return amount !== null
-      ? isMoney
+      ? isMoney(column)
         ? formatMoney(amount, world.currency)
         : formatNumber(amount)
       : date && sayDay(date);
   };
   return {
     preview: {
-      rowCount: rows.length,
+      rowCount: table.rows.length,
       newCount: count.new,
       knownCount: count.known,
       repeatedCount: count.repeated,
@@ -734,14 +651,14 @@ export function planImport(
       filledCount: [...seen].filter((it) => !it.isNew && isFilled(it)).length,
       companyCount: newCompanies.length,
       usedCompanyCount: usedCompanies.size,
-      columns: header.map((name, index) => {
-        const example = cells[index]?.[0] ?? null;
+      columns: columns.map((column) => {
+        const example = column.cells[0] ?? null;
         return {
-          name,
+          name: column.name,
           example: example?.slice(0, 200) ?? null,
-          readAs: readAs(index, example),
-          to: columns[index] ?? null,
-          newFields: types[index] ?? [],
+          readAs: readAs(column, example),
+          to: column.to,
+          newFields: column.newFields,
         };
       }),
       leftOut: [...leftOut].map(([reason, numbersOfRows]) => ({
@@ -751,13 +668,11 @@ export function planImport(
       })),
       together: book.together(),
       stages: [...unknownStages.values()].map((it) => ({ ...it, to: stageOf(it.name) })),
-      ignored: [...ignored]
-        .toSorted(([one], [other]) => one - other)
-        .map(([column, it]) => ({
-          column: header[column] ?? "",
-          ...it,
-          example: it.example.slice(0, 200),
-        })),
+      ignored: columns.flatMap(({ name, ignored: [example, ...others] }) =>
+        example === undefined
+          ? []
+          : { column: name, count: others.length + 1, example: example.slice(0, 200) },
+      ),
     },
     subjects: [
       ...book.all.filter((it) => kind !== "company" && (it.isNew || isFilled(it))),
