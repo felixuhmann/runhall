@@ -213,7 +213,7 @@ export const lint: OxlintConfig = {
         "@tanstack/query/no-unfiltered-cache-subscribe": "error",
         "@tanstack/query/prefer-query-options": "error",
         "shadcn/no-raw-colors": ["error", { scanAllStrings: true }],
-        "shadcn/no-unknown-classes": ["error", { allow: ["page-text", "issue-text"] }],
+        "shadcn/no-unknown-classes": "error",
         "shadcn/require-static-classes": "error",
         "shadcn/no-inline-styles": [
           "error",
@@ -242,6 +242,14 @@ export const lint: OxlintConfig = {
         "shadcn/no-arbitrary-values": "error",
         "shadcn/no-restyle": ["error", { allow: ["layout", "truncate"] }],
       },
+    },
+    {
+      files: ["apps/web/src/**/*.tsx"],
+      excludeFiles: [
+        "apps/web/src/components/ui/**",
+        "apps/web/src/components/common/icon-button.tsx",
+      ],
+      rules: { "runhall/named-icon": "error" },
     },
     {
       // The frame, the chat and the editor have a look of their own. A folder stands here only when all

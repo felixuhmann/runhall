@@ -1,7 +1,7 @@
 import type { Database } from "@company/db";
 import { storable, storableText } from "../../platform/stored-json.ts";
 import type { DeviceRequest } from "./devices.repository.ts";
-import { readNews } from "./turns.schemas.ts";
+import { savedNews } from "./turns.schemas.ts";
 import type { SentDraft, SentPart } from "./turns.schemas.ts";
 
 /** What each connection still has of its turns, and the number of the last result that went down. */
@@ -90,7 +90,7 @@ export function deviceLookups(db: Database) {
         FROM turn_news(${JSON.stringify(held)}::jsonb)`;
       return rows.map(({ connection, turnId, kind, number, content }) => ({
         connection,
-        message: readNews({ type: kind, turnId, number, [kind]: content }),
+        message: savedNews.parse({ type: kind, turnId, number, [kind]: content }),
       }));
     },
 

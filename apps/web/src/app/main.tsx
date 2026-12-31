@@ -4,8 +4,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
 import { App } from "@/app/app";
+import { Hints } from "@/components/common/hint";
 import { Toaster } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { createClient } from "./query-client.ts";
 import "@/index.css";
 
@@ -21,9 +21,9 @@ const router = createBrowserRouter([
     element: (
       <NuqsAdapter>
         <QueryClientProvider client={client}>
-          <TooltipProvider>
+          <Hints>
             <App />
-          </TooltipProvider>
+          </Hints>
           {/* Below the bar, where the title and what can be done stand. */}
           <Toaster position="top-center" offset={{ top: 64 }} mobileOffset={{ top: 64 }} />
         </QueryClientProvider>

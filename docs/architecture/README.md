@@ -42,16 +42,17 @@ Every screen is built from [shadcn](https://ui.shadcn.com) components in their d
 - **The chat** in `features/chat` runs on [assistant-ui](https://www.assistant-ui.com), which handles scrolling, the composer, Stop and Copy. The conversation from our API stays the only record. `messagesOf` in `features/chat/model/messages.ts` turns it into messages.
 - **The page editor** in `features/editor` runs on [Tiptap](https://tiptap.dev) and is ported from [Scribe](https://github.com/felixuhmann/scribe). A page opens in it straight away and stays Markdown in the database. Blocks nobody touched keep their exact text. An [issue](README.md#issues) uses the same editor with fewer tools. Command or Control, Shift and P lists every command.
 
-| What a person needs    | Where it always is                                                                                                         |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Going somewhere        | The rail, the panel beside it and the threads, or Search with Command or Control and K                                     |
-| Where they are         | The bar at the top, left. A page shows the pages above it                                                                  |
-| The main action        | The bar at the top, right                                                                                                  |
-| What a list shows      | Below the bar: filters, grouping and order on the left, the layout on the right                                            |
-| What a team added      | [Fields of their own](README.md#fields-of-your-own) stand last in the properties and in the filter, up to three in a table |
-| Rarer actions          | A `…` menu beside the thing they act on. Destructive ones are red and ask first                                            |
-| Adding something small | A dialog, such as an invitation, an issue, a project, a company or a model connection. A page has a screen of its own      |
-| The result             | A toast at the top, away from Send. An error stays next to what caused it                                                  |
+| What a person needs    | Where it always is                                                                                                                 |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Going somewhere        | The rail, the panel beside it and the threads, or Search with Command or Control and K                                             |
+| Where they are         | The bar at the top, left. A page shows the pages above it                                                                          |
+| The main action        | The bar at the top, right                                                                                                          |
+| What a list shows      | Below the bar: filters, grouping and order on the left, the layout on the right                                                    |
+| What a team added      | [Fields of their own](README.md#fields-of-your-own) stand last in the properties and in the filter, up to three in a table         |
+| Rarer actions          | A `…` menu beside the thing they act on. Destructive ones are red and ask first                                                    |
+| Adding something small | A dialog, such as an invitation, an issue, a project, a company or a model connection. A page has a screen of its own              |
+| What an icon does      | A tooltip, under the pointer and with keyboard focus, with the keys that do the same. `IconButton` and `IconLink` ask for the name |
+| The result             | A toast at the top, away from Send. An error stays next to what caused it                                                          |
 
 `Screen` in `apps/web/src/components/common/screen.tsx` draws the bar and the content column. The same folder has the other parts that several screens share, such as `CreateForm` for a new thing, `SearchPicker` and `SearchDialog` for choosing from a list, `FilterMenu` and `ActiveFilters`, `NameCell`, `GroupHeader` and `ListCard` for lists, and `TrashList`. Look there before you build one.
 
@@ -498,7 +499,7 @@ flowchart LR
   E --> F
 ```
 
-**The preview and the import are one plan.** `modules/sales-import/sales-import.rules.ts` works out from the file, the columns and what is there which rows are new, known or left out, and why. The preview shows that plan. The import works it out again with the workspace to itself, so a contact that somebody added meanwhile is a known one. The card of an agent is asked again when its numbers are no longer right. The browser chooses the ID of the import, so a repeated request finds it done. A row whose stage is none of ours is left out until someone chooses one for it, also when its deal is known. `modules/sales-import/cells.rules.ts` guesses where a column goes from its name, in English and German and as HubSpot and Pipedrive write them.
+**The preview and the import are one plan.** `modules/sales-import/sales-import.rules.ts` works out from the file, the columns and what is there which rows are new, known or left out, and why. The preview shows that plan. The import works it out again with the workspace to itself, so a contact that somebody added meanwhile is a known one. The card of an agent is asked again when its numbers are no longer right. The browser chooses the ID of the import, so a repeated request finds it done. A row whose stage is none of ours is left out until someone chooses one for it, also when its deal is known. `modules/sales-import/columns.rules.ts` guesses where a column goes from its name, in English and German and as HubSpot and Pipedrive write them.
 
 **Known ones get only what they lack.** A contact is known by any of its addresses, a company by its domain or else its name, and a deal by its name and company. So the same file twice changes nothing. Nobody gets news, and the activity of each record has one line that says it was imported.
 

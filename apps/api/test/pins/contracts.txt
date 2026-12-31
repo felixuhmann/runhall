@@ -140,7 +140,7 @@
 /api/workspaces/:workspaceId/model-choices GET in b1cd4929e2550e57 out 63281a1da81c6373
 /api/workspaces/:workspaceId/models GET in b1cd4929e2550e57 out 4f23501f3ab99b8c
 /api/workspaces/:workspaceId/models/:connectionId DELETE in b1cd4929e2550e57 out b1cd4929e2550e57
-/api/workspaces/:workspaceId/models/:connectionId PUT in 458b6119c6080a0f out cb7f5d36ad62ea21
+/api/workspaces/:workspaceId/models/:connectionId PUT in 145280447df88ba8 out cb7f5d36ad62ea21
 /api/workspaces/:workspaceId/models/:connectionId/budget PUT in 7222444a4d164299 out f21e8f52897f16bc
 /api/workspaces/:workspaceId/models/:connectionId/models POST in 6dbc262568ef21d0 out cb7f5d36ad62ea21
 /api/workspaces/:workspaceId/models/:connectionId/models/remove POST in 6dbc262568ef21d0 out b1cd4929e2550e57

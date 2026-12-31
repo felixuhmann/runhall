@@ -4,7 +4,7 @@
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/jetbrains-mono";
 @import "./typeset.css";
-@import "./page-text.css";
+@import "./content.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -64,6 +64,8 @@
   --color-inserted: var(--inserted);
   --color-line-added: var(--line-added);
   --color-line-removed: var(--line-removed);
+  --color-found: var(--found);
+  --color-found-current: var(--found-current);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -119,6 +121,13 @@
   --inserted: var(--color-emerald-500);
   --line-added: var(--color-green-500);
   --line-removed: var(--color-red-500);
+  --found: oklch(0.92 0.16 96 / 0.7);
+  --found-current: oklch(0.82 0.17 65);
+  --code-keyword: oklch(0.5 0.2 302);
+  --code-text: oklch(0.48 0.13 152);
+  --code-number: oklch(0.52 0.16 40);
+  --code-title: oklch(0.5 0.16 254);
+  --code-type: oklch(0.48 0.1 200);
 }
 
 .dark {
@@ -162,6 +171,13 @@
   --completing: var(--color-emerald-400);
   --suggested: var(--color-emerald-400);
   --suggested-foreground: var(--color-emerald-100);
+  --found: oklch(0.62 0.18 90 / 0.45);
+  --found-current: oklch(0.65 0.2 55 / 0.8);
+  --code-keyword: oklch(0.78 0.16 302);
+  --code-text: oklch(0.78 0.14 152);
+  --code-number: oklch(0.78 0.14 60);
+  --code-title: oklch(0.78 0.14 254);
+  --code-type: oklch(0.78 0.1 200);
 }
 
 @layer base {

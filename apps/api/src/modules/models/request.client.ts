@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { PickedModel, ThreadModel, Lookup, Reply } from "@company/shared";
-import type { LanguageModel, ModelMessage, ToolSet } from "ai";
+import type { LanguageModel, ModelMessage, TextStreamPart, ToolSet } from "ai";
 import { APICallError, isStepCount, streamText } from "ai";
 import { isPermanentGuardedFetchError } from "guarded-fetch";
 import { z } from "zod";
@@ -95,6 +95,59 @@ function failureOf(error: unknown): Outcome {
     : { kind: "failed", isCutOff: !isRequest };
 }
 
+/** What a reply has so far. */
+interface Heard {
+  at: number;
+  text: string;
+  /** Characters of it, thinking and calls included. */
+  size: number;
+  lookups: Map<string, Lookup | null>;
+}
+
+/** Reads the reply to its end. Gives why it failed, or null when the endpoint finished it. */
+async function hear(
+  parts: AsyncIterable<TextStreamPart<ToolSet>>,
+  heard: Heard,
+  failed: (error?: unknown) => Outcome,
+): Promise<Outcome | null> {
+  let toolFailure: { error: unknown } | null = null;
+  try {
+    for await (const part of parts) {
+      heard.at = Date.now();
+      if (part.type === "text-delta" || part.type === "reasoning-delta") {
+        heard.size += part.text.length;
+      } else if (part.type === "tool-input-delta") {
+        heard.size += part.delta.length;
+      }
+      if (heard.size > REPLY_LIMIT) {
+        return { kind: "failed", isCutOff: true };
+      }
+      if (part.type === "text-delta") {
+        heard.text += part.text;
+      } else if (part.type === "tool-call") {
+        heard.lookups.set(part.toolCallId, lookupOf(part));
+      } else if (part.type === "tool-result") {
+        heard.lookups.set(part.toolCallId, lookupOf(part, part.output));
+      } else if (part.type === "tool-error" && !part.dynamic) {
+        // The SDK marks calls the model got wrong as dynamic and tells the model about them.
+        toolFailure = { error: part.error };
+        break;
+      } else if (part.type === "error") {
+        return failed(part.error);
+      } else if (part.type === "abort") {
+        return failed();
+      }
+    }
+  } catch (error) {
+    // The SDK throws, instead of sending an error part, when the connection drops during an answer.
+    return failed(error);
+  }
+  if (toolFailure) {
+    throw toolFailure.error;
+  }
+  return null;
+}
+
 export async function requestModel<Picked extends ThreadModel>({
   ask,
   instructions,
@@ -106,10 +159,7 @@ export async function requestModel<Picked extends ThreadModel>({
 }: Request<Picked>): Promise<Outcome<Picked>> {
   const end = new AbortController();
   const startedAt = Date.now();
-  let heardAt = startedAt;
-  let text = "";
-  let size = 0;
-  const lookups = new Map<string, Lookup | null>();
+  const heard: Heard = { at: startedAt, text: "", size: 0, lookups: new Map() };
 
   async function read(): Promise<Outcome<Picked>> {
     const reply = streamText({
@@ -123,48 +173,17 @@ export async function requestModel<Picked extends ThreadModel>({
       // By default the SDK prints errors, which hold the request.
       onError: () => undefined,
     });
-    /** The SDK reports an abort in several ways. One that nobody asked for means silence. */
-    const fail = (error?: unknown): Outcome => {
+    const failure = await hear(reply.stream, heard, (error) => {
+      // The SDK reports an abort in several ways. One that nobody asked for means silence.
       if (signal.aborted) {
         return { kind: "cancelled" };
       }
       return end.signal.aborted ? { kind: "retry", after: 0 } : failureOf(error);
-    };
-    let toolFailure: { error: unknown } | null = null;
-    try {
-      for await (const part of reply.stream) {
-        heardAt = Date.now();
-        if (part.type === "text-delta" || part.type === "reasoning-delta") {
-          size += part.text.length;
-        } else if (part.type === "tool-input-delta") {
-          size += part.delta.length;
-        }
-        if (size > REPLY_LIMIT) {
-          return { kind: "failed", isCutOff: true };
-        }
-        if (part.type === "text-delta") {
-          text += part.text;
-        } else if (part.type === "tool-call") {
-          lookups.set(part.toolCallId, lookupOf(part));
-        } else if (part.type === "tool-result") {
-          lookups.set(part.toolCallId, lookupOf(part, part.output));
-        } else if (part.type === "tool-error" && !part.dynamic) {
-          // The SDK marks calls the model got wrong as dynamic and tells the model about them.
-          toolFailure = { error: part.error };
-          break;
-        } else if (part.type === "error") {
-          return fail(part.error);
-        } else if (part.type === "abort") {
-          return fail();
-        }
-      }
-    } catch (error) {
-      // The SDK throws, instead of sending an error part, when the connection drops during an answer.
-      return fail(error);
+    });
+    if (failure) {
+      return failure;
     }
-    if (toolFailure) {
-      throw toolFailure.error;
-    }
+    const { text } = heard;
     const { usage, toolCalls, finishReason, rawFinishReason } = await reply.finalStep;
     const spent = {
       ...ask.picked,
@@ -193,7 +212,10 @@ export async function requestModel<Picked extends ThreadModel>({
   }
 
   const report = () =>
-    onProgress({ text, lookups: [...lookups.values()].filter((it) => it !== null) });
+    onProgress({
+      text: heard.text,
+      lookups: [...heard.lookups.values()].filter((it) => it !== null),
+    });
 
   async function watch() {
     for (;;) {
@@ -202,7 +224,7 @@ export async function requestModel<Picked extends ThreadModel>({
         return;
       }
       // The SDK's own limits start only once an endpoint has begun to answer.
-      if (Date.now() - heardAt > ask.silence) {
+      if (Date.now() - heard.at > ask.silence) {
         end.abort();
       }
       await report();

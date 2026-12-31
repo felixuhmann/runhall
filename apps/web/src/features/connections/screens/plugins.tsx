@@ -9,9 +9,9 @@ import { toast } from "sonner";
 import { LinkButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { EmptyState, Loaded } from "@/components/common/feedback";
+import { IconButton } from "@/components/common/icon-button";
 import { Screen } from "@/components/common/screen";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import {
   Card,
   CardAction,
@@ -204,16 +204,15 @@ function RemovePlugin({ plugin }: { plugin: Plugin }) {
   ].filter(({ items }) => items.length > 0);
   return (
     <>
-      <Button
-        variant="ghost"
+      <IconButton
         size="icon"
-        aria-label={"Remove " + name}
+        label={"Remove " + name}
         onClick={() => {
           setIsAsking(true);
         }}
       >
         <Trash2 aria-hidden />
-      </Button>
+      </IconButton>
       <Confirm
         // Other parts make it another question, which begins with Cancel again.
         key={parts.join()}

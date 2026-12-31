@@ -5,12 +5,12 @@ import { TriangleAlert, Wallet } from "lucide-react";
 import { parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
 import { useState } from "react";
 import { Loaded, Loading } from "@/components/common/feedback";
+import { IconButton } from "@/components/common/icon-button";
 import { UnknownScreen } from "@/components/common/loaded-screen";
 import { Screen } from "@/components/common/screen";
 import { TableSection } from "@/components/common/table-section";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";
 import {
   Select,
@@ -213,16 +213,14 @@ function SetBudget({ member }: { member: { userId: string; name: string } }) {
   const [isOpen, setIsOpen] = useState(false);
   return (
     <>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={`Set budget of ${member.name}`}
+      <IconButton
+        label={`Set budget of ${member.name}`}
         onClick={() => {
           setIsOpen(true);
         }}
       >
         <Wallet aria-hidden />
-      </Button>
+      </IconButton>
       <PersonBudgetDialog isOpen={isOpen} onOpenChange={setIsOpen} member={member} />
     </>
   );

@@ -99,7 +99,6 @@ export function DealsScreen() {
   const create = (
     <Button
       size="sm"
-      aria-keyshortcuts="c"
       onClick={() => {
         add();
       }}
@@ -128,7 +127,7 @@ export function DealsScreen() {
             count={deals.length}
             table={() => dealsTable(deals, fields)}
           />
-          <Hint label="New deal" shortcut="C">
+          <Hint label="New deal" shortcut="c">
             {create}
           </Hint>
         </>

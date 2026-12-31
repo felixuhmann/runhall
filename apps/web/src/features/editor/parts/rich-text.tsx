@@ -6,6 +6,7 @@ import { Command as CommandIcon, Sparkles } from "lucide-react";
 import { useEffect, useEffectEvent, useRef } from "react";
 import type { Ref } from "react";
 import { createPortal } from "react-dom";
+import { Hint } from "@/components/common/hint";
 import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
 import { Completion } from "@/features/editor/model/completion";
@@ -23,7 +24,6 @@ import type { Panel, Session } from "./commands.ts";
 import { BlockHandle } from "./drag.tsx";
 import { FindBar } from "./find.tsx";
 import { ImageDialog } from "./image-dialog.tsx";
-import { keyText } from "./keys.tsx";
 import { LinkCard } from "./link-card.tsx";
 import { LinkDialog } from "./link-dialog.tsx";
 import { OutlinePanel } from "./outline-panel.tsx";
@@ -71,7 +71,14 @@ export function RichText({
   const { create } = useNewPage(workspace.id);
   const toolbar = useRef<HTMLDivElement>(null);
 
-  const { editor, openLink, openLinkAtCaret } = useTextEditor({ ref, start, extensions, onEdit });
+  const { editor, openLink, openLinkAtCaret } = useTextEditor({
+    ref,
+    start,
+    extensions,
+    // Blocks can be dropped in the space beside the text too, straight below their handle.
+    className: "min-h-[30vh] pb-16 xl:-mt-4 xl:-ml-16 xl:pt-4 xl:pl-16",
+    onEdit,
+  });
   const addPage = () => {
     create(pageId, (id) => {
       editor
@@ -161,18 +168,19 @@ export function RichText({
             <div ref={toolbar} className="grid grid-cols-1 empty:hidden">
               {view.isToolbarOpen ? (
                 <Toolbar session={session}>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="size-7 shrink-0 p-0 text-muted-foreground"
-                    aria-label="Editor commands"
-                    title={`Editor commands (${keyText("Mod-Shift-p")})`}
-                    onClick={() => {
-                      open("commands");
-                    }}
-                  >
-                    <CommandIcon aria-hidden />
-                  </Button>
+                  <Hint label="Editor commands" shortcut="Mod-Shift-p">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="size-7 shrink-0 p-0 text-muted-foreground"
+                      aria-label="Editor commands"
+                      onClick={() => {
+                        open("commands");
+                      }}
+                    >
+                      <CommandIcon aria-hidden />
+                    </Button>
+                  </Hint>
                 </Toolbar>
               ) : null}
               {panel === "find" ? <FindBar {...shared} /> : null}
@@ -180,7 +188,7 @@ export function RichText({
             tools,
           )
         : null}
-      <div data-writing className="page-text relative min-w-0">
+      <div data-writing className="relative min-w-0">
         <EditorContent editor={editor} />
         <SelectionMenu
           session={session}

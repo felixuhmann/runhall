@@ -1,6 +1,6 @@
 import { MoreHorizontal } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
-import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/common/icon-button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,9 +18,7 @@ export function RowMenu({
 } & Pick<ComponentProps<typeof DropdownMenuContent>, "finalFocus">) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        render={<Button variant="ghost" size="icon-sm" aria-label={`Actions for ${name}`} />}
-      >
+      <DropdownMenuTrigger render={<IconButton label={`Actions for ${name}`} />}>
         <MoreHorizontal aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-56" finalFocus={finalFocus}>

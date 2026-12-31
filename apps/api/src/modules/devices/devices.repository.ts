@@ -1,7 +1,7 @@
 import type { Transaction } from "@company/db";
+import { deviceHarnesses } from "@company/shared";
+import type { DeviceHarness } from "@company/shared";
 import { storable } from "../../platform/stored-json.ts";
-import { readHarnesses } from "./turns.schemas.ts";
-import type { Harnesses } from "./turns.schemas.ts";
 
 export interface DeviceRequest {
   id: string;
@@ -34,7 +34,7 @@ export function deviceRecords(tx: Transaction, workspaceId: string) {
         "connection" IS NOT NULL AND is_recent("seen_at") AS "isOnline",
         "connection" IS NOT NULL AND is_recent("seen_at") AND is_recent("asked_at") AS "isReading"
       FROM "device" WHERE "workspace_id" = ${workspaceId}::uuid ORDER BY "created_at", "id"`;
-    return rows.map((row) => ({ ...row, harnesses: readHarnesses(row.harnesses) }));
+    return rows.map((row) => ({ ...row, harnesses: deviceHarnesses.parse(row.harnesses) }));
   };
 
   return {
@@ -61,7 +61,7 @@ export function deviceRecords(tx: Transaction, workspaceId: string) {
      * What the computer offers from now on. Changes nothing and returns false when a newer connection
      * counts.
      */
-    report: async (id: string, connection: string, harnesses: Harnesses) => {
+    report: async (id: string, connection: string, harnesses: Array<DeviceHarness>) => {
       const offered = storable({ harnesses });
       const count = await tx.$executeRaw`
         UPDATE "device" SET "harnesses" = ${JSON.stringify(offered)}::jsonb->'harnesses',

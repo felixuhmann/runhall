@@ -2,6 +2,7 @@ import { createContext, Fragment, use } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Heading } from "@/components/common/heading";
+import { Hint } from "@/components/common/hint";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -52,7 +53,9 @@ export function Screen({
   return (
     <>
       <header className="flex h-14 shrink-0 items-center gap-2 px-4">
-        <SidebarTrigger className="-ml-1" />
+        <Hint label="Toggle Sidebar">
+          <SidebarTrigger className="-ml-1" />
+        </Hint>
         <Separator
           orientation="vertical"
           className="mr-2 data-vertical:h-4 data-vertical:self-auto"

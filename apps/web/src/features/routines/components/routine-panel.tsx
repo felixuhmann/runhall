@@ -4,8 +4,9 @@ import { Clock, Maximize2, Pencil, Play, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
-import { LinkButton, PendingButton } from "@/components/common/buttons";
+import { PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loaded } from "@/components/common/feedback";
+import { IconButton, IconLink } from "@/components/common/icon-button";
 import { PanelEdge } from "@/components/common/panel-edge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -159,19 +160,15 @@ function OpenRoutine({ routineId, ...opened }: Opened & { routineId: string }) {
           {(isGone ? undefined : query.data?.name) ?? "Routine"}
         </h2>
         {isGone ? null : (
-          <LinkButton
+          <IconLink
             icon={Maximize2}
-            size="icon-sm"
-            variant="ghost"
-            title="Open its page"
+            label="Open its page"
             to={routinePath(workspace.id, routineId)}
-          >
-            <span className="sr-only">Open its page</span>
-          </LinkButton>
+          />
         )}
-        <Button size="icon-sm" variant="ghost" aria-label="Close routine" onClick={opened.close}>
+        <IconButton label="Close routine" onClick={opened.close}>
           <X aria-hidden />
-        </Button>
+        </IconButton>
       </div>
       {isGone ? (
         <MissingRoutine id={routineId} />

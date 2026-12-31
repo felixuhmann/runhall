@@ -2,7 +2,16 @@ import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page, Route } from "@playwright/test";
 import { api } from "../packages/shared/src/index.ts";
-import { callApi, choose, confirm, heading, pickModel, test, workspaceIn } from "./person.ts";
+import {
+  callApi,
+  choose,
+  confirm,
+  heading,
+  messageBox,
+  pickModel,
+  test,
+  workspaceIn,
+} from "./person.ts";
 
 const link = (page: Page, name: string) =>
   page.getByRole("main").getByRole("link", { name, exact: true });
@@ -47,7 +56,7 @@ const steps = (page: Page) => page.getByRole("list", { name: "Steps" });
 const answer = (page: Page) => page.getByRole("region", { name: "Answer" }).last();
 
 async function say(page: Page, message: string) {
-  await page.getByLabel("Message").fill(message);
+  await messageBox(page).fill(message);
   await button(page, "Send").click();
 }
 
@@ -356,7 +365,7 @@ test("a note that was cleared elsewhere is not shown again while it loads", asyn
   await page.goto(`${workspace}/agents/${target.agentId}/note`);
   await expect(note(page)).toHaveValue("Quokka");
   await link(page, "Finance desk").click();
-  await expect(page.getByLabel("Message")).toBeVisible();
+  await expect(messageBox(page)).toBeVisible();
   await changeNote(page, target, "");
   const held = new Promise<Route>((resolve) => {
     void page.route("**/agents/*/note", resolve, { times: 1 });

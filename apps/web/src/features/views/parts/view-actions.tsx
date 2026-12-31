@@ -15,6 +15,7 @@ import { PendingButton } from "@/components/common/buttons";
 import { Words } from "@/components/common/choose";
 import { Confirm } from "@/components/common/confirm";
 import { ErrorText } from "@/components/common/feedback";
+import { IconButton } from "@/components/common/icon-button";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -76,9 +77,7 @@ function SavedViewActions({
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger
-          render={<Button variant="ghost" size="icon-sm" aria-label="View actions" />}
-        >
+        <DropdownMenuTrigger render={<IconButton label="View actions" />}>
           <MoreHorizontal aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent className="min-w-48">

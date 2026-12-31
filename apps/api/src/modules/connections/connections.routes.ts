@@ -6,13 +6,8 @@ import { defineHandler } from "../../app/handler.ts";
 import { setAgentTools } from "../agents/change.service.ts";
 import { changeAccount } from "./accounts.service.ts";
 import { callbackPath } from "./connections.rules.ts";
-import {
-  addServer,
-  beginSignIn,
-  finishSignIn,
-  listServers,
-  removeServer,
-} from "./connections.service.ts";
+import { addServer, listServers, removeServer } from "./connections.service.ts";
+import { beginSignIn, finishSignIn } from "./sign-in.service.ts";
 
 const { toolServers } = api;
 
