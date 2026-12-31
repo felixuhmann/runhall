@@ -19,7 +19,7 @@ import type { Person, Target } from "./harness.ts";
 
 // Set up by asking an agent, as a person does. The model does what the question tells it.
 
-export const runtime = createRuntime(options);
+const runtime = createRuntime(options);
 afterAll(() => Promise.all([runtime.database.close(), runtime.modelFetch.close()]));
 
 export interface ToolCall {

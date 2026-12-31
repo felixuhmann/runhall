@@ -1,14 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { enterScope } from "@company/db";
 import type { Transaction } from "@company/db";
 import { endpoints, todayIn } from "@company/shared";
 import type { CreateDealInput, EventStart, Routine } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
-import { workspaceRecords } from "../src/database/records.ts";
 import {
   addComment,
   addIssue,
-  db,
   holdAnswer,
   outcome,
   problem,
@@ -39,7 +36,6 @@ import {
   question,
   remove,
   routineOf,
-  runtime,
   save,
   tell,
   troubleOf,
@@ -962,18 +958,19 @@ describe.concurrent("a routine that waits for an event", () => {
       }
     });
     await at.addContact(at.jay, "Ren");
-    // A run of the agent writes into another thread, as holdBoth does for it.
-    const scope = { workspaceId, agentId: at.agentId, privateTo: at.jay.id };
+    // As `holdBoth` does it for a run that writes into another thread.
     let looked: Promise<void> | undefined;
-    await db.$transaction(async (tx) => {
-      await enterScope(tx, scope);
-      const { runs } = workspaceRecords(tx, scope, runtime.database.queue);
-      await runs.hold(low);
+    await unrestricted(async (tx) => {
+      const hold = (id: string) =>
+        tx.$queryRaw`
+          SELECT 1 FROM "run" WHERE "conversation_id" = ${id}::uuid
+          ORDER BY "created_at" LIMIT 1 FOR UPDATE`;
+      await hold(low);
       looked = look();
       await untilBlocked(tx);
       // Sooner than the database would end one of the two and let the worker try again.
       await tx.$executeRaw`SET LOCAL lock_timeout = '500ms'`;
-      await runs.holdBoth(low, high);
+      await hold(high);
     });
     await looked;
     for (const id of ids) {
