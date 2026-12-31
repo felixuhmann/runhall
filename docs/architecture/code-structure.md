@@ -126,7 +126,7 @@ apps/web/src/
 
 ## Shared
 
-`packages/shared` has one file for each area with its contract, and the few rules that both sides need. Repositories may import it, which they cannot today. That is why types from it get a second name in `domain`.
+`packages/shared` has a folder for each area with its contracts, its `endpoints.ts`, and the few rules that both sides need. What all areas use is next to them, such as `primitives.ts` and `names.ts`. Repositories may import it, which they cannot today. That is why types from it get a second name in `domain`.
 
 New packages are `diff` for the comparison of lines in the web app and `jose` for the ID token in the runner. The runner also gets Hono.
 
@@ -243,7 +243,7 @@ Moves and changes are separate commits. A move commit holds only what a script w
 | 3    | Files move to their new folders, and the zones with them. Then the formatter sorts                           | Done  |
 | 4    | Dead code goes, the lint rules from "After the move, before files are split" come, with their findings fixed | Begun |
 | 5    | Runner: layers, masking in one place, then ChatGPT, Codex and Claude                                         | Begun |
-| 6    | The contract for each area, and the routes for each area                                                     | Open  |
+| 6    | The contract for each area, and the routes for each area                                                     | Begun |
 | 7    | API: one file for each agent tool, pure rules out of services, Zod out of services, clients of their own     | Begun |
 | 8    | Web app: queries and changes to `api`, then screens and components are split and load when they are opened   | Open  |
 | 9    | CSS: three files and the building blocks                                                                     | Open  |
@@ -251,5 +251,7 @@ Moves and changes are separate commits. A move commit holds only what a script w
 | 11   | AGENTS.md and these documents describe only the new structure                                                | Open  |
 
 **Step 4.** Dead code is gone, and `pnpm run verify` fails when new comes in, also for what our own packages export. In a pull request, a function that is new or got harder to read gets a note at its line from a cognitive complexity of 25. The lint rules are still open.
+
+**Step 6.** Each area has its schemas and its `endpoints.ts`, and `packages/shared/src/endpoints.ts` puts them together. The new form of an endpoint and the routes for each area are still open.
 
 **Step 7.** The list of all agent tools is in `app/agent-tools.ts`, and `app/create-runtime.ts` gives it to the runtime. The runtime and `platform` know no area. Tools that read get `inRecords` and open no transaction of their own. What only one area uses is in that area. The larger files of tools are still to be split.
