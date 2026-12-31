@@ -143,7 +143,7 @@ async function addFieldValues({ tx, workspaceId }: Into, subjects: Array<Subject
     JOIN "sales_field" f ON f."workspace_id" = ${workspaceId}::uuid AND f."id" = t."fieldId"`;
 }
 
-/** The event of each, the import, and what it did to each. */
+/** The import comes after the events, because every later one is a change since. */
 async function addHistory(
   { tx, workspaceId }: Into,
   { id: actorId, runId }: Signer,
@@ -178,10 +178,7 @@ async function addHistory(
     SELECT ${workspaceId}::uuid, ${id}::uuid, "companyId", "contactId", "dealId", "isNew", "filled" FROM ${rows}`;
 }
 
-/**
- * Writes everything of a file at once. Each gets one event and no news. The import comes after
- * the events, because every later one is a change since. Needs the workspace alone.
- */
+/** Writes everything of a file at once. Each gets one event and no news. Needs the workspace alone. */
 export async function saveImport(
   into: Into,
   by: Signer,

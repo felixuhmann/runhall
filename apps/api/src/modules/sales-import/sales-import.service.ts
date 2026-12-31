@@ -5,7 +5,6 @@ import {
   IMPORT_ROW_LIMIT,
   IMPORT_SIZE_LIMIT,
   can,
-  currency,
   readCsv,
 } from "@company/shared";
 import type {
@@ -68,9 +67,8 @@ async function worldOf(
   records: WorkspaceRecords,
   kind: ImportChoice["kind"],
 ): Promise<ImportWorld> {
-  const workspace = await records.workspaces.find();
   return {
-    currency: currency.parse(workspace?.currency),
+    currency: await records.workspaces.currency(),
     members: (await records.members.list()).map(({ userId, user }) => ({ id: userId, ...user })),
     labels: await records.labels.all(),
     stages: await records.stages.all(),

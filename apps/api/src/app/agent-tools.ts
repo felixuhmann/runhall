@@ -23,7 +23,7 @@ import { routineTools } from "../modules/routines/tools/save-routine.ts";
 import { peopleTools } from "../modules/runs/tools/ask-person.ts";
 import { logActivity } from "../modules/sales-activity/tools/log-activity.ts";
 import { changeSalesSettings } from "../modules/sales-fields/tools/change-sales-settings.ts";
-import { salesImportTools } from "../modules/sales-import/tools/import-customers.ts";
+import { importCustomers } from "../modules/sales-import/tools/import-customers.ts";
 import { skillTools } from "../modules/skills/tools/load-skill.ts";
 import { flagTools } from "../modules/threads/tools/flag-result.ts";
 import { threadTools } from "../modules/threads/tools/message-thread.ts";
@@ -73,7 +73,7 @@ export const toolFamilies: Array<Family> = [
       ...trashTools,
       change_sales_settings: changeSalesSettings,
       merge_customers: mergeCustomers,
-      ...salesImportTools,
+      import_customers: importCustomers,
     },
   },
 ];
