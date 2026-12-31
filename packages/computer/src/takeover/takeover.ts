@@ -111,7 +111,7 @@ export const startRecording = (id: string, owner: RecordingOwner) =>
     // Before it begins, so that its address comes before everything that someone does.
     const page = await findFirstPage(owner.thread);
     // Nothing is recorded yet, so this drops what was typed before.
-    await flushFields();
+    await flushFields(2000);
     if (beginRecording(id, owner) && page) {
       recordAddress(page);
     }
@@ -133,7 +133,8 @@ async function finishRecording() {
   if (runningRecording() !== null) {
     let page: string | null = null;
     try {
-      await flushFields();
+      // Longer, because a password that a busy page has not reported yet cannot be hidden.
+      await flushFields(5000);
       page = await readVisiblePage();
     } finally {
       endRecording(page);

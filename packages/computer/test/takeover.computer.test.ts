@@ -620,6 +620,45 @@ describe.concurrent("recording", () => {
     expect(await recordingIn(computer)).toBeNull();
   });
 
+  test("a password that was corrected in its field is not in it", async ({ createComputer }) => {
+    const { computer, places } = await withPage(await createComputer(), "/tries");
+    const mira = await computer.connect("mira");
+    await computer.takeOver("mira", "a");
+    await computer.call("PUT", "/recordings/one?person=mira&thread=a");
+    await fill(computer, mira, "/tries", places, { word: "swordfish" });
+    await mira.click(place(places, "go"));
+    await pageGot(computer, "/tries/swordfish go You tried swordfish");
+    await mira.click(place(places, "word"));
+    await pageGot(computer, "/tries/swordfish word swordfish");
+    for (const _ of "swordfish") {
+      await mira.pressKey(KEYS.backspace);
+    }
+    await pageGot(computer, "/tries/swordfish word ");
+    await mira.write("marlin");
+    await pageGot(computer, "/tries/swordfish word marlin");
+    const kept = await actionsOf(await stopRecording(computer, "one"));
+    expect(kept.actions.at(-1)?.url).toBe(SITE + "/tries/(hidden)");
+    expect(kept.page).toContain("You tried (hidden)");
+    expect(JSON.stringify(kept)).not.toMatch(/swordfish|marlin/u);
+  });
+
+  test("a password that a busy page reports late is not in it", async ({ createComputer }) => {
+    const { computer, places } = await withPage(await createComputer(), "/tries");
+    const mira = await computer.connect("mira");
+    await computer.takeOver("mira", "a");
+    await computer.call("PUT", "/recordings/one?person=mira&thread=a");
+    await fill(computer, mira, "/tries", places, { reference: "swordfish" });
+    await mira.pressKey(KEYS.escape);
+    await pageGot(computer, "Escape");
+    await mira.click(place(places, "word"));
+    await mira.write("swordfish");
+    const kept = await actionsOf(await stopRecording(computer, "one"));
+    expect(kept.actions.map(({ kind }) => kind)).toEqual(["navigate", "type", "press", "type"]);
+    expect(JSON.stringify(kept)).not.toContain("swordfish");
+    // The page has the password by now, and only the recording leaves it out.
+    await pageGot(computer, "/tries word swordfish");
+  });
+
   test("it leaves out what was typed before it began, and a second stop does not end the next one", async ({
     createComputer,
   }) => {

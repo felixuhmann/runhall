@@ -24,15 +24,28 @@ export const secretWords = new RegExp(
 
 const report = z.object({ field: z.string(), password: z.string() });
 
-/** What was typed into each password field since the browser started, in memory only. */
-const passwords = new Map<string, string>();
+/** What is in each password field, in memory only, and whether it is more than was there before. */
+const fields = new Map<string, { password: string; isMore: boolean }>();
+/** All of them since the browser started, also those that someone replaced after a wrong attempt. */
+const replaced = new Set<string>();
 
 /** Takes what the script in a page reports with each change of a password field. */
 export function rememberPassword(reported: unknown) {
   const { data } = report.safeParse(reported);
-  if (data) {
-    passwords.set(data.field, data.password.toWellFormed());
+  if (!data) {
+    return;
   }
+  const password = data.password.toWellFormed();
+  const before = fields.get(data.field);
+  // Leaving a field reports it once more.
+  if (before?.password === password) {
+    return;
+  }
+  // Not each part of one that is typed or deleted key by key, because a part can be an ordinary word.
+  if (before?.isMore && !password.startsWith(before.password)) {
+    replaced.add(before.password);
+  }
+  fields.set(data.field, { password, isMore: !before?.password.startsWith(password) });
 }
 
 const literally = (text: string) => text.replaceAll(/[\\^$.*+?()[\]{}|/]/gu, String.raw`\$&`);
@@ -57,7 +70,8 @@ export function hideWords(text: string, words: Iterable<string>) {
 }
 
 /** A form can put a password into an address, and a page can repeat it. */
-export const hidePasswords = (text: string) => hideWords(text, passwords.values());
+export const hidePasswords = (text: string) =>
+  hideWords(text, [...replaced, ...[...fields.values()].map(({ password }) => password)]);
 
 /** The check digit that every card number has. */
 function isCard(number: string) {

@@ -42,8 +42,10 @@ export function recordAddress(page: Page) {
 }
 
 /** Collects what is still in the fields, and what the pages have reported so far. */
-export async function flushFields() {
+export async function flushFields(milliseconds: number) {
   const open = await within(startBrowser(), null);
   const frames = open?.context.pages().flatMap((page) => page.frames()) ?? [];
-  await Promise.all(frames.map((frame) => within(frame.evaluate(flushFieldsOf, ID), null)));
+  await Promise.all(
+    frames.map((frame) => within(frame.evaluate(flushFieldsOf, ID), null, milliseconds)),
+  );
 }

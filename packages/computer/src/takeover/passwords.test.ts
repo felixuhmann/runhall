@@ -1,7 +1,26 @@
 import { expect, test } from "vite-plus/test";
 import { hidePasswords, rememberPassword, secretWords } from "./passwords.ts";
 
-test("a password is hidden in every form it takes, and only as it was last typed", () => {
+test("a password that someone replaced stays hidden, but not the parts that they typed or deleted", () => {
+  // Leaving the field reports the same one again.
+  const typed = [
+    "sword",
+    "swordfish",
+    "swordfish",
+    "swordfis",
+    "swordf",
+    "swordfight",
+    "s",
+    "marlin",
+  ];
+  for (const password of typed) {
+    rememberPassword({ field: "replaced", password });
+  }
+  expect(hidePasswords("swordfish swordfight marlin")).toBe("(hidden) (hidden) (hidden)");
+  expect(hidePasswords("sword swordf swordfis")).toBe("sword swordf swordfis");
+});
+
+test("a password is hidden in every form it takes, and not while it is typed", () => {
   for (const password of ["hunt", 'hunter 2&"ü']) {
     rememberPassword({ field: "a", password });
   }

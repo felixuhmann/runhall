@@ -104,6 +104,18 @@ test("a secret is hidden in what came before it, in names, in card numbers and o
   expect(JSON.stringify(kept)).not.toMatch(/hunter|swordfish|482|771204/u);
 });
 
+test("a secret that is reported after the end is hidden in what is read later", () => {
+  beginRecording("after", owner);
+  record("https://example.test/in/swordfish-after", { kind: "navigate" });
+  endRecording("- text: Hello swordfish-after");
+  rememberPassword({ field: "after", password: "swordfish-after" });
+  expect(readRecording("after")).toEqual({
+    state: "ended",
+    actions: [{ kind: "navigate", url: "https://example.test/in/(hidden)" }],
+    page: "- text: Hello (hidden)",
+  });
+});
+
 /** What is kept of a value that someone types into a field, and of the same value on the last page. */
 function typed(name: string, value: string, isShort = false) {
   beginRecording("typed", owner);

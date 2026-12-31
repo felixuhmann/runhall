@@ -110,6 +110,16 @@ const pages = {
       navigator.sendBeacon('/got', event.key);
       const until = Date.now() + (event.key === 'Escape' ? 5000 : 400);
       while (Date.now() < until) {}"><button>Send</button></form>`),
+  "/tries": () =>
+    page(`<p><label>Reference <input id="reference" autofocus onkeydown="
+      if (event.key === 'Escape') {
+        navigator.sendBeacon('/got', event.key);
+        const until = Date.now() + 5000;
+        while (Date.now() < until) {}
+      }"></label></p>
+      <p><label>Word <input id="word" type="password"></label>
+      <button id="go" onclick="history.pushState(null, '', '/tries/' + word.value);
+        this.textContent = 'You tried ' + word.value">Go</button></p>`),
   // The new tab runs in the same process, so this page is busy whenever that one is.
   "/opens-busy": () =>
     page(`<button id="open" autofocus onclick="window.open('/busy')">Open</button>`),

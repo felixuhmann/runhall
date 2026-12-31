@@ -58,18 +58,10 @@ export function beginRecording(id: string, { person, thread }: RecordingOwner) {
   return true;
 }
 
-/**
- * Looks through everything once more, because a password can have been typed into another field, or
- * have been on a page, before it was typed into its own.
- */
 export function endRecording(page: string | null) {
   if (recording) {
-    const { codes } = recording;
     recording.endedAt = Date.now();
-    recording.actions = recording.actions.map((action) =>
-      cut({ ...action, url: hide(action.url, codes) }, false, codes),
-    );
-    recording.page = page && withoutSecretLines(page, codes).slice(0, PAGE_LENGTH);
+    recording.page = page;
   }
 }
 
@@ -101,12 +93,22 @@ export function currentRecording(): ComputerStatus["recording"] {
   return { id, person, thread, state: stateOf(recording), milliseconds, actions: actions.length };
 }
 
+/**
+ * Looks through everything once more, because a password can have been typed into another field, or
+ * have been on a page, before it was typed into its own. A slow page can report it after the end.
+ */
 export function readRecording(id: string): Recording {
   if (recording?.id !== id) {
     throw new Problem("not_found", "There is no recording with this ID.");
   }
-  const { actions, page } = recording;
-  return { state: stateOf(recording), actions, page };
+  const { actions, page, codes } = recording;
+  return {
+    state: stateOf(recording),
+    actions: actions.map((action) =>
+      cut({ ...action, url: hide(action.url, codes) }, false, codes),
+    ),
+    page: page && withoutSecretLines(page, codes).slice(0, PAGE_LENGTH),
+  };
 }
 
 /** What a page says about a field. `isShort` is one for few digits without another known purpose. */
