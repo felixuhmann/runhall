@@ -243,6 +243,10 @@
         "patterns": ["apps/api/src/app/runtime.ts"]
       },
       {
+        "name": "runtime-creation",
+        "patterns": ["apps/api/src/app/create-runtime.ts"]
+      },
+      {
         "name": "app",
         "patterns": ["apps/api/src/app/*.ts"]
       },
@@ -453,6 +457,7 @@
         "from": "app",
         "allow": [
           "app",
+          "runtime-creation",
           "runtime",
           "routes",
           "jobs",
@@ -467,6 +472,22 @@
           "platform",
           "shared",
           "computer"
+        ]
+      },
+      // The only one that opens the database.
+      {
+        "from": "runtime-creation",
+        "allow": [
+          "app",
+          "runtime",
+          "tool-kernel",
+          "database",
+          "runtime-services",
+          "company-services",
+          "clients",
+          "pure",
+          "platform",
+          "shared"
         ]
       },
       {
@@ -671,6 +692,7 @@
           "tool-kernel",
           "database-services",
           "runtime",
+          "runtime-creation",
           "app",
           "platform"
         ]

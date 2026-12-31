@@ -87,7 +87,7 @@ const readable = (
   };
 };
 
-export type RunStatus = Prisma.RunModel["status"];
+type RunStatus = Prisma.RunModel["status"];
 
 /** What people add to a thread, which wakes it for everyone. An agent can write the same. */
 const WAKING = new Set<RunEvent["kind"]>(["question", "message", "note", "continued", "company"]);

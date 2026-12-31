@@ -234,4 +234,4 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
 }
 
 /** Tasks of one request across all workers. */
-export const TASKS_AT_ONCE = 5;
+const TASKS_AT_ONCE = 5;

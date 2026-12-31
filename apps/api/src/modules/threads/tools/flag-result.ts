@@ -2,7 +2,7 @@ import { z } from "zod";
 import { routineOf, works } from "../../tools/tool.ts";
 
 /** Characters of the line that an agent puts into the inbox. */
-export const FLAG_LENGTH = 140;
+const FLAG_LENGTH = 140;
 
 export const flagTools = {
   flag_result: works({
