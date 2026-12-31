@@ -3,6 +3,7 @@ import type { ListedRoutine, Routine } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { canRun } from "@/features/routines/model/routines";
 import { threadsKey } from "@/features/threads/api/queries";
+import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
 import { useChange } from "@/lib/api/use-change";
@@ -43,20 +44,24 @@ export function useStop(routineId: string) {
 
 export function useStart(routineId: string) {
   const target = useTarget(routineId);
-  return useRoutineChange(target.workspaceId, () =>
-    call(api.routines.start, { param: target, json: { runId: crypto.randomUUID() } }),
+  return useOneAtATime(
+    useRoutineChange(target.workspaceId, () =>
+      call(api.routines.start, { param: target, json: { runId: crypto.randomUUID() } }),
+    ),
   );
 }
 
 /** Runs it now, and switches one on again that was paused. */
 export function useRetry(routine: ListedRoutine) {
   const target = useTarget(routine.id);
-  return useRoutineChange(target.workspaceId, async () => {
-    if (routine.state === "paused" && canRun(routine)) {
-      await call(api.routines.change, { param: target, json: { change: "resume" } });
-    }
-    return call(api.routines.start, { param: target, json: { runId: crypto.randomUUID() } });
-  });
+  return useOneAtATime(
+    useRoutineChange(target.workspaceId, async () => {
+      if (routine.state === "paused" && canRun(routine)) {
+        await call(api.routines.change, { param: target, json: { change: "resume" } });
+      }
+      return call(api.routines.start, { param: target, json: { runId: crypto.randomUUID() } });
+    }),
+  );
 }
 
 export function useTrash(routineId: string) {
