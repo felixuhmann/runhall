@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { ErrorText } from "@/components/common/feedback";
+import { IconButton } from "@/components/common/icon-button";
 import { Button } from "@/components/ui/button";
 import { useChangeAccount, useRemoveServer } from "@/features/connections/api/mutations";
 import { useShell } from "@/hooks/use-shell";
@@ -18,14 +19,9 @@ export function RemoveServer({ server }: { server: McpServer }) {
   const remove = useRemoveServer(workspace.id, server.id);
   return (
     <>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={"Remove " + server.name}
-        onClick={() => setOpen(true)}
-      >
+      <IconButton size="icon" label={"Remove " + server.name} onClick={() => setOpen(true)}>
         <Trash2 />
-      </Button>
+      </IconButton>
       <Confirm
         title={"Remove " + server.name + "?"}
         body={

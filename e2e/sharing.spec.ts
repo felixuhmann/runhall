@@ -7,6 +7,7 @@ import {
   choose,
   holdAnswer,
   loseAnswer,
+  messageBox,
   newMark,
   pickModel,
   test,
@@ -38,7 +39,7 @@ async function agents(page: Page, workspace: string) {
 }
 
 async function ask(page: Page, question: string) {
-  await page.getByLabel("Message").fill(question);
+  await messageBox(page).fill(question);
   await page.getByRole("button", { name: "Send" }).click();
 }
 

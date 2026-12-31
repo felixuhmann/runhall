@@ -3,7 +3,7 @@ import type { Issue } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, CircleSlash, GitBranch } from "lucide-react";
 import { useState } from "react";
-import { LinkButton } from "@/components/common/buttons";
+import { IconLink } from "@/components/common/icon-button";
 import { pickerTrigger } from "@/components/common/picker";
 import type { PickerProps } from "@/components/common/picker";
 import { SearchBox, SearchDialog, SearchOption } from "@/components/common/search-list";
@@ -135,15 +135,11 @@ export function ParentPicker({
         )}
       </Button>
       {parent ? (
-        <LinkButton
+        <IconLink
           icon={ArrowUpRight}
-          variant="ghost"
-          size="icon-sm"
-          title={`Open ${key}`}
+          label={`Open ${key}`}
           to={issuePath(workspace.id, parent.number, address)}
-        >
-          <span className="sr-only">Open {key}</span>
-        </LinkButton>
+        />
       ) : null}
       {open ? (
         <IssuePicker

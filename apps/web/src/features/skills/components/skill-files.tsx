@@ -15,6 +15,8 @@ import type { LucideIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ErrorText, Loaded } from "@/components/common/feedback";
+import { Hint } from "@/components/common/hint";
+import { IconButton } from "@/components/common/icon-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -87,15 +89,17 @@ export function OfferedFiles({
       files={files}
       actions={(path) =>
         linkTo ? (
-          <a
-            href={linkTo(path)}
-            target="_blank"
-            rel="noreferrer"
-            aria-label={`Read ${path} on GitHub`}
-            className="rounded-sm p-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            <ExternalLink aria-hidden className="size-4" />
-          </a>
+          <Hint label={`Read ${path} on GitHub`}>
+            <a
+              href={linkTo(path)}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={`Read ${path} on GitHub`}
+              className="rounded-sm p-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              <ExternalLink aria-hidden className="size-4" />
+            </a>
+          </Hint>
         ) : null
       }
     />
@@ -116,17 +120,15 @@ export function SavedFiles({ version }: { version: Version }) {
       <FileList
         files={version.files}
         actions={(path) => (
-          <Button
+          <IconButton
             type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`Read ${path}`}
+            label={`Read ${path}`}
             onClick={() => {
               setOpen(path);
             }}
           >
             <Eye aria-hidden />
-          </Button>
+          </IconButton>
         )}
       />
       <FileDialog
@@ -315,11 +317,9 @@ export function FilesField({
           files={files.map(factsOf)}
           actions={(name) => (
             <>
-              <Button
+              <IconButton
                 type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Edit ${name}`}
+                label={`Edit ${name}`}
                 onClick={() => {
                   setOpen({
                     path: name,
@@ -328,18 +328,16 @@ export function FilesField({
                 }}
               >
                 <Pencil aria-hidden />
-              </Button>
-              <Button
+              </IconButton>
+              <IconButton
                 type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Remove ${name}`}
+                label={`Remove ${name}`}
                 onClick={() => {
                   onChange(files.filter((file) => file.path !== name));
                 }}
               >
                 <X aria-hidden />
-              </Button>
+              </IconButton>
             </>
           )}
         />

@@ -6,10 +6,10 @@ import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { Boundary } from "@/components/common/boundary";
 import { Confirm } from "@/components/common/confirm";
+import { IconButton } from "@/components/common/icon-button";
 import { Screen } from "@/components/common/screen";
 import { Shown } from "@/components/common/shown";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -156,9 +156,7 @@ function PageMenu({
         onOpen(isOpen ? "menu" : null);
       }}
     >
-      <DropdownMenuTrigger
-        render={<Button variant="ghost" size="icon-sm" aria-label="More actions" />}
-      >
+      <DropdownMenuTrigger render={<IconButton label="More actions" />}>
         <MoreHorizontal aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-56">

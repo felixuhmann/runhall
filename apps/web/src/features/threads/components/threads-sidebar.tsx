@@ -4,8 +4,8 @@ import { Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router";
+import { IconButton, IconLink } from "@/components/common/icon-button";
 import { PanelEdge } from "@/components/common/panel-edge";
-import { buttonVariants } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -119,20 +119,13 @@ export function ThreadsSpace({ children }: { children: ReactNode }) {
 export function NewMessage({ agentId }: { agentId: string | null }) {
   const { workspace } = useShell();
   const { data: agents = [] } = useQuery(agentsQuery(workspace.id));
-  const look = buttonVariants({ variant: "ghost", size: "icon-sm" });
   if (agentId) {
-    return (
-      <Link to={agentPath(workspace.id, agentId)} title="New message" className={look}>
-        <Plus aria-hidden />
-        <span className="sr-only">New message</span>
-      </Link>
-    );
+    return <IconLink label="New message" icon={Plus} to={agentPath(workspace.id, agentId)} />;
   }
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger title="New message" render={<button type="button" className={look} />}>
+      <DropdownMenuTrigger render={<IconButton label="New message" />}>
         <Plus aria-hidden />
-        <span className="sr-only">New message</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto max-w-72 min-w-48">
         <DropdownMenuGroup>

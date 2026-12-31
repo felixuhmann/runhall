@@ -28,7 +28,6 @@ export function SelectionBar({
           <Button
             variant="outline"
             size="sm"
-            aria-keyshortcuts={shortcut.toLowerCase()}
             onClick={() => {
               ask(what, issues);
             }}
@@ -48,8 +47,8 @@ export function SelectionBar({
         <Trash2 aria-hidden data-icon="inline-start" />
         <span className="max-sm:sr-only">Move to Trash</span>
       </Button>
-      <Hint label="Clear the selection" shortcut="Esc">
-        <Button variant="ghost" size="sm" aria-keyshortcuts="Escape" onClick={onClear}>
+      <Hint label="Clear the selection" shortcut="Escape">
+        <Button variant="ghost" size="sm" onClick={onClear}>
           <X aria-hidden data-icon="inline-start" />
           <span className="max-sm:sr-only">Clear</span>
         </Button>

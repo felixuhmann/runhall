@@ -76,6 +76,12 @@ const Callout = Node.create({
   },
 });
 
+/** What the editor shows as written stands on a ground of its own. */
+const asWritten = "rounded-sm bg-muted px-[0.4em] py-[0.1em] text-[0.9em]";
+const asWrittenBlock =
+  // Tiptap takes the line breaks out of what nobody can edit.
+  "mt-(--typeset-flow) rounded-lg border border-dashed px-[1em] py-[0.75em] font-mono text-[0.85em] whitespace-pre-wrap! text-muted-foreground";
+
 /** Shown as its words. Loading an image would tell its host who reads the page. */
 const Image = Node.create({
   name: "image",
@@ -102,7 +108,12 @@ const Image = Node.create({
     const { src = "", alt = "" } = attributesOf(node);
     return [
       "a",
-      { "data-image": src, "data-alt": alt, ...(isOutside(src) && { href: src }) },
+      {
+        "data-image": src,
+        "data-alt": alt,
+        class: asWritten,
+        ...(isOutside(src) && { href: src }),
+      },
       `Image: ${alt || src}`,
     ];
   },
@@ -186,7 +197,11 @@ const written = (name: string, tag: "div" | "span") =>
         getAttrs: (element) => ({ text: element.textContent }),
       },
     ],
-    renderHTML: ({ node }) => [tag, { "data-written": "" }, attributesOf(node).text ?? ""],
+    renderHTML: ({ node }) => [
+      tag,
+      { "data-written": "", class: tag === "span" ? asWritten : asWrittenBlock },
+      attributesOf(node).text ?? "",
+    ],
     renderText: ({ node }) => attributesOf(node).text ?? "",
   });
 

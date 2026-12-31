@@ -2,7 +2,7 @@ import type { SalesKind } from "@company/shared";
 import { Download, MoreHorizontal, Upload } from "lucide-react";
 import { Link } from "react-router";
 import { LinkButton } from "@/components/common/buttons";
-import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/common/icon-button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -41,9 +41,7 @@ export function ListMenu({
   const today = useToday();
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        render={<Button variant="ghost" size="icon-sm" aria-label="More actions" />}
-      >
+      <DropdownMenuTrigger render={<IconButton label="More actions" />}>
         <MoreHorizontal aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-56">

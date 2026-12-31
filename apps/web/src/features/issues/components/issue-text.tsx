@@ -17,7 +17,6 @@ import type { TextHandle } from "@/features/editor/parts/text-editor";
 import { TitleBox } from "@/features/editor/parts/title-box";
 import type { Caret, DraftHandle } from "@/features/editor/parts/use-draft";
 import { useTitleAndText } from "@/features/editor/parts/use-title-and-text";
-import "@/editor.css";
 
 export function IssueText({
   ref,
@@ -84,6 +83,7 @@ function FormattedText({
     ref,
     start,
     extensions: NO_EXTENSIONS,
+    className: "min-h-24",
     onEdit,
   });
   const session: TextSession = { editor, open: setPanel };
@@ -105,7 +105,7 @@ function FormattedText({
       {/* It only listens to the keys of the text in it. */}
       <div
         data-writing
-        className="page-text issue-text relative min-w-0"
+        className="relative min-w-0"
         onKeyDownCapture={(event) => {
           if (editor.view.hasFocus() && keys(editor.view, event.nativeEvent)) {
             event.preventDefault();

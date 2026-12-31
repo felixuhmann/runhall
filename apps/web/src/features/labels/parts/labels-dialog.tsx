@@ -6,8 +6,8 @@ import { useState } from "react";
 import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { SmallError } from "@/components/common/feedback";
+import { IconButton } from "@/components/common/icon-button";
 import { TextField } from "@/components/common/text-field";
-import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -137,17 +137,14 @@ function EditedLabel({ label: { id, name } }: { label: Label }) {
             }
           }}
         />
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={`Delete ${name}`}
-          title={`Delete ${name}`}
+        <IconButton
+          label={`Delete ${name}`}
           onClick={() => {
             setIsDeleting(true);
           }}
         >
           <Trash2 aria-hidden />
-        </Button>
+        </IconButton>
       </div>
       <SmallError>{problem}</SmallError>
       <Confirm

@@ -3,8 +3,8 @@ import type { Issue } from "@company/shared";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { ErrorText } from "@/components/common/feedback";
+import { IconButton } from "@/components/common/icon-button";
 import { ListCard } from "@/components/common/list-card";
-import { Button } from "@/components/ui/button";
 import { IssueLine } from "@/features/issues/components/issue-line";
 import { NewIssueDialog } from "@/features/issues/components/new-issue-dialog";
 import { RestoreIssue } from "@/features/issues/components/restore-issue";
@@ -43,19 +43,16 @@ export function SubIssues({
               {done} of {of} done
             </span>
           ) : null}
-          <Button
-            variant="ghost"
-            size={isSplit ? "icon-sm" : "sm"}
+          <IconButton
+            label={ADD}
+            isWide={!isSplit}
             className={isSplit ? "ml-auto" : "-ml-2.5"}
-            aria-label={ADD}
-            title={ADD}
             onClick={() => {
               setIsAdding(true);
             }}
           >
             <Plus aria-hidden />
-            {isSplit ? null : ADD}
-          </Button>
+          </IconButton>
         </>
       }
     >

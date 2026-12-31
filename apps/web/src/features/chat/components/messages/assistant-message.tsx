@@ -9,6 +9,7 @@ import { isUnderWay } from "@company/shared";
 import { Check, CirclePause, Copy, Laptop, Play, RotateCcw } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { IconButton } from "@/components/common/icon-button";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { SentFiles } from "@/features/chat/components/files";
@@ -163,14 +164,14 @@ function Ending({
       >
         {hasText ? (
           <ActionBarPrimitive.Copy asChild>
-            <Button variant="ghost" size="icon-sm" aria-label="Copy the answer">
+            <IconButton label="Copy the answer">
               <AuiIf condition={({ message }) => message.isCopied}>
                 <Check aria-hidden />
               </AuiIf>
               <AuiIf condition={({ message }) => !message.isCopied}>
                 <Copy aria-hidden />
               </AuiIf>
-            </Button>
+            </IconButton>
           </ActionBarPrimitive.Copy>
         ) : null}
         {used ? <span className={hasText ? "" : "pl-1.5"}>{used}</span> : null}

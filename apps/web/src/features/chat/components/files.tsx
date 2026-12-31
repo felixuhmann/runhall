@@ -1,6 +1,6 @@
 import type { ThreadFile } from "@company/shared";
 import { CircleAlert, Download, File, RotateCcw, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/common/icon-button";
 import { Spinner } from "@/components/ui/spinner";
 import { fileAddress } from "@/features/chat/api/queries";
 import type { Upload, Uploads } from "@/features/chat/hooks/use-uploads";
@@ -35,29 +35,27 @@ export function ChosenFiles({ uploads: { files, remove, retry } }: { uploads: Up
             </span>
           </span>
           {file.state === "failed" ? (
-            <Button
+            <IconButton
               type="button"
-              variant="ghost"
               size="icon-xs"
-              aria-label={`Upload ${file.name} again`}
+              label={`Upload ${file.name} again`}
               onClick={() => {
                 retry(file.id);
               }}
             >
               <RotateCcw aria-hidden />
-            </Button>
+            </IconButton>
           ) : null}
-          <Button
+          <IconButton
             type="button"
-            variant="ghost"
             size="icon-xs"
-            aria-label={`Remove ${file.name}`}
+            label={`Remove ${file.name}`}
             onClick={() => {
               remove(file.id);
             }}
           >
             <X aria-hidden />
-          </Button>
+          </IconButton>
         </li>
       ))}
     </ul>

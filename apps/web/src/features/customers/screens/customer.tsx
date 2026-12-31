@@ -10,6 +10,7 @@ import { Confirm } from "@/components/common/confirm";
 import { CopyLink } from "@/components/common/copy-link";
 import { DetailLayout } from "@/components/common/detail-layout";
 import { EmptyState, Loaded } from "@/components/common/feedback";
+import { IconButton } from "@/components/common/icon-button";
 import { ListBody } from "@/components/common/list-body";
 import { Screen } from "@/components/common/screen";
 import { ScreenTabs } from "@/components/common/screen-tabs";
@@ -314,9 +315,7 @@ function Actions({ kind, customer }: Named) {
     <>
       <CopyLink path={customerPath(workspace.id, { kind, id })} />
       <DropdownMenu>
-        <DropdownMenuTrigger
-          render={<Button variant="ghost" size="icon-sm" aria-label="More actions" />}
-        >
+        <DropdownMenuTrigger render={<IconButton label="More actions" />}>
           <MoreHorizontal aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-56">

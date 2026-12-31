@@ -17,8 +17,8 @@ import { Bot, Box, Building2, Calendar, Plus, Tag } from "lucide-react";
 import type { ReactNode } from "react";
 import { Board, BoardColumn } from "@/components/common/board";
 import { GroupHeader } from "@/components/common/group-header";
+import { IconButton } from "@/components/common/icon-button";
 import { ShowMore } from "@/components/common/show-more";
-import { Button } from "@/components/ui/button";
 import type { Items } from "@/features/issues/components/issue-item";
 import { PriorityIcon, StatusIcon } from "@/features/issues/parts/icons";
 import { AssigneeIcon } from "@/features/people/parts/assignee-icon";
@@ -108,18 +108,15 @@ function useGroup(
     header: (
       <GroupHeader isBoard={isBoard} {...shown} count={group.issues.length}>
         {isClosed(group) ? null : (
-          <Button
-            variant="ghost"
-            size="icon-sm"
+          <IconButton
             className="ml-auto"
-            aria-label={`New issue in ${name}`}
-            title={`New issue in ${name}`}
+            label={`New issue in ${name}`}
             onClick={() => {
               onAdd(group.key);
             }}
           >
             <Plus aria-hidden />
-          </Button>
+          </IconButton>
         )}
       </GroupHeader>
     ),

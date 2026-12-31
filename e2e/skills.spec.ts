@@ -11,6 +11,7 @@ import {
   heading,
   loseAnswer,
   loseReloads,
+  messageBox,
   pickModel,
   test,
   workspaceIn,
@@ -462,7 +463,7 @@ test("one message picks an agent with @ and a skill with /", async ({
   await page.getByRole("button", { name: /Finance.*Check the figures/u }).click();
   const side = page.getByRole("dialog");
   await expect(side.getByText("Started weekly-report")).toHaveCount(0);
-  await side.getByLabel("Message").pressSequentially("/week");
+  await messageBox(side).pressSequentially("/week");
   await expect(side.getByRole("option", { name: /weekly-report/u })).toContainText("Mine");
 });
 

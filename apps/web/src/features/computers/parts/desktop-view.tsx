@@ -16,6 +16,7 @@ import type { RefObject } from "react";
 import { Link } from "react-router";
 import { PendingButton } from "@/components/common/buttons";
 import { EmptyState, ErrorText, Loaded } from "@/components/common/feedback";
+import { IconButton } from "@/components/common/icon-button";
 import { PanelEdge } from "@/components/common/panel-edge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -152,9 +153,9 @@ export function DesktopView({
               {isFull ? "Leave full screen" : "Full screen"}
             </Button>
           ) : null}
-          <Button size="icon-sm" variant="ghost" aria-label="Close computer" onClick={close}>
+          <IconButton label="Close computer" onClick={close}>
             <X />
-          </Button>
+          </IconButton>
         </div>
       </div>
       {thread && isCovering ? (

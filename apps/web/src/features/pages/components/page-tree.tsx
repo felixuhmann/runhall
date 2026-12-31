@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import type { DragEvent } from "react";
 import { Link, useLocation, useMatch } from "react-router";
 import { ErrorText } from "@/components/common/feedback";
+import { Hint } from "@/components/common/hint";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   SidebarGroup,
@@ -75,16 +76,17 @@ export function PageTree({ workspaceId }: { workspaceId: string }) {
     <nav aria-label="Pages">
       <SidebarGroup>
         <SidebarGroupLabel>Pages</SidebarGroupLabel>
-        <SidebarGroupAction
-          title="New page"
-          aria-label="New page"
-          disabled={isCreating}
-          onClick={() => {
-            create(null);
-          }}
-        >
-          <Plus aria-hidden />
-        </SidebarGroupAction>
+        <Hint label="New page">
+          <SidebarGroupAction
+            aria-label="New page"
+            disabled={isCreating}
+            onClick={() => {
+              create(null);
+            }}
+          >
+            <Plus aria-hidden />
+          </SidebarGroupAction>
+        </Hint>
         <SidebarGroupContent>
           {error && pages.length === 0 ? <ErrorText>{explain(error)}</ErrorText> : null}
           <SidebarMenu>
@@ -193,29 +195,32 @@ function PageItem({
         <span className="truncate">{title}</span>
         {restricted ? <Lock aria-label="Selected readers only" className="ml-auto" /> : null}
       </SidebarMenuButton>
-      <SidebarMenuAction
-        title="Add a page below"
-        aria-label={`Add a page below ${title}`}
-        disabled={tree.isCreating}
-        className={cn(
-          "peer-hover/menu-button:opacity-100 hover:opacity-100 focus-visible:opacity-100 md:opacity-0 pointer-coarse:opacity-100",
-          hasChildren && "right-7",
-        )}
-        onClick={() => {
-          setIsOpen(true);
-          tree.createBelow(id);
-        }}
-      >
-        <Plus aria-hidden />
-      </SidebarMenuAction>
+      <Hint label={`Add a page below ${title}`}>
+        <SidebarMenuAction
+          aria-label={`Add a page below ${title}`}
+          disabled={tree.isCreating}
+          className={cn(
+            "peer-hover/menu-button:opacity-100 hover:opacity-100 focus-visible:opacity-100 md:opacity-0 pointer-coarse:opacity-100",
+            hasChildren && "right-7",
+          )}
+          onClick={() => {
+            setIsOpen(true);
+            tree.createBelow(id);
+          }}
+        >
+          <Plus aria-hidden />
+        </SidebarMenuAction>
+      </Hint>
       {hasChildren ? (
         <>
-          <CollapsibleTrigger render={<SidebarMenuAction aria-label={`Pages below ${title}`} />}>
-            <ChevronRight
-              aria-hidden
-              className={cn("transition-transform", isOpen && "rotate-90")}
-            />
-          </CollapsibleTrigger>
+          <Hint label={`Pages below ${title}`}>
+            <CollapsibleTrigger render={<SidebarMenuAction aria-label={`Pages below ${title}`} />}>
+              <ChevronRight
+                aria-hidden
+                className={cn("transition-transform", isOpen && "rotate-90")}
+              />
+            </CollapsibleTrigger>
+          </Hint>
           <CollapsibleContent>
             {level < INDENTED_LEVELS ? (
               <SidebarMenuSub className="mr-0 gap-0 py-0 pr-0">{below}</SidebarMenuSub>

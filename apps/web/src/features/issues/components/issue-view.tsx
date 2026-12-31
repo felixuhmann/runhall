@@ -267,10 +267,9 @@ export function IssueView({
         trail={[{ label: "Issues", to: issuesPath(workspace.id) }]}
         {...(frame && { title: frame.title, trail: frame.trail })}
         actions={
-          <Hint label={create} shortcut="C">
+          <Hint label={create} shortcut="c">
             <Button
               size="sm"
-              aria-keyshortcuts="c"
               onClick={() => {
                 add();
               }}

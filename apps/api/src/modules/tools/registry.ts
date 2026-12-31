@@ -6,7 +6,7 @@ import { enterAs } from "../../database/gate.ts";
 import { CLEARED, isLeftOut } from "../agents/notes.rules.ts";
 import { isConnected } from "../connections/connected-tools.rules.ts";
 import { connectedTools } from "../connections/connected-tools.service.ts";
-import type { Connected } from "../connections/connected-tools.service.ts";
+import type { Connected } from "../connections/connections.schemas.ts";
 import type { Outside, RunContext, ToolSpec, Write } from "./tool.ts";
 import { effectiveRule } from "./tools.rules.ts";
 import type { Grant, Place, SavedRule } from "./tools.rules.ts";

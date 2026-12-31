@@ -15,6 +15,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
+import { IconButton } from "@/components/common/icon-button";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Textarea } from "@/components/ui/textarea";
@@ -22,10 +23,10 @@ import { useRewriteText } from "@/features/editor/api/mutations";
 import { passageIn, rangeIn, replacePassage } from "@/features/editor/model/passage";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
+import { keyText } from "@/lib/keys";
 import { lineDiff } from "@/lib/line-diff";
 import { COMMANDS } from "./commands.ts";
 import type { TextSession } from "./commands.ts";
-import { keyText } from "./keys.tsx";
 import { BarSeparator } from "./toolbar.tsx";
 
 const TRANSLATE = "Translate to the following language: ";
@@ -220,15 +221,9 @@ export function AskAi({
       onKeyDown={onKeyDown}
     >
       <div className="flex items-center gap-1">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Back to formatting"
-          title="Back to formatting"
-          onClick={close}
-        >
+        <IconButton label="Back to formatting" onClick={close}>
           <ArrowLeft aria-hidden />
-        </Button>
+        </IconButton>
         <Heading>Ask AI</Heading>
       </div>
       <div className="flex flex-wrap gap-1">
