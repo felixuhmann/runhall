@@ -9,7 +9,7 @@ import { namedIds, valuesCalled } from "../../sales-fields/by-name.rules.ts";
 import { setValues } from "../../sales-fields/sales-fields.service.ts";
 import { SET_FIELDS, valueInWords } from "../../sales-fields/sales-fields.text.ts";
 import { memberCalled } from "../../tools/people.ts";
-import { prepared, refused, saved, signerOf } from "../../tools/plan.ts";
+import { idsIn, prepared, refused, saved, signerOf } from "../../tools/plan.ts";
 import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { listOf, problemsIn, NOT_FOUND } from "../../tools/wording.text.ts";
@@ -182,6 +182,7 @@ async function planNew(call: Call, given: Given): Promise<Approvable | string> {
         ...(owner ? [owner.userId] : []),
         ...data.labelIds,
         ...values.flatMap(namedIds),
+        ...idsIn(renewal?.old.project),
       ],
     },
     run: async () => {

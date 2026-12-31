@@ -12,7 +12,7 @@ import {
 } from "./preview.rules.ts";
 import { draftOf, namedIn, whyUnnamed } from "./rows.rules.ts";
 import type { Outcomes } from "./rows.rules.ts";
-import { isFilled, subjectOf } from "./subjects.rules.ts";
+import { isFilled, keyOf, subjectOf } from "./subjects.rules.ts";
 import type { ImportWorld, Subject } from "./subjects.rules.ts";
 
 export interface ImportChoice {
@@ -26,6 +26,8 @@ export interface ImportPlan {
   /** The new ones, and those that get something. */
   subjects: Array<Subject>;
   fields: Array<SalesField>;
+  /** The stage that each word of the file goes to, in the order of the file. */
+  stages: Array<string | null>;
 }
 
 /** What an import would do. Null when a column cannot go where it should. It writes nothing. */
@@ -69,6 +71,7 @@ export function planImport(
     seen.flatMap(({ isNew, companyId }) => (isNew && companyId !== null ? companyId : [])),
   );
   const newCount = seen.filter(({ isNew }) => isNew).length;
+  const stageWords = new Set(drafts.flatMap(({ stage }) => (stage === null ? [] : keyOf(stage))));
   return {
     preview: {
       rowCount: table.rows.length,
@@ -90,5 +93,6 @@ export function planImport(
       ...seen.filter((it) => it.isNew || isFilled(it)),
     ],
     fields: made,
+    stages: [...stageWords].map(stageOf),
   };
 }

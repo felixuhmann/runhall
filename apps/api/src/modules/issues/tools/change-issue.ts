@@ -5,7 +5,7 @@ import type { WorkspaceRecords } from "../../../database/records.ts";
 import { isProblem } from "../../../platform/problem.ts";
 import { applyEdits, explainRefusal } from "../../../platform/text-edits.ts";
 import { memberCalled } from "../../tools/people.ts";
-import { prepared, refused, saved, signerOf } from "../../tools/plan.ts";
+import { idsIn, prepared, refused, saved, signerOf } from "../../tools/plan.ts";
 import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { problemsIn, ended } from "../../tools/wording.text.ts";
@@ -20,7 +20,6 @@ import { placeFacts } from "../issues.service.ts";
 import type { IssueRow } from "../issues.service.ts";
 import { changedFields, namesOf, titled } from "../issues.text.ts";
 import { assignmentCalled, customerCalled, idOfCustomer } from "../place-by-name.rules.ts";
-import { placeIds } from "../place.rules.ts";
 import type { Place, PlaceFacts } from "../place.rules.ts";
 import { closesLoop } from "../relations.service.ts";
 
@@ -64,18 +63,6 @@ async function relationsIn({ issues, workspaces }: WorkspaceRecords, events: Arr
     ],
     ids: changes.flatMap(({ ids }) => ids),
   };
-}
-
-/** The IDs of the projects, milestones, deals and customers that a change takes away or sets. */
-function placesNamed(events: Array<WorkEvent>) {
-  return events.flatMap((event) => {
-    if (event.kind === "project") {
-      return [...placeIds(event.detail.from), ...placeIds(event.detail.to)];
-    }
-    return event.kind === "deal" || event.kind === "customer"
-      ? [event.detail.from, event.detail.to].flatMap((it) => (it ? [it.id] : []))
-      : [];
-  });
 }
 
 /** The other issue of a new parent or relation, or why it cannot be that. */
@@ -129,7 +116,7 @@ async function labelsAfter(
   }
   const kept = row.labelIds.filter((id) => !removed.some((label) => label.id === id));
   const ids = [...new Set([...kept, ...added.map(({ id }) => id)])];
-  return { all, ids, named: [...added, ...removed] };
+  return { all, ids };
 }
 
 /** The new parent and the other issue of a relation, or why one of them cannot be that. */
@@ -280,10 +267,9 @@ async function planChange(
   if (!plan.isChange) {
     return `${key} is already so. Nothing was changed.`;
   }
-  const { text, member, labels } = found;
+  const { text } = found;
   const { edits = [] } = given;
   const related = await relationsIn(records, plan.events);
-  const before = plan.events.find((event) => event.kind === "assignee")?.detail.from;
   const fields = [...fieldsOf(row, found, plan), ...related.fields];
   const what = [
     ...fields.map((field) => `${field.name.toLowerCase()} ${field.value}`),
@@ -295,15 +281,8 @@ async function planChange(
       edits.length > 0
         ? { kind: "changes", fields, text: "Description", edits, skillIds: [] }
         : { kind: "fields", fields },
-    plan: {
-      ids: [
-        ...(before ? [before] : []),
-        ...(member ? [member.userId] : []),
-        ...labels.named.map(({ id }) => id),
-        ...related.ids,
-        ...placesNamed(plan.events),
-      ],
-    },
+    // An event has only the number of another issue.
+    plan: { ids: [...idsIn(plan.events), ...related.ids] },
     run: async () => {
       await savePlannedChange(records, signerOf(call), plan);
       return saved({

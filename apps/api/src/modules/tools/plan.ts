@@ -1,3 +1,4 @@
+import { uuid } from "@company/shared";
 import type { Signer } from "../../database/actors.ts";
 import type { ChangedCustomer } from "../customers/customers.schemas.ts";
 import type { ChangedIssue } from "../issues/issues.schemas.ts";
@@ -13,6 +14,18 @@ export const saved = (output: ChangedCustomer | ChangedIssue | ChangedProject): 
   output,
   isDone: true,
 });
+
+/**
+ * Every ID in what a call is about to change, in its order, for the plan of its card. Give it the
+ * changes themselves, with what was there before, because a card says only names. Leave out what gets a
+ * new ID each time, or no approved call is ever the same.
+ */
+export function idsIn(value: unknown): Array<string> {
+  if (typeof value === "string") {
+    return uuid.safeParse(value).success ? [value] : [];
+  }
+  return typeof value === "object" && value !== null ? Object.values(value).flatMap(idsIn) : [];
+}
 
 export const refusal = (output: string): Outcome => ({ output, isDone: false });
 
