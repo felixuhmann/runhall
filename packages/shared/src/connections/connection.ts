@@ -14,8 +14,14 @@ const toolOwner = z.discriminatedUnion("kind", [
 ]);
 export type ToolOwner = z.infer<typeof toolOwner>;
 
+const ADDRESS_LENGTH = 2048;
 /** As it is saved, where one letter can take six characters. The limit counts those. */
-export const serverAddress = z.url({ normalize: true }).max(2048);
+export const serverAddress = z
+  .url({ normalize: true })
+  .max(
+    ADDRESS_LENGTH,
+    `Use an address of ${ADDRESS_LENGTH.toLocaleString("en")} characters or fewer.`,
+  );
 const server = z.object({ name: label, address: serverAddress });
 const header = z
   .string()
