@@ -42,7 +42,7 @@ export function MoreFields(props: Props) {
         />
         More
         <span className="truncate font-normal text-muted-foreground">
-          Where it runs, how often, who hears of it
+          Where it runs, how often, who hears about it
         </span>
       </CollapsibleTrigger>
       <CollapsibleContent>
@@ -149,7 +149,7 @@ function HearsField({ routine, isShared, values, words, choices, onChange }: Pro
   const noteId = useId();
   if (!isShared) {
     return (
-      <FixedField label="Who hears of it" icon={null}>
+      <FixedField label="Who hears about it" icon={null}>
         Only you, because nobody else sees it
       </FixedField>
     );
@@ -161,9 +161,9 @@ function HearsField({ routine, isShared, values, words, choices, onChange }: Pro
   const lost = known.filter(({ id }) => !choices.people.some((it) => it.userId === id));
   return (
     <FieldSet className="min-w-0" aria-describedby={noteId}>
-      <FieldLegend variant="label">Who hears of it</FieldLegend>
+      <FieldLegend variant="label">Who hears about it</FieldLegend>
       <div className="grid gap-2">
-        <Checklist label="Who hears of it" placeholder="Find a person…">
+        <Checklist label="Who hears about it" placeholder="Find a person…">
           <PeopleGroup
             members={[
               ...choices.people,
@@ -174,7 +174,7 @@ function HearsField({ routine, isShared, values, words, choices, onChange }: Pro
               })),
             ]}
             chosen={values.alsoHear}
-            fixed={({ userId }) => (always.includes(userId) ? "Always hears of it" : null)}
+            fixed={({ userId }) => (always.includes(userId) ? "Always hears about it" : null)}
             onToggle={(userId) => {
               onChange({ alsoHear: toggled(values.alsoHear, userId) });
             }}

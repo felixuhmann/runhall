@@ -1,0 +1,137 @@
+import type { When } from "@company/shared";
+import { describe, expect, it } from "vite-plus/test";
+import { changedIn, inWords, newValues, thenOf, wordsAbout, wordsAboutStart } from "./form.ts";
+import { daysFrom, firstOf, kindOf, startOn, timesOf } from "./starts.ts";
+
+const VIENNA = "Europe/Vienna";
+const values = newValues(VIENNA);
+const now = new Date("2027-01-06T10:00Z");
+const first = (kind: Parameters<typeof firstOf>[0], from?: When) =>
+  firstOf(kind, { day: "2027-01-07", timeZone: VIENNA, ...(from && { from }) });
+const label = { id: "0b9f8d5e-9c7f-4b0e-8d3b-0a4a3c1f7e11", name: "Bug" };
+
+describe("starts", () => {
+  it("keep their times and time zone from one kind to another", () => {
+    const daily: When = {
+      on: "time",
+      days: { week: ["monday"] },
+      times: { at: ["07:30", "12:00"] },
+      timeZone: "Asia/Tokyo",
+    };
+    expect(first("month", daily)).toEqual({ ...daily, days: { month: [1] } });
+    expect(first("once", daily)).toEqual({
+      on: "once",
+      at: "2027-01-07T07:30",
+      timeZone: "Asia/Tokyo",
+    });
+    expect(first("weekdays", first("event"))).toMatchObject({ timeZone: VIENNA });
+  });
+
+  it.each(["daily", "weekdays", "week", "month", "once", "event"] as const)("know %s", (kind) => {
+    expect(kindOf(first(kind))).toBe(kind);
+    expect(wordsAboutStart(first(kind))).toBeUndefined();
+  });
+
+  it("have their days in the order of the calendar", () => {
+    expect(daysFrom(true, ["last", "15", "2"])).toEqual({ month: [2, 15, "last"] });
+    expect(daysFrom(false, ["sunday", "monday"])).toEqual({ week: ["monday", "sunday"] });
+  });
+
+  it("go from set times to a whole day and back", () => {
+    expect(timesOf({ at: ["08:00"] })).toEqual({ every: 60, from: "08:00", to: "18:00" });
+    expect(timesOf({ at: ["20:00"] })).toEqual({ every: 60, from: "09:00", to: "18:00" });
+    expect(timesOf({ every: 60, from: "08:00", to: "18:00" })).toEqual({ at: ["08:00"] });
+  });
+
+  it("lose only the filters that another event does not have", () => {
+    const filled = { stage: { id: label.id, name: "Won" }, label };
+    expect(startOn("deal_won", filled).only).toEqual({ label });
+    expect(startOn("comment_added", { about: "deal", project: label }).only).toEqual({
+      about: "deal",
+    });
+    expect(startOn("comment_added", { about: "issue", project: label }).only).toEqual({
+      about: "issue",
+      project: label,
+    });
+  });
+});
+
+describe("what is wrong", () => {
+  it("has the words of the API at each field", () => {
+    expect(wordsAbout(values)).toEqual({ name: "Enter a name.", instruction: "Say what to do." });
+    expect(wordsAbout({ runsLeft: "often" })).toEqual({ runsLeft: "Give a number from 1 to 1000." });
+    expect(wordsAbout({ runsLeft: " " })).toEqual({});
+  });
+
+  it.each<[string, When]>([
+    ["Choose a day.", { ...first("week"), days: { week: [] } } as When],
+    ["Choose a day.", { ...first("month"), days: { month: [] } } as When],
+    [
+      "Leave at least 15 minutes between two starts.",
+      { ...first("daily"), times: { at: ["09:00", "09:10"] } } as When,
+    ],
+    [
+      "The last time has to be later than the first.",
+      { ...first("daily"), times: { every: 60, from: "18:00", to: "08:00" } } as When,
+    ],
+    ["Write the time as 08:30, with 24 hours.", { ...first("daily"), times: { at: [""] } } as When],
+    [
+      "Give a day and a time, such as 2027-01-07T09:00.",
+      { ...first("once"), at: "T09:00" } as When,
+    ],
+  ])("says %s", (words, start) => {
+    expect(wordsAboutStart(start)).toBe(words);
+    expect(thenOf(null, { when: [start], runsLeft: "" }, VIENNA, now)).toBeNull();
+  });
+
+  it("is a time that has passed", () => {
+    const when: Array<When> = [{ on: "once", at: "2027-01-05T09:00", timeZone: VIENNA }];
+    expect(thenOf(null, { when, runsLeft: "" }, VIENNA, now)).toMatchObject({
+      problem: { field: "when" },
+    });
+  });
+});
+
+describe("the sentence below the starts", () => {
+  const sentence = (when: Array<When>, runsLeft = "") => {
+    const then = thenOf(null, { when, runsLeft }, VIENNA, now);
+    return then && "sentence" in then ? then.sentence : then;
+  };
+
+  it("says what they mean and when it runs first", () => {
+    expect(sentence(values.when)).toMatch(
+      /^Weekdays at 09:00, Vienna time\. First run tomorrow, \d\d:\d\d\.$/u,
+    );
+    expect(sentence(values.when, "3")).toBe(sentence(values.when));
+  });
+
+  it("says that an event starts it too, or alone", () => {
+    expect(sentence([first("event")])).toBe("When a deal is added.");
+    expect(sentence([...values.when, first("event")])).toMatch(
+      /It also runs each time that this happens\.$/u,
+    );
+  });
+
+  it("says whose time the first run has when a start has another one", () => {
+    const tokyo = values.when.map((start) => ({ ...start, timeZone: "Asia/Tokyo" }) as When);
+    expect(sentence(tokyo)).toMatch(/Tokyo time\. First run .+ your time\.$/u);
+  });
+});
+
+it("knows what someone changed, and forgets what they changed back", () => {
+  const known = { ...values, name: "Brief", alsoHear: ["ana", "jay"] };
+  expect(changedIn(known, { name: "Brief ", alsoHear: ["jay", "ana"], runsLeft: "" })).toEqual({});
+  expect(changedIn(known, { name: "Report", when: known.when })).toEqual({ name: "Report" });
+});
+
+it("takes what someone wrote into a message to the agent", () => {
+  const written = { name: "Brief", when: values.when, runsLeft: "", alsoHear: ["ana"] };
+  expect(inWords(written, { namesOf: () => "Ana Rivera", computers: [] })).toBe(
+    [
+      "Name: Brief",
+      "When to run: Weekdays at 09:00, Europe/Vienna",
+      "Number of runs: Until someone ends it",
+      "Also hears about it: Ana Rivera",
+    ].join("\n"),
+  );
+});

@@ -47,7 +47,7 @@ export function RoutinesScreen() {
           >
             <span className="max-sm:sr-only">Trash</span>
           </LinkButton>
-          {add}
+          {query.data?.length ? add : null}
         </>
       }
     >

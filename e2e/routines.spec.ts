@@ -75,7 +75,8 @@ for (const width of [1440, 390]) {
 
     await mira.getByRole("link", { name: "Open routine" }).click();
     await routine.getByRole("button", { name: "Edit" }).click();
-    await expect(message(mira)).toHaveValue("Edit your routine “Weekly summary”: ");
+    await mira.getByRole("button", { name: "Change in chat" }).click();
+    await expect(message(mira)).toHaveValue("Change your routine “Weekly summary”: ");
     await expect(message(mira)).toBeFocused();
     expect(await mira.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 
@@ -88,7 +89,7 @@ for (const width of [1440, 390]) {
   });
 }
 
-test("a routine for one person is theirs, and Edit leaves a shared thread for it", async ({
+test("a routine for one person is theirs, and its change leaves a shared thread", async ({
   team: { mira, ana, workspace },
 }) => {
   const cleo = await newAgent(mira, workspace, "Cleo", "public", "teammate");
@@ -104,8 +105,9 @@ test("a routine for one person is theirs, and Edit leaves a shared thread for it
   await threads(ana).getByRole("region", { name: "Routines" }).getByRole("link").click();
   await expect(panel(ana, 1440).getByText("Only me")).toBeVisible();
   await panel(ana, 1440).getByRole("button", { name: "Edit" }).click();
+  await ana.getByRole("button", { name: "Change in chat" }).click();
   await expect(ana).toHaveURL(/\?for=me/u);
-  await expect(message(ana)).toHaveValue("Edit your routine “Weekly summary”: ");
+  await expect(message(ana)).toHaveValue("Change your routine “Weekly summary”: ");
   await expect(ana.getByRole("button", { name: /Only me/u })).toBeVisible();
 });
 

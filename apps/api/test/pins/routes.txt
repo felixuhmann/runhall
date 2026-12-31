@@ -121,6 +121,7 @@ PATCH /api/workspaces/:workspaceId/members/:userId: session, layer
 PATCH /api/workspaces/:workspaceId/objectives/:objectiveId: session, layer
 PATCH /api/workspaces/:workspaceId/pages/:pageId: session, layer
 PATCH /api/workspaces/:workspaceId/projects/:projectId: session, layer
+PATCH /api/workspaces/:workspaceId/routines/:routineId/settings: session, layer
 PATCH /api/workspaces/:workspaceId/routines/:routineId: session, layer
 PATCH /api/workspaces/:workspaceId/sales-settings: session, layer
 PATCH /api/workspaces/:workspaceId/skills/:skillId: session, layer
@@ -197,6 +198,7 @@ POST /api/workspaces/:workspaceId/routines/:routineId/history: session, layer
 POST /api/workspaces/:workspaceId/routines/:routineId/read: session, layer
 POST /api/workspaces/:workspaceId/routines/:routineId/restore: session, layer
 POST /api/workspaces/:workspaceId/routines/:routineId/runs: session, layer
+POST /api/workspaces/:workspaceId/routines: session, layer
 POST /api/workspaces/:workspaceId/sales-imports/:importId/undo: session, layer
 POST /api/workspaces/:workspaceId/sales-imports/preview: session, layer
 POST /api/workspaces/:workspaceId/sales-imports: session, layer

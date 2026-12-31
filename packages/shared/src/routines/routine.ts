@@ -143,7 +143,6 @@ export const routineSettings = z.object({
   /** The thread in which every run answers. It never changes. Null opens a new one for each. */
   answersIn: id.nullable(),
 });
-export type RoutineSettings = z.infer<typeof routineSettings>;
 
 export const routineSummary = routineSettings.omit({ instruction: true }).extend({
   id,

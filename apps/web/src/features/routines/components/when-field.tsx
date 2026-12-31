@@ -94,7 +94,7 @@ export function WhenField({
             const key = Math.max(...all) + 1;
             setKeys([...all, key]);
             setAdded(key);
-            onChange([...value, first("week", value.at(-1))]);
+            onChange([...value, first("week")]);
           }}
         >
           <Plus aria-hidden data-icon="inline-start" />

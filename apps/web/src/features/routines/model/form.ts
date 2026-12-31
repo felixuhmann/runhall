@@ -22,7 +22,7 @@ export interface RoutineValues extends Omit<RoutineChoices, "runsLeft" | "comput
   /** Null for the workspace. One that was disconnected can only be exchanged. */
   computer: RoutineChoices["computer"] | "removed";
 }
-export type RoutineField = keyof RoutineValues;
+type RoutineField = keyof RoutineValues;
 export type RoutineWords = Partial<Record<RoutineField, string>>;
 
 export const newValues = (timeZone: string): RoutineValues => ({
@@ -138,7 +138,7 @@ export function thenOf(
       ran: dateOf(routine.ranAt),
       came: dateOf(routine.cameAt),
     },
-    { when: starts, runsLeft: runs ?? 0, isGiven },
+    { when: starts, runsLeft: runs === undefined ? 0 : runs, isGiven },
     { now, timeZone },
   );
   if ("problem" in plan) {

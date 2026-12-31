@@ -47,14 +47,6 @@ export function TimeStart({
           />
         )}
       </div>
-      {"month" in days || isPicking ? (
-        <Days
-          days={days}
-          onChange={(next) => {
-            set({ days: next });
-          }}
-        />
-      ) : null}
       {at.length > 1 ? (
         <ul aria-label="More times" className="flex flex-wrap gap-2">
           {at.slice(1).map((time, index) => (
@@ -82,6 +74,14 @@ export function TimeStart({
             </li>
           ))}
         </ul>
+      ) : null}
+      {"month" in days || isPicking ? (
+        <Days
+          days={days}
+          onChange={(next) => {
+            set({ days: next });
+          }}
+        />
       ) : null}
       {"every" in times ? (
         <Through
@@ -201,8 +201,8 @@ function Days({ days, onChange }: { days: StartDays; onChange: (days: StartDays)
             </ToggleGroupItem>
           ))
         : weekday.options.map((day) => (
-            <ToggleGroupItem key={day} value={day} aria-label={day} className="capitalize">
-              {day.slice(0, 3)}
+            <ToggleGroupItem key={day} value={day} aria-label={day}>
+              {day.slice(0, 1).toUpperCase() + day.slice(1, 3)}
             </ToggleGroupItem>
           ))}
     </ToggleGroup>

@@ -36,7 +36,7 @@ for (const width of [1440, 390]) {
     await mira.setViewportSize({ width, height: 900 });
     await mira.goto(`${workspace}/agents/routines`);
     await expect(mira.getByText("No routines yet")).toBeVisible();
-    await expect(mira.getByRole("link", { name: "Choose an agent" })).toBeVisible();
+    await expect(mira.getByRole("button", { name: "New routine" })).toBeVisible();
 
     const cleo = await newAgent(mira, workspace, "Cleo", "public", "teammate");
     const once = { on: "once", at: "2099-01-07T09:00", timeZone: "UTC" };

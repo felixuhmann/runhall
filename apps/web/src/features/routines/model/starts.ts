@@ -13,7 +13,7 @@ export const startKinds = [
 export type StartKind = (typeof startKinds)[number]["value"];
 
 const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday"] as const;
-export const WEEK = [...WEEKDAYS, "saturday", "sunday"] as const;
+const WEEK = [...WEEKDAYS, "saturday", "sunday"] as const;
 
 const daysOf = {
   daily: { week: [...WEEK] },
