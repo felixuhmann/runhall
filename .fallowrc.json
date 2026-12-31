@@ -52,8 +52,8 @@
     "dropped-mapped-column": "off"
   },
   "overrides": [{ "files": ["e2e/**"], "rules": { "test-only-file": "off" } }],
-  // Off, because it guesses what tests cover.
-  "health": { "maxCrap": 1000000 },
+  // The second is off, because it guesses what tests cover.
+  "health": { "maxCognitive": 25, "maxCrap": 1000000 },
   "audit": { "css": false },
   "boundaries": {
     "coverage": {

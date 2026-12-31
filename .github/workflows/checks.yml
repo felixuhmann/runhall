@@ -18,8 +18,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The commit before too, which the list of broken layers is compared with.
-          fetch-depth: 2
       - uses: ./.github/actions/setup
       - name: No package is there twice without need
         run: pnpm dedupe --check
@@ -29,6 +27,24 @@ jobs:
       - run: pnpm run build
       - name: The workflows are safe
         run: pipx run zizmor==1.34.0 --offline --min-severity medium .github
+  complexity:
+    name: Notes on complex functions
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # main too, which the pull request is compared with
+          fetch-depth: 2
+      - uses: ./.github/actions/setup
+      # Only functions that are new or got harder to read, as notes at their lines. It never fails for them.
+      - run: >-
+          pnpm --silent exec fallow audit --base HEAD^1 --only-analyses health --report-only --format json
+          | jq -r '.health.findings[]?
+          | select(.rule == "high-cognitive-complexity" and .details.attribution != "inherited")
+          | "::notice file=\(.location.path),line=\(.location.line),title=Hard to read::\(.details.name) has a cognitive complexity of \(.details.cognitive), more than 25."'
   runner:
     name: Program for computers
     runs-on: ubuntu-24.04
