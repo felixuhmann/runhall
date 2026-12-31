@@ -1,15 +1,13 @@
 import type { Page } from "@company/shared";
 import { Eye, FolderInput, History, MoreHorizontal, Trash2 } from "lucide-react";
-import { Suspense, lazy, useId, useState } from "react";
+import { Suspense, lazy, useState } from "react";
 import type { ReactNode } from "react";
-import { Link, Navigate, useNavigate } from "react-router";
+import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { Boundary } from "@/components/common/boundary";
 import { Confirm } from "@/components/common/confirm";
-import { DraftPlace } from "@/components/common/draft-place";
-import { LoadedScreen } from "@/components/common/loaded-screen";
 import { Screen } from "@/components/common/screen";
-import { useKept } from "@/components/common/shown";
+import { Shown } from "@/components/common/shown";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,9 +18,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useTrashPage } from "@/features/pages/api/mutations";
+import { pageQuery } from "@/features/pages/api/queries";
 import { MoveDialog } from "@/features/pages/components/move-dialog";
 import { VisibilityMenu } from "@/features/pages/components/visibility-menu";
-import { usePage, useTrail } from "@/features/pages/hooks/use-page";
+import { useTrail } from "@/features/pages/hooks/use-page";
 import { pagePath } from "@/features/pages/model/address";
 import { describeReaders } from "@/features/pages/model/wording";
 import { PageBody } from "@/features/pages/parts/page-body";
@@ -38,13 +37,12 @@ export function Home() {
 const PageEditor = lazy(() => import("@/features/pages/components/page-editor"));
 
 export function PageScreen() {
-  // Losing access must not take away text that is saved nowhere. Its writer can still copy it.
-  const place = useId();
-  const query = useKept(usePage(), place);
+  const { workspace } = useShell();
+  const { pageId = "" } = useParams();
   return (
-    <DraftPlace value={place}>
-      <LoadedScreen query={query}>{(page) => <PageView key={page.id} page={page} />}</LoadedScreen>
-    </DraftPlace>
+    <Shown query={pageQuery(workspace.id, pageId)}>
+      {(page) => <PageView key={page.id} page={page} />}
+    </Shown>
   );
 }
 

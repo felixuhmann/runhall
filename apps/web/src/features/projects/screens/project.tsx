@@ -2,7 +2,7 @@ import { TRASH_DAYS } from "@company/shared";
 import type { Objective, Project, ProjectKind } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { BookOpen, MoreHorizontal, SquarePen, Trash2 } from "lucide-react";
-import { useId, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
@@ -13,7 +13,7 @@ import { DetailLayout } from "@/components/common/detail-layout";
 import { ErrorText, Loading } from "@/components/common/feedback";
 import { Screen } from "@/components/common/screen";
 import { ScreenTabs } from "@/components/common/screen-tabs";
-import { Shown, useKept } from "@/components/common/shown";
+import { Shown } from "@/components/common/shown";
 import { InTrash } from "@/components/common/trash";
 import { Button } from "@/components/ui/button";
 import {
@@ -53,14 +53,12 @@ type Tab = "overview" | "issues" | "updates";
 type It = Project | Objective;
 
 export function ProjectScreen({ tab }: { tab: Tab }) {
-  const place = useId();
   const { workspace } = useShell();
   const { projectId = "" } = useParams();
   return (
     <Shown
-      place={place}
       missing={<Missing kind="project" id={projectId} />}
-      query={useKept(useQuery(projectQuery(workspace.id, projectId)), place)}
+      query={projectQuery(workspace.id, projectId)}
     >
       {(project) =>
         tab === "issues" ? (
@@ -86,14 +84,12 @@ export function ProjectScreen({ tab }: { tab: Tab }) {
 }
 
 export function ObjectiveScreen({ tab }: { tab: Exclude<Tab, "issues"> }) {
-  const place = useId();
   const { workspace } = useShell();
   const { objectiveId = "" } = useParams();
   return (
     <Shown
-      place={place}
       missing={<Missing kind="objective" id={objectiveId} />}
-      query={useKept(useQuery(objectiveQuery(workspace.id, objectiveId)), place)}
+      query={objectiveQuery(workspace.id, objectiveId)}
     >
       {(objective) => (
         <Frame key={objective.id} project={objective} tab={tab}>

@@ -1,13 +1,14 @@
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import {
+  NOWHERE,
   askToClose,
   askToLeave,
   dropGuard,
   guardDraft,
   formDraft,
-  isSavingInFront,
+  isSavingIn,
   isUnsaved,
-  isUnsavedIn,
+  isUnsavedOn,
   questionFor,
   saveLast,
   unsavedText,
@@ -20,6 +21,9 @@ const draft = (text: string, savesItself = false) => ({
   saveLast: () => savesItself || text === "",
   isSaving: () => false,
 });
+/** A guard and a dialog of the same name. */
+const inDialog = { ...NOWHERE, dialog: "dialog" };
+const on = (...records: Array<string>) => ({ ...NOWHERE, records });
 const guards = ["comment", "text", "dialog"];
 const asking = () => guards.find((guard) => questionFor(guard));
 const answered = () =>
@@ -35,9 +39,9 @@ afterEach(() => {
 
 it("lets someone go only once every draft on the screen is saved", async () => {
   const text = draft("A text", true);
-  guardDraft("comment", draft("A comment"));
-  guardDraft("text", text);
-  guardDraft("dialog", draft(""));
+  guardDraft("comment", draft("A comment"), NOWHERE);
+  guardDraft("text", text, NOWHERE);
+  guardDraft("dialog", draft(""), inDialog);
   expect(isUnsaved()).toBe(true);
   expect(unsavedText()).toBe("A comment\n\nA text");
   expect(saveLast()).toBe(false);
@@ -58,7 +62,7 @@ it("lets someone go only once every draft on the screen is saved", async () => {
   expect(asking()).toBeUndefined();
   expect(leave).toHaveBeenCalledOnce();
 
-  guardDraft("comment", draft(""));
+  guardDraft("comment", draft(""), NOWHERE);
   askToLeave(leave, stay);
   await answered();
   expect(asking()).toBeUndefined();
@@ -68,22 +72,22 @@ it("lets someone go only once every draft on the screen is saved", async () => {
 
 it("asks about nothing but its own words when a dialog closes", async () => {
   const close = vi.fn();
-  guardDraft("comment", draft("A comment"));
-  guardDraft("dialog", draft(""));
-  askToClose(close);
+  guardDraft("comment", draft("A comment"), NOWHERE);
+  guardDraft("dialog", draft(""), inDialog);
+  askToClose("dialog", close);
   await answered();
   expect(close).toHaveBeenCalledOnce();
-  guardDraft("dialog", draft("A title"));
-  askToClose(close);
+  guardDraft("dialog", draft("A title"), inDialog);
+  askToClose("dialog", close);
   await answered();
   expect(asking()).toBe("dialog");
   expect(close).toHaveBeenCalledOnce();
 });
 
 it("keeps the place of a draft that comes later, and the question when a dialog goes", async () => {
-  guardDraft("text", undefined);
-  guardDraft("dialog", draft(""));
-  guardDraft("text", draft("A text"));
+  guardDraft("text", undefined, NOWHERE);
+  guardDraft("dialog", draft(""), inDialog);
+  guardDraft("text", draft("A text"), NOWHERE);
   askToLeave(vi.fn());
   await answered();
   expect(asking()).toBe("dialog");
@@ -91,7 +95,7 @@ it("keeps the place of a draft that comes later, and the question when a dialog 
   expect(asking()).toBe("text");
   dropGuard("text");
   expect(asking()).toBeUndefined();
-  guardDraft("text", draft("A text"));
+  guardDraft("text", draft("A text"), NOWHERE);
   expect(asking()).toBeUndefined();
 });
 
@@ -99,8 +103,8 @@ it("stays when a form is sent while the text behind it saves", async () => {
   const [leave, stay] = [vi.fn(), vi.fn()];
   const form = formDraft();
   form.set(true, "An issue");
-  guardDraft("text", draft(""));
-  guardDraft("dialog", form);
+  guardDraft("text", draft(""), NOWHERE);
+  guardDraft("dialog", form, inDialog);
   askToLeave(leave, stay);
   form.setSaving(true);
   await answered();
@@ -113,31 +117,52 @@ it("stays without a question while a form is on its way", async () => {
   const form = formDraft();
   form.set(true, "An update");
   form.setSaving(true);
-  guardDraft("comment", draft(""));
-  guardDraft("dialog", form);
-  expect(isSavingInFront()).toBe(true);
-  askToClose(leave);
+  guardDraft("comment", draft(""), NOWHERE);
+  guardDraft("dialog", form, inDialog);
+  expect(isSavingIn("dialog")).toBe(true);
+  askToClose("dialog", leave);
   askToLeave(leave, stay);
   await answered();
   expect(asking()).toBeUndefined();
   expect([leave.mock.calls, stay.mock.calls]).toEqual([[], [[]]]);
 
   form.setSaving(false);
-  expect(isSavingInFront()).toBe(false);
-  askToClose(leave);
+  expect(isSavingIn("dialog")).toBe(false);
+  askToClose("dialog", leave);
   await answered();
   expect(asking()).toBe("dialog");
   expect(leave).not.toHaveBeenCalled();
 });
 
-it("tells the drafts of a record from those that stand elsewhere", () => {
-  guardDraft("text", draft(""), "page");
-  guardDraft("dialog", draft("A company"));
-  expect([isUnsaved(), isUnsavedIn("page")]).toEqual([true, false]);
-  guardDraft("comment", draft("A comment"), "issue");
-  expect([isUnsavedIn("page"), isUnsavedIn("issue")]).toEqual([false, true]);
-  guardDraft("text", draft("A text"), "page");
-  expect(isUnsavedIn("page")).toBe(true);
+it("tells the drafts on a record from those that stand elsewhere", () => {
+  guardDraft("text", draft(""), on("page"));
+  guardDraft("dialog", draft("A company"), inDialog);
+  expect([isUnsaved(), isUnsavedOn("page")]).toEqual([true, false]);
+  guardDraft("comment", draft("A comment"), on("issue"));
+  expect([isUnsavedOn("page"), isUnsavedOn("issue")]).toEqual([false, true]);
+  guardDraft("text", draft("A text"), on("agent", "page"));
+  expect([isUnsavedOn("page"), isUnsavedOn("agent")]).toEqual([true, true]);
   dropGuard("text");
-  expect(isUnsavedIn("page")).toBe(false);
+  expect(isUnsavedOn("page")).toBe(false);
+  guardDraft("dialog", draft("A name"), { ...on("page"), dialog: "dialog" });
+  expect(isUnsavedOn("page")).toBe(true);
+});
+
+it("asks for a dialog also when a record behind it came back later", async () => {
+  const [close, leave] = [vi.fn(), vi.fn()];
+  guardDraft("dialog", draft("A company"), inDialog);
+  guardDraft("comment", draft(""), on("company"));
+  askToClose("dialog", close);
+  await answered();
+  expect(asking()).toBe("dialog");
+  questionFor("dialog")?.stay();
+  askToLeave(leave);
+  await answered();
+  expect(asking()).toBe("dialog");
+  // The question about a dialog goes with it, and nobody else shows it.
+  askToClose("dialog", close);
+  await answered();
+  dropGuard("dialog");
+  expect(asking()).toBeUndefined();
+  expect([close.mock.calls, leave.mock.calls]).toEqual([[], []]);
 });

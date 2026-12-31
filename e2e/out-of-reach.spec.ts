@@ -4,6 +4,19 @@ import type { Page } from "@playwright/test";
 import { api } from "../packages/shared/src/index.ts";
 import { addCompany, addIssue, callApi, test, workspaceIn } from "./person.ts";
 
+/** Coming back to the window asks for everything on the screen again. */
+const comeBack = (page: Page) =>
+  page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+
+async function beginCompany(page: Page, name: string) {
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("new company");
+  await page.getByRole("option", { name: "New company" }).click();
+  const dialog = page.getByRole("dialog", { name: "New company" });
+  await dialog.getByLabel("Name").fill(name);
+  return dialog;
+}
+
 /** Something of Mira that Ana reads. `take` puts it out of the reach of Ana. */
 interface Shared {
   path: string;
@@ -117,21 +130,93 @@ for (const [name, share] of records) {
     await expect(shown.first()).toBeVisible();
     const open = await ana.title();
     await take();
-    // Coming back to the window asks for it again.
-    await ana.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+    await comeBack(ana);
     await expect(shown).toHaveCount(0);
     await expect(ana).not.toHaveTitle(open);
 
-    await ana.keyboard.press("ControlOrMeta+k");
-    await ana.keyboard.type("new company");
-    await ana.getByRole("option", { name: "New company" }).click();
-    const dialog = ana.getByRole("dialog", { name: "New company" });
-    await dialog.getByLabel("Name").fill("Unmade");
+    const dialog = await beginCompany(ana, "Unmade");
     await expect(ana).not.toHaveTitle(open);
     await expect(shown).toHaveCount(0);
-    // Something that came back would stand in front of the dialog, which then closes without asking.
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(ana.getByRole("alertdialog")).toContainText("Leave without saving?");
     await expect(shown).toHaveCount(0);
   });
 }
+
+test("a dialog asks about its own words also after what stands behind it was restored", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const { id: companyId } = await addCompany(mira, workspace, { about: "Maps for hikers" });
+  const target = { workspaceId: workspaceIn(workspace), companyId };
+  await ana.goto(`${workspace}/sales/companies/${companyId}`);
+  const about = ana.getByText("Maps for hikers");
+  await expect(about.first()).toBeVisible();
+  const dialog = await beginCompany(ana, "Unmade");
+
+  await callApi(mira, api.companies.trash, target, null);
+  await comeBack(ana);
+  await expect(about).toHaveCount(0);
+  await callApi(mira, api.companies.restore, target, null);
+  await comeBack(ana);
+  await expect(about).not.toHaveCount(0);
+
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  const question = ana.getByRole("alertdialog", { name: "Leave without saving?" });
+  await question.getByRole("button", { name: "Keep editing" }).click();
+  await expect(dialog.getByLabel("Name")).toHaveValue("Unmade");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await question.getByRole("button", { name: "Leave without saving" }).click();
+  await expect(dialog).toBeHidden();
+});
+
+test("words on one page never bring back another one on the way to it", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const workspaceId = workspaceIn(workspace);
+  const everyone = { kind: "everyone" } as const;
+  const create = (title: string, body: string) =>
+    callApi(
+      mira,
+      api.pages.create,
+      { workspaceId },
+      { title, body, parentId: null, access: everyone },
+    );
+  const { id: pageId } = await create("Salaries", "Everyone earns the same.");
+  const { id: planId } = await create("Plan", "We launch in May.");
+  const text = ana.getByRole("textbox", { name: "Text", exact: true });
+  const unavailable = ana.getByRole("heading", { name: "This item is unavailable" });
+  await ana.goto(`${workspace}/brain/${pageId}`);
+  await expect(text).toHaveText("Everyone earns the same.");
+  await callApi(
+    mira,
+    api.pages.setAccess,
+    { workspaceId, pageId },
+    { access: { kind: "selected", readerIds: [], roleIds: [] }, base: everyone },
+  );
+  await comeBack(ana);
+  await expect(unavailable).toBeVisible();
+
+  await ana.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Plan" }).click();
+  await expect(text).toHaveText("We launch in May.");
+  await ana.route(`**/pages/${planId}`, (route) =>
+    route.request().method() === "PATCH" ? route.abort() : route.fallback(),
+  );
+  await text.fill("We launch in June.");
+  // It was there for less than a frame, so only an observer sees it.
+  const seen = await ana.evaluateHandle(() => {
+    const words: Array<string> = [];
+    new MutationObserver((changes) => {
+      for (const { addedNodes } of changes) {
+        words.push(...Array.from(addedNodes, (node) => node.textContent ?? ""));
+      }
+    }).observe(document, { subtree: true, childList: true });
+    return words;
+  });
+  await ana.goBack();
+  await ana.getByRole("button", { name: "Leave without saving" }).click();
+  await expect(unavailable).toBeVisible();
+  const all = (await seen.jsonValue()).join("\n");
+  expect(all).toContain("This item is unavailable");
+  expect(all).not.toContain("Everyone earns the same.");
+  expect(all).not.toContain("Salaries");
+});

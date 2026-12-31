@@ -649,7 +649,7 @@ export function ImportedScreen() {
   const { workspace } = useShell();
   const { importId = "" } = useParams();
   return (
-    <Shown query={useQuery(importQuery(workspace.id, importId))} missing={<GoneImport />}>
+    <Shown query={importQuery(workspace.id, importId)} missing={<GoneImport />}>
       {(imported) => <Imported key={imported.id} imported={imported} />}
     </Shown>
   );

@@ -2,7 +2,7 @@ import { issueKey } from "@company/shared";
 import type { Issue } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Link2, MoreHorizontal, Plus, Trash2 } from "lucide-react";
-import { Suspense, lazy, useId, useState } from "react";
+import { Suspense, lazy, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { Boundary } from "@/components/common/boundary";
@@ -11,7 +11,7 @@ import { DetailLayout } from "@/components/common/detail-layout";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { Neighbours } from "@/components/common/neighbours";
 import { Screen } from "@/components/common/screen";
-import { Shown, useKept } from "@/components/common/shown";
+import { Shown } from "@/components/common/shown";
 import { SideSection } from "@/components/common/side-section";
 import { InTrash } from "@/components/common/trash";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -55,19 +55,15 @@ import { projectsPath } from "@/features/projects/model/address";
 import { WorkThreads } from "@/features/threads/parts/work-threads";
 import { useKeys } from "@/hooks/use-keys";
 import { useShell } from "@/hooks/use-shell";
-import { codeOf } from "@/lib/api/refusal";
 
 const IssueEditor = lazy(() => import("@/features/issues/components/issue-editor"));
 
 export function IssueScreen() {
-  const place = useId();
   const { workspace } = useShell();
   const { number = "" } = useParams();
-  const query = useQuery(issueQuery(workspace.id, number));
-  const gone = codeOf(query.error) === "not_found" ? query.error : null;
   return (
-    <Shown place={place} query={useKept(query, place)} missing={<MissingIssue number={number} />}>
-      {(issue) => <IssueView key={issue.id} issue={issue} gone={gone} />}
+    <Shown query={issueQuery(workspace.id, number)} missing={<MissingIssue number={number} />}>
+      {(issue, gone) => <IssueView key={issue.id} issue={issue} gone={gone} />}
     </Shown>
   );
 }
