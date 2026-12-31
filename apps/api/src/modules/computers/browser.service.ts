@@ -1,11 +1,10 @@
-import { page } from "@company/computer";
 import type { PageAction, ScreenAction } from "@company/computer";
 import { readUpTo, saveComputerFile } from "../files/computer-files.service.ts";
 import { fileIdOf } from "../files/files.rules.ts";
 import { refusal } from "../tools/plan.ts";
 import type { Dispatch, Outcome, RunContext } from "../tools/tool.ts";
 import { visitTitle } from "./browser.text.ts";
-import { isNobody, refusalIn, sendTo } from "./computer.client.ts";
+import { isNobody, pageIn, refusalIn, sendTo } from "./computer.client.ts";
 import { onComputer, placeIn, placeOf } from "./host.service.ts";
 import { reach } from "./reach.service.ts";
 import { whyOffText } from "./receipts.text.ts";
@@ -63,7 +62,7 @@ export const visitPage = (context: Dispatch, action: PageAction) =>
     action,
     "/threads/" + context.job.conversationId + "/page",
     async (answer) => {
-      const current = page.parse(await answer.json());
+      const current = await pageIn(answer);
       const title = visitTitle(action.action, current.url);
       return { isDone: true, output: { ...current, shown: { kind: "browser", title } } };
     },
@@ -72,7 +71,7 @@ export const visitPage = (context: Dispatch, action: PageAction) =>
 /** For tools that show the model a picture. */
 export const onScreen = (context: RunContext) => onComputer(context) && context.readsPictures;
 
-/** Its tool is one of `PICTURE_TOOLS`. Without an action it shows the page, not the desktop. */
+/** Without an action it shows the page, not the desktop. */
 export function takePicture(context: Dispatch, action: ScreenAction | null) {
   const { host, thread } = placeIn(context);
   const path = action
