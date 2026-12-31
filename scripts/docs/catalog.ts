@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
-const seen = new Set();
-const stories = [];
+const seen = new Set<string>();
+type Story = { file: string; id: string; name: string; status: string; slug: string };
+const stories: Array<Story> = [];
 const priority = ["company-brain.md", "inbox.md", "team.md", "agents.md", "meetings.md"];
 const files = readdirSync("docs/requirements").sort();
 const prototype = readFileSync("docs/PROTOTYPE.md", "utf8");
@@ -9,7 +10,7 @@ for (const file of new Set([...priority, ...files])) {
     continue;
   }
   const source = readFileSync("docs/requirements/" + file, "utf8");
-  const [intro, ...blocks] = source.split(/^## /mu);
+  const [intro = "", ...blocks] = source.split(/^## /mu);
   if (!intro.includes("```mermaid") || !blocks.length) {
     throw new Error("Missing user flow or stories in " + file);
   }
@@ -21,7 +22,7 @@ for (const file of new Set([...priority, ...files])) {
     if (!header || !/^As .+, I want .+/mu.test(block) || !/^2\. /mu.test(block)) {
       throw new Error("Invalid story in " + file + " " + block.slice(0, 40));
     }
-    const [, id, name, status, , note, anchor] = header;
+    const [, id = "", name = "", status = "", , note = "", anchor = ""] = header;
     if (seen.has(id)) {
       throw new Error("Duplicate " + id);
     }
@@ -59,9 +60,8 @@ for (const approved of [false, true]) {
     lines.push("", "No stories have passed acceptance review yet.");
   }
   for (const file of new Set(rows.map((r) => r.file))) {
-    const title = readFileSync("docs/requirements/" + file, "utf8")
-      .split("\n")[0]
-      .slice(2);
+    const [heading = ""] = readFileSync("docs/requirements/" + file, "utf8").split("\n");
+    const title = heading.slice(2);
     lines.push("", "## " + title, "");
     for (const item of rows.filter((r) => r.file === file)) {
       lines.push(

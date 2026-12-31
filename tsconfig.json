@@ -13,5 +13,5 @@
     "verbatimModuleSyntax": true,
     "types": ["node"]
   },
-  "include": ["e2e", "*.ts"]
+  "include": ["e2e", "scripts", "*.ts"]
 }

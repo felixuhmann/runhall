@@ -3,18 +3,18 @@ import { resolve, dirname } from "node:path";
 import { test, expect } from "vite-plus/test";
 
 test("all documentation links resolve in the checkout", () => {
-  const broken = [];
+  const broken: Array<string> = [];
   const walkthrough = readFileSync("design/Runhall.html", "utf8");
   const screens = new Set([...walkthrough.matchAll(/<template id="(s\d+)"/gu)].map(([, id]) => id));
-  for (const file of readdirSync("docs", { recursive: true }).filter((path) =>
+  for (const file of readdirSync("docs", { encoding: "utf8", recursive: true }).filter((path) =>
     path.endsWith(".md"),
   )) {
     const source = readFileSync("docs/" + file, "utf8");
-    for (const [, link] of source.matchAll(/\]\(([^)]+)\)/gu)) {
+    for (const [, link = ""] of source.matchAll(/\]\(([^)]+)\)/gu)) {
       if (link.startsWith("https:")) {
         continue;
       }
-      const [path, anchor] = link.split("#");
+      const [path = "", anchor] = link.split("#");
       const target = resolve("docs", dirname(file), path);
       if (!existsSync(target)) {
         broken.push(link);
@@ -25,11 +25,12 @@ test("all documentation links resolve in the checkout", () => {
           broken.push(link);
         }
       } else if (anchor) {
-        const headings = [...readFileSync(target, "utf8").matchAll(/^#+ (.*)$/gmu)].map(([, s]) =>
-          s
-            .toLowerCase()
-            .replaceAll(/[^a-z0-9 -]/gu, "")
-            .replaceAll(" ", "-"),
+        const headings = [...readFileSync(target, "utf8").matchAll(/^#+ (.*)$/gmu)].map(
+          ([, s = ""]) =>
+            s
+              .toLowerCase()
+              .replaceAll(/[^a-z0-9 -]/gu, "")
+              .replaceAll(" ", "-"),
         );
         if (!headings.includes(anchor)) {
           broken.push(link);
@@ -44,23 +45,23 @@ test("every quality target names existing stories and has a unique ID", () => {
   const criteria = readFileSync("docs/NON_FUNCTIONAL.md", "utf8");
   const catalog = readFileSync("docs/CATALOG.md", "utf8");
   const sections = criteria.split(/^## NFR-/mu).slice(1);
-  const seen = new Set();
-  const linked = new Set();
+  const seen = new Set<string>();
+  const linked = new Set<string>();
   expect(sections.length).toBeGreaterThan(0);
   for (const section of sections) {
-    const id = section.split(" ")[0];
+    const [id = ""] = section.split(" ");
     expect(id).toMatch(/^\d{2,}$/u);
     expect(seen.has(id)).toBe(false);
     seen.add(id);
     const refs = [...section.matchAll(/\[([A-Z]+-\d+)\]\((requirements\/[^)]+)\)/gu)];
     expect(refs.length, id).toBeGreaterThan(0);
-    for (const [, story, path] of refs) {
+    for (const [, story = "", path = ""] of refs) {
       expect(catalog).toContain("[" + story + " ");
       expect(path).toContain("#" + story.toLowerCase() + "-");
       linked.add(story);
     }
   }
-  for (const [, id] of catalog.matchAll(/^- \[(QUAL-\d+) /gmu)) {
+  for (const [, id = ""] of catalog.matchAll(/^- \[(QUAL-\d+) /gmu)) {
     expect(linked.has(id), id).toBe(true);
   }
 });

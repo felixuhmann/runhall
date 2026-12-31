@@ -1,4 +1,4 @@
-import { migrateTemplate } from "./fresh-database.mjs";
+import { migrateTemplate } from "../fresh-database.mts";
 
 export default async function setup() {
   await migrateTemplate();

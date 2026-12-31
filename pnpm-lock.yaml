@@ -209,6 +209,9 @@ importers:
       '@types/node':
         specifier: 22.20.8
         version: 22.20.8
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
       eslint-plugin-playwright:
         specifier: 2.12.3
         version: 2.12.3(eslint@10.17.0(jiti@2.7.0))
