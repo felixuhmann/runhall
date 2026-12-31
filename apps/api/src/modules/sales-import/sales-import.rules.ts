@@ -9,8 +9,9 @@ import type {
 import { isMoney, readColumns } from "./columns.rules.ts";
 import type { Column } from "./columns.rules.ts";
 import { companiesOf, companyBook, companyOf, matchCompanies } from "./companies.rules.ts";
+import { byAddress, matchContacts } from "./contacts.rules.ts";
 import { draftOf, namedIn, whyUnnamed } from "./rows.rules.ts";
-import type { Draft, Mention, Outcomes } from "./rows.rules.ts";
+import type { Mention, Outcomes } from "./rows.rules.ts";
 import { sayDay } from "./sales-import.text.ts";
 import {
   byName,
@@ -64,81 +65,6 @@ export function planImport(
         null);
 
   const contacts = world.contacts.map((row) => subjectOf("contact", row));
-  const addresses = new Map(
-    contacts.flatMap((contact) =>
-      [...contact.emails].map((address) => [address, contact] as const),
-    ),
-  );
-  function placeContacts() {
-    const usable = drafts.filter((draft) => !outcomes.has(draft));
-    /** The first row that names the company of each. Later ones do not move them. */
-    const toPlace = new Map<Subject, Draft>();
-    for (const draft of usable) {
-      const [first] = draft.adds.emails;
-      if (first === undefined) {
-        continue;
-      }
-      const found = [...draft.adds.emails].map((address) => addresses.get(address)).find(Boolean);
-      if (found?.isTrashed) {
-        outcomes.set(draft, "in_trash");
-        continue;
-      }
-      const contact = found ?? newSubject(kind, newId(), draft.name ?? first);
-      if (contact.isNew && contact.emails.has(contact.name) && draft.name !== null) {
-        contact.name = draft.name;
-      }
-      outcomes.set(draft, contact);
-      fill(contact, { emails: draft.adds.emails }, (address) => !addresses.has(address));
-      for (const address of contact.adds.emails) {
-        addresses.set(address, contact);
-      }
-      if (contact.companyId === null && (!toPlace.has(contact) || companyOf(draft).isNamed)) {
-        const before = toPlace.get(contact);
-        if (!before || !companyOf(before).isNamed) {
-          toPlace.set(contact, draft);
-        }
-      }
-    }
-    const alone = usable.filter((draft) => draft.adds.emails.size === 0);
-    const places = companiesOf([...toPlace.values(), ...alone], book);
-    for (const [contact, draft] of toPlace) {
-      const place = places.get(draft);
-      if (place?.isTrashed) {
-        for (const [it, outcome] of outcomes) {
-          if (outcome === contact && contact.isNew) {
-            outcomes.set(it, "company_in_trash");
-          }
-        }
-      } else if (place) {
-        contact.companyId = place.id;
-        fill(contact, { values: { companyId: place.id } });
-      }
-    }
-    const named = new Map<string, Subject>();
-    for (const contact of [...contacts, ...toPlace.keys()]) {
-      const key = placeKey(contact.name, contact.companyId);
-      if (!contact.isTrashed && !named.has(key)) {
-        named.set(key, contact);
-      }
-    }
-    for (const draft of alone) {
-      const place = places.get(draft);
-      const name = draft.name ?? "";
-      if (place?.isTrashed) {
-        outcomes.set(draft, "company_in_trash");
-        continue;
-      }
-      const key = placeKey(name, place?.id ?? null);
-      const contact = named.get(key) ?? newSubject(kind, newId(), name);
-      if (contact.isNew && place) {
-        contact.companyId = place.id;
-        fill(contact, { values: { companyId: place.id } });
-      }
-      named.set(key, contact);
-      outcomes.set(draft, contact);
-    }
-  }
-
   function placeDeals() {
     const usable = drafts.filter((draft) => {
       if (outcomes.has(draft)) {
@@ -170,6 +96,7 @@ export function planImport(
       const key = keyOf(contact.name);
       contactNamed.set(key, [...(contactNamed.get(key) ?? []), contact]);
     }
+    const addresses = byAddress(contacts);
     /** By the address, or by a name that means only one, first of all at the company. */
     const contactIn = ({ column, text }: Mention, companyId: string) => {
       const same = contactNamed.get(keyOf(text)) ?? [];
@@ -223,15 +150,17 @@ export function planImport(
       outcomes.set(draft, reason);
     }
   }
-  if (kind === "company") {
-    const usable = drafts.filter((draft) => !outcomes.has(draft));
-    for (const [draft, outcome] of matchCompanies(usable, book)) {
+  const usableDrafts = drafts.filter((draft) => !outcomes.has(draft));
+  if (kind === "deal") {
+    placeDeals();
+  } else {
+    const matched =
+      kind === "company"
+        ? matchCompanies(usableDrafts, book)
+        : matchContacts(usableDrafts, contacts, book, newId);
+    for (const [draft, outcome] of matched) {
       outcomes.set(draft, outcome);
     }
-  } else if (kind === "contact") {
-    placeContacts();
-  } else {
-    placeDeals();
   }
 
   const seen = new Set<Subject>();
