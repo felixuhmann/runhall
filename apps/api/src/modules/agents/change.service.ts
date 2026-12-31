@@ -64,7 +64,7 @@ export function createAgent(
       if (!(await agents.create(actor.id, agentId, { ...input, tools: [] }, access))) {
         throw new Problem("model_removed");
       }
-      await entry.records.record(actor.id, {
+      await entry.records.workspaces.record(actor.id, {
         kind: "agent.created",
         detail: { agentId, name: input.name },
       });
@@ -99,7 +99,7 @@ export async function changeAgent(
     ...input,
     tools: chosenTools.parse(row.newest.tools),
   });
-  await entry.records.record(authorId, {
+  await entry.records.workspaces.record(authorId, {
     kind: "agent.changed",
     detail: { agentId: row.id, name: input.name },
   });
@@ -190,7 +190,7 @@ export function setAgentTools(
         model: pickedModel(row.newest),
         tools,
       });
-      await entry.records.record(actor.id, {
+      await entry.records.workspaces.record(actor.id, {
         kind: "agent.changed",
         detail: { agentId, name: row.actor.name ?? "" },
       });

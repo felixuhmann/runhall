@@ -16,11 +16,11 @@ export interface Place {
  * routine answers, it is other work there, whether it is paused, waits for a computer or works.
  */
 export const isItsOwn = async (
-  { runs }: WorkspaceRecords,
+  { events }: WorkspaceRecords,
   { answersIn }: Pick<RoutineRow, "answersIn">,
   start: { id: string; conversationId: string },
 ) =>
-  start.conversationId !== answersIn || !(await runs.isContinued(start.conversationId, start.id));
+  start.conversationId !== answersIn || !(await events.isContinued(start.conversationId, start.id));
 
 /** How a routine stands in the thread where it answers, if it has one, by the latest run there. */
 async function placeOf(
@@ -70,7 +70,7 @@ async function hasPerson(records: WorkspaceRecords, conversationId: string): Pro
     const isTheirs = await records.asThreadReader(id, async () => {
       const below = await records.tasks.from(id);
       threads.push(...below.flatMap((task) => task.conversationId ?? []));
-      return records.runs.hasPerson(id);
+      return records.events.hasPerson(id);
     });
     if (isTheirs) {
       return true;

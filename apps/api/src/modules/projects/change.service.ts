@@ -161,7 +161,7 @@ export async function planProjectChange(
   const events: Array<ProjectEvent> = [projectEvent.parse({ kind, detail: { from, to } })];
   // Someone who left keeps closed projects. One that opens again needs somebody who is there.
   const isBack = kind === "status" && isOpenProject(to) && !isOpenProject(from);
-  if (isBack && row.leadId !== null && !(await records.member(row.leadId))) {
+  if (isBack && row.leadId !== null && !(await records.members.find(row.leadId))) {
     values.leadId = null;
     events.push({ kind: "lead_left", detail: { userId: row.leadId } });
   }

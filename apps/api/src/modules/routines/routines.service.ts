@@ -25,13 +25,13 @@ interface Target {
 }
 
 /** The newest run with a thread. Whoever sees the next one can open it, because a routine keeps its people. */
-async function lastOf({ routines, runs, tasks }: WorkspaceRecords, routineId: string) {
+async function lastOf({ routines, events, tasks }: WorkspaceRecords, routineId: string) {
   const last = await routines.last(routineId);
   if (!last?.latestId || !last.conversationId) {
     return null;
   }
   const position = await tasks.lastReply(last.latestId);
-  const event = position === null ? undefined : await runs.event(last.conversationId, position);
+  const event = position === null ? undefined : await events.find(last.conversationId, position);
   const text =
     event?.kind === "step"
       ? replyOf(event.content.messages).text
@@ -117,7 +117,7 @@ export async function beginRun(
   const model = modelOf(routine, agent);
   await records.signingAs(agent.id, async () => {
     if (!isBack) {
-      await runs.open({
+      await threads.open({
         id: conversationId,
         privateTo: routine.privateTo,
         agentId: agent.id,

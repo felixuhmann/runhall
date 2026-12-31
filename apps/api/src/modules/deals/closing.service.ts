@@ -212,7 +212,7 @@ async function reopen(records: WorkspaceRecords, by: Signer, row: DealRow, reque
     lostNote: null,
   };
   // Someone who left keeps closed deals. One that opens again needs somebody who is there.
-  if (row.owner && !(await records.member(row.owner.userId))) {
+  if (row.owner && !(await records.members.find(row.owner.userId))) {
     values.ownerId = null;
     await deals.record(by, row.id, { kind: "owner_left", detail: { userId: row.owner.userId } });
   }
@@ -280,7 +280,7 @@ export async function renewalInput(
       description: "",
       companyId: company.id,
       stageId: stage.id,
-      ownerId: owner && (await records.member(owner.userId)) ? owner.userId : null,
+      ownerId: owner && (await records.members.find(owner.userId)) ? owner.userId : null,
       once,
       monthly,
       closesOn: endsOn,

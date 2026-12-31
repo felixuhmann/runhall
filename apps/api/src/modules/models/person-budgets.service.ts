@@ -28,7 +28,7 @@ export function readBudget(
     if (userId !== actor.id && !can(entry.role, "people.manage")) {
       throw new Problem("forbidden");
     }
-    if (!(await entry.records.member(userId))) {
+    if (!(await entry.records.members.find(userId))) {
       throw new Problem("not_found");
     }
     return budgetOf(entry, userId);
@@ -46,11 +46,11 @@ export function setPersonBudget(
     { userId: actor.id, workspaceId, action: "people.manage", lock: true },
     async (entry) => {
       const { records } = entry;
-      if (!(await records.member(userId))) {
+      if (!(await records.members.find(userId))) {
         throw new Problem("not_found");
       }
       await records.models.setBudgetOf(userId, budget);
-      await records.record(actor.id, {
+      await records.workspaces.record(actor.id, {
         kind: "member.budget_changed",
         detail: { userId, isOn: budget !== null },
       });

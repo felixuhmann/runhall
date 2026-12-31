@@ -4,7 +4,7 @@ import type { Call } from "./tool.ts";
 import { noneCalled } from "./wording.text.ts";
 
 const membersOf = async ({ records }: Call) =>
-  (await records.members()).map(({ userId, user }) => ({ userId, name: user.name }));
+  (await records.members.list()).map(({ userId, user }) => ({ userId, name: user.name }));
 
 /** The member who is meant by a name, or why nobody is. */
 export async function memberCalled(call: Call, name: string) {

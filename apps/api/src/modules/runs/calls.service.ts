@@ -32,7 +32,7 @@ type Settling = RunContext &
     agentId: string;
     claim: Claim;
   };
-type Pending = Awaited<ReturnType<WorkspaceRecords["runs"]["pending"]>>[number];
+type Pending = Awaited<ReturnType<WorkspaceRecords["events"]["pending"]>>[number];
 type Due = Awaited<ReturnType<WorkspaceRecords["requests"]["due"]>>[number];
 
 /**
@@ -134,7 +134,7 @@ async function settle(
   const same = await records.requests.same(
     job.conversationId,
     { tool, input: exact },
-    await records.runs.decidedSince(job.conversationId, seen),
+    await records.events.decidedSince(job.conversationId, seen),
   );
   if (same) {
     return same.isWaiting ? waitsFor(same) : told(decidedMeanwhile({ ...same, tool }));
@@ -273,10 +273,10 @@ async function settleOne(
   const write = missing === null ? planned : answering(missing);
   const repeats = write?.kind === "outside" && write.repeats;
   const state = (records: WorkspaceRecords) =>
-    records.runs.callState(job.conversationId, item, approved);
+    records.events.callState(job.conversationId, item, approved);
 
   async function save(records: WorkspaceRecords, answer: Settled | Answer, afterStop = false) {
-    const { requests, runs } = records;
+    const { requests, events } = records;
     if (item.kind === "approved") {
       const { id: requestId, decidedBy: by } = item;
       if (!by || answer.kind !== "made") {
@@ -289,7 +289,7 @@ async function settleOne(
         }
         throw new Error("An allowed call was handled twice");
       }
-      await runs.append(claim, {
+      await events.append(claim, {
         kind: "made",
         content: {
           requestId,
@@ -305,7 +305,7 @@ async function settleOne(
       return;
     }
     const waitsFor = answer.kind === "result" ? answer.waitsFor : null;
-    await runs.append(claim, {
+    await events.append(claim, {
       kind: "result",
       content: { step, toolCallId, tool, output: answer.output, waitsFor },
     });
@@ -345,7 +345,7 @@ async function settleOne(
           if (write?.kind === "outside" && write.repeats) {
             return mark
               ? ("sent" as const)
-              : { write, sent: await records.runs.sent(job.conversationId, item) };
+              : { write, sent: await records.events.sent(job.conversationId, item) };
           }
           await save(records, unknown);
           return "saved" as const;
@@ -368,7 +368,7 @@ async function settleOne(
         if (signal.aborted) {
           return "lost" as const;
         }
-        await records.runs.append(claim, {
+        await records.events.append(claim, {
           kind: "sent",
           content: { step, toolCallId, detail: mark.detail },
         });

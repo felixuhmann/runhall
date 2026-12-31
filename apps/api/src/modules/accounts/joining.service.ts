@@ -16,8 +16,8 @@ export function previewInvitation(
   { workspaceId, token }: Link,
 ): Promise<JoinPreview> {
   return database.inWorkspace({ workspaceId }, async (records) => {
-    const workspace = await records.workspace();
-    const invitation = await records.invitation({ tokenHash: hashToken(token) });
+    const workspace = await records.workspaces.find();
+    const invitation = await records.invitations.find({ tokenHash: hashToken(token) });
     if (!workspace || !invitation || !isLive(invitation)) {
       throw new Problem("not_found");
     }
@@ -43,13 +43,13 @@ export function acceptInvitation(
 ): Promise<WorkspaceSummary> {
   return database.inWorkspace({ userId: actor.id, workspaceId }, async (records) => {
     await records.lock();
-    const workspace = await records.workspace();
+    const workspace = await records.workspaces.find();
     if (!workspace) {
       throw new Problem("not_found");
     }
-    const invitation = await records.invitation({ tokenHash: hashToken(token) });
+    const invitation = await records.invitations.find({ tokenHash: hashToken(token) });
     if (!invitation || !isLive(invitation)) {
-      const membership = await records.member(actor.id);
+      const membership = await records.members.find(actor.id);
       if (!membership) {
         throw new Problem("not_found");
       }
@@ -59,9 +59,9 @@ export function acceptInvitation(
       throw new Problem("wrong_account");
     }
     // Needs no look at the seats, because a live invitation has held this one since it was sent.
-    await records.removeInvitation(invitation.id);
-    await records.addMember(actor.id, invitation.role);
-    await records.record(actor.id, {
+    await records.invitations.remove(invitation.id);
+    await records.members.add(actor.id, invitation.role);
+    await records.workspaces.record(actor.id, {
       kind: "member.joined",
       detail: { invitationId: invitation.id, role: invitation.role },
     });

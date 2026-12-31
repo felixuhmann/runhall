@@ -15,13 +15,17 @@ import type { AgentThread, Host } from "./host.service.ts";
 import { outcomeOf, plain, TAIL } from "./receipts.text.ts";
 
 /** A command that this thread sent, by the name that the model gave it, and where it went. */
-export async function findCommand({ runs }: WorkspaceRecords, conversationId: string, id: string) {
+export async function findCommand(
+  { events }: WorkspaceRecords,
+  conversationId: string,
+  id: string,
+) {
   const place = readCommandId(id);
-  const call = place && (await runs.callOf(conversationId, place));
+  const call = place && (await events.callOf(conversationId, place));
   const sent =
     place &&
     call?.toolName === "run_command" &&
-    (await runs.sent(conversationId, { ...place, toolCallId: call.toolCallId }));
+    (await events.sent(conversationId, { ...place, toolCallId: call.toolCallId }));
   return sent
     ? {
         runId: sent.runId,

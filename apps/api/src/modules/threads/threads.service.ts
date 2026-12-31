@@ -103,7 +103,7 @@ export async function peopleOf(
   records: WorkspaceRecords,
   conversationId: string,
 ): Promise<ThreadPeople> {
-  const thread = await records.runs.thread(conversationId);
+  const thread = await records.threads.thread(conversationId);
   if (!thread) {
     throw new Problem("not_found");
   }
@@ -141,7 +141,7 @@ async function assign(
   userId: string,
 ) {
   if (!(await peopleOf(records, conversationId)).some((person) => person.userId === userId)) {
-    const name = (await records.runs.names([userId])).get(userId);
+    const name = (await records.actors.names([userId])).get(userId);
     throw name ? new Problem("not_a_reader", { people: [name] }) : new Problem("invalid");
   }
   const isPassedOn = userId !== from && owners.some((owner) => owner.userId === from);
@@ -154,7 +154,7 @@ async function assign(
     await records.threads.removeOwner(conversationId, from);
   }
   if (isNew || isPassedOn) {
-    await records.record(actorId, {
+    await records.workspaces.record(actorId, {
       kind: "thread.assigned",
       detail: { conversationId, userId, from: isPassedOn ? from : null },
     });
@@ -180,7 +180,7 @@ export async function checkSettles(
   }
   const working = holds.filter(({ kind }) => kind !== "run" || run.id !== ownRunId);
   if (working.length > 0) {
-    const agents = await records.runs.names(working.map(({ agentId }) => agentId));
+    const agents = await records.actors.names(working.map(({ agentId }) => agentId));
     throw new Problem("still_working", { agents: [...agents.values()] });
   }
 }

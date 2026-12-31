@@ -17,12 +17,16 @@ import { attachedIn } from "./timeline.rules.ts";
  * What the agent of a task attached until its result, as files of the thread that gets the result.
  * Stays empty when that thread's agent can no longer open the task.
  */
-async function filesOfTask({ runs, files }: WorkspaceRecords, task: Task, conversationId: string) {
+async function filesOfTask(
+  { events, files }: WorkspaceRecords,
+  task: Task,
+  conversationId: string,
+) {
   const { conversationId: from, resultPosition } = task;
   if (!from || !resultPosition) {
     return [];
   }
-  const saved = await runs.events(from);
+  const saved = await events.list(from);
   const attached = attachedIn(saved.filter(({ position }) => position < resultPosition));
   const taken = await files.names(conversationId);
   const sent = [];
@@ -41,7 +45,7 @@ async function filesOfTask({ runs, files }: WorkspaceRecords, task: Task, conver
  * decides about approvals, and answers what the agent asked them by name. A task further down asks its
  * own caller. Needs the access of the caller, who hears nothing of a task it can no longer open.
  */
-export async function questionsOf({ requests, runs }: WorkspaceRecords, group: Array<Task>) {
+export async function questionsOf({ requests, threads }: WorkspaceRecords, group: Array<Task>) {
   const asked = new Map<string, Array<Question>>();
   for (const { id, state, waitingFor, conversationId } of group) {
     if (state === "waiting" && waitingFor === "request" && conversationId) {
@@ -51,7 +55,7 @@ export async function questionsOf({ requests, runs }: WorkspaceRecords, group: A
           ? [{ requestId: it.id, questions: shown.questions }]
           : [];
       });
-      if (open.length > 0 && (await runs.thread(conversationId))) {
+      if (open.length > 0 && (await threads.thread(conversationId))) {
         asked.set(id, open);
       }
     }
@@ -67,14 +71,14 @@ async function wake(
   caller: string,
   group: Array<Task>,
 ) {
-  const { tasks, runs } = records;
+  const { tasks, runs, events, threads } = records;
   const done = group.filter((task) => task.endedAt);
   if (group.some((task) => task.state === "working")) {
     return;
   }
   const asked = await questionsOf(records, group);
   if (!done.length) {
-    const told = asked.size > 0 && (await runs.questionsTold(conversationId));
+    const told = asked.size > 0 && (await events.questionsTold(conversationId));
     if (!told || [...asked.values()].flat().every(({ requestId }) => told.has(requestId))) {
       return;
     }
@@ -110,10 +114,10 @@ async function wake(
   const event = { kind: "results" as const, content };
   if (OPEN.includes(run.status)) {
     await runs.setHandOffs(run.id, handOffs);
-    await runs.append({ conversationId, runId: run.id }, event);
+    await events.append({ conversationId, runId: run.id }, event);
     return;
   }
-  const thread = await runs.thread(conversationId);
+  const thread = await threads.thread(conversationId);
   const [agent] = thread ? await records.agents.usable(thread.agent.id) : [];
   if (!agent) {
     throw new Problem("not_found");
@@ -144,7 +148,7 @@ export async function deliver({ database }: Runtime, { workspaceId, conversation
     return;
   }
   await enterAs(database, workspaceId, reader, async ({ records }) => {
-    const { runs, tasks } = records;
+    const { runs, events, tasks } = records;
     const run = await runs.hold(conversationId);
     if (!run) {
       return;
@@ -154,7 +158,11 @@ export async function deliver({ database }: Runtime, { workspaceId, conversation
       let latest = run;
       for (const [caller, group] of groups) {
         // The next call in the same step may still add a sibling. The last receipt retries delivery.
-        if (caller === run.id && run.status === "running" && (await runs.pending(run.id)).length) {
+        if (
+          caller === run.id &&
+          run.status === "running" &&
+          (await events.pending(run.id)).length
+        ) {
           continue;
         }
         await wake(records, conversationId, latest, caller, group);

@@ -1,5 +1,5 @@
 import { enterScope } from "@company/db";
-import type { Prisma, Scope, Transaction } from "@company/db";
+import type { Scope, Transaction } from "@company/db";
 import { agentRecords } from "../modules/agents/agents.repository.ts";
 import { noteRecords } from "../modules/agents/notes.repository.ts";
 import { computerRecords } from "../modules/computers/computers.repository.ts";
@@ -18,18 +18,24 @@ import { inboxRecords } from "../modules/inbox/inbox.repository.ts";
 import { commentRecords } from "../modules/issues/comments.repository.ts";
 import { issueRecords } from "../modules/issues/issues.repository.ts";
 import { labelRecords } from "../modules/issues/labels.repository.ts";
+import { relationRecords } from "../modules/issues/relations.repository.ts";
+import { workEventRecords } from "../modules/issues/work-events.repository.ts";
+import { lookBackRecords } from "../modules/learning/look-backs.repository.ts";
 import { recordingRecords } from "../modules/learning/recordings.repository.ts";
 import { modelRecords } from "../modules/models/models.repository.ts";
 import { usageRecords } from "../modules/models/usage.repository.ts";
 import { pageRecords } from "../modules/pages/pages.repository.ts";
 import { projectRecords } from "../modules/projects/projects.repository.ts";
 import { routineRecords } from "../modules/routines/routines.repository.ts";
+import { eventRecords } from "../modules/runs/events.repository.ts";
 import { requestRecords } from "../modules/runs/requests.repository.ts";
 import { runRecords } from "../modules/runs/runs.repository.ts";
+import { runSkillRecords } from "../modules/runs/skills.repository.ts";
 import { taskRecords } from "../modules/runs/tasks.repository.ts";
 import { salesActivityRecords } from "../modules/sales-activity/sales-activity.repository.ts";
 import { salesFieldRecords } from "../modules/sales-fields/sales-fields.repository.ts";
 import { salesImportRecords } from "../modules/sales-import/sales-import.repository.ts";
+import { skillFileRecords } from "../modules/skills/files.repository.ts";
 import { pluginRecords } from "../modules/skills/plugins.repository.ts";
 import { skillRecords } from "../modules/skills/skills.repository.ts";
 import { threadReader } from "../modules/threads/readers.repository.ts";
@@ -37,26 +43,14 @@ import { searchRecords } from "../modules/threads/search.repository.ts";
 import { threadRecords } from "../modules/threads/threads.repository.ts";
 import { toolRuleRecords } from "../modules/tools/tools.repository.ts";
 import { viewRecords } from "../modules/views/views.repository.ts";
+import { invitationRecords } from "../modules/workspaces/invitations.repository.ts";
+import { memberRecords } from "../modules/workspaces/members.repository.ts";
 import { readRoleRecords } from "../modules/workspaces/read-roles.repository.ts";
-import type { WorkspaceEvent } from "../modules/workspaces/workspaces.schemas.ts";
+import { ownWorkspaceRecords } from "../modules/workspaces/workspaces.repository.ts";
 import type { Queue } from "../platform/queue.ts";
-import { actorFields } from "./actors.ts";
+import { actorRecords } from "./actors.ts";
 
 export type WorkspaceRecords = ReturnType<typeof workspaceRecords>;
-
-const memberFields = {
-  userId: true,
-  role: true,
-  joinedAt: true,
-  user: { select: { name: true, email: true } },
-} satisfies Prisma.MembershipSelect;
-
-const invitationFields = {
-  id: true,
-  email: true,
-  role: true,
-  expiresAt: true,
-} satisfies Prisma.InvitationSelect;
 
 /**
  * One workspace's rows inside one transaction. Row-level security also shows a person their
@@ -97,10 +91,12 @@ export function workspaceRecords(
     );
   };
   const connections = connectionRecords(tx, workspaceId);
-  const skills = skillRecords(tx, workspaceId);
+  const runSkills = runSkillRecords(tx, workspaceId);
   return {
     pages: pageRecords(tx, workspaceId),
     issues: issueRecords(tx, workspaceId),
+    relations: relationRecords(tx, workspaceId),
+    workEvents: workEventRecords(tx, workspaceId),
     labels: labelRecords(tx, workspaceId),
     views: viewRecords(tx, workspaceId),
     projects: projectRecords(tx, workspaceId, "project"),
@@ -119,7 +115,10 @@ export function workspaceRecords(
     connections,
     models: modelRecords(tx, workspaceId),
     usage: usageRecords(tx, workspaceId),
-    runs: runRecords(tx, workspaceId, queue, skills, asThreadReader),
+    runs: runRecords(tx, workspaceId, queue, runSkills, asThreadReader),
+    events: eventRecords(tx, workspaceId),
+    lookBacks: lookBackRecords(tx, workspaceId, queue),
+    runSkills,
     tasks: taskRecords(tx, workspaceId, queue),
     search: searchRecords(tx, workspaceId),
     requests: requestRecords(tx, workspaceId),
@@ -134,7 +133,8 @@ export function workspaceRecords(
     inbox: inboxRecords(tx, workspaceId),
     agents: agentRecords(tx, workspaceId),
     notes: noteRecords(tx, workspaceId),
-    skills,
+    skills: skillRecords(tx, workspaceId),
+    skillFiles: skillFileRecords(tx, workspaceId),
     plugins: pluginRecords(tx, workspaceId),
     computers: computerRecords(tx, workspaceId, queue),
     files: fileRecords(tx, workspaceId),
@@ -142,6 +142,10 @@ export function workspaceRecords(
     devices: deviceRecords(tx, workspaceId),
     turns: turnRecords(tx, workspaceId),
     planUsage: planUsageRecords(tx, workspaceId),
+    workspaces: ownWorkspaceRecords(tx, workspaceId),
+    members: memberRecords(tx, workspaceId),
+    invitations: invitationRecords(tx, workspaceId),
+    actors: actorRecords(tx, workspaceId),
 
     /**
      * Check access, read the owner's model settings, end work a person can no longer do, or let an
@@ -175,117 +179,5 @@ export function workspaceRecords(
       await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended(${workspaceId}::uuid::text, 0))`;
       await tx.$queryRaw`SELECT 1 FROM "workspace" WHERE "id" = ${workspaceId}::uuid FOR SHARE`;
     },
-
-    workspace: () =>
-      tx.workspace.findUnique({
-        where: { id: workspaceId },
-        select: {
-          id: true,
-          name: true,
-          timeZone: true,
-          issuePrefix: true,
-          currency: true,
-          ownerId: true,
-          owner: { select: { user: { select: { name: true } } } },
-        },
-      }),
-
-    lastEdit: () =>
-      tx.workspaceEvent.findFirst({
-        where: { workspaceId, kind: "workspace.edited" satisfies WorkspaceEvent["kind"] },
-        select: { createdAt: true, actor: { select: actorFields } },
-        orderBy: { createdAt: "desc" },
-      }),
-
-    /** Returns false when the ID is taken. */
-    create: async (
-      ownerId: string,
-      workspace: Pick<Prisma.WorkspaceCreateManyInput, "name" | "timeZone" | "issuePrefix">,
-    ) => {
-      const { count } = await tx.workspace.createMany({
-        data: { id: workspaceId, ownerId, ...workspace },
-        skipDuplicates: true,
-      });
-      return count === 1;
-    },
-
-    edit: (values: {
-      name?: string;
-      timeZone?: string;
-      issuePrefix?: string;
-      currency?: string;
-      ownerId?: string;
-    }) => tx.workspace.updateMany({ where: { id: workspaceId }, data: values }),
-
-    /** Takes everything in the workspace with it. */
-    remove: () => tx.workspace.deleteMany({ where: { id: workspaceId } }),
-
-    members: () =>
-      tx.membership.findMany({
-        where: { workspaceId },
-        select: memberFields,
-        orderBy: { joinedAt: "asc" },
-      }),
-
-    member: (userId: string) =>
-      tx.membership.findUnique({
-        where: { workspaceId_userId: { workspaceId, userId } },
-        select: memberFields,
-      }),
-
-    /** Someone who returns still has the row that names them. */
-    addMember: async (userId: string, role: Prisma.MembershipCreateManyInput["role"]) => {
-      await tx.actor.createMany({
-        data: { workspaceId, id: userId, kind: "person", userId },
-        skipDuplicates: true,
-      });
-      return tx.membership.create({ data: { workspaceId, userId, role }, select: memberFields });
-    },
-
-    setRole: (userId: string, role: Prisma.MembershipCreateManyInput["role"]) =>
-      tx.membership.update({
-        where: { workspaceId_userId: { workspaceId, userId } },
-        data: { role },
-        select: memberFields,
-      }),
-
-    removeMember: (userId: string) => tx.membership.deleteMany({ where: { workspaceId, userId } }),
-
-    invitations: () =>
-      tx.invitation.findMany({
-        where: { workspaceId },
-        select: invitationFields,
-        orderBy: { createdAt: "asc" },
-      }),
-
-    invitationsFrom: (invitedBy: string) =>
-      tx.invitation.findMany({ where: { workspaceId, invitedBy }, select: invitationFields }),
-
-    invitation: (key: { id: string } | { tokenHash: string }) =>
-      tx.invitation.findFirst({ where: { workspaceId, ...key }, select: invitationFields }),
-
-    saveInvitation: (
-      invitation: Pick<
-        Prisma.InvitationCreateManyInput,
-        "email" | "role" | "tokenHash" | "expiresAt" | "invitedBy"
-      >,
-    ) => {
-      const { email, ...rotated } = invitation;
-      return tx.invitation.upsert({
-        where: { workspaceId_email: { workspaceId, email } },
-        create: { workspaceId, ...invitation },
-        update: rotated,
-        select: invitationFields,
-      });
-    },
-
-    removeInvitation: (id: string) => tx.invitation.deleteMany({ where: { workspaceId, id } }),
-
-    /** Stamped here because the transaction may have started long before it got the lock. */
-    record: (actorId: string, event: WorkspaceEvent) =>
-      tx.workspaceEvent.create({
-        data: { workspaceId, actorId, createdAt: new Date(), ...event },
-        select: { id: true },
-      }),
   };
 }

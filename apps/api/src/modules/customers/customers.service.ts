@@ -62,7 +62,7 @@ export async function newsOf(
 
 /** Needs the workspace alone, so that nobody chosen here can go in between. */
 export async function checkOwner(records: WorkspaceRecords, userId: string | null) {
-  if (userId !== null && !(await records.member(userId))) {
+  if (userId !== null && !(await records.members.find(userId))) {
     throw new Problem("invalid");
   }
 }

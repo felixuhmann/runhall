@@ -132,7 +132,7 @@ export const isPlanOut = async ({ records, reader, job }: Call) => {
  * held, so this is what it runs on now, also when someone allowed the call later.
  */
 export const modelChooser = async ({ records, job }: Call) => {
-  const own = (await records.runs.thread(job.conversationId))?.model ?? null;
+  const own = (await records.threads.thread(job.conversationId))?.model ?? null;
   return (agent: Parameters<typeof pickedModel>[0]) =>
     own && !isOnDevice(own) ? pickedModel(agent) : own;
 };

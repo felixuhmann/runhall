@@ -18,7 +18,7 @@ export function saveReadRole(
   input: SaveReadRoleInput,
 ): Promise<ReadRole> {
   return enter(database, access(actor, workspaceId), async ({ records }) => {
-    const members = new Set((await records.members()).map(({ userId }) => userId));
+    const members = new Set((await records.members.list()).map(({ userId }) => userId));
     if (!input.memberIds.every((userId) => members.has(userId))) {
       throw new Problem("invalid");
     }
@@ -31,7 +31,7 @@ export function saveReadRole(
     const { name, unrestricted } = input;
     const role = { id, name, unrestricted, memberIds: [...new Set(input.memberIds)] };
     await records.readRoles.save(role);
-    await records.record(actor.id, {
+    await records.workspaces.record(actor.id, {
       kind: "role.saved",
       detail: { roleId: id, name, unrestricted, memberIds: role.memberIds },
     });
@@ -58,7 +58,10 @@ export function deleteReadRole(
       throw new Problem("role_held", { agents });
     }
     await records.readRoles.remove(roleId);
-    await records.record(actor.id, { kind: "role.deleted", detail: { roleId, name: role.name } });
+    await records.workspaces.record(actor.id, {
+      kind: "role.deleted",
+      detail: { roleId, name: role.name },
+    });
     return null;
   });
 }

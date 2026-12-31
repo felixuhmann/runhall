@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@company/db";
-import type { Transaction } from "@company/db";
-import type { Queue } from "../../platform/queue.ts";
+import type { Database, Transaction } from "@company/db";
+import type { DraftJob, Queue } from "../../platform/queue.ts";
 import { readStoredDraft } from "./drafts.text.ts";
 import type { Failure } from "./drafts.text.ts";
 import { readLines } from "./recordings.rules.ts";
@@ -113,6 +113,17 @@ export function recordingRecords(tx: Transaction, workspaceId: string, queue: Qu
     remove: async (id: string) => {
       const { count } = await tx.recording.deleteMany({ where: { workspaceId, id } });
       return count === 1;
+    },
+  };
+}
+
+/** What a worker does about a recording that its person may not open any more. */
+export function draftAttempts(db: Database) {
+  return {
+    /** Lets its person try again, unless this attempt has saved something. Also when they lost access. */
+    endDraftAttempt: async ({ workspaceId, recordingId, attempt }: DraftJob) => {
+      await db.$executeRaw`
+        SELECT end_draft_attempt(${workspaceId}::uuid, ${recordingId}::uuid, ${attempt}::uuid)`;
     },
   };
 }

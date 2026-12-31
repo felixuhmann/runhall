@@ -12,7 +12,7 @@ import { settingOf } from "../tools/registry.ts";
 import type { AgentTools } from "../tools/registry.ts";
 import { resultOf, changeBy } from "../tools/results.text.ts";
 import { resume } from "./decisions.service.ts";
-import type { RunKey } from "./runs.repository.ts";
+import type { RunKey } from "./events.repository.ts";
 import type { RunEvent } from "./runs.schemas.ts";
 import { transition } from "./tasks.service.ts";
 
@@ -63,7 +63,7 @@ export async function toCards(
   records: WorkspaceRecords,
   rows: Array<Row>,
 ): Promise<Array<RequestCard>> {
-  const { requests, runs, toolRules } = records;
+  const { requests, events, toolRules } = records;
   if (rows.length === 0) {
     return [];
   }
@@ -74,7 +74,7 @@ export async function toCards(
   const routines = await routinesOf(records, rows.filter(canAllowMore));
   for (const { id, conversationId, tool, state, result, step, toolCallId } of rows) {
     const isDue = tool === MAC && state === "allowed" && result === null;
-    if (isDue && (await runs.sent(conversationId, { step, toolCallId }))) {
+    if (isDue && (await events.sent(conversationId, { step, toolCallId }))) {
       running.add(id);
     }
   }
@@ -151,7 +151,7 @@ export function readRequestContent(
 export async function returned(records: WorkspaceRecords, job: HandBack) {
   const { conversationId, by } = job;
   await answerTakeovers(records, conversationId, by);
-  const thread = await records.runs.thread(conversationId);
+  const thread = await records.threads.thread(conversationId);
   if (thread?.agent) {
     for (const { conversationId: task } of await records.requests.takeoverTasks(
       conversationId,
@@ -192,7 +192,7 @@ async function answerTakeovers(records: WorkspaceRecords, conversationId: string
       },
     };
     if (resumed) {
-      await records.runs.append(resumed, event);
+      await records.events.append(resumed, event);
     } else {
       const forId = await records.requests.forId(requestId);
       resumed = await transition(records, conversationId, () =>

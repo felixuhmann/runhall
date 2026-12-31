@@ -70,6 +70,7 @@ The main file of a role has the name of the area. A further file has the name of
 - **The agent runtime never imports a service of the company.** It is runs, threads, agents, skills, learning, connections, models, computers, devices, files, tools and routines. It learns of the tools of other areas in `app`.
 - **Areas call each other directly.** A service calls the service of the other area and passes its `records`, so that both work in one transaction. Rules, schemas and text are open to all.
 - **A function that takes `runtime` and `actor` opens one transaction. A function that takes `records` opens none.**
+- **A repository belongs to the area whose tables it is about.** One that works in a workspace takes the transaction, and `database/records.ts` lists it. What runs before a workspace is known, such as signing in or the connection of a computer, takes the client, and `database/database.ts` lists it. These two are functions of their own, also in one file.
 - There is no container for dependencies, no interface with one implementation, and no general create, read, update and delete.
 
 ## HTTP
@@ -136,15 +137,15 @@ New packages are `diff` for the comparison of lines in the web app and `jose` fo
 
 ### What still breaks a layer
 
-`.fallow-baseline.json` lists the 19 imports that still break a layer, as pairs of files. It had 123 when the files had moved. `pnpm run layers` lets only these pass. Any other fails, also in the same file, and so does an entry whose import is gone. It prints how many entries are left, and a review looks at that number. No tool can compare them, because a file that moves counts as a new entry. After repairing one, take out its line, or let `pnpm exec fallow config baselines prune --only-analyses dead-code --dead-code-baseline .fallow-baseline.json` do it.
+`.fallow-baseline.json` lists the 17 imports that still break a layer, as pairs of files. It had 123 when the files had moved. `pnpm run layers` lets only these pass. Any other fails, also in the same file, and so does an entry whose import is gone. It prints how many entries are left, and a review looks at that number. No tool can compare them, because a file that moves counts as a new entry. After repairing one, take out its line, or let `pnpm exec fallow config baselines prune --only-analyses dead-code --dead-code-baseline .fallow-baseline.json` do it.
 
 A new name from a file that is listed for it already does not fail, because an entry is a pair of files.
 
 | Files                                                                                                       | Imports | Ends when                               | Step |
 | ----------------------------------------------------------------------------------------------------------- | ------- | --------------------------------------- | ---- |
 | `connections/{mcp,oauth}.client.ts`, `models/endpoint.client.ts`                                            | 4       | Clients get what they need as arguments | 7    |
-| `computers/computer.client.ts`, `computers/tools/{browser-act,run-command}.ts`, `devices/sockets.routes.ts` | 6       | Tools and sockets go through a service  | 7    |
-| `runs/{pictures,tasks}.service.ts`, `runs/instructions.text.ts`, `threads/tools/message-thread.ts`          | 5       | Runs and threads are split              | 7    |
+| `computers/computer.client.ts`, `computers/tools/{browser-act,run-command}.ts`, `devices/sockets.routes.ts` | 5       | Tools and sockets go through a service  | 7    |
+| `runs/pictures.service.ts`, `runs/instructions.text.ts`, `threads/tools/message-thread.ts`                  | 4       | Runs and threads are split              | 7    |
 | `lib/queries.ts` of the web app                                                                             | 4       | Each query is in `api` of its feature   | 8    |
 
 ## What the tools check
@@ -255,4 +256,4 @@ Moves and changes are separate commits. A move commit holds only what a script w
 
 **Step 6.** Each area has its schemas and its `endpoints.ts`, and `packages/shared/src/endpoints.ts` puts them together. The new form of an endpoint and the routes for each area are still open.
 
-**Step 7.** The list of all agent tools is in `app/agent-tools.ts`, and `app/create-runtime.ts` gives it to the runtime. The runtime and `platform` know no area. Tools that read get `inRecords` and open no transaction of their own. What only one area uses is in that area. The larger files of tools are still to be split.
+**Step 7.** The list of all agent tools is in `app/agent-tools.ts`, and `app/create-runtime.ts` gives it to the runtime. The runtime and `platform` know no area. Tools that read get `inRecords` and open no transaction of their own. What only one area uses is in that area. Each area owns its repositories, and `database/` has the transactions, the scope of a workspace, what empties Trash, and their list. The queries for the clock of routines are still there, until the open work on routines lands. The larger files of tools are still to be split.

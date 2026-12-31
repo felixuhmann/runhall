@@ -17,7 +17,7 @@ import type { Draft } from "../runs/runs.schemas.ts";
 import type { ServerAccess } from "../skills/loaded-skill.text.ts";
 import type { UsedSkill } from "../skills/skills.schemas.ts";
 
-type RunSkills = Awaited<ReturnType<WorkspaceRecords["skills"]["ofRun"]>>;
+type RunSkills = Awaited<ReturnType<WorkspaceRecords["runSkills"]["ofRun"]>>;
 
 export interface RunContext {
   runtime: Runtime;

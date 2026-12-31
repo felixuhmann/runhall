@@ -173,11 +173,11 @@ function changingMeanwhile(change: () => Promise<void>): typeof runtime {
     runtime.database.inWorkspace(
       scope,
       (records) => {
-        const thread: typeof records.runs.thread = async (id) => {
+        const thread: typeof records.threads.thread = async (id) => {
           await (changed ??= change());
-          return records.runs.thread(id);
+          return records.threads.thread(id);
         };
-        return work({ ...records, runs: { ...records.runs, thread } });
+        return work({ ...records, threads: { ...records.threads, thread } });
       },
       settings,
     );

@@ -125,8 +125,8 @@ export async function describeIssue(
     projects,
     deal: [...places.deals.values()][0] ?? null,
     customer: await customerNow(records, row, places),
-    activity: await records.issues.activity(row.id),
-    relations: await records.issues.relations(row.number),
+    activity: await records.workEvents.activity(row.id),
+    relations: await records.relations.list(row.number),
     news: row.news,
     following: row.follower?.following ?? false,
     seen: row.follower?.seen ?? null,
@@ -147,7 +147,7 @@ export const describeNow = async (entry: Entry, number: number) =>
 
 /** Needs either workspace lock, so that nobody chosen here can go in between. */
 export async function checkAssignee(records: WorkspaceRecords, userId: string) {
-  if (!(await records.member(userId))) {
+  if (!(await records.members.find(userId))) {
     throw new Problem("invalid");
   }
 }
@@ -186,12 +186,12 @@ export async function checkOther({ issues }: WorkspaceRecords, number: number) {
 
 /** Adds or removes a relation and says so on both issues, except on one that is about to be purged. */
 export async function saveRelation(
-  { issues }: WorkspaceRecords,
+  { issues, relations, workEvents }: WorkspaceRecords,
   by: Signer,
   relation: Relation,
   added: boolean,
 ) {
-  await (added ? issues.relate(relation) : issues.unrelate(relation));
+  await (added ? relations.relate(relation) : relations.unrelate(relation));
   const { source, target } = relation;
   for (const [number, other] of [
     [source, target],
@@ -200,7 +200,7 @@ export async function saveRelation(
     const id = await issues.idOf(number);
     if (id) {
       const detail = { side: sideAt(number, relation), number: other, added };
-      await issues.record(by, id, { kind: "relation", detail });
+      await workEvents.record(by, id, { kind: "relation", detail });
       if (number === source) {
         await issues.touch([id]);
       }
@@ -226,18 +226,18 @@ export const originalOf = ({ pointsTo }: IssueRow) =>
  * that each look fine can close a loop together, also when they have no issue in common.
  */
 export function closesLoop(
-  { issues }: WorkspaceRecords,
+  { relations }: WorkspaceRecords,
   number: number,
   side: IssueSide,
   other: number,
 ) {
   const { source, kind, target } = relationAt(number, side, other);
-  return issues.leads(kind, target, source);
+  return relations.leads(kind, target, source);
 }
 
 /** Doing either twice changes nothing the second time. */
 export async function setIssueTrashed(
-  { issues }: WorkspaceRecords,
+  { issues, workEvents }: WorkspaceRecords,
   by: Signer,
   number: number,
   isTrashed: boolean,
@@ -249,7 +249,7 @@ export async function setIssueTrashed(
   }
   if ((row.trashedAt !== null) !== isTrashed) {
     await issues.setTrashedAt(row.id, isTrashed ? new Date() : null);
-    await issues.record(by, row.id, {
+    await workEvents.record(by, row.id, {
       kind: isTrashed ? "trashed" : "restored",
       detail: {},
     });

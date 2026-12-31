@@ -44,8 +44,8 @@ const ownerOf = ({ reader, agentId }: Learner): Owner =>
   "userId" in reader ? { userId: reader.userId, agentId: null } : { userId: null, agentId };
 
 /** On the card, so that people decide with that before them. */
-async function readersOf({ records: { runs }, job }: Learner, what: "skill" | "settings") {
-  const agent = await runs.agentOf(job.runId);
+async function readersOf({ records: { agents }, job }: Learner, what: "skill" | "settings") {
+  const agent = await agents.agentOf(job.runId);
   const isMine = what === "skill" && agent?.kind === "private";
   const value = isMine
     ? `Only ${agent.person}`
@@ -54,9 +54,9 @@ async function readersOf({ records: { runs }, job }: Learner, what: "skill" | "s
 }
 
 /** The line in the thread. From here on, the steps count anew that lead to a look back. */
-async function tell({ records: { runs }, job }: Learner, lesson: Lesson) {
-  await runs.append(job, { kind: "learned", content: lesson });
-  await runs.markLookedBack(job.conversationId);
+async function tell({ records: { events, lookBacks }, job }: Learner, lesson: Lesson) {
+  await events.append(job, { kind: "learned", content: lesson });
+  await lookBacks.markLookedBack(job.conversationId);
 }
 
 /** For the model, which has to send what is right. */
@@ -132,14 +132,14 @@ export const plannedSkillChange = (
 ): Promise<Planned> =>
   orTell(async () => {
     const { records, job, agentId, loads } = learner;
-    const { skills } = records;
+    const { skills, runSkills } = records;
     const reason = reasonText.safeParse(why);
     if (reason.error) {
       return refuse(reason.error);
     }
     const owner = ownerOf(learner);
     const wanted = name.trim().toLowerCase();
-    const known = (await skills.ofRun(job.runId)).find((skill) => skill.name === wanted);
+    const known = (await runSkills.ofRun(job.runId)).find((skill) => skill.name === wanted);
     // The run keeps the skills it began with, so one that it made or copied since is not among them.
     const own = await skills.ownNamed(agentId, wanted);
     const found = own ?? known;
@@ -296,7 +296,7 @@ export async function plannedSettings(
   if (reason.error) {
     return refuse(reason.error);
   }
-  const askers = askersOf(await records.runs.events(job.conversationId), step);
+  const askers = askersOf(await records.events.list(job.conversationId), step);
   const asker = askers.at(-1);
   if (!asker) {
     return "Only a person can ask for this. Nothing changed.";
@@ -307,7 +307,7 @@ export async function plannedSettings(
       async () => (await records.agents.find(agentId))?.canEdit,
     );
     if (!mayEdit) {
-      const names = await records.runs.names([userId]);
+      const names = await records.actors.names([userId]);
       return `${nameIn(names, userId)} may not change your settings. Nothing changed.`;
     }
   }
@@ -368,7 +368,7 @@ export async function plannedSettings(
       });
       const saves = { of: "settings", nameBefore, from: newest.number, to } as const;
       const lesson = { name: input.name, reason: reason.data, change: saves };
-      await records.runs.append(job, { kind: "learned", content: lesson });
+      await records.events.append(job, { kind: "learned", content: lesson });
       return saved(
         "Saved. It counts from the next message on, and people can undo it in this thread.",
       );
