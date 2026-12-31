@@ -53,7 +53,8 @@ export const recordings = {
   start: { method: "PUT", path: takePath, param: ofTake, response: desktop },
   /**
    * Hands the screen back, keeps the recording for a day and has a draft written. Answers `nothing_recorded` when the
-   * caller did nothing, and `recording_gone` when the computer has forgotten it.
+   * caller did nothing, `recording_gone` when the computer has forgotten it, and `computer_unavailable`
+   * also while a page there hangs. Then it can be repeated.
    */
   finish: { method: "POST", path: takePath, param: ofTake, response: recording },
   /** Deletes it and hands the screen back. */
