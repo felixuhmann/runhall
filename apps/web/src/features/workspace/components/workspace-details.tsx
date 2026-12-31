@@ -1,8 +1,6 @@
-import { can, editWorkspaceInput } from "@company/shared";
-import { zodResolver } from "@hookform/resolvers/zod";
+import { can } from "@company/shared";
 import { Check } from "lucide-react";
-import { Controller, useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { Controller } from "react-hook-form";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
@@ -17,48 +15,20 @@ import {
 } from "@/components/ui/card";
 import { FieldGroup, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { useEditWorkspace } from "@/features/workspace/api/mutations";
+import { useDetailsForm } from "@/features/workspace/hooks/use-details-form";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { formatInstant } from "@/lib/format/time";
 
+/** The settings of a workspace. Everyone reads them, and the owner and admins change them. */
 export function WorkspaceDetails() {
   const { workspace } = useShell();
   const isEditor = can(workspace.role, "workspace.edit");
-  const { name, timeZone, issuePrefix, owner, lastEdit } = workspace;
-  const form = useForm({
-    resolver: zodResolver(editWorkspaceInput),
-    values: { name, timeZone, issuePrefix },
-    resetOptions: { keepDirtyValues: true },
-  });
-  const edit = useEditWorkspace(workspace.id, ({ name, timeZone, issuePrefix }, sent) => {
-    const newest = { name, timeZone, issuePrefix };
-    const written = form.getValues();
-    for (const field of ["name", "timeZone", "issuePrefix"] as const) {
-      // Something written while it was being saved stays.
-      if (written[field] === sent[field]) {
-        form.setValue(field, newest[field]);
-      }
-    }
-    form.reset(newest, { keepDirtyValues: false, keepValues: true });
-  });
+  const { issuePrefix, owner, lastEdit } = workspace;
+  const { form, edit, save } = useDetailsForm(workspace);
   const { errors } = form.formState;
   return (
-    <form
-      noValidate
-      onSubmit={(event) =>
-        void form.handleSubmit((input) => {
-          edit.mutate(
-            { input, sent: form.getValues() },
-            {
-              onSuccess: () => {
-                toast.success("Changes saved.");
-              },
-            },
-          );
-        })(event)
-      }
-    >
+    <form noValidate onSubmit={save}>
       <Card>
         <CardHeader>
           <CardTitle>Workspace</CardTitle>

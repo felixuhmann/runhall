@@ -1,23 +1,18 @@
 import { can } from "@company/shared";
 import type { Member, MemberRole } from "@company/shared";
-import { Crown, KeyRound, Send, ShieldCheck, UserMinus, UserRound, Wallet } from "lucide-react";
+import { Crown, KeyRound, ShieldCheck, UserMinus, UserRound, Wallet } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Confirm } from "@/components/common/confirm";
-import type { Question } from "@/components/common/confirm";
 import { RowMenu } from "@/components/common/row-menu";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { useLeaving } from "@/features/issues/parts/leaving";
 import { PersonBudgetDialog } from "@/features/usage/parts/budget-dialog";
-import {
-  useChangeRole,
-  useRemoveMember,
-  useSendPasswordReset,
-  useTransferOwnership,
-} from "@/features/workspace/api/mutations";
+import { useChangeRole, useSendPasswordReset } from "@/features/workspace/api/mutations";
+import { MemberQuestion } from "@/features/workspace/components/member-question";
+import type { Asked } from "@/features/workspace/components/member-question";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 
+/** What a manager does with a teammate. */
 export function MemberMenu({ member, isSelf }: { member: Member; isSelf: boolean }) {
   const { workspace } = useShell();
   const { name, email, userId } = member;
@@ -26,43 +21,11 @@ export function MemberMenu({ member, isSelf }: { member: Member; isSelf: boolean
 
   const changeRole = useChangeRole(workspace.id, userId, otherRole);
   const reset = useSendPasswordReset(workspace.id, userId);
-  const transfer = useTransferOwnership(workspace.id, userId);
-  const remove = useRemoveMember(workspace.id, userId);
-  const [asked, setAsked] = useState<"stepDown" | "transfer" | "remove">("remove");
+  const [asked, setAsked] = useState<Asked>("remove");
   const [isAsking, setIsAsking] = useState(false);
   const [isBudgeting, setIsBudgeting] = useState(false);
-  // Removing loads everything again, and the question must not change meanwhile.
-  const isCounting = isAsking && asked === "remove" && !remove.isPending;
-  const { sentence, ...count } = useLeaving(`${name} is`, userId, isCounting);
 
-  const questions = {
-    stepDown: {
-      icon: UserRound,
-      title: "Give up admin access?",
-      body: "You will no longer manage people or settings, and your pending invitations stop working. An admin or the owner can restore your access.",
-      action: "Become a member",
-      mutation: changeRole,
-      onDone: () => toast.success("You are now a member."),
-    },
-    transfer: {
-      icon: Crown,
-      title: `Transfer ownership to ${name}?`,
-      body: `${name} will own ${workspace.name}. You will remain an admin. Only ${name} can transfer it back.`,
-      action: "Transfer ownership",
-      mutation: transfer,
-      onDone: () => toast.success(`${name} now owns ${workspace.name}. You are an admin.`),
-    },
-    remove: {
-      icon: UserMinus,
-      title: `Remove ${name}?`,
-      body: `${name} loses access to ${workspace.name} right away. Threads that only they could read are deleted, and shared threads stay. Agents they shared stay with whoever has them. You can invite them again later.${sentence}`,
-      ...count,
-      action: "Remove member",
-      mutation: remove,
-      onDone: () => toast.success(`${name} was removed.`),
-    },
-  } satisfies Record<typeof asked, Question>;
-  const ask = (question: typeof asked) => {
+  const ask = (question: Asked) => {
     setAsked(question);
     setIsAsking(true);
   };
@@ -134,7 +97,13 @@ export function MemberMenu({ member, isSelf }: { member: Member; isSelf: boolean
         )}
       </RowMenu>
       <PersonBudgetDialog isOpen={isBudgeting} onOpenChange={setIsBudgeting} member={member} />
-      <Confirm {...questions[asked]} isOpen={isAsking} onOpenChange={setIsAsking} />
+      <MemberQuestion
+        member={member}
+        asked={asked}
+        changeRole={changeRole}
+        isOpen={isAsking}
+        onOpenChange={setIsAsking}
+      />
     </>
   );
 }
