@@ -1,8 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { createLocalJWKSet, decodeJwt, jwtVerify } from "jose";
-import type { JSONWebKeySet } from "jose";
+import { decodeJwt, decodeProtectedHeader, importJWK, jwtVerify } from "jose";
 import { z } from "zod";
 import { SIGNED } from "../device/folder.ts";
 import { changeLogin } from "./login.ts";
@@ -13,10 +12,17 @@ import { granted, hasPlan, PLAN_SCOPE, post, RESOURCE, signOut, tokensOf } from 
 const NEW_CLIENT = "dynamic_agent_client";
 const NOT_OURS = "The answer of ChatGPT was not for this sign-in.";
 
+const claims = z.object({
+  iss: z.string(),
+  aud: z.union([z.string(), z.array(z.string())]),
+  sub: z.string(),
+  exp: z.number(),
+  nonce: z.string().nullish(),
+  email: z.string().optional(),
+});
+const jwtHead = z.object({ alg: z.literal("RS256"), kid: z.string() });
+const jwks = z.object({ keys: z.array(z.looseObject({ kid: z.string() })) });
 const fresh = () => randomBytes(32).toString("base64url");
-const keySet = z.custom<JSONWebKeySet>(
-  (it) => z.object({ keys: z.array(z.unknown()) }).safeParse(it).success,
-);
 
 /** Whose ID token this is. OpenAI has to have signed it for this client and this sign-in. */
 async function subjectOf(
@@ -24,23 +30,28 @@ async function subjectOf(
   { auth, clientId, nonce }: Record<"auth" | "clientId" | "nonce", string>,
 ) {
   const answer = await fetch(auth + "/.well-known/jwks.json", { redirect: "error" });
-  const keys = createLocalJWKSet(keySet.parse(await answer.json()));
-  const { payload } = await jwtVerify<{ nonce?: unknown }>(token, keys, {
-    algorithms: ["RS256"],
-    issuer: auth,
-    audience: clientId,
-    requiredClaims: ["sub", "exp"],
-  }).catch(() => {
-    throw new Error(NOT_OURS);
-  });
-  if (payload.nonce !== nonce || !payload.sub) {
-    throw new Error(NOT_OURS);
+  const offered: unknown = await answer.json();
+  try {
+    // jose takes more than these schemas do, such as a token that does not name its key.
+    const { alg, kid } = jwtHead.parse(decodeProtectedHeader(token));
+    const key = jwks.parse(offered).keys.find((it) => it.kid === kid);
+    const { payload } = await jwtVerify(token, await importJWK(key ?? {}, alg), {
+      algorithms: [alg],
+      issuer: auth,
+      audience: clientId,
+    });
+    const said = claims.parse(payload);
+    if (said.nonce === nonce) {
+      return said.sub;
+    }
+  } catch {
+    // It says no more than that.
   }
-  return payload.sub;
+  throw new Error(NOT_OURS);
 }
 
 export const emailIn = (login: ChatGptLogin) =>
-  login.idToken ? z.string().optional().parse(decodeJwt(login.idToken).email) : undefined;
+  login.idToken ? claims.parse(decodeJwt(login.idToken)).email : undefined;
 /** When the account that was here last agreed to work in the background. */
 export const consentIn = (login: ChatGptLogin | null) =>
   (login?.client && login.accounts[login.client.subject]?.consentedAt) ?? null;

@@ -127,6 +127,34 @@ describe("signing in to ChatGPT", () => {
     expect(await tokenIn(folder, "a turn")).toBeNull();
   });
 
+  it.for<[string, (signIn: Awaited<ReturnType<typeof startOpenAi>>["signIn"]) => void]>([
+    ["names no key", (signIn) => (signIn.head = { kid: undefined })],
+    ["comes with a key without a name", (signIn) => (signIn.keys = [{ kty: "RSA" }])],
+    ["has a number as its subject", (signIn) => (signIn.claims = () => ({ sub: 7 }))],
+    [
+      "is for something that is no text",
+      (signIn) => (signIn.claims = (clientId) => ({ aud: [clientId, 7] })),
+    ],
+    ["has an empty email", (signIn) => (signIn.claims = () => ({ email: null }))],
+    ["is too old", (signIn) => (signIn.claims = () => ({ exp: Date.now() / 1000 - 60 }))],
+    ["is of someone else", (signIn) => (signIn.claims = () => ({ iss: "https://else.example" }))],
+    ["is for someone else", (signIn) => (signIn.claims = () => ({ aud: ["else"] }))],
+  ])("refuses an ID token that %s", async ([, change]) => {
+    const { api, folder, login, signIn } = await computer();
+    change(api.signIn);
+    expect(await signIn()).toContain("was not for this sign-in");
+    expect(await login()).toMatchObject({ client: null, idToken: null, tokens: null });
+    expect(await accountIn(folder)).toBeNull();
+  });
+
+  it("takes an ID token for several apps, by the key that it names", async () => {
+    const { api, folder, signIn } = await computer();
+    api.signIn.claims = (clientId) => ({ aud: ["else", clientId] });
+    api.signIn.keys = [{ kty: "RSA", kid: "other" }];
+    expect(await signIn()).toContain("You’re using your ChatGPT plan");
+    expect(await accountIn(folder)).not.toBeNull();
+  });
+
   it("asks ChatGPT for the plan again after someone left it out, and then says welcome", async () => {
     const { api, signIn } = await computer();
     const { scope } = api.signIn;
@@ -173,6 +201,25 @@ const steady = (page: string, at: string) =>
   page
     .replaceAll(new URL(at).pathname, "/<secret>/")
     .replaceAll(/agreed to that on [^.]+\./gu, "agreed to that on <date>.");
+
+it("does nothing for a request that only asks for the head", async () => {
+  const { api, folder, open } = await computer();
+  const { at, over } = await open();
+  const start = await fetch(at + "start", {
+    method: "POST",
+    body: new URLSearchParams(agree),
+    redirect: "manual",
+  });
+  const back = await fetch(start.headers.get("location") ?? "", { redirect: "manual" });
+  const callback = back.headers.get("location") ?? "";
+  for (const address of [callback, at, at + "start", at + "sign-out", at + "switch-off"]) {
+    expect((await fetch(address, { method: "HEAD" })).status).toBe(404);
+  }
+  expect(api.signIn.granted).toEqual([]);
+  expect(await accountIn(folder)).toBeNull();
+  expect(await (await fetch(callback)).text()).toContain("You’re using your ChatGPT plan");
+  await over;
+});
 
 describe("the pages of the sign-in", () => {
   it("are these", async () => {

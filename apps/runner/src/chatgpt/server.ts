@@ -49,6 +49,8 @@ function routes(
     return show(c, page);
   };
 
+  // Hono answers HEAD as it answers GET, and that could finish a sign-in.
+  app.use((c, next) => (c.req.method === "HEAD" ? Promise.resolve(c.body(null, 404)) : next()));
   app.get(path, async (c) => {
     const now = await signIn.look();
     const consentedAt = consentIn(now);

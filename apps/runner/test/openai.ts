@@ -67,6 +67,10 @@ export async function startOpenAi(
     /** Breaks off whoever wants to take a token back. */
     isOutOfReach: false,
     nonce: null as string | null,
+    /** What its ID token says otherwise, and the keys that it lists beside its own. */
+    head: {} as object,
+    claims: (_clientId: string): object => ({}),
+    keys: [] as Array<object>,
     /** Seconds that an access token works. */
     lasts: 3600,
     refreshError: null as { status: number; error: string } | null,
@@ -100,8 +104,9 @@ export async function startOpenAi(
       email: signIn.subject + "@example.com",
       exp: now + 3600,
       nonce,
+      ...signIn.claims(clientId),
     };
-    const signed = part({ alg: "RS256", kid: "one" }) + "." + part(claims);
+    const signed = part({ alg: "RS256", kid: "one", ...signIn.head }) + "." + part(claims);
     const signature = sign("RSA-SHA256", Buffer.from(signed), privateKey).toString("base64url");
     return {
       ...tokens,
@@ -120,7 +125,9 @@ export async function startOpenAi(
       json(res, 200, { issuer: url, revocation_endpoint: url + "/revoke" });
     },
     "/.well-known/jwks.json": (_, res) => {
-      json(res, 200, { keys: [{ ...publicKey.export({ format: "jwk" }), kid: "one" }] });
+      json(res, 200, {
+        keys: [...signIn.keys, { ...publicKey.export({ format: "jwk" }), kid: "one" }],
+      });
     },
     "/api/accounts/authorize": (_, res, { searchParams: given }) => {
       signIn.authorized.push(given);
