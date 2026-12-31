@@ -19,5 +19,15 @@ export const storable = (content: object) =>
     ),
   );
 
+/** Whether PostgreSQL keeps it as it is, for what must not be changed to fit. */
+export function isStorable(content: object) {
+  let fits = true;
+  JSON.stringify(content, (name, part: unknown) => {
+    fits &&= [name, part].every((it) => typeof it !== "string" || storableText(it) === it);
+    return part;
+  });
+  return fits;
+}
+
 export const change = <Value extends z.ZodType>(value: Value) =>
   z.object({ from: value, to: value });

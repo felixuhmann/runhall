@@ -90,7 +90,7 @@ async function change(action: AccountAction["action"]) {
     action,
   });
 }
-async function choose(id: string, names: Array<string>) {
+async function choose(id: string, names: Array<string>, base = 1) {
   const [saved] = await owner.ask(api.toolServers.listOfAgent, { workspaceId, agentId: id }, null);
   const source = saved?.accounts[0];
   if (!source) {
@@ -99,11 +99,7 @@ async function choose(id: string, names: Array<string>) {
   const tools = source.tools
     .filter((tool) => names.includes(tool.name))
     .map((tool) => ({ ...tool, serverId }));
-  return owner.ask(
-    api.toolServers.setToolsOfAgent,
-    { workspaceId, agentId: id },
-    { base: 1, tools },
-  );
+  return owner.ask(api.toolServers.setToolsOfAgent, { workspaceId, agentId: id }, { base, tools });
 }
 const work = (id = agentId, user = owner.id, privateTo: string | null = null): AgentWork => ({
   ...target(),
@@ -521,6 +517,7 @@ it("requires valid arguments and a committed send decision", async () => {
   };
   expect(await caller.call(run, ready, {}, stop.signal, decide)).toMatchObject({
     kind: "blocked",
+    why: "invalid_input",
     text: expect.stringContaining("subject"),
   });
   expect(claims).toBe(0);
@@ -640,6 +637,7 @@ it("ends a sign-in on invalid_grant", async () => {
   fixture.refresh = "invalid";
   expect(await call()).toMatchObject({
     kind: "blocked",
+    why: "sign_in_failed",
     text: expect.stringMatching(/reconnect/iu),
   });
   expect((await server()).accounts.find((a) => a.owner.kind === "agent")?.status).toBe("reconnect");
@@ -658,6 +656,53 @@ it("bounds descriptions and stores a bounded input schema", async () => {
   await expect(connect(agent, "test-key")).rejects.toThrow("server_unavailable");
 });
 
+it.each([
+  ["an emoji at the limit", "a".repeat(999) + "📬 and more", "a".repeat(999)],
+  ["half of one", "Send \ud83d mail.", "Send \ufffd mail."],
+  ["NUL", "Send\0 mail.", "Send mail."],
+])("keeps a tool that has %s in its description", async (_, description, kept) => {
+  fixture.description = description;
+  await connect(agent, "test-key");
+  const { accounts } = await server();
+  const account = accounts.find((it) => it.owner.kind === "agent");
+  expect(account?.tools.map((it) => it.description)).toEqual(["Read mail.", kept]);
+});
+
+it.each([
+  ["NUL", "Subject\0"],
+  ["half a letter", "Subject \ud83d"],
+])("refuses a server that has %s in a schema, which it would have to change", async (_, words) => {
+  fixture.schema = words;
+  const refused = await owner.call(api.toolServers.connect, target(), {
+    ...(await binding(agent)),
+    label: "Letters",
+    requestId: randomUUID(),
+    method: { kind: "key", key: "test-key" },
+  });
+  expect(refused.status).toBe(502);
+  expect(await refused.json()).toEqual({ error: "server_unavailable" });
+  expect((await server()).accounts).toHaveLength(1);
+});
+
+it("connects and calls a tool with the largest schema, and refuses one letter more", async () => {
+  const schema = {
+    type: "object",
+    properties: { subject: { type: "string", description: "" } },
+    required: ["subject"],
+  };
+  const room = 65_536 - Buffer.byteLength(JSON.stringify(schema));
+  fixture.schema = "a".repeat(room + 1);
+  await expect(connect(agent, "test-key")).rejects.toThrow("server_unavailable");
+  // Measured without NUL it would fit, and then no call would ever go out.
+  fixture.schema = "a".repeat(room) + "\0";
+  await expect(connect(agent, "test-key")).rejects.toThrow("server_unavailable");
+  fixture.schema = "a".repeat(room);
+  await connect(agent, "test-key");
+  // A changed schema is another tool, so someone chooses it again.
+  await choose(agentId, ["read", "send"], 2);
+  expect(await call({ ...work(), version: 3 })).toMatchObject({ kind: "success" });
+});
+
 it("returns a signed-out callback to sign-in", async () => {
   expect((await browser().send("GET", await start())).headers.get("location")).toContain(
     "/sign-in",
@@ -669,15 +714,24 @@ it("distinguishes a changed definition, an outage and a stop before dispatch", a
   const ready = await proposal(run);
   const stop = new AbortController();
   fixture.description = "different";
-  expect
-    .soft(await call(run))
-    .toMatchObject({ kind: "blocked", text: expect.stringMatching(/changed/iu) });
+  expect.soft(await call(run)).toMatchObject({
+    kind: "blocked",
+    why: "changed",
+    text: expect.stringMatching(/changed/iu),
+  });
   fixture.answer = "offline";
-  expect
-    .soft(await call(run))
-    .toMatchObject({ kind: "blocked", text: expect.stringMatching(/try again later/iu) });
+  expect.soft(await call(run)).toMatchObject({
+    kind: "blocked",
+    why: "unavailable",
+    text: expect.stringMatching(/try again later/iu),
+  });
   fixture.answer = "ok";
   fixture.description = "Send a letter.";
+  // The last check, right before it goes out.
+  expect.soft(await caller.call(run, ready, hello, signal(), async () => false)).toMatchObject({
+    kind: "blocked",
+    why: "changed",
+  });
   expect(
     await caller.call(run, ready, hello, stop.signal, async () => {
       stop.abort();

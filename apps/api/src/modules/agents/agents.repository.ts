@@ -2,7 +2,7 @@ import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import type { AboutSales } from "@company/shared";
 import { actorFields } from "../../database/actors.ts";
-import { unlessModelRemoved } from "../models/picked-model.rules.ts";
+import { unlessModelRemoved } from "../models/models.repository.ts";
 import type { PickedModel } from "../models/picked-model.rules.ts";
 import { salesOf, SETTLES_AT } from "../threads/threads.repository.ts";
 import type { ThreadRow } from "../threads/threads.repository.ts";
