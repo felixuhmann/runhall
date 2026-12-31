@@ -13,12 +13,20 @@ import { createDeal } from "../modules/deals/tools/create-deal.ts";
 import { findDeals } from "../modules/deals/tools/find-deals.ts";
 import { readDeal } from "../modules/deals/tools/read-deal.ts";
 import { readSalesReport } from "../modules/deals/tools/read-sales-report.ts";
-import { issueTools } from "../modules/issues/tools/change-issue.ts";
-import { labelTools } from "../modules/issues/tools/create-label.ts";
+import { changeIssue } from "../modules/issues/tools/change-issue.ts";
+import { commentOnIssue } from "../modules/issues/tools/comment-on-issue.ts";
+import { createIssue } from "../modules/issues/tools/create-issue.ts";
+import { createLabel } from "../modules/issues/tools/create-label.ts";
+import { findIssues } from "../modules/issues/tools/find-issues.ts";
+import { readIssue } from "../modules/issues/tools/read-issue.ts";
 import { learningTools } from "../modules/learning/tools/change-skill.ts";
 import { pageTools } from "../modules/pages/tools/search-pages.ts";
 import { writingTools } from "../modules/pages/tools/write-page.ts";
-import { projectTools } from "../modules/projects/tools/change-project.ts";
+import { changeProject } from "../modules/projects/tools/change-project.ts";
+import { createProject } from "../modules/projects/tools/create-project.ts";
+import { findProjects } from "../modules/projects/tools/find-projects.ts";
+import { postUpdate } from "../modules/projects/tools/post-update.ts";
+import { readProject } from "../modules/projects/tools/read-project.ts";
 import { controlRoutine } from "../modules/routines/tools/control-routine.ts";
 import { findRoutines } from "../modules/routines/tools/find-routines.ts";
 import { readRoutine } from "../modules/routines/tools/read-routine.ts";
@@ -41,8 +49,17 @@ export const toolFamilies: Array<Family> = [
     rule: "on",
     tools: {
       ...pageTools,
-      ...issueTools,
-      ...projectTools,
+      // Everyone in a workspace can see and change its issues, projects and objectives, and so can every agent.
+      find_issues: findIssues,
+      read_issue: readIssue,
+      create_issue: createIssue,
+      change_issue: changeIssue,
+      comment_on_issue: commentOnIssue,
+      find_projects: findProjects,
+      read_project: readProject,
+      create_project: createProject,
+      change_project: changeProject,
+      post_update: postUpdate,
       find_customers: findCustomers,
       read_customer: readCustomer,
       create_customer: createCustomer,
@@ -53,7 +70,7 @@ export const toolFamilies: Array<Family> = [
       change_deal: changeDeal,
       log_activity: logActivity,
       read_sales_report: readSalesReport,
-      ...labelTools,
+      create_label: createLabel,
       ...agentTools,
       ...writingTools,
       ...peopleTools,

@@ -1,10 +1,5 @@
 import { isOpenProject } from "@company/shared";
-import type {
-  ChangeObjectiveInput,
-  ChangeProjectInput,
-  MilestoneInput,
-  ProjectKind,
-} from "@company/shared";
+import type { ChangeObjectiveInput, ChangeProjectInput, ProjectKind } from "@company/shared";
 import type { Actor, Runtime } from "../../app/runtime.ts";
 import { byPerson } from "../../database/actors.ts";
 import type { Signer } from "../../database/actors.ts";
@@ -12,67 +7,12 @@ import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import { chosenCustomer } from "../customers/customers.service.ts";
-import { projectEvent } from "./projects.rules.ts";
-import type { ProjectEvent, ProjectRow, ProjectValues } from "./projects.rules.ts";
+import { COLUMNS, isNew, mergedMilestone } from "./change.rules.ts";
+import type { AnyChange, Change, ProjectPart, ProjectPlan, ValueInput } from "./change.rules.ts";
+import { projectEvent } from "./projects.schemas.ts";
+import type { ProjectEvent, ProjectRow } from "./projects.schemas.ts";
 import { checkLead, alone, live, recordsOf, describeNow } from "./projects.service.ts";
 import type { Target, Described } from "./projects.service.ts";
-
-const COLUMNS = {
-  name: "name",
-  summary: "summary",
-  lead: "leadId",
-  status: "status",
-  start: "startOn",
-  target: "targetOn",
-} as const;
-
-type AnyChange = ChangeProjectInput | ChangeObjectiveInput;
-type Change<Property extends AnyChange["property"]> = Extract<AnyChange, { property: Property }>;
-
-/** A milestone with what it was and the values that it gets, or that goes. */
-type MilestoneChange = { property: "milestone"; id: string } & (
-  | { from: MilestoneInput | null; to: MilestoneInput }
-  | { from: MilestoneInput; to: null }
-);
-
-/** What a change takes. */
-export interface ProjectPlan {
-  row: ProjectRow;
-  values: Partial<ProjectValues>;
-  events: Array<ProjectEvent>;
-  part: MilestoneChange | Change<"link" | "unlink" | "project"> | null;
-}
-
-const isSame = (one: MilestoneInput | null, other: MilestoneInput | null) =>
-  one?.name === other?.name && one?.dueOn === other?.dueOn;
-
-/** What a milestone gets. Its name and its day are apart, so that two people can change one each. */
-function mergedMilestone(
-  { milestones }: ProjectRow,
-  { id, from, to }: Change<"milestone">,
-): MilestoneChange | null {
-  const now = milestones.find((milestone) => milestone.id === id) ?? null;
-  if (isSame(now, to)) {
-    return null;
-  }
-  if (!now || !from || !to) {
-    if (!isSame(now, from)) {
-      throw new Problem("changed_elsewhere");
-    }
-    const part = { property: "milestone", id } as const;
-    return to ? { ...part, from: now, to } : now && { ...part, from: now, to };
-  }
-  const merged = { name: now.name, dueOn: now.dueOn };
-  for (const field of ["name", "dueOn"] as const) {
-    if (from[field] !== to[field] && now[field] !== to[field]) {
-      if (now[field] !== from[field]) {
-        throw new Problem("changed_elsewhere");
-      }
-      merged[field] = to[field];
-    }
-  }
-  return isSame(now, merged) ? null : { property: "milestone", id, from: now, to: merged };
-}
 
 /** Whether the project has this link already. Only what whoever acts can open can be linked. */
 async function isLinked(
@@ -108,51 +48,24 @@ async function isAsAsked(
   return row.projects.some(({ id }) => id === projectId) === isServed;
 }
 
-/**
- * What it takes to change a project or an objective, or null when it is so already. It writes
- * nothing. What is no longer as the caller saw it is refused. Needs the workspace alone and the row as
- * it is then.
- */
-export async function planProjectChange(
+/** The new value of a property with its line in the activity, or null when it is so already. */
+async function plannedValue(
   records: WorkspaceRecords,
   row: ProjectRow,
-  input: AnyChange,
-): Promise<ProjectPlan | null> {
-  const withPart = (part: ProjectPlan["part"]) => part && { row, values: {}, events: [], part };
-  if (input.property === "milestone") {
-    return withPart(mergedMilestone(row, input));
-  }
-  if (input.property === "link") {
-    return withPart((await isLinked(records, row, input)) ? null : input);
-  }
-  if (input.property === "unlink") {
-    const { links } = await records.projects.links(row.id);
-    return withPart(links.some(({ id }) => id === input.id) ? input : null);
-  }
-  if (input.property === "project") {
-    return withPart((await isAsAsked(records, row, input)) ? null : input);
-  }
+  input: ValueInput,
+): Promise<Pick<ProjectPlan, "values" | "events"> | null> {
   if (input.property === "customer") {
     const { from, to } = input;
-    const old = row.company;
-    const now = old?.id ?? null;
-    if (now === to) {
+    if (!isNew(row.company?.id ?? null, from, to)) {
       return null;
     }
-    if (now !== from) {
-      throw new Problem("changed_elsewhere");
-    }
-    const detail = { from: old, to: await chosenCustomer(records, to) };
-    return { row, values: { companyId: to }, events: [{ kind: "customer", detail }], part: null };
+    const detail = { from: row.company, to: await chosenCustomer(records, to) };
+    return { values: { companyId: to }, events: [{ kind: "customer", detail }] };
   }
   const { property: kind, from, to } = input;
   const column = COLUMNS[kind];
-  const now = row[column];
-  if (now === to) {
+  if (!isNew(row[column], from, to)) {
     return null;
-  }
-  if (now !== from) {
-    throw new Problem("changed_elsewhere");
   }
   if (kind === "lead") {
     await checkLead(records, to);
@@ -165,7 +78,36 @@ export async function planProjectChange(
     values.leadId = null;
     events.push({ kind: "lead_left", detail: { userId: row.leadId } });
   }
-  return { row, values, events, part: null };
+  return { values, events };
+}
+
+/**
+ * What it takes to change a project or an objective, or null when it is so already. It writes
+ * nothing. What is no longer as the caller saw it is refused. Needs the workspace alone and the row as
+ * it is then.
+ */
+export async function planProjectChange(
+  records: WorkspaceRecords,
+  row: ProjectRow,
+  input: AnyChange,
+): Promise<ProjectPlan | null> {
+  const withPart = (part: ProjectPart | null) => part && { row, values: {}, events: [], part };
+  switch (input.property) {
+    case "milestone":
+      return withPart(mergedMilestone(row, input));
+    case "link":
+      return withPart((await isLinked(records, row, input)) ? null : input);
+    case "unlink": {
+      const { links } = await records.projects.links(row.id);
+      return withPart(links.some(({ id }) => id === input.id) ? input : null);
+    }
+    case "project":
+      return withPart((await isAsAsked(records, row, input)) ? null : input);
+    default: {
+      const value = await plannedValue(records, row, input);
+      return value && { row, ...value, part: null };
+    }
+  }
 }
 
 export async function saveProjectChange(
