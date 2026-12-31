@@ -380,6 +380,34 @@ describe.concurrent("tools for customers", () => {
     await untilRun(owner, asked, "complete");
     await expect(contacts(workspaceId)).resolves.toEqual([]);
   });
+
+  it("save nothing when the one on the card was merged into another of the same name", async () => {
+    const { workspaceId, agentId, setRule, start } = await desk();
+    await setRule("ask", "on", agentId, "change_customer");
+    const [company, otherCompany] = [await addCompany(workspaceId), await addCompany(workspaceId)];
+    const [contact, otherContact] = [await addContact(workspaceId), await addContact(workspaceId)];
+    const open = await Promise.all(
+      [
+        change("company", company.id, { property: "about", to: "Bicycles" }),
+        change("contact", contact.id, { property: "role", to: "Head of Product" }),
+      ].map(async (tool) => {
+        const target = await start(tool);
+        return { target, card: await onlyCard(target) };
+      }),
+    );
+    const both = { workspaceId, companyId: otherCompany.id, otherId: company.id };
+    const { state } = await owner.ask(api.companies.previewMerge, both, null);
+    await owner.ask(api.companies.merge, both, { take: [], state });
+    const people = { workspaceId, contactId: otherContact.id, otherId: contact.id };
+    const { state: now } = await owner.ask(api.contacts.previewMerge, people, null);
+    await owner.ask(api.contacts.merge, people, { take: [], state: now });
+    for (const { target, card } of open) {
+      await allow(owner, target, card);
+      await untilRun(owner, target, "complete");
+    }
+    await expect(companyNow(workspaceId, otherCompany.id)).resolves.toMatchObject({ about: null });
+    await expect(contactNow(workspaceId, otherContact.id)).resolves.toMatchObject({ role: null });
+  });
 });
 
 describe.concurrent("Trash", () => {

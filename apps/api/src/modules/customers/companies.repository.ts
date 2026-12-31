@@ -80,6 +80,13 @@ export function companyRecords(tx: Transaction, workspaceId: string) {
     /** Also returns one in Trash. */
     find: async (id: string) => (await rows(Prisma.sql`c."id" = ${id}::uuid`))[0],
 
+    /** Only what names these, also those in Trash. For an issue, which needs no more of its customer. */
+    named: (ids: Array<string>) =>
+      tx.company.findMany({
+        where: { workspaceId, id: { in: ids } },
+        select: { id: true, name: true, trashedAt: true },
+      }),
+
     /** As `find`, and also with the ID of one that was merged into it. */
     now: async (id: string) =>
       (await rows(Prisma.sql`c."id" = ${idNow(workspaceId, "company", id)}`))[0],

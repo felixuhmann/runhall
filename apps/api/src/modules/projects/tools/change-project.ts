@@ -189,7 +189,10 @@ async function planChange(
     content: { kind: "fields", fields },
     // The call names everything else by its ID.
     plan: {
-      ids: "leadId" in values ? [row.leadId, values.leadId].flatMap((id) => id ?? []) : [],
+      ids: [
+        ...("leadId" in values ? [row.leadId, values.leadId] : []),
+        ...(customer ? [customer.from?.id, customer.to?.id] : []),
+      ].flatMap((id) => id ?? []),
     },
     run: async () => {
       await saveProjectChange(recordsOf(records, kind), signerOf(call), plan);

@@ -1,5 +1,6 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
+import type { DealChoice, ProjectDeal } from "@company/shared";
 import { namesOf } from "../../database/actors.ts";
 import type { Signer } from "../../database/actors.ts";
 import { ownersIn } from "../customers/activity.schemas.ts";
@@ -12,8 +13,9 @@ import {
   trashedOf,
 } from "../customers/sales-rows.repository.ts";
 import { fieldsOf } from "../sales-fields/sales-fields.repository.ts";
-import { customersOf, dealEvent, toDealActivity } from "./deals.schemas.ts";
-import type { ChosenDeal, DealBehind, DealEvent, DealRow, DealValues } from "./deals.schemas.ts";
+import { toDealActivity } from "./activity.rules.ts";
+import { customersOf, dealEvent } from "./deals.schemas.ts";
+import type { DealEvent, DealRow, DealValues } from "./deals.schemas.ts";
 
 type Changes = Partial<Omit<DealValues, "addedOn">>;
 const toDay = (day: string | null) => day && new Date(day);
@@ -102,7 +104,7 @@ export function dealRecords(tx: Transaction, workspaceId: string) {
     return events.map((event) => ({ dealId: event.dealId, line: toDealActivity(event, names) }));
   };
   /** What an issue says about them, without those in Trash, by name. */
-  const choices = (which: Prisma.Sql) => tx.$queryRaw<Array<ChosenDeal>>`
+  const choices = (which: Prisma.Sql) => tx.$queryRaw<Array<DealChoice>>`
     SELECT "id", "name", "company_id" AS "companyId", "state"::text AS "state" FROM "deal"
     WHERE "workspace_id" = ${workspaceId}::uuid AND "trashed_at" IS NULL AND ${which}
     ORDER BY lower("name"), "id"`;
@@ -130,7 +132,7 @@ export function dealRecords(tx: Transaction, workspaceId: string) {
       rows(Prisma.sql`d."company_id" = ${companyId}::uuid AND d."trashed_at" IS NULL`),
 
     /** Behind a project, by name, without those in Trash. */
-    ofProject: (projectId: string) => tx.$queryRaw<Array<DealBehind>>`
+    ofProject: (projectId: string) => tx.$queryRaw<Array<ProjectDeal>>`
       SELECT "id", "name", "state"::text AS "state", "once"::float8 AS "once",
         "monthly"::float8 AS "monthly" FROM "deal"
       WHERE "workspace_id" = ${workspaceId}::uuid AND "project_id" = ${projectId}::uuid

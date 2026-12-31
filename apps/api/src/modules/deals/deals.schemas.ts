@@ -17,20 +17,17 @@ import {
   renewalWhen,
   searchInput,
 } from "@company/shared";
-import type {
-  CreateDealInput,
-  DealActivity,
-  DealChoice,
-  DealSummary,
-  ProjectDeal,
-} from "@company/shared";
+import type { CreateDealInput, DealSummary } from "@company/shared";
 import { z } from "zod";
 import { change } from "../../platform/stored-json.ts";
-import { namesIn, toPlain } from "../customers/activity.rules.ts";
-import type { Names, Signed, Unsigned } from "../customers/activity.rules.ts";
 import { plain } from "../customers/activity.schemas.ts";
 import { olderActivity, toldActivity } from "../sales-activity/sales-activity.schemas.ts";
-import { givenFilters, ownFields, ownValues } from "../sales-fields/sales-fields.schemas.ts";
+import {
+  givenFilters,
+  ownFields,
+  ownValues,
+  givenValues,
+} from "../sales-fields/sales-fields.schemas.ts";
 
 const amount = change(z.int().nullable());
 const customer = change(uuid.nullable());
@@ -90,60 +87,6 @@ export function customersOf({ kind, detail }: DealEvent): Array<string> {
   }
 }
 
-export type DealChange = Unsigned<DealActivity>;
-export function toDealChange(event: DealEvent, names: Names): DealChange {
-  const { customer: named } = namesIn(names);
-  switch (event.kind) {
-    case "company":
-    case "sentBy":
-    case "mainContact":
-      return { kind: event.kind, from: named(event.detail.from), to: named(event.detail.to) };
-    case "contact": {
-      const { contactId: id, added } = event.detail;
-      return { kind: event.kind, contact: { id, name: names.customer(id) }, added };
-    }
-    case "once":
-    case "monthly":
-      return { kind: event.kind, ...event.detail };
-    case "stage":
-      return { kind: event.kind, from: event.detail.from.name, to: event.detail.to.name };
-    case "closesOn":
-    case "startsOn":
-    case "endsOn":
-      return { kind: event.kind, ...event.detail };
-    case "won": {
-      const { leadId: _, ...detail } = event.detail;
-      return { kind: event.kind, ...detail };
-    }
-    case "lost":
-      return { kind: event.kind, ...event.detail };
-    case "project":
-      return { kind: event.kind, ...event.detail };
-    case "renewal":
-      return { kind: event.kind, ...event.detail };
-    case "willRenew":
-      return { kind: event.kind, to: event.detail.to };
-    case "reopened":
-      return { kind: event.kind };
-    case "source":
-      return { kind: event.kind, ...event.detail };
-    case "label":
-      return { kind: event.kind, ...event.detail };
-    case "description":
-      return { kind: event.kind };
-    default:
-      return toPlain(event, names);
-  }
-}
-export const toDealActivity = (
-  { by, at, thread, ...event }: Signed & DealEvent,
-  names: Names,
-): DealActivity => ({ by, at, thread, ...toDealChange(event, names) });
-
-/** What an issue says about a deal. */
-export type ChosenDeal = DealChoice;
-/** What a project says about one. */
-export type DealBehind = ProjectDeal;
 export type DealValues = Omit<CreateDealInput, "id" | "contactIds" | "labelIds"> & {
   mainContactId: string | null;
   projectId: string | null;
@@ -233,6 +176,8 @@ export const findDealsTool = {
     sum: z.object({ once: z.number(), monthly: z.number(), currency }),
     /** All there are, from left to right. */
     stages: z.array(z.string()),
+    /** The names of those that the call asks for by ID. */
+    ofCustomers: z.array(z.string()),
     /** What the team wants to know about every deal. */
     ownFields,
     deals: z.array(aDeal),
@@ -265,4 +210,17 @@ export const readDealTool = {
     ),
     ...toldActivity,
   }),
+};
+
+export const text = z.string().nullable();
+const givenAmount = z.number().nullable();
+export const names = z.array(z.string());
+export const properties = {
+  owner: text.optional(),
+  once: givenAmount.optional(),
+  monthly: givenAmount.optional(),
+  closesOn: text.optional(),
+  source: dealSource.nullable().optional(),
+  sentBy: text.optional(),
+  fields: givenValues.optional(),
 };

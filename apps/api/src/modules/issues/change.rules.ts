@@ -46,7 +46,6 @@ export type Wished = Partial<
       | "companyId"
     > &
     Pick<IssueNow, "agentId" | "position"> & {
-      /** “Duplicate of” also sets the status, whatever else is wished. */
       relation: RelationChange & { side: RelationSide };
     }
 >;
@@ -65,6 +64,13 @@ export interface ChangeFacts {
 
 export const originalOf = ({ pointsTo }: Pick<IssueNow, "pointsTo">) =>
   pointsTo.find(({ kind }) => kind === "duplicate")?.number ?? null;
+
+/** “Duplicate of” sets the status too, whatever else is wished. */
+export const statusAfter = (
+  row: Pick<IssueNow, "status">,
+  { status, relation }: Pick<Wished, "status" | "relation">,
+): IssueStatus =>
+  relation?.side === "duplicate_of" && relation.added ? "duplicate" : (status ?? row.status);
 
 export const opensAgain = (from: IssueStatus, to: IssueStatus) => isOpen(to) && !isOpen(from);
 
@@ -128,7 +134,7 @@ export function plannedValues(row: IssueNow, wished: Wished, facts: ChangeFacts)
   } = {
     ...row,
     ...wished,
-    ...(relation?.side === "duplicate_of" && relation.added && { status: "duplicate" as const }),
+    status: statusAfter(row, wished),
   };
   const values = { status, priority, assigneeId, agentId, dueOn, position };
   const events: Array<WorkEvent> = PROPERTIES.flatMap((kind) => {

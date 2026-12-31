@@ -20,7 +20,8 @@ import { placeFacts } from "../issues.service.ts";
 import type { IssueRow } from "../issues.service.ts";
 import { changedFields, namesOf, titled } from "../issues.text.ts";
 import { assignmentCalled, customerCalled, idOfCustomer } from "../place-by-name.rules.ts";
-import { placeIds, placementOf } from "../place.rules.ts";
+import { placeIds } from "../place.rules.ts";
+import type { Place, PlaceFacts } from "../place.rules.ts";
 import { closesLoop } from "../relations.service.ts";
 
 type Given = Omit<z.output<typeof changeInput>, "issue">;
@@ -156,20 +157,31 @@ async function relationsCalled(
 }
 
 /** The place that a call names, or why the issue cannot be there. What it leaves out stays. */
-async function placeCalled(records: WorkspaceRecords, row: Row, given: Given) {
+async function placeCalled(
+  records: WorkspaceRecords,
+  row: Row,
+  given: Given,
+): Promise<{ wished: Partial<Place>; facts: PlaceFacts | null } | string> {
+  const { project, milestone, deal: dealGiven, customer: customerGiven } = given;
+  if ([project, milestone, dealGiven, customerGiven].every((it) => it === undefined)) {
+    return { wished: {}, facts: null };
+  }
   const projects = await records.projects.choices();
   const assignment = assignmentCalled(projects, given, row.assignment);
   if (typeof assignment === "string") {
     return assignment;
   }
-  const deal = await dealCalled(records, given.deal);
+  const deal = await dealCalled(records, dealGiven);
   if (typeof deal === "string") {
     return deal;
   }
-  const at = { assignment, dealId: given.deal === undefined ? row.dealId : (deal?.id ?? null) };
-  const facts = await placeFacts(records, [{ ...at, companyId: idOfCustomer(given.customer) }]);
-  const customer = customerCalled(given.customer, at, facts);
-  return typeof customer === "string" ? customer : { projects, wished: { ...at, ...customer } };
+  const at = { assignment, dealId: dealGiven === undefined ? row.dealId : (deal?.id ?? null) };
+  const facts = await placeFacts(records, projects, [
+    row,
+    { ...at, companyId: idOfCustomer(customerGiven) },
+  ]);
+  const customer = customerCalled(customerGiven, at, facts);
+  return typeof customer === "string" ? customer : { wished: { ...at, ...customer }, facts };
 }
 
 /** Everything that a call names, or why something of it cannot be. */
@@ -209,18 +221,19 @@ async function givenIn(call: Call, row: Row, given: Given) {
     ...(due !== undefined && { dueOn: due }),
     labelIds: labels.ids,
   };
-  return { text, member, labels, place, wished };
+  return { text, member, labels, facts: place.facts, wished };
 }
 type Found = Exclude<Awaited<ReturnType<typeof givenIn>>, string>;
 
 /** The properties before and after a change, for its card. */
-function fieldsOf(row: Row, { text, member, labels, place }: Found, { events, values }: Plan) {
+function fieldsOf(row: Row, { text, member, labels }: Found, { events, values }: Plan) {
   const customer = events.find((event) => event.kind === "customer")?.detail;
   const deal = events.find((event) => event.kind === "deal")?.detail;
+  const project = events.find((event) => event.kind === "project")?.detail;
   const before = {
     ...row,
     labels: namesOf(labels.all, row.labelIds),
-    place: placementOf(place.projects, row.assignment),
+    place: project?.from ?? null,
     deal: deal?.from ?? null,
     customer: customer?.from ?? null,
   };
@@ -228,7 +241,7 @@ function fieldsOf(row: Row, { text, member, labels, place }: Found, { events, va
     ...values,
     assignee: member,
     labels: namesOf(labels.all, labels.ids),
-    place: placementOf(place.projects, place.wished.assignment),
+    place: project?.to ?? null,
     deal: deal?.to ?? null,
     customer: customer?.to ?? null,
   };
@@ -252,12 +265,14 @@ async function planChange(
   if (typeof found === "string") {
     return refused(found);
   }
-  const plan = await plannedChange(records, row, found.wished).catch((error: unknown) => {
-    if (isProblem(error) && error.clash) {
-      return describeClash(error.clash);
-    }
-    throw error;
-  });
+  const plan = await plannedChange(records, row, found.wished, found.facts).catch(
+    (error: unknown) => {
+      if (isProblem(error) && error.clash) {
+        return describeClash(error.clash);
+      }
+      throw error;
+    },
+  );
   if (typeof plan === "string") {
     return refused(plan);
   }
@@ -268,6 +283,7 @@ async function planChange(
   const { text, member, labels } = found;
   const { edits = [] } = given;
   const related = await relationsIn(records, plan.events);
+  const before = plan.events.find((event) => event.kind === "assignee")?.detail.from;
   const fields = [...fieldsOf(row, found, plan), ...related.fields];
   const what = [
     ...fields.map((field) => `${field.name.toLowerCase()} ${field.value}`),
@@ -281,6 +297,7 @@ async function planChange(
         : { kind: "fields", fields },
     plan: {
       ids: [
+        ...(before ? [before] : []),
         ...(member ? [member.userId] : []),
         ...labels.named.map(({ id }) => id),
         ...related.ids,
