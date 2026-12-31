@@ -315,7 +315,7 @@ describe.concurrent("the computer of an agent", () => {
       kind: "unknown",
       problem: "lost",
     });
-    await mira.ask(endpoints.resetComputer, target, null);
+    await mira.ask(api.computers.reset, target, null);
     await expect(send(place, conversation, other)).resolves.toEqual(unknown);
     await expect(outputOf(place, conversation, "ls ~")).resolves.not.toContain("count");
   });
@@ -384,13 +384,13 @@ describe.concurrent("the computer of an agent", () => {
       await expect(send(place, conversation, { command: "ls ~" })).resolves.toEqual(lost);
     }
     expect(docker("volume", "ls", "--quiet", "--filter", "name=" + name)).toBe("");
-    await expect(mira.ask(endpoints.computer, target, null)).resolves.toEqual({ state: "lost" });
+    await expect(mira.ask(api.computers.read, target, null)).resolves.toEqual({ state: "lost" });
 
     // One like Docker makes by itself is not the old one either.
     docker("volume", "create", name);
     await expect(send(place, conversation, { command: "ls ~" })).resolves.toEqual(lost);
 
-    await mira.ask(endpoints.resetComputer, target, null);
+    await mira.ask(api.computers.reset, target, null);
     await expect(outputOf(place, conversation, "ls ~")).resolves.not.toContain("note.txt");
   });
 
@@ -530,7 +530,7 @@ describe.concurrent("the computer of an agent", () => {
 const awake = (who: Person, target: { workspaceId: string; agentId: string }) =>
   vi.waitFor(
     async () => {
-      const seen = await who.ask(endpoints.computer, target, null);
+      const seen = await who.ask(api.computers.read, target, null);
       expect(seen).toMatchObject({ state: "awake" } satisfies Partial<Computer>);
       return seen;
     },
@@ -619,7 +619,7 @@ describe("a worker that wakes a computer", () => {
       await expect(wake(on, place, never)).resolves.toEqual({ problem: "lost" });
       expect(docker("ps", "--quiet", "--filter", "name=" + name)).toBe("");
     }
-    await expect(mira.ask(endpoints.computer, target, null)).resolves.toEqual({ state: "lost" });
+    await expect(mira.ask(api.computers.read, target, null)).resolves.toEqual({ state: "lost" });
   });
 
   it("sends nothing for a run that was stopped meanwhile", async () => {
@@ -710,7 +710,7 @@ describe("a worker with Docker", () => {
   it("wakes a computer for a person", async () => {
     await work({ computers: host.computers }, host.docker);
     const { target } = await agent(everyone);
-    await mira.ask(endpoints.wakeComputer, target, null);
+    await mira.ask(api.computers.wake, target, null);
     await awake(mira, target);
     // The size of its files comes a moment later.
     await vi.waitFor(async () => {

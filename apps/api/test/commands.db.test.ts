@@ -971,12 +971,14 @@ describe("a person takes over", () => {
       );
       expect(response.status).toBe(400);
     }
-    await mira.ask(endpoints.handBack, thread, null);
+    await mira.ask(api.desktops.handBack, thread, null);
     expect((await read(mira, thread)).requests[0]?.state).toBe("open");
-    await mira.ask(endpoints.takeOver, thread, null);
+    await mira.ask(api.desktops.takeOver, thread, null);
     const also = await ask([signIn]);
     await untilRun(mira, also, "complete");
-    await Promise.all([also, thread].map((target) => mira.ask(endpoints.handBack, target, null)));
+    await Promise.all(
+      [also, thread].map((target) => mira.ask(api.desktops.handBack, target, null)),
+    );
     const done = await untilRun(mira, thread, "complete");
     expect(done.requests).toMatchObject([{ state: "answered", by: { name: "Mira" }, answers: [] }]);
     expect(done.events.filter((event) => event.kind === "decided")).toHaveLength(1);
@@ -987,7 +989,7 @@ describe("a person takes over", () => {
     const { computer, ask } = await office();
     const thread = await ask();
     await untilRun(mira, thread, "complete");
-    await mira.ask(endpoints.takeOver, thread, null);
+    await mira.ask(api.desktops.takeOver, thread, null);
     await say(
       mira,
       thread,
@@ -995,7 +997,7 @@ describe("a person takes over", () => {
     );
     expect((await untilRun(mira, thread, "complete")).requests).toHaveLength(2);
     const start = computer.asked.length;
-    await mira.ask(endpoints.handBack, thread, null);
+    await mira.ask(api.desktops.handBack, thread, null);
     expect(computer.asked[start]).toBe("DELETE /driver?person=" + mira.id);
     expect(computer.driver()).toBeNull();
     const done = await untilRun(mira, thread, "complete");
@@ -1014,8 +1016,8 @@ describe("a person takes over", () => {
         { state: "waiting", reason: "request" },
       ]),
     );
-    await mira.ask(endpoints.takeOver, parent, null);
-    await mira.ask(endpoints.handBack, parent, null);
+    await mira.ask(api.desktops.takeOver, parent, null);
+    await mira.ask(api.desktops.handBack, parent, null);
     expect((await read(mira, parent)).requests).toMatchObject([{ state: "answered" }]);
     await until(async () =>
       expect((await read(mira, parent)).tasks).toMatchObject([{ state: "complete", open: false }]),
@@ -1038,7 +1040,7 @@ describe("a person takes over", () => {
     }, 15_000);
     expect(task.conversationId).not.toBe(parent.conversationId);
     computer.idleAfter(4000);
-    await mira.ask(endpoints.takeOver, task, null);
+    await mira.ask(api.desktops.takeOver, task, null);
     await say(mira, task, steps([signIn]));
     await untilRun(mira, task, "complete");
     await until(async () =>
@@ -1055,7 +1057,7 @@ describe("a person takes over", () => {
     const thread = await ask([signIn]);
     await untilRun(mira, thread, "complete");
     computer.idleAfter(700);
-    expect(await mira.ask(endpoints.takeOver, thread, null)).toMatchObject({
+    expect(await mira.ask(api.desktops.takeOver, thread, null)).toMatchObject({
       driver: { isYou: true },
     });
     expect((await read(mira, thread)).requests[0]?.state).toBe("open");

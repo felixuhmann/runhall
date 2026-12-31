@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { accounts } from "./accounts/endpoints.ts";
 import { agents } from "./agents/endpoints.ts";
-import { computersEndpoints } from "./computers/endpoints.ts";
+import { computers, desktops } from "./computers/endpoints.ts";
 import { connectionsEndpoints } from "./connections/endpoints.ts";
 import { companies, contacts, customers } from "./customers/endpoints.ts";
 import { deals } from "./deals/endpoints.ts";
@@ -38,9 +38,11 @@ export const api = {
   agents,
   commands,
   companies,
+  computers,
   contacts,
   customers,
   deals,
+  desktops,
   files,
   issues,
   labels,
@@ -70,7 +72,6 @@ export const api = {
  * a payload twice. Every workspace request names its workspace in the path.
  */
 export const endpoints = {
-  ...computersEndpoints,
   ...connectionsEndpoints,
   ...devicesEndpoints,
   ...inboxEndpoints,

@@ -1,11 +1,5 @@
 import { z } from "zod";
-import {
-  conversationPath,
-  inWorkspace,
-  nothing,
-  ofConversation,
-  workspacePath,
-} from "../endpoint.ts";
+import { conversationPath, inWorkspace, ofConversation, workspacePath } from "../endpoint.ts";
 import type { Contracts } from "../endpoint.ts";
 import { inboxRequest } from "../inbox/inbox.ts";
 import { id } from "../primitives.ts";

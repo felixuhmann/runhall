@@ -27,7 +27,7 @@ function watch(
   { workspaceId, conversationId }: { workspaceId: string; conversationId: string },
   origin = env.BASE_URL,
 ) {
-  const url = endpoints.screen.path
+  const url = api.desktops.watch.path
     .replace(":workspaceId", workspaceId)
     .replace(":conversationId", conversationId);
   return new WebSocket("ws://127.0.0.1:" + port + url, {
@@ -42,7 +42,7 @@ it("relays binary frames for this thread only, until sign-out", async () => {
   const { workspaceId, agentId } = await agentWithComputer(owner, computer);
   await join(owner, workspaceId, other);
   const thread = await askNew(owner, workspaceId, "Begin", agentId);
-  expect(await owner.ask(endpoints.desktop, thread, null)).toEqual({
+  expect(await owner.ask(api.desktops.read, thread, null)).toEqual({
     state: "awake",
     canDrive: true,
     isPublic: false,
@@ -56,7 +56,7 @@ it("relays binary frames for this thread only, until sign-out", async () => {
     const [error] = await once(socket(), "error");
     expect(String(error)).toMatch(/40[34]/u);
   }
-  expect((await other.call(endpoints.takeOver, thread, null)).status).toBe(404);
+  expect((await other.call(api.desktops.takeOver, thread, null)).status).toBe(404);
   const socket = watch(owner, thread);
   expect(await once(socket, "message")).toEqual([
     Buffer.from("/viewers?person=" + owner.id + "&access=act"),
@@ -65,7 +65,7 @@ it("relays binary frames for this thread only, until sign-out", async () => {
   socket.send(Buffer.from("frame"));
   expect(await once(socket, "message")).toEqual([Buffer.from("frame"), true]);
   const closed = once(socket, "close");
-  await owner.ask(endpoints.takeOver, thread, null);
+  await owner.ask(api.desktops.takeOver, thread, null);
   expect(computer.driver()?.person).toBe(owner.id);
   await owner.send("POST", "/api/auth/sign-out", {});
   await closed;
@@ -104,7 +104,7 @@ it.each(["removal", "losing a role"])(
     const socket = watch(other, thread);
     await once(socket, "message");
     const [first, second] = await Promise.all(
-      [owner, other].map((who) => who.ask(endpoints.takeOver, thread, null)),
+      [owner, other].map((who) => who.ask(api.desktops.takeOver, thread, null)),
     );
     if (first?.state !== "awake" || second?.state !== "awake") {
       throw new Error("Missing screen");
@@ -113,11 +113,11 @@ it.each(["removal", "losing a role"])(
     expect(first.driver?.isYou).toBe(!second.driver?.isYou);
     const winner = first.driver?.isYou ? owner : other;
     const loser = winner === owner ? other : owner;
-    expect(await loser.ask(endpoints.handBack, thread, null)).toMatchObject({
+    expect(await loser.ask(api.desktops.handBack, thread, null)).toMatchObject({
       driver: { name: winner.name, isYou: false },
     });
-    expect(await winner.ask(endpoints.handBack, thread, null)).toMatchObject({ driver: null });
-    await other.ask(endpoints.takeOver, thread, null);
+    expect(await winner.ask(api.desktops.handBack, thread, null)).toMatchObject({ driver: null });
+    await other.ask(api.desktops.takeOver, thread, null);
     const closed = once(socket, "close");
     if (reason === "removal") {
       await owner.ask(api.people.remove, { workspaceId, userId: other.id }, null);
@@ -137,10 +137,10 @@ it.each(["removal", "losing a role"])(
     await closed;
     await vi.waitFor(
       async () =>
-        expect(await owner.ask(endpoints.desktop, thread, null)).toMatchObject({ driver: null }),
+        expect(await owner.ask(api.desktops.read, thread, null)).toMatchObject({ driver: null }),
       5000,
     );
-    expect(await owner.ask(endpoints.takeOver, thread, null)).toMatchObject({
+    expect(await owner.ask(api.desktops.takeOver, thread, null)).toMatchObject({
       driver: { isYou: true },
     });
   },

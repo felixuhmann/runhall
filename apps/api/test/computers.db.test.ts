@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
 import { ANSWER_HEADER, COMMAND_MEMORY_MS } from "@company/computer";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Computer } from "@company/shared";
 import { beforeAll, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -103,8 +103,8 @@ const everyone = { kind: "public" as const, reads: [], edits: [] };
 const own = { kind: "private" as const };
 type Target = Awaited<ReturnType<typeof make>>;
 
-const wake = (who: Person, target: Target) => who.ask(endpoints.wakeComputer, target, null);
-const look = (who: Person, target: Target) => who.ask(endpoints.computer, target, null);
+const wake = (who: Person, target: Target) => who.ask(api.computers.wake, target, null);
+const look = (who: Person, target: Target) => who.ask(api.computers.read, target, null);
 const share = (target: Target, userId: string) =>
   mira.ask(api.agents.share, target, { userIds: [userId] });
 const wakeJobs = async ({ agentId }: Target) => {
@@ -132,7 +132,7 @@ describe.concurrent("a computer", () => {
       password: PASSWORD,
     });
     const none = { state: "unavailable" } satisfies Computer;
-    for (const endpoint of [endpoints.computer, endpoints.wakeComputer, endpoints.resetComputer]) {
+    for (const endpoint of [api.computers.read, api.computers.wake, api.computers.reset]) {
       await expect(visitor.ask(endpoint, target, null)).resolves.toEqual(none);
     }
     expect((await stored(workspaceId)).computers).toEqual([]);
@@ -170,7 +170,7 @@ describe.concurrent("a computer", () => {
 
   it("is only for people who can use the agent", async () => {
     const target = await make(await team(), own);
-    for (const endpoint of [endpoints.computer, endpoints.wakeComputer, endpoints.resetComputer]) {
+    for (const endpoint of [api.computers.read, api.computers.wake, api.computers.reset]) {
       await expect(outcome(ana.call(endpoint, target, null))).resolves.toEqual(
         problem(404, "not_found"),
       );
@@ -205,7 +205,7 @@ describe.concurrent("a computer", () => {
     const homeCreatedAt = new Date();
     await unrestricted((tx) => tx.computer.updateMany({ where: target, data: { homeCreatedAt } }));
     // Only a lost computer is emptied, whoever asks for it and whenever that arrives.
-    await mira.ask(endpoints.resetComputer, target, null);
+    await mira.ask(api.computers.reset, target, null);
     await expect(wakeJobs(target)).resolves.toHaveLength(1);
     expect((await stored(workspaceId)).computers).toMatchObject([{ homeCreatedAt }]);
 
@@ -213,7 +213,7 @@ describe.concurrent("a computer", () => {
     await expect(wake(mira, target)).resolves.toEqual({ state: "lost" });
     await expect(wakeJobs(target)).resolves.toHaveLength(1);
     for (const _ of [1, 2]) {
-      await expect(mira.ask(endpoints.resetComputer, target, null)).resolves.toEqual({
+      await expect(mira.ask(api.computers.reset, target, null)).resolves.toEqual({
         state: "waking",
         problem: null,
       });

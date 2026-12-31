@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { controlServer } from "./control-server.ts";
 import { askNew, DAY, found, join, person, unrestricted } from "./harness.ts";
@@ -25,7 +25,7 @@ it("records what someone shows and keeps it as words after Done", async () => {
   ]);
   // No worker runs here.
   expect(done.draft).toEqual({ state: "writing" });
-  expect(await owner.ask(endpoints.desktop, thread, null)).toMatchObject({
+  expect(await owner.ask(api.desktops.read, thread, null)).toMatchObject({
     driver: null,
     recording: null,
   });
@@ -59,7 +59,7 @@ it("can still finish a recording that ended because its person was away", async 
   const { owner, computer, take, thread } = await shop();
   await owner.ask(api.recordings.start, take, null);
   computer.forgetDriver();
-  expect(await owner.ask(endpoints.desktop, thread, null)).toMatchObject({
+  expect(await owner.ask(api.desktops.read, thread, null)).toMatchObject({
     driver: null,
     recording: { isOver: true },
   });
@@ -85,7 +85,7 @@ it("keeps nothing when nobody did anything", async () => {
   expect(await done.json()).toEqual({ error: "nothing_recorded" });
   expect(computer.recording()).toBeNull();
   await expect(recordingsLeft(take.recordingId)).resolves.toBe(0);
-  expect(await owner.ask(endpoints.desktop, thread, null)).toMatchObject({ driver: null });
+  expect(await owner.ask(api.desktops.read, thread, null)).toMatchObject({ driver: null });
 });
 
 it("records one task at a time, in the thread where it began", async () => {
@@ -95,10 +95,10 @@ it("records one task at a time, in the thread where it began", async () => {
   await owner.ask(api.recordings.start, take, null);
   const refused = await owner.call(api.recordings.start, second, null);
   expect(await refused.json()).toEqual({ error: "already_recording" });
-  expect(await owner.ask(endpoints.desktop, other, null)).toMatchObject({ recording: null });
+  expect(await owner.ask(api.desktops.read, other, null)).toMatchObject({ recording: null });
   const elsewhere = { ...take, conversationId: other.conversationId };
   expect((await owner.call(api.recordings.finish, elsewhere, null)).status).toBe(409);
-  expect(await owner.ask(endpoints.desktop, thread, null)).toMatchObject({
+  expect(await owner.ask(api.desktops.read, thread, null)).toMatchObject({
     recording: { id: take.recordingId, isOver: false },
   });
 });
@@ -115,7 +115,7 @@ it("is only for whoever recorded it, also in a shared thread", async () => {
   await owner.ask(api.recordings.start, take, null);
 
   // Alex sees who has the screen, and nothing about the recording.
-  expect(await other.ask(endpoints.desktop, thread, null)).toMatchObject({
+  expect(await other.ask(api.desktops.read, thread, null)).toMatchObject({
     driver: { name: "Mira", isYou: false },
     recording: null,
   });
@@ -129,16 +129,16 @@ it("is only for whoever recorded it, also in a shared thread", async () => {
   expect(computer.recording()).not.toBeNull();
 
   // Mira finds what they recorded also after Alex has taken over, and leaves Alex the screen.
-  await owner.ask(endpoints.handBack, thread, null);
-  await other.ask(endpoints.takeOver, thread, null);
-  expect(await owner.ask(endpoints.desktop, thread, null)).toMatchObject({
+  await owner.ask(api.desktops.handBack, thread, null);
+  await other.ask(api.desktops.takeOver, thread, null);
+  expect(await owner.ask(api.desktops.read, thread, null)).toMatchObject({
     driver: { name: "Alex", isYou: false },
     recording: { id: take.recordingId, isOver: true },
   });
   const refused = await other.call(api.recordings.start, alex, null);
   expect(await refused.json()).toEqual({ error: "already_recording" });
   await owner.ask(api.recordings.finish, take, null);
-  expect(await other.ask(endpoints.desktop, thread, null)).toMatchObject({
+  expect(await other.ask(api.desktops.read, thread, null)).toMatchObject({
     driver: { isYou: true },
     recording: null,
   });

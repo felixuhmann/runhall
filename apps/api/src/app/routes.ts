@@ -14,12 +14,6 @@ import { streamSSE } from "hono/streaming";
 import { WebSocket } from "ws";
 import { z } from "zod";
 import { setAgentTools } from "../modules/agents/change.service.ts";
-import {
-  readComputer,
-  resetComputer,
-  wakeComputer,
-} from "../modules/computers/computers.service.ts";
-import { desktopFor, relay, screenFor } from "../modules/computers/desktop.service.ts";
 import { changeAccount } from "../modules/connections/accounts.service.ts";
 import {
   listServers,
@@ -74,7 +68,6 @@ import {
 } from "../modules/threads/threads.service.ts";
 import { logFailure } from "../platform/failure-log.ts";
 import { isProblem, Problem } from "../platform/problem.ts";
-import { emailLimits } from "./email-limits.ts";
 import { authenticate } from "./handler.ts";
 import type { AppEnv } from "./handler.ts";
 import type { Actor, Runtime } from "./runtime.ts";
@@ -233,15 +226,6 @@ export function registerRoutes(
     );
   });
 
-  /** For a request that emails someone else. `recipient` names that person in any stable way. */
-  function emailing<Path extends string, Input extends z.ZodType, Output extends z.ZodType>(
-    endpoint: Endpoint<Path, Input, Output>,
-    recipient: (call: Call<Path, Input>) => string,
-    handle: (actor: Actor, call: Call<Path, Input>) => Promise<z.output<Output>>,
-  ) {
-    const limits = emailLimits(async (c) => recipient(await readCall(c, endpoint.input)));
-    signedIn(endpoint, handle, ...limits);
-  }
   signedIn(endpoints.planUsage, (actor, { input, params }) =>
     readPlanUsage(runtime, actor, params.workspaceId, input.period),
   );
@@ -292,31 +276,6 @@ export function registerRoutes(
   signedIn(endpoints.continueOnCompany, (actor, { input, params }) =>
     continueOnCompany(runtime, actor, params, input),
   );
-  signedIn(endpoints.desktop, (actor, { params }) => desktopFor(runtime, actor, params, "look"));
-  signedIn(endpoints.takeOver, (actor, { params }) => desktopFor(runtime, actor, params, "take"));
-  signedIn(endpoints.handBack, (actor, { params }) => desktopFor(runtime, actor, params, "give"));
-  const { screen } = endpoints;
-  app.get(screen.path, authenticate, async (c, next) => {
-    if (c.req.header("origin") !== runtime.baseUrl) {
-      throw new Problem("forbidden");
-    }
-    const { params } = await readCall<typeof screen.path, z.ZodNull>(c, screen.input);
-    const actor = c.get("actor");
-    const address = await screenFor(runtime, actor, params);
-    if (!address) {
-      throw new Problem("server_unavailable");
-    }
-    return upgradeWebSocket(() => ({
-      onOpen: (_, socket) => {
-        const client = z.instanceof(WebSocket).parse(socket.raw);
-        relay(runtime, actor, params, address, client, () => isSignedIn(c), closing);
-      },
-    }))(c, next);
-  });
-  signedIn(endpoints.computer, (actor, { params }) => readComputer(runtime, actor, params));
-  signedIn(endpoints.wakeComputer, (actor, { params }) => wakeComputer(runtime, actor, params));
-  signedIn(endpoints.resetComputer, (actor, { params }) => resetComputer(runtime, actor, params));
-
   const { conversationStream } = endpoints;
   app.on(conversationStream.method, conversationStream.path, authenticate, async (c) => {
     const { params } = await readCall<typeof conversationStream.path, z.ZodNull>(

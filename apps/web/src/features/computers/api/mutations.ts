@@ -1,4 +1,4 @@
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Computer, Desktop } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
@@ -17,7 +17,7 @@ const showComputer = (
 export function useWakeComputer(workspaceId: string, agentId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => call(endpoints.wakeComputer, { workspaceId, agentId }, null),
+    mutationFn: () => call(api.computers.wake, { param: { workspaceId, agentId } }),
     onSuccess: (computer) => {
       showComputer(client, workspaceId, agentId, computer);
     },
@@ -28,7 +28,7 @@ export function useWakeComputer(workspaceId: string, agentId: string) {
 export function useResetComputer(workspaceId: string, agentId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => call(endpoints.resetComputer, { workspaceId, agentId }, null),
+    mutationFn: () => call(api.computers.reset, { param: { workspaceId, agentId } }),
     onSuccess: (computer) => {
       showComputer(client, workspaceId, agentId, computer);
     },
@@ -55,7 +55,7 @@ export function useSetDriver(
   const client = useQueryClient();
   return useMutation({
     mutationFn: (action: "takeOver" | "handBack") =>
-      call(endpoints[action], { workspaceId, conversationId }, null),
+      call(api.desktops[action], { param: { workspaceId, conversationId } }),
     onSuccess: async (desktop) => {
       await showDesktop(client, workspaceId, conversationId, desktop);
       onShown(desktop);

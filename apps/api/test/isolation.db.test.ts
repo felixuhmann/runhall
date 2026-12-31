@@ -594,7 +594,7 @@ async function world() {
     throw new Error("Missing grant");
   }
   const { id: fileId } = await owner.upload(workspaceId, "salaries.csv", "Jay,1");
-  await owner.ask(endpoints.wakeComputer, { workspaceId, agentId }, null);
+  await owner.ask(api.computers.wake, { workspaceId, agentId }, null);
   const recordingId = randomUUID();
   await unrestricted((tx) =>
     tx.recording.create({
@@ -800,7 +800,7 @@ describe("from outside", () => {
 // Proves that the refusals above came from the gate and not from what the request says.
 describe.concurrent("from inside", () => {
   // The screen is no JSON, and it needs a computer that is awake. desktop.db.test.ts opens it.
-  it.each(inWorkspace.filter(([name]) => name !== "screen"))(
+  it.each(inWorkspace.filter(([name]) => name !== "desktops.watch"))(
     "%s succeeds",
     async (name, endpoint) => {
       // A change can take away what the next request needs.

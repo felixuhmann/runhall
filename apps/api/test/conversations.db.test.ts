@@ -960,7 +960,7 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
   await untilRun(member, sent, "complete");
   // This one waits to be sent.
   await member.upload(workspaceId, "draft.csv", "1");
-  await member.ask(endpoints.wakeComputer, { workspaceId, agentId }, null);
+  await member.ask(api.computers.wake, { workspaceId, agentId }, null);
   const helpdesk = { workspaceId, agentId: randomUUID() };
   await owner.ask(api.agents.create, helpdesk, {
     skillIds: [],

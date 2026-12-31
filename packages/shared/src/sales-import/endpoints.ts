@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { inWorkspace, nothing, workspacePath } from "../endpoint.ts";
+import { inWorkspace, workspacePath } from "../endpoint.ts";
 import type { Contracts } from "../endpoint.ts";
 import { id } from "../primitives.ts";
 import {
