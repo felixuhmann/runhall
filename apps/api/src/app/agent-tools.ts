@@ -7,12 +7,20 @@ import { salesMergeTools } from "../modules/customers/tools/merge-customers.ts";
 import { dealTools } from "../modules/deals/tools/change-deal.ts";
 import { closingTools } from "../modules/deals/tools/close-deal.ts";
 import { salesReportTools } from "../modules/deals/tools/read-sales-report.ts";
-import { issueTools } from "../modules/issues/tools/change-issue.ts";
-import { labelTools } from "../modules/issues/tools/create-label.ts";
+import { changeIssue } from "../modules/issues/tools/change-issue.ts";
+import { commentOnIssue } from "../modules/issues/tools/comment-on-issue.ts";
+import { createIssue } from "../modules/issues/tools/create-issue.ts";
+import { createLabel } from "../modules/issues/tools/create-label.ts";
+import { findIssues } from "../modules/issues/tools/find-issues.ts";
+import { readIssue } from "../modules/issues/tools/read-issue.ts";
 import { learningTools } from "../modules/learning/tools/change-skill.ts";
 import { pageTools } from "../modules/pages/tools/search-pages.ts";
 import { writingTools } from "../modules/pages/tools/write-page.ts";
-import { projectTools } from "../modules/projects/tools/change-project.ts";
+import { changeProject } from "../modules/projects/tools/change-project.ts";
+import { createProject } from "../modules/projects/tools/create-project.ts";
+import { findProjects } from "../modules/projects/tools/find-projects.ts";
+import { postUpdate } from "../modules/projects/tools/post-update.ts";
+import { readProject } from "../modules/projects/tools/read-project.ts";
 import { routineTools } from "../modules/routines/tools/save-routine.ts";
 import { peopleTools } from "../modules/runs/tools/ask-person.ts";
 import { salesActivityTools } from "../modules/sales-activity/tools/log-activity.ts";
@@ -31,13 +39,22 @@ export const toolFamilies: Array<Family> = [
     rule: "on",
     tools: {
       ...pageTools,
-      ...issueTools,
-      ...projectTools,
+      // Everyone in a workspace can see and change its issues, projects and objectives, and so can every agent.
+      find_issues: findIssues,
+      read_issue: readIssue,
+      create_issue: createIssue,
+      change_issue: changeIssue,
+      comment_on_issue: commentOnIssue,
+      find_projects: findProjects,
+      read_project: readProject,
+      create_project: createProject,
+      change_project: changeProject,
+      post_update: postUpdate,
       ...customerTools,
       ...dealTools,
       ...salesActivityTools,
       ...salesReportTools,
-      ...labelTools,
+      create_label: createLabel,
       ...agentTools,
       ...writingTools,
       ...peopleTools,

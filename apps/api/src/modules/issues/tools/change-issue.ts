@@ -1,20 +1,12 @@
-import {
-  NO_PARENT,
-  describeClash,
-  issueKey,
-  pageTextInput,
-  progressOf,
-  sideName,
-} from "@company/shared";
-import type { IssueSide, RelationSide } from "@company/shared";
+import { NO_PARENT, describeClash, issueKey, pageTextInput, sideName } from "@company/shared";
+import type { RelationSide } from "@company/shared";
 import type { z } from "zod";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { isProblem } from "../../../platform/problem.ts";
 import { applyEdits, explainRefusal } from "../../../platform/text-edits.ts";
-import { partOf } from "../../../platform/text-part.ts";
 import { memberCalled } from "../../tools/people.ts";
 import { prepared, refused, saved, signerOf } from "../../tools/plan.ts";
-import { reads, writes } from "../../tools/tool.ts";
+import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { problemsIn, ended } from "../../tools/wording.text.ts";
 import type { WorkEvent } from "../activity.schemas.ts";
@@ -22,15 +14,11 @@ import { issueCalled, assignmentCalled, dealCalled, customerCalled } from "../by
 import { plannedChange, savePlannedChange } from "../change.service.ts";
 import { labelsCalled } from "../filter-by-name.rules.ts";
 import { placeIds, placementOf } from "../issues.rules.ts";
-import { findIssuesTool, readIssueTool, isDay, NO_DAY, changeInput } from "../issues.schemas.ts";
-import { customerNow, originalOf, placesAmong } from "../issues.service.ts";
+import { isDay, NO_DAY, changeInput } from "../issues.schemas.ts";
+import { originalOf, placesAmong } from "../issues.service.ts";
 import type { IssueRow } from "../issues.service.ts";
-import { titled, namesOf, properties, forModel } from "../issues.text.ts";
+import { titled, namesOf, properties } from "../issues.text.ts";
 import { closesLoop } from "../relations.service.ts";
-import { commentInput, planComment } from "./comment-on-issue.ts";
-import { createInput, planNew } from "./create-issue.ts";
-import { findIssues } from "./find-issues.ts";
-import { commentsIn } from "./read-issue.ts";
 
 /** What a card says about the issues that a change adds or takes away, and their IDs. */
 async function relationsIn({ issues, workspaces }: WorkspaceRecords, events: Array<WorkEvent>) {
@@ -250,81 +238,12 @@ async function planChange(
   };
 }
 
-/** Everyone in a workspace can see and change its issues, and so can every agent. */
-export const issueTools = {
-  find_issues: reads({
-    setting: { title: "Find issues", about: "Finds issues by their words and by what they say." },
-    description:
-      'Finds issues, the work that this workspace tracks. total says how many there are, and at most 20 of them come. With words, the best match comes first, by the words and the meaning of titles, descriptions and comments, and found is the passage that fits best. A key such as FOR-12 finds that issue. Use "quotes" for words that must stand together. Without words, the newest come first. Everything else is a filter: an issue has to fit one value of each that you give. Without status, finished issues count too, and open ones are backlog, todo, in_progress and in_review. assignee has names, where a first name is enough, me for the one person you work for, or none. agent has names of the agents that work on it, or none. label has names of labels, or none. project has IDs from find_projects, or none. deal has IDs from find_deals, any for all follow-ups, which are the issues of open deals, or none. customer has IDs of companies from find_customers, or none, and an issue has the customer of its project or else of its deal. due is overdue, week for this week, or none. For a question such as what is urgent or who has nothing to do, give a filter and no words. order is newest, priority with the most urgent first, due with the next day first, or manual as people sorted them.',
-    input: findIssuesTool.input,
-    run: findIssues,
-  }),
-  read_issue: reads({
-    setting: {
-      title: "Read issues",
-      about: "Opens an issue with its description and its comments.",
-    },
-    description:
-      "Returns an issue as it is now: its title, status, priority, assignee, the agent that works on it, due day, labels, project, milestone, deal, customer, parent, sub-issues with how many of them are done, relations to other issues, where side says what this issue is to the other one, such as blocks or duplicated_by, who created it, its description as text and its comments, the oldest first. Name it by its key, such as FOR-12. A long description comes in parts, and at first only the newest comments come, at most 30.",
-    input: readIssueTool.input,
-    run: ({ inRecords }, { issue: name, from, olderComments }) =>
-      inRecords(async ({ records }): Promise<z.output<typeof readIssueTool.output> | string> => {
-        const row = await issueCalled(records, name);
-        if (typeof row === "string") {
-          return row;
-        }
-        const prefix = await records.workspaces.prefix();
-        const relations = (await records.relations.list(row.number)).map(({ side, issue }) => ({
-          side,
-          key: issueKey(prefix, issue.number),
-          title: issue.title,
-          status: issue.status,
-        }));
-        const othersAt = (wanted: IssueSide) =>
-          relations.flatMap(({ side, ...issue }) => (side === wanted ? [issue] : []));
-        const subIssues = othersAt("child");
-        const projects = await records.projects.choices();
-        const places = await placesAmong(records, projects, [row.dealId]);
-        return {
-          ...forModel({
-            issue: row,
-            agent: row.agent?.name ?? null,
-            labels: await records.labels.all(),
-            projects,
-            deal: [...places.deals.values()][0] ?? null,
-            customer: await customerNow(records, row, places),
-          }),
-          parent: othersAt("parent")[0] ?? null,
-          subIssues: { ...progressOf(subIssues), issues: subIssues },
-          relations: relations.filter(({ side }) => side !== "parent" && side !== "child"),
-          createdBy: await records.issues.createdBy(row.id),
-          lastEdit: { by: row.savedBy, at: row.savedAt.toISOString() },
-          ...partOf(row.body, from),
-          ...commentsIn(await records.comments.list(row.id), olderComments),
-        };
-      }),
-  }),
-  create_issue: writes({
-    setting: { title: "Create issues", about: "Creates issues under its own name." },
-    description:
-      "Creates an issue under your name. Everyone in the workspace and every agent can read it, also when you work in an Only me thread, so leave out what only the person you work for should know. title says what is to be done. description is Markdown. status is todo unless you say otherwise. assignee is the name of a member, and the first name is enough. due is a day such as 2027-01-05. labels are names of labels that exist. create_label makes a new one. parent is the key of the issue that this one is a part of, such as FOR-12. project is an ID from find_projects and milestone one from read_project. deal is an ID from find_deals and makes the issue a follow-up, the next thing to do for that deal. Give it a due day and an assignee. customer is the ID of a company from find_customers. An issue has the customer of its project or else of its deal, so leave it out there. A project and a deal of two customers do not go together. Without a priority, a project, a deal or a customer it takes that of its parent.",
-    input: createInput,
-    ...prepared(planNew),
-  }),
-  change_issue: writes({
-    setting: { title: "Change issues", about: "Changes what an issue says and how it stands." },
-    description:
-      "Changes an issue for everyone, under your name. Read the issue before you change it, and give only what should change. issue is its key, such as FOR-12. edits change passages of the description: old is copied exactly from read_issue and must occur once, an empty old adds new as a line at the end, and an empty new removes old. assignee is the name of a member, and the first name is enough, and due is a day such as 2027-01-05. null clears either. addLabels and removeLabels are names of labels that exist, and all others stay. Only a person can give an issue to an agent. parent is the key of the issue that this one is a part of, and null takes it out. project and milestone are IDs from find_projects and read_project. null clears either, and another project clears the milestone. deal is an ID from find_deals, and null takes the issue off its deal. customer is the ID of a company from find_customers, and null clears it. An issue has the customer of its project or else of its deal, and only change_project and change_deal change that one. The one set on the issue stays, and counts again without them. A project and a deal of two customers do not go together. relation adds one with on: true and removes it with on: false. side says what this issue is to the other one. duplicate_of also sets the status duplicate, and another status removes it. Everything in one call is saved together or not at all. If a passage is gone, nothing is saved: read the issue again. Everyone in the workspace sees the change, also when you work in an Only me thread.",
-    input: changeInput,
-    // Two changes that look fine alone can lead issues back to themselves together.
-    exclusive: ({ parent, relation }) => parent !== undefined || relation !== undefined,
-    ...prepared(planChange),
-  }),
-  comment_on_issue: writes({
-    setting: { title: "Comment on issues", about: "Writes comments under its own name." },
-    description:
-      "Writes a comment on an issue under your name. issue is its key, such as FOR-12. text is Markdown. @ before the name of a member, such as @Ana, puts the comment in that person's inbox. To answer a comment, give its id from read_issue as replyTo. Everyone in the workspace and every agent can read the comment, also when you work in an Only me thread, so leave out what only the person you work for should know.",
-    input: commentInput,
-    ...prepared(planComment),
-  }),
-};
+export const changeIssue = writes({
+  setting: { title: "Change issues", about: "Changes what an issue says and how it stands." },
+  description:
+    "Changes an issue for everyone, under your name. Read the issue before you change it, and give only what should change. issue is its key, such as FOR-12. edits change passages of the description: old is copied exactly from read_issue and must occur once, an empty old adds new as a line at the end, and an empty new removes old. assignee is the name of a member, and the first name is enough, and due is a day such as 2027-01-05. null clears either. addLabels and removeLabels are names of labels that exist, and all others stay. Only a person can give an issue to an agent. parent is the key of the issue that this one is a part of, and null takes it out. project and milestone are IDs from find_projects and read_project. null clears either, and another project clears the milestone. deal is an ID from find_deals, and null takes the issue off its deal. customer is the ID of a company from find_customers, and null clears it. An issue has the customer of its project or else of its deal, and only change_project and change_deal change that one. The one set on the issue stays, and counts again without them. A project and a deal of two customers do not go together. relation adds one with on: true and removes it with on: false. side says what this issue is to the other one. duplicate_of also sets the status duplicate, and another status removes it. Everything in one call is saved together or not at all. If a passage is gone, nothing is saved: read the issue again. Everyone in the workspace sees the change, also when you work in an Only me thread.",
+  input: changeInput,
+  // Two changes that look fine alone can lead issues back to themselves together.
+  exclusive: ({ parent, relation }) => parent !== undefined || relation !== undefined,
+  ...prepared(planChange),
+});

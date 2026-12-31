@@ -4,36 +4,22 @@ import {
   changeProjectInput,
   projectKind,
   projectStatus,
-  SEARCH_LIMIT,
 } from "@company/shared";
 import { z } from "zod";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { isProblem } from "../../../platform/problem.ts";
-import { filterOfCustomers } from "../../customers/by-name.rules.ts";
-import { wantedBy } from "../../search/passages.service.ts";
 import { linkFields } from "../../tools/links.ts";
 import { memberCalled } from "../../tools/people.ts";
 import { prepared, refused, saved, signerOf } from "../../tools/plan.ts";
-import { reads, writes } from "../../tools/tool.ts";
+import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { ended, problemsIn } from "../../tools/wording.text.ts";
 import { projectWith } from "../by-name.service.ts";
 import { planProjectChange, saveProjectChange } from "../change.service.ts";
 import type { ProjectPlan } from "../change.service.ts";
-import { countProject } from "../projects.rules.ts";
-import { findProjectsTool, readProjectTool } from "../projects.schemas.ts";
-import type { FoundProject, ProjectRow } from "../projects.schemas.ts";
+import type { ProjectRow } from "../projects.schemas.ts";
 import { recordsOf } from "../projects.service.ts";
-import {
-  propertiesOf,
-  sayMilestone,
-  whyNot,
-  projectForModel,
-  objectiveForModel,
-  NO_CUSTOMER_HERE,
-} from "../projects.text.ts";
-import { createInput, planNew } from "./create-project.ts";
-import { updateInput, planUpdate } from "./post-update.ts";
+import { propertiesOf, sayMilestone, whyNot } from "../projects.text.ts";
 
 const text = z.string().nullable();
 const changeInput = z.object({
@@ -209,136 +195,14 @@ async function planChange(
   };
 }
 
-/** Everyone in a workspace can see and change its projects and objectives, and so can every agent. */
-export const projectTools = {
-  find_projects: reads({
-    setting: {
-      title: "Find projects and objectives",
-      about: "Finds them by their names and summaries.",
-    },
-    description:
-      "Finds projects, or objectives, which are goals that projects serve. The best match of words first, or all by name without words. At most 20 of total come. customer has IDs of companies from find_customers, or none, and is only for projects. issues and completed say how much is done, without what is canceled or a duplicate.",
-    input: findProjectsTool.input,
-    run: async (
-      { runtime, inRecords },
-      { kind, words, customer = [] },
-    ): Promise<z.output<typeof findProjectsTool.output> | string> => {
-      if (kind === "objective" && customer.length > 0) {
-        return NO_CUSTOMER_HERE;
-      }
-      const wanted = words === undefined ? null : await wantedBy(runtime, words);
-      const forModel: (row: ProjectRow) => FoundProject =
-        kind === "project" ? projectForModel : objectiveForModel;
-      return inRecords(async ({ records }) => {
-        const projects = recordsOf(records, kind);
-        const wantedCustomers = filterOfCustomers(
-          customer,
-          customer.length > 0 ? await records.companies.live() : [],
-        );
-        if (typeof wantedCustomers === "string") {
-          return wantedCustomers;
-        }
-        const all = (await projects.live()).filter(
-          ({ company }) => customer.length === 0 || wantedCustomers.includes(company?.id ?? "none"),
-        );
-        if (!wanted) {
-          return { total: all.length, projects: all.slice(0, SEARCH_LIMIT).map(forModel) };
-        }
-        const { total, found } = await projects.search(
-          wanted,
-          SEARCH_LIMIT,
-          customer.length > 0 ? all.map(({ id }) => id) : null,
-        );
-        const rows = new Map(all.map((row) => [row.id, row]));
-        return { total, projects: found.flatMap(({ id }) => rows.get(id) ?? []).map(forModel) };
-      });
-    },
-  }),
-  read_project: reads({
-    setting: {
-      title: "Read projects and objectives",
-      about: "Opens one with its latest update and what belongs to it.",
-    },
-    description:
-      "Returns a project with its customer, its milestones by day, its links, the objectives it serves and the deals behind it, or an objective with its projects. home is a page: open it with read_page and write it with edit_page. Pages that you cannot open are left out.",
-    input: readProjectTool.input,
-    run: ({ inRecords }, { kind, id: given }) =>
-      inRecords(async ({ records }): Promise<z.output<typeof readProjectTool.output> | string> => {
-        const row = await projectWith(records, kind, given);
-        if (typeof row === "string") {
-          return row;
-        }
-        const projects = recordsOf(records, kind);
-        const { home, links } = await projects.links(row.id);
-        const [update] = await projects.updates(row.id, 1);
-        const latest = update
-          ? { health: update.health, by: update.by.name, at: update.at, text: update.body }
-          : null;
-        if (kind === "objective") {
-          const served = await records.projects.withIds(row.projects.map(({ id }) => id));
-          return {
-            ...objectiveForModel(row),
-            latest,
-            home,
-            projects: served.map(projectForModel),
-          };
-        }
-        return {
-          ...projectForModel(row),
-          latest,
-          milestones: countProject(row).milestoneDetails.map(
-            ({ id, name, dueOn, progress, isDone }) => ({
-              id,
-              name,
-              due: dueOn,
-              issues: progress,
-              isDone,
-            }),
-          ),
-          objectives: row.objectives,
-          deals: (await records.deals.ofProject(row.id)).map(({ once, monthly, ...deal }) => ({
-            ...deal,
-            once: once === null ? null : once / 100,
-            monthly: monthly === null ? null : monthly / 100,
-          })),
-          home,
-          links: links.map((link) =>
-            link.kind === "page"
-              ? { id: link.id, title: link.title, pageId: link.pageId }
-              : { id: link.id, title: link.title, url: link.url },
-          ),
-        };
-      }),
-  }),
-  create_project: writes({
-    setting: {
-      title: "Create projects and objectives",
-      about: "Creates them, each with a page as its home.",
-    },
-    description:
-      "Creates a project or an objective under your name, with a new page as its home. Everyone in the workspace and every agent can read both, also when you work in an Only me thread, so leave out what only the person you work for should know. Look with find_projects first. summary is one line. lead is the name of a member. An objective calls it owner. customer is the ID of the company from find_customers that a project is for. start and target are days such as 2027-01-05.",
-    input: createInput,
-    // Nobody leaves the workspace while they become the lead.
-    exclusive: () => true,
-    ...prepared(planNew),
-  }),
-  change_project: writes({
-    setting: {
-      title: "Change projects and objectives",
-      about: "Changes one, its milestones and links, or the projects of an objective.",
-    },
-    description:
-      "Changes one thing about a project or an objective for everyone, under your name. Read it first. null clears a summary, lead, customer, start or target. customer is the ID of a company from find_customers. It is that of all issues in the project too. milestone without id adds one and needs a name and a due day. With id it changes what you give, and to: null removes it from its issues too. page links to a page and web to an address. unlink takes the id of a link. Only an objective has project, which adds a project that serves it, or removes it.",
-    input: changeInput,
-    exclusive: () => true,
-    ...prepared(planChange),
-  }),
-  post_update: writes({
-    setting: { title: "Post updates", about: "Says how a project or an objective stands." },
-    description:
-      "Posts how a project or an objective stands, under your name. Read it and its latest update first. Everyone in the workspace sees the update, also when you work in an Only me thread, and nobody can change or delete it: the next one corrects it.",
-    input: updateInput,
-    exclusive: () => true,
-    ...prepared(planUpdate),
-  }),
-};
+export const changeProject = writes({
+  setting: {
+    title: "Change projects and objectives",
+    about: "Changes one, its milestones and links, or the projects of an objective.",
+  },
+  description:
+    "Changes one thing about a project or an objective for everyone, under your name. Read it first. null clears a summary, lead, customer, start or target. customer is the ID of a company from find_customers. It is that of all issues in the project too. milestone without id adds one and needs a name and a due day. With id it changes what you give, and to: null removes it from its issues too. page links to a page and web to an address. unlink takes the id of a link. Only an objective has project, which adds a project that serves it, or removes it.",
+  input: changeInput,
+  exclusive: () => true,
+  ...prepared(planChange),
+});

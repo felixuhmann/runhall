@@ -2,19 +2,20 @@ import { randomUUID } from "node:crypto";
 import { createCommentInput, withNames } from "@company/shared";
 import { z } from "zod";
 import { textNaming } from "../../tools/people.ts";
-import { refused, saved, signerOf } from "../../tools/plan.ts";
+import { prepared, refused, saved, signerOf } from "../../tools/plan.ts";
+import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { problemsIn, ended, listOf } from "../../tools/wording.text.ts";
 import { issueCalled } from "../by-name.service.ts";
 import { addComment } from "../comments.service.ts";
 
-export const commentInput = z.object({
+const commentInput = z.object({
   issue: z.string(),
   text: z.string(),
   replyTo: z.string().optional(),
 });
 
-export async function planComment(
+async function planComment(
   call: Call,
   { issue: name, text, replyTo }: z.output<typeof commentInput>,
 ): Promise<Approvable | string> {
@@ -63,3 +64,11 @@ export async function planComment(
     },
   };
 }
+
+export const commentOnIssue = writes({
+  setting: { title: "Comment on issues", about: "Writes comments under its own name." },
+  description:
+    "Writes a comment on an issue under your name. issue is its key, such as FOR-12. text is Markdown. @ before the name of a member, such as @Ana, puts the comment in that person's inbox. To answer a comment, give its id from read_issue as replyTo. Everyone in the workspace and every agent can read the comment, also when you work in an Only me thread, so leave out what only the person you work for should know.",
+  input: commentInput,
+  ...prepared(planComment),
+});

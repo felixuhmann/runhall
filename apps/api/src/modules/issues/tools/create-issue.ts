@@ -11,7 +11,8 @@ import {
 } from "@company/shared";
 import { z } from "zod";
 import { memberCalled } from "../../tools/people.ts";
-import { refused, saved, signerOf } from "../../tools/plan.ts";
+import { prepared, refused, saved, signerOf } from "../../tools/plan.ts";
+import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { problemsIn } from "../../tools/wording.text.ts";
 import { issueCalled, assignmentCalled, dealCalled, customerCalled } from "../by-name.service.ts";
@@ -22,7 +23,7 @@ import { person, labelNames, parentKey, placeId, isDay, NO_DAY } from "../issues
 import { clashNow, customerNow, placesAmong } from "../issues.service.ts";
 import { titled, properties } from "../issues.text.ts";
 
-export const createInput = z.object({
+const createInput = z.object({
   title: z.string(),
   description: z.string().optional(),
   status: issueStatus.optional(),
@@ -37,7 +38,7 @@ export const createInput = z.object({
   customer: placeId,
 });
 
-export async function planNew(
+async function planNew(
   call: Call,
   {
     title,
@@ -164,3 +165,11 @@ export async function planNew(
     },
   };
 }
+
+export const createIssue = writes({
+  setting: { title: "Create issues", about: "Creates issues under its own name." },
+  description:
+    "Creates an issue under your name. Everyone in the workspace and every agent can read it, also when you work in an Only me thread, so leave out what only the person you work for should know. title says what is to be done. description is Markdown. status is todo unless you say otherwise. assignee is the name of a member, and the first name is enough. due is a day such as 2027-01-05. labels are names of labels that exist. create_label makes a new one. parent is the key of the issue that this one is a part of, such as FOR-12. project is an ID from find_projects and milestone one from read_project. deal is an ID from find_deals and makes the issue a follow-up, the next thing to do for that deal. Give it a due day and an assignee. customer is the ID of a company from find_customers. An issue has the customer of its project or else of its deal, so leave it out there. A project and a deal of two customers do not go together. Without a priority, a project, a deal or a customer it takes that of its parent.",
+  input: createInput,
+  ...prepared(planNew),
+});

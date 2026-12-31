@@ -5,7 +5,8 @@ import { z } from "zod";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { noCustomerCalled } from "../../customers/by-name.rules.ts";
 import { memberCalled } from "../../tools/people.ts";
-import { refused, signerOf } from "../../tools/plan.ts";
+import { prepared, refused, signerOf } from "../../tools/plan.ts";
+import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { problemsIn } from "../../tools/wording.text.ts";
 import { createWithHome } from "../projects.service.ts";
@@ -26,7 +27,7 @@ async function customerCalled(
     : noCustomerCalled(given, "company");
 }
 
-export const createInput = z.object({
+const createInput = z.object({
   kind: projectKind,
   name: z.string(),
   summary: z.string().nullable().optional(),
@@ -37,7 +38,7 @@ export const createInput = z.object({
   customer: z.string().nullable().optional(),
 });
 
-export async function planNew(
+async function planNew(
   call: Call,
   {
     kind,
@@ -94,3 +95,16 @@ export async function planNew(
     },
   };
 }
+
+export const createProject = writes({
+  setting: {
+    title: "Create projects and objectives",
+    about: "Creates them, each with a page as its home.",
+  },
+  description:
+    "Creates a project or an objective under your name, with a new page as its home. Everyone in the workspace and every agent can read both, also when you work in an Only me thread, so leave out what only the person you work for should know. Look with find_projects first. summary is one line. lead is the name of a member. An objective calls it owner. customer is the ID of the company from find_customers that a project is for. start and target are days such as 2027-01-05.",
+  input: createInput,
+  // Nobody leaves the workspace while they become the lead.
+  exclusive: () => true,
+  ...prepared(planNew),
+});

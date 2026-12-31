@@ -11,15 +11,16 @@ import type { IssueSummary } from "@company/shared";
 import type { z } from "zod";
 import { PASSAGE_LENGTH } from "../../pages/tools/search-pages.ts";
 import { wantedBy } from "../../search/passages.service.ts";
+import { reads } from "../../tools/tool.ts";
 import type { Reading } from "../../tools/tool.ts";
 import { problemsIn } from "../../tools/wording.text.ts";
 import { filterCalled } from "../filter-by-name.rules.ts";
-import type { findIssuesTool } from "../issues.schemas.ts";
+import { findIssuesTool } from "../issues.schemas.ts";
 import { forModel } from "../issues.text.ts";
 import { allIssues, searchIssues } from "../list.service.ts";
 
 /** The same filter and order as in the lists of people. It comes before the limit. */
-export async function findIssues(
+async function find(
   { runtime, reader, inRecords }: Reading,
   { words = "", order, ...named }: z.output<typeof findIssuesTool.input>,
 ): Promise<z.output<typeof findIssuesTool.output> | string> {
@@ -96,3 +97,11 @@ export async function findIssues(
     };
   });
 }
+
+export const findIssues = reads({
+  setting: { title: "Find issues", about: "Finds issues by their words and by what they say." },
+  description:
+    'Finds issues, the work that this workspace tracks. total says how many there are, and at most 20 of them come. With words, the best match comes first, by the words and the meaning of titles, descriptions and comments, and found is the passage that fits best. A key such as FOR-12 finds that issue. Use "quotes" for words that must stand together. Without words, the newest come first. Everything else is a filter: an issue has to fit one value of each that you give. Without status, finished issues count too, and open ones are backlog, todo, in_progress and in_review. assignee has names, where a first name is enough, me for the one person you work for, or none. agent has names of the agents that work on it, or none. label has names of labels, or none. project has IDs from find_projects, or none. deal has IDs from find_deals, any for all follow-ups, which are the issues of open deals, or none. customer has IDs of companies from find_customers, or none, and an issue has the customer of its project or else of its deal. due is overdue, week for this week, or none. For a question such as what is urgent or who has nothing to do, give a filter and no words. order is newest, priority with the most urgent first, due with the next day first, or manual as people sorted them.',
+  input: findIssuesTool.input,
+  run: find,
+});

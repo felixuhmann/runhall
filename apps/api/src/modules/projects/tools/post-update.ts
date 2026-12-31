@@ -1,20 +1,21 @@
 import { randomUUID } from "node:crypto";
 import { healthName, postUpdateInput, projectKind, workHealth } from "@company/shared";
 import { z } from "zod";
-import { refused, saved, signerOf } from "../../tools/plan.ts";
+import { prepared, refused, saved, signerOf } from "../../tools/plan.ts";
+import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { problemsIn } from "../../tools/wording.text.ts";
 import { projectWith } from "../by-name.service.ts";
 import { addUpdate } from "../updates.service.ts";
 
-export const updateInput = z.object({
+const updateInput = z.object({
   kind: projectKind,
   id: z.string(),
   health: workHealth,
   text: z.string(),
 });
 
-export async function planUpdate(
+async function planUpdate(
   call: Call,
   { kind, id: given, health, text }: z.output<typeof updateInput>,
 ): Promise<Approvable | string> {
@@ -46,3 +47,12 @@ export async function planUpdate(
     },
   };
 }
+
+export const postUpdate = writes({
+  setting: { title: "Post updates", about: "Says how a project or an objective stands." },
+  description:
+    "Posts how a project or an objective stands, under your name. Read it and its latest update first. Everyone in the workspace sees the update, also when you work in an Only me thread, and nobody can change or delete it: the next one corrects it.",
+  input: updateInput,
+  exclusive: () => true,
+  ...prepared(planUpdate),
+});
