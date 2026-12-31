@@ -47,15 +47,17 @@ const explainedDisable = defineRule({
 });
 
 /**
- * TanStack Query runs the callbacks given to `mutate()` after the reload of `useChange`. So an answer
- * written there overwrites something newer.
+ * TanStack Query runs the callbacks given to `mutate()` and `mutateAsync()` after the reload of
+ * `useChange`, and not at all once the screen is gone. So an answer written there overwrites something
+ * newer. It sees only callbacks that stand in the call. What waits for the promise of `mutateAsync()`
+ * also comes after the reload, but is not seen, and neither is a callback with a name.
  */
 const noLostCallback = defineRule({
   meta: {
     type: "problem",
     messages: {
       cache:
-        "This runs after the reload, so an older answer can replace a newer one. Leave it to the reload.",
+        "This runs after the reload, so an older answer can replace a newer one. Write it where the change is sent, as sendAndShow does.",
     },
   },
   create: (context) => ({
@@ -69,7 +71,7 @@ const noLostCallback = defineRule({
             it.type === "ObjectExpression" &&
             it.parent.type === "CallExpression" &&
             it.parent.arguments[1] === it &&
-            calledName(it.parent) === "mutate",
+            ["mutate", "mutateAsync"].includes(calledName(it.parent) ?? ""),
         )
       ) {
         context.report({ node, messageId: "cache" });
@@ -78,7 +80,11 @@ const noLostCallback = defineRule({
   }),
 });
 
-/** A signal that has aborted already never says so again. */
+/**
+ * A signal that has aborted already never says so again. So someone has to look at it with no wait
+ * between that and the listener. It goes by the order of the text and by the name of the signal, so it
+ * does not see that a branch is left out, that a look does nothing, or that another function looks.
+ */
 const checkAborted = defineRule({
   meta: {
     type: "problem",
@@ -142,13 +148,14 @@ const checkAborted = defineRule({
             (look) =>
               look.signal === signal &&
               functionOf(look.node) === place &&
-              (look.node.range[0] > node.range[0] ||
-                !waits.some(
-                  (wait) =>
-                    functionOf(wait) === place &&
-                    wait.range[0] > look.node.range[0] &&
-                    wait.range[1] < node.range[0],
-                )),
+              !waits.some(
+                (wait) =>
+                  functionOf(wait) === place &&
+                  (look.node.range[0] < node.range[0]
+                    ? wait.range[0] > look.node.range[0] && wait.range[1] < node.range[0]
+                    : // Also the wait that the listener itself is in.
+                      wait.range[1] > node.range[0] && wait.range[1] < look.node.range[0]),
+              ),
           );
           if (!isSeen) {
             context.report({ node, messageId: "unchecked", data: { signal } });

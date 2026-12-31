@@ -145,6 +145,7 @@ async function follow(
       await ending.stop();
     }
   };
+  // oxlint-disable-next-line runhall/check-aborted -- closeIdle also looks after every message below
   io.closing.addEventListener("abort", () => void closeIdle());
 
   for await (const message of asking) {

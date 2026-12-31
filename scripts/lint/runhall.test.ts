@@ -37,6 +37,10 @@ tester.run("no-lost-callback", rules["no-lost-callback"], {
       errors: errors("cache"),
     },
     {
+      code: "void edit.mutateAsync(input, { onSuccess: (saved) => { client.setQueryData(key, saved); } });",
+      errors: errors("cache"),
+    },
+    {
       code: "mutate(input, { onSettled(saved) { if (saved) { client.setQueriesData(key, saved); } } });",
       errors: errors("cache"),
     },
@@ -61,6 +65,15 @@ tester.run("check-aborted", rules["check-aborted"], {
     {
       // It can abort during the wait.
       code: "async function f(signal) { if (signal.aborted) { return; } await listen(); signal.addEventListener('abort', stop); }",
+      errors: errors("unchecked"),
+    },
+    {
+      // Whoever aborted before this is heard only after the wait.
+      code: "async function f(signal) { signal.addEventListener('abort', stop); await listen(); if (signal.aborted) { stop(); } }",
+      errors: errors("unchecked"),
+    },
+    {
+      code: "async function f(signal) { await new Promise((resolve) => { signal.addEventListener('abort', resolve); }); if (signal.aborted) { stop(); } }",
       errors: errors("unchecked"),
     },
     {
