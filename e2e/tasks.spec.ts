@@ -2,7 +2,15 @@ import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { api } from "../packages/shared/src/index.ts";
 import type { PickedModel } from "../packages/shared/src/index.ts";
-import { callApi, holdAnswer, newMark, pickModel, test, workspaceIn } from "./person.ts";
+import {
+  callApi,
+  holdAnswer,
+  messageBox,
+  newMark,
+  pickModel,
+  test,
+  workspaceIn,
+} from "./person.ts";
 
 async function prepare(page: Page, workspace: string) {
   const workspaceId = workspaceIn(workspace);
@@ -51,8 +59,8 @@ for (const width of [1280, 390]) {
     await row.press("Enter");
     const side = mira.getByRole("dialog");
     await expect(side.getByText(/Task from Research/u)).toBeVisible();
-    await side.getByLabel("Message").fill("Include Europe.");
-    await side.getByLabel("Message").press("Enter");
+    await messageBox(side).fill("Include Europe.");
+    await messageBox(side).press("Enter");
     await expect(side.getByText("Include Europe.")).toBeVisible();
     await mira.keyboard.press("Escape");
     await expect(side).toHaveCount(0);

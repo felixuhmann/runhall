@@ -1,4 +1,6 @@
-import { agentTools } from "../modules/agents/tools/delegate.ts";
+import { delegate } from "../modules/agents/tools/delegate.ts";
+import { listAgents } from "../modules/agents/tools/list-agents.ts";
+import { tasks } from "../modules/agents/tools/tasks.ts";
 import { askToTakeOver } from "../modules/computers/tools/ask-to-take-over.ts";
 import { attachFile } from "../modules/computers/tools/attach-file.ts";
 import { browserAct } from "../modules/computers/tools/browser-act.ts";
@@ -44,7 +46,7 @@ import { saveRoutine } from "../modules/routines/tools/save-routine.ts";
 import { peopleTools } from "../modules/runs/tools/ask-person.ts";
 import { logActivity } from "../modules/sales-activity/tools/log-activity.ts";
 import { changeSalesSettings } from "../modules/sales-fields/tools/change-sales-settings.ts";
-import { salesImportTools } from "../modules/sales-import/tools/import-customers.ts";
+import { importCustomers } from "../modules/sales-import/tools/import-customers.ts";
 import { findSkills } from "../modules/skills/tools/find-skills.ts";
 import { loadSkill } from "../modules/skills/tools/load-skill.ts";
 import { flagTools } from "../modules/threads/tools/flag-result.ts";
@@ -82,7 +84,9 @@ export const toolFamilies: Array<Family> = [
       log_activity: logActivity,
       read_sales_report: readSalesReport,
       create_label: createLabel,
-      ...agentTools,
+      list_agents: listAgents,
+      delegate,
+      tasks,
       ...writingTools,
       ...peopleTools,
       ...organizeTools,
@@ -124,7 +128,7 @@ export const toolFamilies: Array<Family> = [
       restore,
       change_sales_settings: changeSalesSettings,
       merge_customers: mergeCustomers,
-      ...salesImportTools,
+      import_customers: importCustomers,
     },
   },
 ];

@@ -1,6 +1,7 @@
 import type { KeptView, SavedView } from "@company/shared";
 import { Bookmark, Plus } from "lucide-react";
 import { useState } from "react";
+import { Hint } from "@/components/common/hint";
 import { NavItem } from "@/components/common/panel-nav";
 import {
   SidebarGroup,
@@ -33,15 +34,16 @@ export function ViewsGroup({
     <SidebarGroup>
       <SidebarGroupLabel>{title}</SidebarGroupLabel>
       {keep ? (
-        <SidebarGroupAction
-          title="Save view"
-          aria-label="Save view"
-          onClick={() => {
-            setSaving(keep());
-          }}
-        >
-          <Plus aria-hidden />
-        </SidebarGroupAction>
+        <Hint label="Save view">
+          <SidebarGroupAction
+            aria-label="Save view"
+            onClick={() => {
+              setSaving(keep());
+            }}
+          >
+            <Plus aria-hidden />
+          </SidebarGroupAction>
+        </Hint>
       ) : null}
       <SidebarMenu aria-label="Views">
         {views.map(({ id, name }) => (

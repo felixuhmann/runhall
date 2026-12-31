@@ -25,6 +25,7 @@ import {
   pickModel,
   signUp,
   workspaceIn,
+  messageBox,
 } from "./person.ts";
 
 interface Computer {
@@ -318,7 +319,7 @@ async function withComputer(
 }
 
 async function send(page: Page, words: string) {
-  await page.getByLabel("Message").fill(words);
+  await messageBox(page).fill(words);
   await page.getByRole("button", { name: "Send" }).click();
 }
 
@@ -489,7 +490,7 @@ test("a routine from a thread on one's own computer waits for it, and nobody els
   await invite(page, workspace, sam.email);
   await joinAsNewAccount(sam, await linkFor(sam.email));
   await sam.page.goto(`${workspace}/agents/${agentId}`);
-  await expect(sam.page.getByLabel("Message")).toBeVisible();
+  await expect(messageBox(sam.page)).toBeVisible();
   await expect(sam.page.getByText("No threads yet")).toBeVisible();
   const target = { workspaceId: workspaceIn(workspace), agentId };
   await expect(callApi(sam.page, api.routines.listOfAgent, target, null)).resolves.toEqual([]);
@@ -644,7 +645,7 @@ test("each pause of a plan says what to do, and only a choice lets the workspace
   await pickModel(page, workspace, "steps-2");
   await page.reload();
 
-  await page.getByLabel("Message").fill("Not sent yet");
+  await messageBox(page).fill("Not sent yet");
   await leave.click();
   await expect(dialog).toContainText("This thread stays Only me. The workspace pays.");
   await expect(dialog).toContainText("Refuse: signed_out");
@@ -661,7 +662,7 @@ test("each pause of a plan says what to do, and only a choice lets the workspace
     main.getByText("You continued on the company server with steps-2.", { exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("region", { name: "Answer" })).toContainText("Done after 2 steps");
-  await expect(page.getByLabel("Message")).toHaveValue("Not sent yet");
+  await expect(messageBox(page)).toHaveValue("Not sent yet");
   expect(new URL(page.url()).pathname).toBe(pathname);
 
   // The next message can go back to the computer, also while that is away.
@@ -921,7 +922,7 @@ test("a thread of one's own thinks on one's own computer", async ({
   expect(await width()).toBe(390);
   await page.setViewportSize({ width: 1280, height: 800 });
 
-  await page.getByLabel("Message").fill("Look it up");
+  await messageBox(page).fill("Look it up");
   await page.getByRole("button", { name: "Send" }).click();
   const answer = page.getByRole("region", { name: "Answer" }).last();
   await expect(answer).toContainText("Done after 2 steps");
@@ -1054,7 +1055,7 @@ test("Claude on one's own computer changes a file only once someone allows it", 
   await page.getByRole("button", { name: "Pick a model" }).click();
   await expect(page.getByText("Uses your own API key")).toBeVisible();
   await page.getByRole("option", { name: "Sonnet", exact: true }).click();
-  await page.getByLabel("Message").fill("Write the offer on my Mac");
+  await messageBox(page).fill("Write the offer on my Mac");
   await page.getByRole("button", { name: "Send" }).click();
 
   const [id = ""] = await computer.devices();
@@ -1119,13 +1120,13 @@ test("Codex on one's own computer signs in with ChatGPT and works like Claude", 
   await page.getByRole("option", { name: "GPT-6.2 Sol", exact: true }).click();
   await expect(page.getByText("Using ChatGPT plan ·")).toBeVisible();
   await expect(page.getByRole("link", usage)).toBeVisible();
-  await page.getByLabel("Message").fill("Write the offer on my Mac");
+  await messageBox(page).fill("Write the offer on my Mac");
   await page.getByRole("button", { name: "Send" }).click();
   const files = () =>
     readdir(resolve(computer.data, "devices", id, "threads"), { recursive: true });
   await allowOffer(page, files);
 
-  await page.getByLabel("Message").fill("And now?");
+  await messageBox(page).fill("And now?");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByText(/^ChatGPT takes no more requests/u)).toBeVisible();
   const main = page.getByRole("main");

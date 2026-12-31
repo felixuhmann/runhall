@@ -30,6 +30,7 @@ import { Link, matchPath, useLocation, useNavigate, useParams } from "react-rout
 import { SearchMenu } from "@/app/search-menu";
 import { AreaRail, railItemClass } from "@/app/shell/area-rail";
 import { SalesPanel } from "@/app/shell/sales-panel";
+import { Hint } from "@/components/common/hint";
 import { PanelEdge } from "@/components/common/panel-edge";
 import { NavItem, PanelGroup } from "@/components/common/panel-nav";
 import { Button } from "@/components/ui/button";
@@ -314,13 +315,14 @@ function SettingsPanel({ me, workspace }: Props) {
 function WorkspaceMenu({ me, workspace }: Props) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={`${workspace.name}, menu`}
-        title={workspace.name}
-        render={<button type="button" className={railItemClass} />}
-      >
-        <WorkspaceMark name={workspace.name} />
-      </DropdownMenuTrigger>
+      <Hint label={workspace.name} side="right">
+        <DropdownMenuTrigger
+          aria-label={`${workspace.name}, menu`}
+          render={<button type="button" className={railItemClass} />}
+        >
+          <WorkspaceMark name={workspace.name} />
+        </DropdownMenuTrigger>
+      </Hint>
       <DropdownMenuContent side="right" align="start" className="min-w-56">
         <DropdownMenuGroup>
           <DropdownMenuLabel>Workspaces</DropdownMenuLabel>

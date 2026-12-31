@@ -5,7 +5,6 @@ import {
   IMPORT_ROW_LIMIT,
   IMPORT_SIZE_LIMIT,
   can,
-  currency,
   readCsv,
 } from "@company/shared";
 import type {
@@ -26,8 +25,9 @@ import { alone, together } from "../customers/customers.service.ts";
 import { todayAt } from "../deals/deals.service.ts";
 import { daysLeft } from "../workspaces/trash.rules.ts";
 import { planImport } from "./sales-import.rules.ts";
-import type { ImportChoice, ImportPlan, ImportWorld } from "./sales-import.rules.ts";
+import type { ImportChoice, ImportPlan } from "./sales-import.rules.ts";
 import { inFull } from "./sales-import.text.ts";
+import type { ImportWorld } from "./subjects.rules.ts";
 
 interface Target {
   workspaceId: string;
@@ -67,9 +67,8 @@ async function worldOf(
   records: WorkspaceRecords,
   kind: ImportChoice["kind"],
 ): Promise<ImportWorld> {
-  const workspace = await records.workspaces.find();
   return {
-    currency: currency.parse(workspace?.currency),
+    currency: await records.workspaces.currency(),
     members: (await records.members.list()).map(({ userId, user }) => ({ id: userId, ...user })),
     labels: await records.labels.all(),
     stages: await records.stages.all(),

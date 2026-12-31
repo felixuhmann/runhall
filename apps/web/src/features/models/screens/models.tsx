@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Confirm } from "@/components/common/confirm";
 import { EmptyState, Loaded } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
+import { IconButton } from "@/components/common/icon-button";
 import { UnknownScreen } from "@/components/common/loaded-screen";
 import { RowMenu } from "@/components/common/row-menu";
 import { Screen } from "@/components/common/screen";
@@ -375,16 +376,14 @@ function ModelRow({
       </ItemContent>
       <ItemActions>
         {isDefault ? <Badge variant="secondary">Default</Badge> : null}
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={`Remove ${model}`}
+        <IconButton
+          label={`Remove ${model}`}
           onClick={() => {
             setIsRemoving(true);
           }}
         >
           <Trash2 aria-hidden />
-        </Button>
+        </IconButton>
       </ItemActions>
       <Confirm
         isOpen={isRemoving}

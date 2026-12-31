@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import { toast } from "sonner";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { Heading } from "@/components/common/heading";
+import { Hint } from "@/components/common/hint";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -78,15 +79,17 @@ export function AccountMenu({
   const signOut = useSignOutThen();
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={trigger} {...(isCompact && { "aria-label": me.user.name })}>
-        <PersonAvatar name={me.user.name} />
-        {isCompact ? null : (
-          <>
-            <span className="min-w-0 flex-1 truncate text-left">{me.user.name}</span>
-            <ChevronsUpDown aria-hidden />
-          </>
-        )}
-      </DropdownMenuTrigger>
+      <Hint label={me.user.name} side="right" isOff={!isCompact}>
+        <DropdownMenuTrigger render={trigger} {...(isCompact && { "aria-label": me.user.name })}>
+          <PersonAvatar name={me.user.name} />
+          {isCompact ? null : (
+            <>
+              <span className="min-w-0 flex-1 truncate text-left">{me.user.name}</span>
+              <ChevronsUpDown aria-hidden />
+            </>
+          )}
+        </DropdownMenuTrigger>
+      </Hint>
       <DropdownMenuContent side={isCompact ? "right" : "bottom"} align="end" className="min-w-56">
         <DropdownMenuGroup>
           <DropdownMenuLabel className="truncate">{me.user.email}</DropdownMenuLabel>

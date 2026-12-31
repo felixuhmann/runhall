@@ -4,8 +4,8 @@ import { cn } from "cn";
 import { Plus } from "lucide-react";
 import { Link } from "react-router";
 import { Board, BoardColumn } from "@/components/common/board";
+import { IconButton } from "@/components/common/icon-button";
 import { ShowMore } from "@/components/common/show-more";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { DealMenu } from "@/features/deals/components/deal-menu";
 import { NextFollowUp } from "@/features/deals/components/next-follow-up";
@@ -64,18 +64,15 @@ function Column({
               {name}
             </h2>
             <span className="text-muted-foreground tabular-nums">{deals.length}</span>
-            <Button
-              variant="ghost"
-              size="icon-sm"
+            <IconButton
               className="-mr-1 ml-auto"
-              aria-label={`New deal in ${name}`}
-              title={`New deal in ${name}`}
+              label={`New deal in ${name}`}
               onClick={() => {
                 onAdd(id);
               }}
             >
               <Plus aria-hidden />
-            </Button>
+            </IconButton>
           </div>
           <p title={sum} className="h-5 truncate text-muted-foreground tabular-nums">
             {sum === NO_VALUE ? null : sum}

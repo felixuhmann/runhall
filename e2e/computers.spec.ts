@@ -6,7 +6,7 @@ import type { Locator, Page, WebSocket } from "@playwright/test";
 import { api } from "../packages/shared/src/index.ts";
 import { databaseUrl } from "../scripts/fresh-database.mts";
 import { computerOf } from "../scripts/stack/remove-computers.ts";
-import { allowError, callApi, pickModel, test, workspaceIn } from "./person.ts";
+import { allowError, callApi, messageBox, pickModel, test, workspaceIn } from "./person.ts";
 
 /** An agent that everyone in the workspace uses together. Returns the path of its page. */
 async function publicAgent(owner: Page, workspace: string, model = "works") {
@@ -42,7 +42,7 @@ test("files go along with a message, and everyone in the thread can download the
   await add(mira, { name: "wages.html", text: "<h1>Wages</h1>" }, { name: "old.csv", text: "1" });
   await expect(files(mira)).toContainText("14 bytes");
   await mira.getByRole("button", { name: "Remove old.csv" }).click();
-  await mira.getByLabel("Message").fill("Check these");
+  await messageBox(mira).fill("Check these");
   await mira.getByRole("button", { name: "Send" }).click();
   await mira.waitForURL(/\/threads\/[^/]+$/u);
   await expect(files(mira)).toHaveCount(1);
@@ -58,7 +58,7 @@ test("files go along with a message, and everyone in the thread can download the
   // A second one with the same name gets a name of its own.
   await add(ana, { name: "wages.html", text: "Newer" });
   await expect(ana.getByText("5 bytes")).toBeVisible();
-  await ana.getByLabel("Message").fill("Take this one");
+  await messageBox(ana).fill("Take this one");
   await ana.getByRole("button", { name: "Send" }).click();
   await expect(mira.getByRole("link", { name: "Download wages 2.html" })).toBeVisible();
 });
@@ -70,16 +70,16 @@ test("a file or a message that does not arrive keeps what someone chose", async 
   await mira.route("**/api/workspaces/*/files/*", (route) => route.abort(), { times: 1 });
   await add(mira, { name: "wages.csv", text: "12" });
   await expect(files(mira).getByRole("alert")).toBeVisible();
-  await mira.getByLabel("Message").fill("Check this");
+  await messageBox(mira).fill("Check this");
   await mira.getByRole("button", { name: "Send" }).click();
   await expect(mira.getByText("A file was not uploaded.")).toBeVisible();
-  await expect(mira.getByLabel("Message")).toHaveValue("Check this");
+  await expect(messageBox(mira)).toHaveValue("Check this");
   await mira.getByRole("button", { name: "Upload wages.csv again" }).click();
   await expect(files(mira)).toContainText("2 bytes");
 
   await mira.route("**/api/workspaces/*/conversations/*", (route) => route.abort(), { times: 1 });
   await mira.getByRole("button", { name: "Send" }).click();
-  await expect(mira.getByLabel("Message")).toHaveValue("Check this");
+  await expect(messageBox(mira)).toHaveValue("Check this");
   await expect(files(mira)).toContainText("wages.csv");
   await mira.getByRole("button", { name: "Send" }).click();
   await mira.waitForURL(/\/threads\/[^/]+$/u);
@@ -103,7 +103,7 @@ test("files go without words, in a new thread and in an open one", async ({
 
   await add(mira, { name: "hours.csv", text: "345" });
   await expect(files(mira).last()).toContainText("3 bytes");
-  await mira.getByLabel("Message").press("Enter");
+  await messageBox(mira).press("Enter");
   await expect(mira.getByRole("link", { name: "Download hours.csv" })).toBeVisible();
   // Nothing stands above the files where the words would be.
   const message = files(mira).last().locator("xpath=..");
@@ -159,17 +159,17 @@ test("nothing is added to a first message while it is being sent", async ({
   await mira.goto(await publicAgent(mira, workspace));
   await expect(mira.getByRole("button", { name: "Add files", exact: true })).toBeEnabled();
   const sending = await hold(mira, "**/api/workspaces/*/conversations/*");
-  await mira.getByLabel("Message").fill("Check this");
+  await messageBox(mira).fill("Check this");
   await mira.getByRole("button", { name: "Send" }).click();
   await expect.poll(sending.waiting).toBe(1);
-  await expect(mira.getByLabel("Message")).toBeDisabled();
+  await expect(messageBox(mira)).toBeDisabled();
   await expect(mira.getByRole("button", { name: "Add files", exact: true })).toBeDisabled();
   await expect(give(mira, "drop")).resolves.toBe(true);
   await expect(mira.getByText("Your message is on its way.")).toBeVisible();
   await expect(files(mira)).toBeHidden();
   sending.letGo();
   await mira.waitForURL(/\/threads\/[^/]+$/u);
-  await expect(mira.getByLabel("Message")).toBeEnabled();
+  await expect(messageBox(mira)).toBeEnabled();
   await expect(mira.getByText("Your message is on its way.")).toBeHidden();
 });
 
@@ -277,7 +277,7 @@ test("an agent works with a file, gives one back, and finds its own again after 
   test.skip(!hasImage(), "Run pnpm run computer first.");
   const agent = await publicAgent(mira, workspace, "follows");
   const say = async (words: string) => {
-    await mira.getByLabel("Message").fill(words);
+    await messageBox(mira).fill(words);
     await mira.getByRole("button", { name: "Send" }).click();
   };
   const answers = mira.getByRole("region", { name: "Answer" });
@@ -372,7 +372,7 @@ python3 -m http.server 8808 --bind 127.0.0.1`;
     [{ name: "ask_to_take_over", input: { reason: "Sign in to Payroll to open the report." } }],
     [{ name: "browser_read", input: {} }],
   );
-  await mira.getByLabel("Message").fill(task);
+  await messageBox(mira).fill(task);
   await mira.getByRole("button", { name: "Send" }).click();
   await mira.waitForURL(/\/threads\/[^/]+$/u);
   await expect(openComputer(mira)).toBeVisible({ timeout: 60_000 });
@@ -389,7 +389,7 @@ python3 -m http.server 8808 --bind 127.0.0.1`;
   await expect(watch.locator("canvas")).toHaveCount(0);
   await watch.getByRole("button", { name: "Watch the computer" }).click();
   await expect(watch.locator("canvas")).toBeVisible();
-  await ana.getByLabel("Message").fill("I can write while I watch.");
+  await messageBox(ana).fill("I can write while I watch.");
   await expect(watch.locator("canvas")).toBeVisible();
   await ana.setViewportSize({ width: 390, height: 820 });
   // The same panel fills the window of a phone, with the connection it had.
@@ -453,14 +453,12 @@ onkeydown = (event) => { if (event.key === "Escape") fetch("/escape"); };
 HTML
 python3 -m http.server ${port} --bind 127.0.0.1 2>/tmp/notebook.log`;
   await mira.goto(agent);
-  await mira
-    .getByLabel("Message")
-    .fill(
-      steps(
-        [{ name: "run_command", input: { command: site, wait: 1 } }],
-        [{ name: "browser_open", input: { url: `http://127.0.0.1:${port}` } }],
-      ),
-    );
+  await messageBox(mira).fill(
+    steps(
+      [{ name: "run_command", input: { command: site, wait: 1 } }],
+      [{ name: "browser_open", input: { url: `http://127.0.0.1:${port}` } }],
+    ),
+  );
   await mira.getByRole("button", { name: "Send" }).click();
   await mira.waitForURL(/\/threads\/[^/]+$/u);
   await expect(mira.getByRole("region", { name: "Answer" })).toHaveCount(1, { timeout: 60_000 });
@@ -537,7 +535,7 @@ test("control survives full screen, another width and a phone", async ({
   test.skip(!hasImage(), "Run pnpm run computer first.");
   const sent = await openNotebook(mira, workspace, 8810);
   await mira.setViewportSize({ width: 1440, height: 900 });
-  await mira.getByLabel("Message").fill("A draft");
+  await messageBox(mira).fill("A draft");
   await mira.getByRole("button", { name: "Computer", exact: true }).click();
   const screen = computer(mira);
   const connections = connectionsOf(mira);
@@ -574,7 +572,7 @@ test("control survives full screen, another width and a phone", async ({
 
   await screen.getByRole("button", { name: "Leave full screen" }).click();
   await expect(screen.getByRole("button", { name: "Full screen", exact: true })).toBeFocused();
-  await expect(mira.getByLabel("Message")).toHaveValue("A draft");
+  await expect(messageBox(mira)).toHaveValue("A draft");
   await clickAt(mira, sent, 0.42, 0.66);
   const width = async () => Math.round((await box(screen)).width);
   const before = await width();
@@ -588,7 +586,7 @@ test("control survives full screen, another width and a phone", async ({
   await clickAt(mira, sent, 0.53, 0.81);
   // The chat keeps a width to read and write in.
   await edge.press("End");
-  expect((await box(mira.getByLabel("Message"))).width).toBeGreaterThan(300);
+  expect((await box(messageBox(mira))).width).toBeGreaterThan(300);
   await edge.press("Home");
   await expect.poll(width).toBe(280);
 
@@ -692,7 +690,7 @@ test("who watches in full screen leaves it by keyboard and hears of a request", 
   await enter.click();
   await ana.goto(mira.url());
   const ask = { questions: [{ question: "Which month?", choices: ["May", "June"] }] };
-  await ana.getByLabel("Message").fill(steps([{ name: "ask_person", input: ask }]));
+  await messageBox(ana).fill(steps([{ name: "ask_person", input: ask }]));
   await ana.getByRole("button", { name: "Send" }).click();
   await expect(screen.getByText("1 request is waiting")).toBeVisible();
   // A phone on its side is low. What matters stays in sight while the picture has the focus.
@@ -723,7 +721,7 @@ test("the computer of a task fills the window, and Esc leaves the task open", as
   await mira.setViewportSize({ width: 1440, height: 900 });
   await mira.goto(await publicAgent(mira, workspace, "follows"));
   const task = { title: "Sum", task: steps([run("echo hi")]) };
-  await mira.getByLabel("Message").fill(steps([{ name: "delegate", input: { tasks: [task] } }]));
+  await messageBox(mira).fill(steps([{ name: "delegate", input: { tasks: [task] } }]));
   await mira.getByRole("button", { name: "Send" }).click();
   const done = mira.getByRole("button", { name: /^Payroll · Sum.*Done/u });
   await expect(done).toBeVisible({ timeout: 60_000 });
@@ -784,14 +782,12 @@ document.querySelector("button").onclick = () => { document.body.textContent = "
 HTML
 python3 -m http.server 8809 --bind 127.0.0.1 2>/tmp/site.log`;
   await mira.goto(agent);
-  await mira
-    .getByLabel("Message")
-    .fill(
-      steps(
-        [{ name: "run_command", input: { command: site, wait: 1 } }],
-        [{ name: "browser_open", input: { url: "http://127.0.0.1:8809" } }],
-      ),
-    );
+  await messageBox(mira).fill(
+    steps(
+      [{ name: "run_command", input: { command: site, wait: 1 } }],
+      [{ name: "browser_open", input: { url: "http://127.0.0.1:8809" } }],
+    ),
+  );
   await mira.getByRole("button", { name: "Send" }).click();
   await mira.waitForURL(/\/threads\/[^/]+$/u);
   const thread = mira.url();
@@ -878,22 +874,20 @@ python3 -m http.server 8809 --bind 127.0.0.1 2>/tmp/site.log`;
 
   // Ana has the agent do it for another customer, and types the password.
   await ana.goto(agent);
-  await ana
-    .getByLabel("Message")
-    .fill(
-      steps(
-        [{ name: "load_skill", input: { name: "send-order" } }],
-        [{ name: "run_command", input: { command: "sh skills/*/send-order/check.sh" } }],
-        [{ name: "browser_open", input: { url: "http://127.0.0.1:8809" } }],
-        [{ name: "browser_act", input: { action: "fill", ref: "first_field", text: "Kim" } }],
-        [{ name: "browser_act", input: { action: "press", text: "Tab" } }],
-        [{ name: "ask_to_take_over", input: { reason: "Type the password." } }],
-        [{ name: "browser_read", input: {} }],
-        [{ name: "browser_act", input: { action: "fill", ref: "first_field", text: "5" } }],
-        [{ name: "browser_act", input: { action: "press", text: "Tab" } }],
-        [{ name: "browser_act", input: { action: "press", text: "Enter" } }],
-      ),
-    );
+  await messageBox(ana).fill(
+    steps(
+      [{ name: "load_skill", input: { name: "send-order" } }],
+      [{ name: "run_command", input: { command: "sh skills/*/send-order/check.sh" } }],
+      [{ name: "browser_open", input: { url: "http://127.0.0.1:8809" } }],
+      [{ name: "browser_act", input: { action: "fill", ref: "first_field", text: "Kim" } }],
+      [{ name: "browser_act", input: { action: "press", text: "Tab" } }],
+      [{ name: "ask_to_take_over", input: { reason: "Type the password." } }],
+      [{ name: "browser_read", input: {} }],
+      [{ name: "browser_act", input: { action: "fill", ref: "first_field", text: "5" } }],
+      [{ name: "browser_act", input: { action: "press", text: "Tab" } }],
+      [{ name: "browser_act", input: { action: "press", text: "Enter" } }],
+    ),
+  );
   await ana.getByRole("button", { name: "Send" }).click();
   await openComputer(ana).click({ timeout: 60_000 });
   const control = ana.getByRole("complementary", { name: "Payroll’s computer" });

@@ -5,7 +5,7 @@ import { ArrowUp, Paperclip, Square, UserRound } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/common/icon-button";
 import { mentionsQuery } from "@/features/chat/api/queries";
 import { SlashButton, useSkillMenu } from "@/features/chat/components/composer/skill-menu";
 import type { Offer } from "@/features/chat/components/composer/skill-menu";
@@ -272,21 +272,22 @@ export function Composer({
           </div>
           {isWorking ? (
             <ComposerPrimitive.Cancel asChild>
-              <Button variant="secondary" size="icon-lg" aria-label="Stop" className="rounded-full">
+              <IconButton variant="secondary" size="icon-lg" label="Stop" className="rounded-full">
                 <Square aria-hidden className="size-3 fill-current" />
-              </Button>
+              </IconButton>
             </ComposerPrimitive.Cancel>
           ) : null}
           {!isWorking || hasText || hasFiles ? (
-            <Button
+            <IconButton
+              variant="default"
               type="submit"
               size="icon-lg"
-              aria-label="Send"
+              label="Send"
               disabled={!hasText && !hasFiles}
               className="rounded-full disabled:bg-muted-foreground/40 disabled:opacity-100"
             >
               <ArrowUp aria-hidden />
-            </Button>
+            </IconButton>
           ) : null}
         </div>
         {plan}
@@ -330,12 +331,9 @@ function AttachButton({
           target.value = "";
         }}
       />
-      <Button
+      <IconButton
         type="button"
-        variant="ghost"
-        size="icon-sm"
-        aria-label={label}
-        title={label}
+        label={label}
         disabled={whyNot !== null}
         focusableWhenDisabled
         className="rounded-full text-muted-foreground"
@@ -344,7 +342,7 @@ function AttachButton({
         }}
       >
         <Paperclip aria-hidden />
-      </Button>
+      </IconButton>
     </>
   );
 }

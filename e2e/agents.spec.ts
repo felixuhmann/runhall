@@ -8,20 +8,21 @@ import {
   delayAnswer,
   heading,
   loseReloads,
+  messageBox,
   pickModel,
   test,
   workspaceIn,
 } from "./person.ts";
 
 async function say(page: Page, message: string) {
-  await page.getByLabel("Message").fill(message);
+  await messageBox(page).fill(message);
   await page.getByRole("button", { name: "Send" }).click();
   await page.waitForURL(/\/threads\/[^/]+$/u);
 }
 
 /** Chooses a teammate from the list that typing @ opens, and writes to them. */
 async function writeTo(page: Page, name: string, words: string) {
-  const box = page.getByLabel("Message");
+  const box = messageBox(page);
   await box.fill("@" + name.slice(0, 3));
   await page.getByRole("option", { name: new RegExp(name, "u") }).click();
   await expect(box).toHaveValue(`@${name} `);
@@ -423,7 +424,7 @@ test("a public agent reads with its role, for everyone in it, in shared threads 
     .getByRole("link", { name: /Bonuses/u })
     .click();
   await expect(ana.getByRole("main").getByText("Mira Klein", { exact: true })).toBeVisible();
-  await ana.getByLabel("Message").fill("Bonuses again?");
+  await messageBox(ana).fill("Bonuses again?");
   await ana.getByRole("button", { name: "Send" }).click();
   await expect(answer(ana)).toContainText("Zebra bonuses are due in May.");
   // Mira did not reload. Her window follows the thread.
@@ -522,7 +523,7 @@ test("a thread opens with words for a teammate, roles survive another editor, an
   ).toBeVisible();
   await expect(mira.getByRole("region", { name: "Answer" })).toHaveCount(0);
   await expect(mira.getByText("The answer is ready.")).toHaveCount(0);
-  await mira.getByLabel("Message").fill("And now you");
+  await messageBox(mira).fill("And now you");
   await mira.getByRole("button", { name: "Send" }).click();
   await expect(answer(mira)).toHaveText("Here.");
   await expect(mira.getByRole("region", { name: "Answer" })).toHaveCount(1);

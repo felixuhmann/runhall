@@ -21,7 +21,7 @@ import { use, useEffect, useRef, useState } from "react";
 import type { ComponentProps, ReactNode, Ref } from "react";
 import { Link } from "react-router";
 import { ErrorText } from "@/components/common/feedback";
-import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/common/icon-button";
 import { Composer } from "@/features/chat/components/composer/composer";
 import { SentFiles } from "@/features/chat/components/files";
 import { History } from "@/features/chat/components/history";
@@ -243,14 +243,14 @@ export function Chat({
             >
               <AuiIf condition={({ thread }) => thread.messages.length > 0}>
                 <ThreadPrimitive.ScrollToBottom asChild>
-                  <Button
+                  <IconButton
                     variant="outline"
                     size="icon"
-                    aria-label="Go to the end"
+                    label="Go to the end"
                     className="absolute -top-12 self-center rounded-full bg-background shadow-sm disabled:invisible"
                   >
                     <ArrowDown aria-hidden />
-                  </Button>
+                  </IconButton>
                 </ThreadPrimitive.ScrollToBottom>
               </AuiIf>
               {waiting}

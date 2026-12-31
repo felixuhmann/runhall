@@ -1,7 +1,16 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { api } from "../packages/shared/src/index.ts";
-import { addAgent, callApi, choose, holdAnswer, pickModel, test, workspaceIn } from "./person.ts";
+import {
+  addAgent,
+  callApi,
+  choose,
+  holdAnswer,
+  messageBox,
+  pickModel,
+  test,
+  workspaceIn,
+} from "./person.ts";
 
 /** A finished thread with a public agent that both can use. */
 async function thread(
@@ -87,7 +96,7 @@ test("a thread is snoozed, settled, taken back, reopened and assigned for everyo
   await ana.getByRole("link", { name: "Who gets paid?" }).hover();
   await ana.getByRole("button", { name: "Settle Who gets paid?" }).click();
   await expect(bar(mira)).toContainText("Settled by Ana Rivera", { timeout: 10_000 });
-  await mira.getByLabel("Message").fill("One more thing");
+  await messageBox(mira).fill("One more thing");
   await mira.getByRole("button", { name: "Send" }).click();
   await expect(bar(mira)).not.toContainText("Settled by");
   await expect(group(mira, "Active").getByRole("link").first()).toContainText("Who gets paid?");

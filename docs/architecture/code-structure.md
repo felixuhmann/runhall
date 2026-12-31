@@ -137,14 +137,13 @@ New packages are `diff` for the comparison of lines in the web app and `jose` fo
 
 ### What still breaks a layer
 
-`.fallow-baseline.json` lists the 8 imports that still break a layer, as pairs of files. It had 123 when the files had moved. `pnpm run layers` lets only these pass. Any other fails, also in the same file, and so does an entry whose import is gone. It prints how many entries are left, and a review looks at that number. No tool can compare them, because a file that moves counts as a new entry. After repairing one, take out its line, or let `pnpm exec fallow config baselines prune --only-analyses dead-code --dead-code-baseline .fallow-baseline.json` do it.
+`.fallow-baseline.json` lists the 7 imports that still break a layer, as pairs of files. It had 123 when the files had moved. `pnpm run layers` lets only these pass. Any other fails, also in the same file, and so does an entry whose import is gone. It prints how many entries are left, and a review looks at that number. No tool can compare them, because a file that moves counts as a new entry. After repairing one, take out its line, or let `pnpm exec fallow config baselines prune --only-analyses dead-code --dead-code-baseline .fallow-baseline.json` do it.
 
 A new name from a file that is listed for it already does not fail, because an entry is a pair of files.
 
 | Files                                                            | Imports | Ends when                               | Step |
 | ---------------------------------------------------------------- | ------- | --------------------------------------- | ---- |
 | `connections/{mcp,oauth}.client.ts`, `models/endpoint.client.ts` | 4       | Clients get what they need as arguments | 7    |
-| `devices/sockets.routes.ts`                                      | 1       | Sockets go through a service            | 7    |
 | `runs/instructions.text.ts`, `threads/tools/message-thread.ts`   | 3       | Runs and threads are split              | 7    |
 
 ## What the tools check
@@ -161,6 +160,7 @@ All of these are on. The lint rules are in [scripts/lint](../../scripts/lint/con
 | React Doctor, Playwright, TanStack Query and shadcn, only the rules that nothing else covers           | 45       | Colors past the theme, a test that does not wait, a query key written by hand                                 |
 | `regexp/no-super-linear-backtracking`                                                                  | 3        | A search in text that never ends on a long line                                                               |
 | `runhall/no-lost-callback` and `runhall/check-aborted`                                                 | 9        | An older answer that replaces a newer one, a cancel that nobody sees                                          |
+| `runhall/named-icon`                                                                                   | 26       | A button with only an icon whose name nobody can see                                                          |
 | `runhall/explained-disable`                                                                            | 14       | A rule switched off without a reason                                                                          |
 | fallow for exports, files, packages, parameters and props that nobody uses                             | 75       | Dead code, before a file is split                                                                             |
 | Types also in the linter. `tsc` still decides                                                          | 0        | Type errors in a file that no `tsc` reads, as the scripts were                                                |

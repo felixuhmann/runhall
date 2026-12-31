@@ -5,9 +5,9 @@ import type { LucideIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { QuietButton } from "@/components/common/buttons";
 import { SmallError } from "@/components/common/feedback";
+import { IconButton } from "@/components/common/icon-button";
 import { SideSection, SideTitle } from "@/components/common/side-section";
 import { TextLink } from "@/components/common/text-link";
-import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -74,18 +74,15 @@ export function Relations({ issue }: { issue: Issue }) {
                       <IssueLabel number={number} title={title} status={status} />
                     </TextLink>
                     {icon ? (
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Remove ${key} from ${name}`}
-                        title="Remove"
+                      <IconButton
+                        label={`Remove ${key} from ${name}`}
                         disabled={isPending}
                         onClick={() => {
                           void remove(side, number);
                         }}
                       >
                         <X aria-hidden />
-                      </Button>
+                      </IconButton>
                     ) : null}
                   </li>
                 );
