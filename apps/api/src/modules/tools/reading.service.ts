@@ -9,9 +9,8 @@ import type { WorkspaceRecords } from "../../database/records.ts";
 import { isProblem } from "../../platform/problem.ts";
 import { chosenWith } from "../connections/access.service.ts";
 import { callTool } from "../connections/accounts.service.ts";
-import { aliasOf } from "../connections/connected-tools.rules.ts";
+import { aliasOf, invalidInput } from "../connections/connected-tools.rules.ts";
 import { schema } from "../connections/connections.schemas.ts";
-import { invalidInput } from "../connections/mcp.client.ts";
 import type { Answer, NotRead } from "./changes.rules.ts";
 import { ruleOf } from "./registry.ts";
 import type { AgentTools } from "./registry.ts";
@@ -151,7 +150,7 @@ async function readConnected(runtime: Runtime, reads: Reads, signal: AbortSignal
   }
   // Someone may have reconnected the account just now, and then the next look works.
   const isAsBefore = isDeepStrictEqual(now.proposal, proposal);
-  return outcome.kind === "blocked" && outcome.text.includes("tool changed") && isAsBefore
+  return outcome.kind === "blocked" && outcome.why === "changed" && isAsBefore
     ? notRead(
         "gone",
         `${title}. The tool or its account changed. Refresh its account and check the agent’s tools.`,
