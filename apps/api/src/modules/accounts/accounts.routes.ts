@@ -39,7 +39,7 @@ accountRoutes.post(
   accounts.sendPasswordReset.path,
   defineHandler(
     accounts.sendPasswordReset,
-    ...emailLimits((c) => c.req.param("userId") ?? ""),
+    ...emailLimits(accounts.sendPasswordReset, ({ param }) => param.userId),
   )(({ var: { runtime, actor } }, { param }) => sendPasswordReset(runtime, actor, param)),
 );
 accountRoutes.post(

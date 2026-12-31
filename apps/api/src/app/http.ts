@@ -36,6 +36,7 @@ import { onError } from "../platform/http/errors.ts";
 import { Problem } from "../platform/problem.ts";
 import { closeRuntime, createRuntime } from "./create-runtime.ts";
 import type { RuntimeOptions } from "./create-runtime.ts";
+import { createEmailLimits } from "./email-limits.ts";
 import { defineOpenHandler } from "./handler.ts";
 import type { AppEnv } from "./handler.ts";
 import { registerRoutes } from "./routes.ts";
@@ -68,6 +69,7 @@ const limitFile = limitTo(FILE_SIZE_LIMIT, "file_too_large");
 export function createApp({ clientIpHeader, runner, ...options }: AppOptions) {
   const runtime = createRuntime(options);
   const streams = new AbortController();
+  const emailLimits = createEmailLimits();
   const app = new Hono<AppEnv>();
   app.onError(onError);
   app.notFound(() => {
@@ -84,6 +86,7 @@ export function createApp({ clientIpHeader, runner, ...options }: AppOptions) {
   app.use((c, next) => {
     c.set("runtime", runtime);
     c.set("hasLimits", options.rateLimit);
+    c.set("emailLimits", emailLimits);
     c.set("closing", streams.signal);
     const { path } = c.req;
     const limit = FILE_PATH.test(path) ? limitFile : SKILL_PATH.test(path) ? limitSkill : limitBody;

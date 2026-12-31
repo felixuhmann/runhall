@@ -1,6 +1,5 @@
 import { api } from "@company/shared";
 import { Hono } from "hono";
-import type { Context } from "hono";
 import { emailLimits } from "../../app/email-limits.ts";
 import type { AppEnv } from "../../app/handler.ts";
 import { defineHandler } from "../../app/handler.ts";
@@ -22,12 +21,6 @@ import {
 } from "./workspaces.service.ts";
 
 const { workspaces, people } = api;
-
-/** Nobody when the request will be refused anyway. */
-async function invitedPerson({ req }: Context<AppEnv, string>): Promise<string> {
-  const { data } = people.invite.json.safeParse(await req.json().catch(() => null));
-  return data?.email ?? "";
-}
 
 export const workspaceRoutes = new Hono<AppEnv>();
 
@@ -83,7 +76,7 @@ workspaceRoutes.post(
   people.invite.path,
   defineHandler(
     people.invite,
-    ...emailLimits(invitedPerson),
+    ...emailLimits(people.invite, ({ json }) => json.email),
   )(({ var: { runtime, actor } }, { param, json }) =>
     invite(runtime, actor, param.workspaceId, json),
   ),
@@ -92,7 +85,7 @@ workspaceRoutes.post(
   people.resendInvitation.path,
   defineHandler(
     people.resendInvitation,
-    ...emailLimits((c) => c.req.param("invitationId") ?? ""),
+    ...emailLimits(people.resendInvitation, ({ param }) => param.invitationId),
   )(({ var: { runtime, actor } }, { param }) =>
     resendInvitation(runtime, actor, param.workspaceId, param.invitationId),
   ),

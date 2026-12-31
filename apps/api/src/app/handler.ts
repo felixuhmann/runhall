@@ -13,39 +13,53 @@ export interface AppEnv {
     runtime: Runtime;
     /** Whether anything is counted that someone can do only so often. */
     hasLimits: boolean;
+    emailLimits: Record<"perSender" | "perRecipient", Layer>;
     /** Aborts when the server closes. */
     closing: AbortSignal;
     /** Only after `authenticate`. */
     actor: Actor;
     sessionId: string;
+    /** Whom an email goes to, as its limit counts it. */
+    recipient: string;
   };
 }
 
 type Slot = "param" | "json";
 /** What the contract has a schema for, already checked. */
-type Given<C extends Contract> = {
+export type Given<C extends Contract> = {
   [Key in Slot as C[Key] extends z.ZodType ? Key : never]: z.output<Extract<C[Key], z.ZodType>>;
 };
 type Answer<C extends Contract> = C["response"] extends z.ZodType
   ? z.input<C["response"]>
   : Response;
-type Handle<C extends Contract> = (
+type Handle<C extends Contract, A = Answer<C>> = (
   c: Context<AppEnv, string>,
   given: Given<C>,
-) => Answer<C> | Promise<Answer<C>>;
-type Layer = MiddlewareHandler<AppEnv>;
+) => A | Promise<A>;
+export type Layer = MiddlewareHandler<AppEnv>;
 
 type Respond = (answer: unknown, c: Context) => Response;
 /** Hono's own function. Its types also describe every answer for a client that we do not use. */
-const define: <C extends Contract>(
+const define: <C extends Contract, A = Answer<C>>(
   contract: Omit<C, "response"> & { response?: Respond | undefined },
-) => (...layers: [...Array<Layer>, Handle<C>]) => Handler<AppEnv> = checked;
+) => (
+  ...layers: [...Array<Layer>, Handle<C, A>]
+) => Handler<AppEnv, string, object, Promise<Response>> = checked;
 
 const check = <C extends Contract>({ response, ...contract }: C) =>
   define<C>({
     ...contract,
     response: response && ((answer, c) => c.json(checkAnswer(response, answer))),
   });
+
+/** For a layer that needs a part of the request. It refuses what the handler after it would refuse. */
+export function readRequest<C extends Contract>(
+  { response: _, ...contract }: C,
+  pick: (given: Given<C>) => string,
+) {
+  const read = define<C, Response>(contract)((_c, given) => new Response(pick(given)));
+  return async (c: Context<AppEnv, string>) => (await read(c, () => Promise.resolve())).text();
+}
 
 /** Lets a request on when someone is signed in. Every address asks alone, so an unknown one is not found. */
 export const authenticate = defineMiddleware<AppEnv>(async (c, next) => {
