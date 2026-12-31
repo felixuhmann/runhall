@@ -756,6 +756,7 @@ beforeAll(async () => {
     await tx.routineRead.createMany({ data: readNews(juniper, routineId, jay) });
     await tx.routineWatch.createMany({ data: watch(juniper, routineId) });
     await tx.routineOwner.createMany({ data: { workspaceId: juniper, routineId, userId: jay } });
+    await tx.routineSuggestion.createMany({ data: idea(juniper, threadId) });
   });
   // Only the trigger adds one, and only while a routine waits for events.
   const happening = { source: "work_event", id: randomUUID(), at: new Date() };
@@ -5276,6 +5277,13 @@ const watch = (workspaceId: string, routineId: string) => ({
   nextAt: new Date("2100-01-01T09:00:00Z"),
 });
 
+const idea = (workspaceId: string, conversationId: string) => ({
+  workspaceId,
+  id: randomUUID(),
+  conversationId,
+  content: { name: "Quiet deals" },
+});
+
 const routineCounts = (scope: Parameters<typeof inScope>[1], id: string) =>
   inScope(db, scope, async (tx) => [
     await tx.routine.count({ where: { id } }),
@@ -5496,6 +5504,44 @@ describe("a routine", () => {
     await expect(
       unrestricted((tx) => tx.routineWatch.count({ where: { routineId: id } })),
     ).resolves.toBe(0);
+  });
+
+  it("shows what an agent suggested to whoever sees its thread, and nobody changes what it says", async () => {
+    const agentId = await publicAgent(inForma(mira));
+    const own = await publicThread(inForma(mira), agentId, false);
+    const shared = await publicThread(inForma(mira), agentId, true);
+    const [secret, open] = [idea(forma, own), idea(forma, shared)];
+    const add = (scope: Parameters<typeof inScope>[1], data: ReturnType<typeof idea>) =>
+      inScope(db, scope, (tx) => tx.routineSuggestion.createMany({ data }));
+    await expect(add({ workspaceId: forma, agentId, privateTo: null }, secret)).rejects.toThrow(
+      /row-level security/u,
+    );
+    await add({ workspaceId: forma, agentId, privateTo: mira }, secret);
+    await add({ workspaceId: forma, agentId, privateTo: null }, open);
+    const seen = (scope: Parameters<typeof inScope>[1]) =>
+      inScope(db, scope, async (tx) => {
+        const rows = await tx.routineSuggestion.findMany({
+          where: { id: { in: [secret.id, open.id] } },
+        });
+        return rows.map(({ id }) => (id === open.id ? "open" : "secret")).toSorted();
+      });
+    await expect(seen(inForma(mira))).resolves.toEqual(["open", "secret"]);
+    await expect(seen(inForma(kim))).resolves.toEqual(["open"]);
+    await expect(seen({ workspaceId: forma, agentId, privateTo: null })).resolves.toEqual(["open"]);
+    await expect(seen(inJuniper())).resolves.toEqual([]);
+    const change = (userId: string, id: string, data: object) =>
+      inScope(db, inForma(userId), (tx) =>
+        tx.routineSuggestion.updateMany({ where: { id }, data }),
+      );
+    const dismissed = { state: "dismissed", settledBy: kim };
+    await expect(change(kim, secret.id, dismissed)).resolves.toEqual({ count: 0 });
+    await expect(change(kim, open.id, dismissed)).resolves.toEqual({ count: 1 });
+    await expect(change(mira, secret.id, { state: "added" })).rejects.toThrow(
+      /routine_suggestion_settled/u,
+    );
+    await expect(change(mira, secret.id, { content: {} })).rejects.toThrow(/permission denied/u);
+    await unrestricted((tx) => tx.conversation.deleteMany({ where: { id: shared } }));
+    await expect(seen(inForma(mira))).resolves.toEqual(["secret"]);
   });
 
   it("knows which IDs its own workspace wrote in runs of routines, and says no more", async () => {

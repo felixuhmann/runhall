@@ -57,6 +57,7 @@ export function toScreen({
         (change.kind !== "salesSettings" || change.isDone) &&
         (change.kind !== "trash" || change.item) &&
         (change.kind !== "routine" || change.routine) &&
+        (change.kind !== "suggestion" || change.suggestion) &&
         (change.kind !== "thread" || change.thread);
       return isChanged ? { position, kind: "result", change } : null;
     }

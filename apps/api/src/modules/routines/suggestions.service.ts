@@ -1,0 +1,108 @@
+import { suggestedRoutine, whens } from "@company/shared";
+import type { CreateRoutineInput, RoutineSuggestion } from "@company/shared";
+import type { Actor, Runtime } from "../../app/runtime.ts";
+import { enter } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
+import { Problem } from "../../platform/problem.ts";
+import type { SuggestionRow } from "./suggestions.repository.ts";
+import { openCalled } from "./suggestions.rules.ts";
+
+async function describe(
+  { routines, threads }: WorkspaceRecords,
+  { privateTo: _, content: written, ...row }: SuggestionRow,
+): Promise<RoutineSuggestion> {
+  const { when, alsoHear: ids, ...content } = suggestedRoutine.parse(written);
+  const able = ids.length > 0 ? await threads.people(row.agent.id) : [];
+  const alsoHear = able.flatMap(({ userId: id, name }) => (ids.includes(id) ? [{ id, name }] : []));
+  return {
+    ...row,
+    content: {
+      ...content,
+      when: whens.parse(await routines.named(when)),
+      alsoHear: alsoHear.map(({ id }) => id),
+    },
+    alsoHear,
+  };
+}
+
+interface InWorkspace {
+  workspaceId: string;
+}
+interface Target extends InWorkspace {
+  suggestionId: string;
+}
+
+export const listSuggestions = (
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId }: InWorkspace,
+): Promise<Array<RoutineSuggestion>> =>
+  enter(database, { userId: actor.id, workspaceId }, async ({ records }) => {
+    const all: Array<RoutineSuggestion> = [];
+    for (const row of await records.suggestions.open()) {
+      all.push(await describe(records, row));
+    }
+    return all;
+  });
+
+const found = (row: SuggestionRow | undefined) => {
+  if (!row) {
+    throw new Problem("not_found");
+  }
+  return row;
+};
+
+export const readSuggestion = (
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, suggestionId }: Target,
+): Promise<RoutineSuggestion> =>
+  enter(database, { userId: actor.id, workspaceId }, async ({ records }) =>
+    describe(records, found(await records.suggestions.find(suggestionId))),
+  );
+
+export const dismissSuggestion = (
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, suggestionId }: Target,
+): Promise<RoutineSuggestion> =>
+  enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async ({ records }) => {
+    const { suggestions } = records;
+    await suggestions.settle(suggestionId, "dismissed", actor.id, { onlyOpen: true });
+    return describe(records, found(await suggestions.find(suggestionId)));
+  });
+
+/** The ID of the open suggestion that a person says yes to in words, while it is still open. */
+export async function saidYesTo(
+  { suggestions }: WorkspaceRecords,
+  agentId: string,
+  called: { name: string; privateTo: string | null },
+): Promise<string | null> {
+  const row = openCalled(await suggestions.of(agentId), called);
+  const locked = row && (await suggestions.lock(row.id));
+  return locked?.state === "open" ? locked.id : null;
+}
+
+/**
+ * Where a new routine with this ID answers, when that is the ID of a suggestion. It stays as it is until
+ * the transaction ends, so of two people who add it at once only one does.
+ */
+export async function placeSuggested(
+  { suggestions }: WorkspaceRecords,
+  personId: string,
+  { id, agentId, isShared }: Pick<CreateRoutineInput, "id" | "agentId" | "isShared">,
+): Promise<{ answersIn: string | null } | null> {
+  const row = await suggestions.lock(id);
+  if (!row) {
+    return null;
+  }
+  if (row.state === "added" && row.settledBy?.id !== personId) {
+    throw new Problem("changed_elsewhere");
+  }
+  const { answersHere } = suggestedRoutine.parse(row.content);
+  // What answers in a thread is for whoever reads that.
+  if (row.agent.id !== agentId || (answersHere && isShared !== (row.privateTo === null))) {
+    throw new Problem("invalid");
+  }
+  return { answersIn: answersHere ? row.conversationId : null };
+}

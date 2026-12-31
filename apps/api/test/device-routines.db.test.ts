@@ -299,6 +299,28 @@ describe.concurrent("a routine that someone asks for on their own computer", () 
     expect(refused?.text).toContain("does not run on a computer of this person");
   });
 
+  it("suggests one from there like anywhere else, and the added one runs there too", async () => {
+    const at = await desk();
+    const { mira, workspaceId, thread, line } = at;
+    await say(mira, thread, "Which deals are quiet?");
+    const turn = await line.begin();
+    const input = { name: "Quiet deals", instruction: PLAIN, when: [FRIDAY] };
+    turn.say(2, stepOf("", { callId: "b", tool: "suggest_routine", input }));
+    await line.next("result");
+    turn.say(3, stepOf("Two of them."));
+    await untilRun(mira, thread, "complete");
+    const suggestions = await mira.ask(api.routines.listSuggestions, { workspaceId }, null);
+    expect(suggestions).toMatchObject([
+      { state: "open", conversationId: thread.conversationId, content: { name: "Quiet deals" } },
+    ]);
+    const { id, agent, content } = suggestions[0] ?? expect.fail("Nothing was suggested");
+    const { answersHere: _, ...choices } = content;
+    await mira.ask(api.routines.create, { workspaceId }, { ...choices, id, agentId: agent.id });
+    await expect(routineOf(mira, at, id)).resolves.toMatchObject({
+      computer: { name: "Sam’s MacBook" },
+    });
+  });
+
   it("never shows others that computer or its plan, also when someone wants it for everyone", async () => {
     const at = await desk();
     const { mira, jay, id, workspaceId, deviceId } = at;

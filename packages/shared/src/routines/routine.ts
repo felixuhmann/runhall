@@ -249,7 +249,7 @@ export const routineNews = z.object({
 });
 export type RoutineNews = z.infer<typeof routineNews>;
 
-const person = z.object({ id, name: z.string() });
+export const person = z.object({ id, name: z.string() });
 
 /** One among all that the caller sees. */
 export const listedRoutine = routineSummary.extend({
