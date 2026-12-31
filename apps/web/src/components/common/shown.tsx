@@ -1,7 +1,7 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
-import { codeOf } from "@/lib/api/call";
+import { codeOf } from "@/lib/api/refusal";
 import { isUnsaved, subscribe } from "@/lib/leaving";
 import { LoadedScreen } from "./loaded-screen.tsx";
 

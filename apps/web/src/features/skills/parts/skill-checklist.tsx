@@ -6,10 +6,10 @@ import { LinkButton } from "@/components/common/buttons";
 import { Checklist, ChecklistItem, toggled } from "@/components/common/checklist";
 import { CommandGroup } from "@/components/ui/command";
 import { Field, FieldDescription, FieldTitle } from "@/components/ui/field";
+import { skillsQuery } from "@/features/skills/api/queries";
 import { audienceSearch, pluginsPath, skillsPath } from "@/features/skills/model/skills";
 import { SkillNeeds } from "@/features/skills/parts/skill-needs";
 import { useShell } from "@/hooks/use-shell";
-import { skillsQuery } from "@/lib/queries";
 
 /** The skills that an agent knows from the start. */
 export function SkillChecklist({

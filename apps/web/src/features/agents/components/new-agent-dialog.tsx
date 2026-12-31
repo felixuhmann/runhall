@@ -1,5 +1,4 @@
-import { endpoints } from "@company/shared";
-import type { Agent, AgentInput, AgentRoles, CreateAgentInput, PickedModel } from "@company/shared";
+import type { Agent, AgentInput, AgentRoles, PickedModel } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useEffect, useId, useState } from "react";
@@ -16,16 +15,19 @@ import {
   FieldTitle,
 } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { useCreateAgent } from "@/features/agents/api/mutations";
 import { AgentForm } from "@/features/agents/components/agent-form";
 import { AgentRolesFields, useAccessWith } from "@/features/agents/components/agent-roles";
 import { isSameSkills, writtenIn } from "@/features/agents/model/agents";
 import { someFace } from "@/features/agents/model/faces";
+import { modelChoicesQuery } from "@/features/models/api/queries";
 import { startingModel } from "@/features/models/parts/model-picker";
+import { skillsQuery } from "@/features/skills/api/queries";
+import { peopleQuery } from "@/features/workspace/api/queries";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
 import { formDraft } from "@/lib/leaving";
-import { explain } from "@/lib/messages";
-import { modelChoicesQuery, peopleQuery, skillsQuery, useChange } from "@/lib/queries";
 
 interface Props {
   /** A private agent to copy as a public one, in the version this person has. It stays as it is. */
@@ -106,9 +108,7 @@ function NewAgentForm({ from, onCreated }: Props) {
   useEffect(() => {
     draft.set(isUnsaved, writtenIn(written));
   }, [draft, isUnsaved, written]);
-  const create = useChange(workspace.id, (input: CreateAgentInput) =>
-    call(endpoints.createAgent, { workspaceId: workspace.id, agentId }, input),
-  );
+  const create = useCreateAgent(workspace.id, agentId);
   useEffect(() => {
     draft.setSaving(create.isPending);
   }, [draft, create.isPending]);

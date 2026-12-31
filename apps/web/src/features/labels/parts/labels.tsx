@@ -1,5 +1,5 @@
-import { NO_LABEL, createLabelInput, endpoints, renameLabelInput } from "@company/shared";
-import type { CreateLabelInput, Label } from "@company/shared";
+import { NO_LABEL, createLabelInput, renameLabelInput } from "@company/shared";
+import type { Label } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Pencil, Plus, Tag, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -29,11 +29,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { companiesQuery } from "@/features/customers/api/queries";
 import { countCustomers } from "@/features/customers/model/customers";
+import { dealsQuery } from "@/features/deals/api/queries";
+import { issuesQuery } from "@/features/issues/api/queries";
+import { useCreateLabel, useDeleteLabel, useRenameLabel } from "@/features/labels/api/mutations";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { companiesQuery, dealsQuery, issuesQuery, useListChange } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
 
 /** The first ones by name, and how many more there are. */
 export function LabelChips({ names, most }: { names: Array<string>; most: number }) {
@@ -64,13 +66,6 @@ export const LabelCount = ({ names }: { names: Array<string> }) => (
   </Badge>
 );
 
-function useCreateLabel() {
-  const { workspace } = useShell();
-  return useListChange(workspace.id, (input: CreateLabelInput) =>
-    call(endpoints.createLabel, { workspaceId: workspace.id }, input),
-  );
-}
-
 /** Finds labels by their name. Each one switches on and off alone, and a new name makes a label. */
 export function LabelOptions({
   labels,
@@ -85,7 +80,8 @@ export function LabelOptions({
 }) {
   const [text, setText] = useState("");
   const [isEditing, setIsEditing] = useState(false);
-  const create = useCreateLabel();
+  const { workspace } = useShell();
+  const create = useCreateLabel(workspace.id);
   const name = text.trim();
   const fitting = labels.filter((label) => label.name.toLowerCase().includes(name.toLowerCase()));
   const isNew = name && !labels.some((label) => label.name.toLowerCase() === name.toLowerCase());
@@ -210,7 +206,8 @@ export function LabelPicker({
 
 function LabelsDialog({ labels, onClose }: { labels: Array<Label>; onClose: () => void }) {
   const [name, setName] = useState("");
-  const create = useCreateLabel();
+  const { workspace } = useShell();
+  const create = useCreateLabel(workspace.id);
   const input = createLabelInput.shape.name.safeParse(name);
   return (
     <Dialog open onOpenChange={onClose}>
@@ -285,7 +282,6 @@ function LabelsDialog({ labels, onClose }: { labels: Array<Label>; onClose: () =
 
 function EditedLabel({ label: { id, name } }: { label: Label }) {
   const { workspace } = useShell();
-  const target = { workspaceId: workspace.id, labelId: id };
   const [text, setText] = useState(name);
   const [isDeleting, setIsDeleting] = useState(false);
   const { data } = useQuery(issuesQuery(workspace.id));
@@ -302,12 +298,8 @@ function EditedLabel({ label: { id, name } }: { label: Label }) {
     ...(count > 0 || customerCount === 0 ? [count === 1 ? "1 issue" : `${count} issues`] : []),
     ...(customerCount > 0 ? [countCustomers({ company: companyCount, deal: dealCount })] : []),
   ].join(" and ");
-  const rename = useListChange(workspace.id, (input: { name: string }) =>
-    call(endpoints.renameLabel, target, input),
-  );
-  const remove = useListChange<null, void>(workspace.id, () =>
-    call(endpoints.deleteLabel, target, null),
-  );
+  const rename = useRenameLabel(workspace.id, id);
+  const remove = useDeleteLabel(workspace.id, id);
   const input = renameLabelInput.safeParse({ name: text });
   const save = () => {
     if (input.success && input.data.name !== name && !rename.isPending) {

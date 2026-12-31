@@ -1,8 +1,8 @@
 import { FILE_LIMIT, FILE_SIZE_LIMIT } from "@company/shared";
 import type { ThreadFile } from "@company/shared";
 import { useEffect, useRef, useState } from "react";
-import { uploadFile } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
+import { sendFile } from "@/features/chat/api/mutations";
+import { explain } from "@/lib/api/explain";
 
 /** A file on its way to a message that is not sent yet. */
 export type Upload = ThreadFile &
@@ -58,8 +58,9 @@ export function useUploads(workspaceId: string) {
   const start = (id: string, file: File) => {
     const request = new AbortController();
     pending.current.set(id, { file, state: request });
-    uploadFile(
-      { workspaceId, fileId: id },
+    sendFile(
+      workspaceId,
+      id,
       file,
       (progress) => {
         change(id, (known) => (known.state === "uploading" ? { ...known, progress } : known));

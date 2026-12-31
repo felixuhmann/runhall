@@ -1,4 +1,4 @@
-import { currency, endpoints } from "@company/shared";
+import { currency } from "@company/shared";
 import type { Currency, DealList, DealStage } from "@company/shared";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -28,16 +28,14 @@ import { StagePicker } from "@/features/customers/parts/pickers";
 import { useDeals } from "@/features/deals/hooks/use-deal-list";
 import { countDeals } from "@/features/deals/model/deals";
 import { StageIcon } from "@/features/deals/parts/icons";
+import { useChangeSettings, useDeleteFromSettings } from "@/features/sales-fields/api/mutations";
 import { Fields } from "@/features/sales-fields/components/field-settings";
 import { NameDialog } from "@/features/sales-fields/components/name-dialog";
 import {
   describeRefusal,
   useIsSalesEditor,
-  useSettingsChange,
 } from "@/features/sales-fields/hooks/use-sales-settings";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
-import { useChange } from "@/lib/queries";
 
 export function SalesSettings() {
   return (
@@ -59,7 +57,8 @@ type Asking = { what: "new" } | { what: "rename" | "delete"; stage: DealStage };
 
 function Stages({ list: { stages, deals } }: { list: DealList }) {
   const isEditor = useIsSalesEditor();
-  const { mutate, isPending, error, reset } = useSettingsChange();
+  const { workspace } = useShell();
+  const { mutate, isPending, error, reset } = useChangeSettings(workspace.id);
   const [asking, setAsking] = useState<Asking | null>(null);
   const close = () => {
     setAsking(null);
@@ -184,13 +183,11 @@ function DeleteStage({
   const others = stages.filter((stage) => stage.id !== id);
   const before = stages[stages.findIndex((stage) => stage.id === id) - 1];
   const to = others.find((stage) => stage.id === chosen) ?? before ?? others[0];
-  const remove = useChange(workspace.id, () =>
-    call(
-      endpoints.changeSalesSettings,
-      { workspaceId: workspace.id },
-      { change: "deleteStage", id, to: count > 0 ? (to?.id ?? null) : null },
-    ),
-  );
+  const remove = useDeleteFromSettings(workspace.id, {
+    change: "deleteStage",
+    id,
+    to: count > 0 ? (to?.id ?? null) : null,
+  });
   return (
     <Confirm
       isOpen
@@ -236,7 +233,7 @@ const currencies = currency.options.map((value) => ({
 function CurrencyCard() {
   const { workspace } = useShell();
   const isEditor = useIsSalesEditor();
-  const { mutate, isPending, error, variables } = useSettingsChange();
+  const { mutate, isPending, error, variables } = useChangeSettings(workspace.id);
   const value = isPending && variables.change === "currency" ? variables.to : workspace.currency;
   return (
     <Card>

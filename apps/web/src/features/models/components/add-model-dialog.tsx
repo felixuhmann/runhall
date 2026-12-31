@@ -1,4 +1,4 @@
-import { endpoints, modelInput } from "@company/shared";
+import { modelInput } from "@company/shared";
 import type { ModelConnection } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
@@ -20,11 +20,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
+import { useAddModel } from "@/features/models/api/mutations";
+import { offeredQuery } from "@/features/models/api/queries";
+import { explainModel } from "@/features/models/model/wording";
 import { ModelIcon } from "@/features/models/parts/model-icon";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
-import { explain, explainModel } from "@/lib/messages";
-import { offeredQuery, useChange } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
 
 /** Picks a model from what the endpoint lists, or takes any name that is typed. */
 export function AddModelDialog({
@@ -57,10 +58,9 @@ function OfferedModels({
   onAdded: () => void;
 }) {
   const { workspace } = useShell();
-  const target = { workspaceId: workspace.id, connectionId };
   const [text, setText] = useState("");
   const offered = useQuery(offeredQuery(workspace.id, connectionId));
-  const add = useChange(workspace.id, (name: string) => call(endpoints.addModel, target, { name }));
+  const add = useAddModel(workspace.id, connectionId);
   const choose = (name: string) => () => {
     if (add.isPending) {
       return;

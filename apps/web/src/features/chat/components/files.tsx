@@ -1,12 +1,11 @@
-import { endpoints } from "@company/shared";
 import type { ThreadFile } from "@company/shared";
 import { CircleAlert, Download, File, RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { fileAddress } from "@/features/chat/api/queries";
 import type { Upload, Uploads } from "@/features/chat/hooks/use-uploads";
 import { useShell } from "@/hooks/use-shell";
-import { fillPath } from "@/lib/api/call";
-import { formatSize } from "@/lib/messages";
+import { formatSize } from "@/lib/format/numbers";
 
 const chip =
   "flex max-w-full min-w-0 items-center gap-2 rounded-xl border bg-background px-2.5 py-1.5 text-sm leading-snug";
@@ -87,7 +86,7 @@ export function SentFiles({ files, isMine }: { files: Array<ThreadFile>; isMine:
       {files.map(({ id, name, size }) => (
         <li key={id} className="max-w-full min-w-0">
           <a
-            href={fillPath(endpoints.downloadFile.path, { workspaceId: workspace.id, fileId: id })}
+            href={fileAddress(workspace.id, id)}
             download={name}
             aria-label={`Download ${name}`}
             className={`${chip} outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50`}

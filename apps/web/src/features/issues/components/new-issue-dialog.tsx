@@ -24,13 +24,13 @@ import {
 } from "@/features/customers/parts/pickers";
 import type { IssueStart } from "@/features/issues/model/issues";
 import { DuePicker, PriorityPicker, StatusPicker } from "@/features/issues/parts/pickers";
-import { useCreateIssue } from "@/features/issues/parts/use-create-issue";
+import { useIssueForm } from "@/features/issues/parts/use-issue-form";
 import { LabelPicker } from "@/features/labels/parts/labels";
 import { AssigneePicker } from "@/features/people/parts/person-picker";
 import { MilestonePicker, ProjectPicker } from "@/features/projects/parts/place-pickers";
+import { peopleQuery } from "@/features/workspace/api/queries";
 import { useShell } from "@/hooks/use-shell";
 import { formDraft } from "@/lib/leaving";
-import { peopleQuery } from "@/lib/queries";
 
 interface Props {
   start: IssueStart;
@@ -140,7 +140,7 @@ function NewIssueForm({
     },
     [draft],
   );
-  const create = useCreateIssue(action, (made) => {
+  const create = useIssueForm(action, (made) => {
     const path = pathOf(made);
     toast.success(`${issueKey(workspace.issuePrefix, made.number)} created`, {
       action: {

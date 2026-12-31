@@ -30,9 +30,10 @@ import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { listOf } from "@/features/issues/model/issues";
 import { addressFrom } from "@/features/pages/model/pages";
 import { fieldFilters, writeValue } from "@/features/sales-fields/model/fields";
-import { codeOf } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
+import { formatNames } from "@/lib/format/names";
 import { formatDay } from "@/lib/format/time";
-import { explain, formatNames } from "@/lib/messages";
 
 export const manyCustomers: Record<SalesKind, string> = {
   company: "companies",

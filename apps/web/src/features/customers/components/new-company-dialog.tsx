@@ -1,4 +1,4 @@
-import { createCompanyInput, endpoints } from "@company/shared";
+import { createCompanyInput } from "@company/shared";
 import type { Company, CreateCompanyInput } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
@@ -12,14 +12,15 @@ import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useCreateCompany } from "@/features/customers/api/mutations";
 import { customerPath, newCompany, typedAddress } from "@/features/customers/model/customers";
 import { OwnerPicker, RelationshipPicker } from "@/features/customers/parts/pickers";
+import { labelsQuery } from "@/features/labels/api/queries";
 import { LabelPicker } from "@/features/labels/parts/labels";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf, knownIn } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { labelsQuery, useChange } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { codeOf, knownIn } from "@/lib/api/refusal";
 
 export const NewCompanyDialog = ({ onClose }: { onClose: () => void }) => (
   <FormDialog onClose={onClose} className="sm:max-w-xl">
@@ -59,9 +60,7 @@ function NewCompanyForm({ onClose }: { onClose: () => void }) {
   // The same ID for every try, so that sending again after a lost answer makes one.
   const [chosen, setChosen] = useState(() => newCompany({ name: "", ownerId: me.user.id }));
   const [problem, setProblem] = useState<Partial<Record<keyof typeof text | "form", string>>>({});
-  const create = useChange(workspace.id, (input: CreateCompanyInput) =>
-    call(endpoints.createCompany, { workspaceId: workspace.id }, input),
-  );
+  const create = useCreateCompany(workspace.id);
   const written = Object.values(text).join("\n\n");
   const draft = useFormDraft(written.trim() !== "", written, create.isPending);
   const startAgain = () => {

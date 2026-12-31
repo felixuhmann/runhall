@@ -10,19 +10,19 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import type { SalesPlace } from "@/features/comments/api/mutations";
 import { toTyped, withAddresses } from "@/features/comments/model/comments";
 import { CommentBox } from "@/features/comments/parts/comment-box";
 import { OwnMenu } from "@/features/comments/parts/comments";
 import type { Boxes } from "@/features/comments/parts/comments";
-import type { SalesPlace } from "@/features/comments/parts/use-comment-place";
 import { useMentionables } from "@/features/comments/parts/use-mentionables";
 import { customerPath } from "@/features/customers/model/customers";
 import { ContactOptions } from "@/features/customers/parts/pickers";
 import { Markdown } from "@/features/editor/parts/markdown";
 import { ThreadLink } from "@/features/people/parts/author";
 import { useShell, useToday } from "@/hooks/use-shell";
-import { formatDay } from "@/lib/format/time";
-import { explain, formatInstant } from "@/lib/messages";
+import { explain } from "@/lib/api/explain";
+import { formatDay, formatInstant } from "@/lib/format/time";
 
 type Kind = "comment" | LoggedKind;
 const kinds: Record<Kind, { name: string; icon: LucideIcon }> = {

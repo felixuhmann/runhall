@@ -1,10 +1,10 @@
-import { createIssueInput, endpoints, isSameAssignment, issueKey } from "@company/shared";
+import { createIssueInput, isSameAssignment, issueKey } from "@company/shared";
 import type { CreateIssueInput, Issue } from "@company/shared";
 import { useState } from "react";
+import { useCreateIssue } from "@/features/issues/api/mutations";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { useChange } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
 
 /** Whether an earlier try, whose answer got lost, already made the issue as it is asked for now. */
 const isAsSent = (made: Issue, sent: CreateIssueInput) =>
@@ -22,14 +22,12 @@ const isAsSent = (made: Issue, sent: CreateIssueInput) =>
   made.labelIds.every((id) => sent.labelIds.includes(id));
 
 /** Creates issues for a form whose button says `action`, with what is wrong with the last try. */
-export function useCreateIssue(action: string, onCreated: (made: Issue) => void) {
+export function useIssueForm(action: string, onCreated: (made: Issue) => void) {
   const { workspace } = useShell();
   // The same for every try, so that sending again after a lost answer makes one.
   const [id, setId] = useState(() => crypto.randomUUID());
   const [problem, setProblem] = useState<{ title?: string; form?: string }>({});
-  const { mutate, isPending } = useChange(workspace.id, (input: CreateIssueInput) =>
-    call(endpoints.createIssue, { workspaceId: workspace.id }, input),
-  );
+  const { mutate, isPending } = useCreateIssue(workspace.id);
   /** Returns whether it is on its way. */
   const send = (asked: Omit<CreateIssueInput, "id">) => {
     const input = createIssueInput.safeParse({ id, ...asked });

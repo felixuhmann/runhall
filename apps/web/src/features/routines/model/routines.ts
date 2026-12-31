@@ -13,9 +13,10 @@ import type {
   RoutineTrouble,
   Thread,
 } from "@company/shared";
-import { matchPath, useLocation, useSearchParams } from "react-router";
+import { useLocation, useSearchParams, matchPath } from "react-router";
 import { agentsPath } from "@/features/agents/model/agents";
-import { formatDay, formatDayWithin, pauseText } from "@/lib/messages";
+import { pauseText } from "@/features/chat/model/pauses";
+import { formatDayAndTime, formatDayWithin } from "@/lib/format/time";
 
 export const routinesPath = (workspaceId: string) => `${agentsPath(workspaceId)}/routines`;
 export const routinePath = (workspaceId: string, routineId: string) =>
@@ -180,7 +181,7 @@ export function outcomeText({ state, computer }: Pick<Went, "state" | "computer"
 }
 
 export const timeOf = ({ dueAt, startedBy }: Pick<RoutineRun, "dueAt" | "startedBy">) =>
-  formatDay(dueAt) + (startedBy === "hand" ? ", by hand" : "");
+  formatDayAndTime(dueAt) + (startedBy === "hand" ? ", by hand" : "");
 
 /** Its time and what started it. */
 export const runName = (run: Pick<RoutineRun, "dueAt" | "startedBy" | "happened">) =>
@@ -285,7 +286,7 @@ export function describeTrouble(trouble: RoutineTrouble): { line: string; why: s
       const { because, computer, dueAt } = trouble;
       return {
         line: "Missed a run",
-        why: `${formatDay(dueAt)}. ${missedText(because, computer)}`,
+        why: `${formatDayAndTime(dueAt)}. ${missedText(because, computer)}`,
       };
     }
     case "failed":

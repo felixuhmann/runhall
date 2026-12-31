@@ -7,7 +7,6 @@ import {
   createDealInput,
   dealSource,
   dealSourceName,
-  endpoints,
   formatMoney,
   relationship,
   relationshipName,
@@ -41,21 +40,17 @@ import {
 } from "@/components/ui/command";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useCreateCompany } from "@/features/customers/api/mutations";
+import { companiesQuery, contactsQuery } from "@/features/customers/api/queries";
 import { newCompany } from "@/features/customers/model/customers";
+import { dealsQuery } from "@/features/deals/api/queries";
 import { NO_AMOUNT, readAmount, writeAmount } from "@/features/deals/model/deals";
 import { RelationshipIcon, SourceIcon, StageIcon } from "@/features/deals/parts/icons";
 import { assigneeOptions } from "@/features/people/parts/person-picker";
+import { projectsQuery } from "@/features/projects/api/queries";
+import { peopleQuery } from "@/features/workspace/api/queries";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import {
-  companiesQuery,
-  contactsQuery,
-  dealsQuery,
-  peopleQuery,
-  projectsQuery,
-  useChange,
-} from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
 import { OpenCompany } from "./open-company.tsx";
 
 const relationshipOptions = relationship.options.map((value) => ({
@@ -193,14 +188,6 @@ export function CompanyPicker({
   );
 }
 
-/** Makes a company from its name alone, for a picker that offers it. */
-export function useQuickCompany() {
-  const { workspace } = useShell();
-  return useChange(workspace.id, (name: string) =>
-    call(endpoints.createCompany, { workspaceId: workspace.id }, newCompany({ name })),
-  );
-}
-
 /** The company of something, with the way there. A new one is chosen once it is made. */
 export function CompanyProperty({
   label,
@@ -214,7 +201,8 @@ export function CompanyProperty({
   /** The row, which gets what picks the company. */
   children: (picker: (props: Omit<PickerProps<string | null>, "value">) => ReactNode) => ReactNode;
 }) {
-  const create = useQuickCompany();
+  const { workspace } = useShell();
+  const create = useCreateCompany(workspace.id);
   return (
     <>
       {children(({ onChange, onOpen, isPlain = false }) => (
@@ -230,7 +218,7 @@ export function CompanyProperty({
             }}
             onChoose={onChange}
             onCreate={(name, from) => {
-              create.mutate(name, {
+              create.mutate(newCompany({ name }), {
                 onSuccess: ({ id }) => {
                   onChange(id, from);
                 },
@@ -576,7 +564,8 @@ export function CustomerPicker({
   known?: CustomerName | null;
 }) {
   const { company } = useCustomer(value);
-  const create = useQuickCompany();
+  const { workspace } = useShell();
+  const create = useCreateCompany(workspace.id);
   return (
     <CompanyPicker
       label="Customer"
@@ -586,7 +575,7 @@ export function CustomerPicker({
       {...(onOpen ? { onOpen } : null)}
       onChoose={onChange}
       onCreate={(name, from) => {
-        create.mutate(name, {
+        create.mutate(newCompany({ name }), {
           onSuccess: ({ id }) => {
             onChange(id, from);
           },

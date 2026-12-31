@@ -1,4 +1,3 @@
-import { endpoints } from "@company/shared";
 import type { Deal } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { MoreHorizontal, Plus, Trash2 } from "lucide-react";
@@ -19,6 +18,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { MissingCustomer } from "@/features/customers/components/missing-customer";
 import { salesPath } from "@/features/customers/model/customers";
+import { changeDeal } from "@/features/deals/api/mutations";
+import { dealQuery } from "@/features/deals/api/queries";
 import { CloseButtons, Ending } from "@/features/deals/components/closing";
 import { DealContacts } from "@/features/deals/components/deal-contacts";
 import { TrashDeal } from "@/features/deals/components/deal-menu";
@@ -35,8 +36,6 @@ import { DealActivity } from "@/features/sales-activity/components/activity";
 import { WorkThreads } from "@/features/threads/parts/work-threads";
 import { useKeys } from "@/hooks/use-keys";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
-import { dealQuery } from "@/lib/queries";
 
 export function DealScreen() {
   const { workspace } = useShell();
@@ -105,13 +104,7 @@ function DealLinks({ deal }: { deal: Deal }) {
       name={deal.name}
       links={deal.links}
       edit={useDealEdit(deal)}
-      unlink={(id) =>
-        call(
-          endpoints.changeDeal,
-          { workspaceId: workspace.id, dealId: deal.id },
-          { property: "unlink", id },
-        )
-      }
+      unlink={(id) => changeDeal(workspace.id, deal.id, { property: "unlink", id })}
     />
   );
 }

@@ -1,4 +1,3 @@
-import { endpoints } from "@company/shared";
 import type { Page } from "@company/shared";
 import { Eye, FolderInput, History, MoreHorizontal, Trash2 } from "lucide-react";
 import { Suspense, lazy, useState } from "react";
@@ -18,17 +17,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useTrashPage } from "@/features/pages/api/mutations";
 import { MoveDialog } from "@/features/pages/components/move-dialog";
 import { VisibilityMenu } from "@/features/pages/components/visibility-menu";
 import { usePage, useTrail } from "@/features/pages/hooks/use-page";
 import { pagePath } from "@/features/pages/model/pages";
+import { describeReaders } from "@/features/pages/model/wording";
 import { PageBody } from "@/features/pages/parts/page-body";
 import { PageRelations } from "@/features/pages/parts/page-relations";
 import { Edit } from "@/features/people/parts/author";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
-import { describeReaders } from "@/lib/messages";
-import { useChange } from "@/lib/queries";
 
 export function Home() {
   const { workspace } = useShell();
@@ -57,9 +55,7 @@ function PageView({ page, onDraft }: { page: Page; onDraft: (isUnsaved: boolean)
   // Kept here, because the editor replaces what stands around the text when it has loaded.
   const [open, setOpen] = useState<Open>(null);
   const navigate = useNavigate();
-  const trash = useChange(workspace.id, () =>
-    call(endpoints.trashPage, { workspaceId: workspace.id, pageId: page.id }, null),
-  );
+  const trash = useTrashPage(workspace.id, page.id);
   const trail = useTrail(page.parentId);
   const description = (
     <>

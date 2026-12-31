@@ -22,6 +22,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  objectivesQuery,
+  projectsQuery,
+  trashedProjectsQuery,
+} from "@/features/projects/api/queries";
 import { NewProjectDialog } from "@/features/projects/components/new-project-dialog";
 import { ProjectTable } from "@/features/projects/components/project-table";
 import { RestoreProject } from "@/features/projects/components/restore-project";
@@ -34,7 +39,6 @@ import {
 import type { ProjectView } from "@/features/projects/model/projects";
 import { projectStatusOptions } from "@/features/projects/parts/project-status";
 import { useShell } from "@/hooks/use-shell";
-import { objectivesQuery, projectsQuery, trashedProjectsQuery } from "@/lib/queries";
 
 export function ProjectsScreen() {
   const [{ view }] = useProjectAddress();

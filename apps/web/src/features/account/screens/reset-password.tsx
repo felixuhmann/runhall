@@ -1,7 +1,6 @@
 import { PASSWORD_LENGTH, requestResetInput, resetPasswordInput } from "@company/shared";
 import type { Me } from "@company/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, Send } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router";
@@ -10,17 +9,15 @@ import { ErrorText, Notice } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
 import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useResetPassword, useSendReset } from "@/features/account/api/mutations";
 import { accountPath, useAccountSearch } from "@/features/account/model/next";
 import { AccountCard, StillSignedIn } from "@/features/account/parts/account-frame";
-import { callAuth, reasonOf } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { meQuery } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { reasonOf } from "@/lib/api/refusal";
 
 export function ForgotPassword() {
   const { next, email } = useAccountSearch();
-  const request = useMutation({
-    mutationFn: (input: { email: string }) => callAuth("request-password-reset", input),
-  });
+  const request = useSendReset();
   const form = useForm({
     resolver: zodResolver(requestResetInput),
     defaultValues: { email: email ?? "" },
@@ -61,19 +58,8 @@ const afterReset = "/sign-in?reset=done";
 export function ResetPassword({ me }: { me: Me | null }) {
   const [search] = useSearchParams();
   const token = search.get("token");
-  const client = useQueryClient();
   const navigate = useNavigate();
-  const reset = useMutation({
-    mutationFn: (input: { newPassword: string; token: string }) =>
-      callAuth("reset-password", input),
-    // Resetting your own password ends your session. Whoever is still signed in is someone else.
-    onSuccess: async () => {
-      await client.refetchQueries({ queryKey: meQuery.queryKey });
-      if (!client.getQueryData(meQuery.queryKey)) {
-        void navigate(afterReset, { replace: true });
-      }
-    },
-  });
+  const reset = useResetPassword(() => void navigate(afterReset, { replace: true }));
   const form = useForm({
     resolver: zodResolver(resetPasswordInput),
     defaultValues: { newPassword: "" },

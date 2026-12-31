@@ -6,9 +6,10 @@ import type { ReactNode, Ref } from "react";
 import { ErrorText } from "@/components/common/feedback";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { codeOf } from "@/lib/api/call";
+import { explainText } from "@/features/pages/model/wording";
+import { codeOf } from "@/lib/api/refusal";
 import { Autosave } from "@/lib/autosave";
-import { explainText, formatInstant } from "@/lib/messages";
+import { formatInstant } from "@/lib/format/time";
 import type { TextHandle } from "./text-editor.tsx";
 
 /** Where someone writes: in the title, or at a place in the text. */

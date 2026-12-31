@@ -1,4 +1,4 @@
-import { endpoints, fieldTypeName, salesKind, usesOf } from "@company/shared";
+import { fieldTypeName, salesKind, usesOf } from "@company/shared";
 import type { FieldChoice, FieldValues, SalesField, SalesKind } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Circle, List, Plus, Trash2 } from "lucide-react";
@@ -19,30 +19,25 @@ import {
 } from "@/components/ui/card";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { companiesQuery, contactsQuery } from "@/features/customers/api/queries";
 import {
   countRecords,
   customerViewName,
   describeUses,
   manyCustomers,
 } from "@/features/customers/model/customers";
+import { dealsQuery } from "@/features/deals/api/queries";
 import { FieldIcon } from "@/features/deals/parts/icons";
+import { useChangeSettings, useDeleteFromSettings } from "@/features/sales-fields/api/mutations";
+import { fieldUsesQuery } from "@/features/sales-fields/api/queries";
 import { NameDialog } from "@/features/sales-fields/components/name-dialog";
 import { NewFieldDialog } from "@/features/sales-fields/components/new-field-dialog";
 import {
   describeRefusal,
   useIsSalesEditor,
-  useSettingsChange,
 } from "@/features/sales-fields/hooks/use-sales-settings";
 import { useFields } from "@/features/sales-fields/parts/use-fields";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
-import {
-  companiesQuery,
-  contactsQuery,
-  dealsQuery,
-  fieldUsesQuery,
-  useChange,
-} from "@/lib/queries";
 
 /** The values of every company, contact or deal. Undefined until they are here. */
 function useValues(kind: SalesKind): Array<FieldValues> | undefined {
@@ -154,7 +149,8 @@ function FieldList({
   onOpen: (id: string) => void;
 }) {
   const canEdit = useIsSalesEditor();
-  const { mutate, isPending, error } = useSettingsChange();
+  const { workspace } = useShell();
+  const { mutate, isPending, error } = useChangeSettings(workspace.id);
   const [asking, setAsking] = useState<Asking<SalesField> | null>(null);
   const usedBy = ({ id }: SalesField) => values?.filter((each) => each[id] !== undefined).length;
   const close = () => {
@@ -245,7 +241,8 @@ function FieldList({
 function Choices({ field, values }: { field: SalesField; values: Values }) {
   const { id: fieldId, kind, choices } = field;
   const canEdit = useIsSalesEditor();
-  const { mutate, isPending, error } = useSettingsChange();
+  const { workspace } = useShell();
+  const { mutate, isPending, error } = useChangeSettings(workspace.id);
   const [asking, setAsking] = useState<Asking<FieldChoice> | null>(null);
   const usedBy = ({ id }: FieldChoice) => values?.filter((each) => each[fieldId] === id).length;
   const close = () => {
@@ -335,12 +332,9 @@ function DeleteDialog({
   const { workspace } = useShell();
   const { data, error } = useQuery(fieldUsesQuery(workspace.id, field.id));
   const [what, { id, name }] = choice ? (["choice", choice] as const) : (["field", field] as const);
-  const remove = useChange(workspace.id, () =>
-    call(
-      endpoints.changeSalesSettings,
-      { workspaceId: workspace.id },
-      choice ? { change: "deleteChoice", fieldId: field.id, id } : { change: "deleteField", id },
-    ),
+  const remove = useDeleteFromSettings(
+    workspace.id,
+    choice ? { change: "deleteChoice", fieldId: field.id, id } : { change: "deleteField", id },
   );
   const uses = data
     ? describeUses(field.kind, usesOf(data, choice))

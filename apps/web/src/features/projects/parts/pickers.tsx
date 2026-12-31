@@ -5,8 +5,8 @@ import { Picker } from "@/components/common/picker";
 import type { PickerProps } from "@/components/common/picker";
 import { assigneeOptions } from "@/features/people/parts/person-picker";
 import { projectStatusOptions } from "@/features/projects/parts/project-status";
+import { peopleQuery } from "@/features/workspace/api/queries";
 import { useShell } from "@/hooks/use-shell";
-import { peopleQuery } from "@/lib/queries";
 
 export const ProjectStatusPicker = ({
   kind,

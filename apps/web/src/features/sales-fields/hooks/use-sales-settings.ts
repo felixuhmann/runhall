@@ -1,21 +1,9 @@
-import { can, endpoints } from "@company/shared";
-import type { ChangeSalesSettingsInput } from "@company/shared";
+import { can } from "@company/shared";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { useChange } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
 
 export const useIsSalesEditor = () => can(useShell().workspace.role, "workspace.edit");
-
-export function useSettingsChange() {
-  const { workspace } = useShell();
-  return useChange(
-    workspace.id,
-    (input: ChangeSalesSettingsInput) =>
-      call(endpoints.changeSalesSettings, { workspaceId: workspace.id }, input),
-    `sales settings of ${workspace.id}`,
-  );
-}
 
 export const describeRefusal = (error: unknown) =>
   codeOf(error) === "changed_elsewhere"

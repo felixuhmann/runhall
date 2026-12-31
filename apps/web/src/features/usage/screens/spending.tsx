@@ -23,7 +23,9 @@ import {
 } from "@/components/ui/select";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { pauseText } from "@/features/chat/model/pauses";
 import { PersonAvatar } from "@/features/people/parts/names";
+import { ownUsageQuery, spendingQuery } from "@/features/usage/api/queries";
 import { PlanUsageView } from "@/features/usage/components/plan-usage";
 import {
   BudgetLeft,
@@ -37,8 +39,6 @@ import {
 import { formatMonth, parseAsWhose, readWhose, writeWhose } from "@/features/usage/model/spending";
 import { PersonBudgetDialog } from "@/features/usage/parts/budget-dialog";
 import { useShell } from "@/hooks/use-shell";
-import { pauseText } from "@/lib/messages";
-import { ownUsageQuery, spendingQuery } from "@/lib/queries";
 
 type Whose = SpendingInput["whose"];
 const tabs = ["company", "plans"] as const;

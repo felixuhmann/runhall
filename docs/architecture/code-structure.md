@@ -137,7 +137,7 @@ New packages are `diff` for the comparison of lines in the web app and `jose` fo
 
 ### What still breaks a layer
 
-`.fallow-baseline.json` lists the 17 imports that still break a layer, as pairs of files. It had 123 when the files had moved. `pnpm run layers` lets only these pass. Any other fails, also in the same file, and so does an entry whose import is gone. It prints how many entries are left, and a review looks at that number. No tool can compare them, because a file that moves counts as a new entry. After repairing one, take out its line, or let `pnpm exec fallow config baselines prune --only-analyses dead-code --dead-code-baseline .fallow-baseline.json` do it.
+`.fallow-baseline.json` lists the 13 imports that still break a layer, as pairs of files. It had 123 when the files had moved. `pnpm run layers` lets only these pass. Any other fails, also in the same file, and so does an entry whose import is gone. It prints how many entries are left, and a review looks at that number. No tool can compare them, because a file that moves counts as a new entry. After repairing one, take out its line, or let `pnpm exec fallow config baselines prune --only-analyses dead-code --dead-code-baseline .fallow-baseline.json` do it.
 
 A new name from a file that is listed for it already does not fail, because an entry is a pair of files.
 
@@ -146,7 +146,6 @@ A new name from a file that is listed for it already does not fail, because an e
 | `connections/{mcp,oauth}.client.ts`, `models/endpoint.client.ts`                                            | 4       | Clients get what they need as arguments | 7    |
 | `computers/computer.client.ts`, `computers/tools/{browser-act,run-command}.ts`, `devices/sockets.routes.ts` | 5       | Tools and sockets go through a service  | 7    |
 | `runs/pictures.service.ts`, `runs/instructions.text.ts`, `threads/tools/message-thread.ts`                  | 4       | Runs and threads are split              | 7    |
-| `lib/queries.ts` of the web app                                                                             | 4       | Each query is in `api` of its feature   | 8    |
 
 ## What the tools check
 
@@ -224,7 +223,7 @@ Each is reproduced first and fixed in a commit of its own, with a test.
 | Fault                                                                                                                 | Goes with                    |
 | --------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
 | An older answer replaces a newer one in the settings of agents, skills and the workspace                              | Fixed                        |
-| The names for mentions stay after a change of the account                                                             | The query keys               |
+| The names for mentions stay after a change of the account                                                             | Fixed                        |
 | Deleting a stage or a field of sales, or removing a link, does not wait for a save that is under way                  | `api` of sales               |
 | A new contact can propose a company that exists, because the list still loads. Four more places say "empty" too early | `api` of sales, skills, chat |
 | "Version n is in use" never shows after a skill is updated                                                            | Skills                       |

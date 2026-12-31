@@ -1,4 +1,4 @@
-import { createDealInput, endpoints } from "@company/shared";
+import { createDealInput } from "@company/shared";
 import type { CreateDealInput, Deal } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
@@ -14,6 +14,9 @@ import { DayPicker } from "@/components/common/picker";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useCreateCompany } from "@/features/customers/api/mutations";
+import { companiesQuery, contactsQuery } from "@/features/customers/api/queries";
+import { newCompany } from "@/features/customers/model/customers";
 import {
   AmountPicker,
   CompanyPicker,
@@ -21,15 +24,16 @@ import {
   OwnerPicker,
   SourcePicker,
   StagePicker,
-  useQuickCompany,
 } from "@/features/customers/parts/pickers";
+import { useCreateDeal } from "@/features/deals/api/mutations";
+import { dealsQuery } from "@/features/deals/api/queries";
 import { newDeal } from "@/features/deals/model/deals";
+import { labelsQuery } from "@/features/labels/api/queries";
 import { LabelPicker } from "@/features/labels/parts/labels";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { companiesQuery, contactsQuery, dealsQuery, labelsQuery, useChange } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
 
 /** What is known already, such as the stage whose column it is added in. */
 type Start = Partial<Pick<CreateDealInput, "ownerId" | "source" | "labelIds">> & {
@@ -85,10 +89,8 @@ function NewDealForm({ start, pathOf, onClose }: Props) {
   /** Undefined until someone chooses. Then it is whoever is the main contact of the customer. */
   const [contactId, setContactId] = useState<string | null>();
   const [problem, setProblem] = useState<{ name?: string; form?: string }>({});
-  const createCompany = useQuickCompany();
-  const create = useChange(workspace.id, (input: CreateDealInput) =>
-    call(endpoints.createDeal, { workspaceId: workspace.id }, input),
-  );
+  const createCompany = useCreateCompany(workspace.id);
+  const create = useCreateDeal(workspace.id);
   const isPending = create.isPending || createCompany.isPending;
   const written = Object.values(text).join("\n\n");
   const draft = useFormDraft(written.trim() !== "", written, create.isPending);
@@ -202,7 +204,7 @@ function NewDealForm({ start, pathOf, onClose }: Props) {
             setContactId(undefined);
           }}
           onCreate={(name) => {
-            createCompany.mutate(name, {
+            createCompany.mutate(newCompany({ name }), {
               onSuccess: ({ id }) => {
                 setCompanyId(id);
                 setContactId(undefined);

@@ -1,9 +1,10 @@
 import { endpoints } from "@company/shared";
 import type { ActivityTarget, ChangeActivityInput, Issue, LogActivityInput } from "@company/shared";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, useMutation } from "@tanstack/react-query";
+import { issueScope, saveInIssue } from "@/features/issues/api/mutations";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { issueScope, reloadWorkspace, saveInIssue } from "@/lib/queries";
+import { reloadWorkspace } from "@/lib/api/use-change";
 
 /** Where someone comments, and how it is saved there. */
 export interface CommentPlace {
@@ -80,3 +81,9 @@ export function useSalesComments(about: ActivityTarget): SalesPlace {
     follow: (following) => save(() => call(endpoints.followSales, target, { about, following })),
   };
 }
+
+/** For what is written, deleted or followed in one place, one after another. */
+export const useInPlace = <Input = void>(
+  scope: string,
+  mutationFn: (input: Input) => Promise<void>,
+) => useMutation({ mutationFn, scope: { id: scope } });

@@ -14,8 +14,8 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Spinner } from "@/components/ui/spinner";
-import { codeOf } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
 
 export function ErrorText({ children }: { children: ReactNode }) {
   return (

@@ -1,6 +1,5 @@
-import { endpoints } from "@company/shared";
 import type { Desktop } from "@company/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Check, Circle, FilePen, X } from "lucide-react";
 import type { Ref } from "react";
 import { Link, useNavigate } from "react-router";
@@ -14,10 +13,15 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { draftPath } from "@/features/agents/model/agents";
+import {
+  useStartRecording,
+  useCancelRecording,
+  useFinishRecording,
+} from "@/features/computers/api/mutations";
+import { recordingsQuery } from "@/features/computers/api/queries";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
-import { explain, formatClock, formatInstant } from "@/lib/messages";
-import { desktopQuery, recordingsQuery } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { formatClock, formatInstant } from "@/lib/format/time";
 
 type Awake = Extract<Desktop, { state: "awake" }>;
 
@@ -43,37 +47,12 @@ export function Teach({
   const {
     workspace: { id: workspaceId },
   } = useShell();
-  const client = useQueryClient();
   const navigate = useNavigate();
-  const place = { workspaceId, conversationId };
-  const { queryKey } = desktopQuery(workspaceId, conversationId);
-  const show = async (desktop: Desktop) => {
-    await client.cancelQueries({ queryKey });
-    client.setQueryData(queryKey, desktop);
-  };
-  /** The recording can be over, or gone, for another reason than the person thinks. */
-  const reload = () => client.invalidateQueries({ queryKey });
-  const start = useMutation({
-    mutationFn: () =>
-      call(endpoints.startRecording, { ...place, recordingId: crypto.randomUUID() }, null),
-    onSuccess: show,
-    onError: reload,
-  });
-  const cancel = useMutation({
-    mutationFn: (recordingId: string) =>
-      call(endpoints.cancelRecording, { ...place, recordingId }, null),
-    onSuccess: show,
-    onError: reload,
-  });
-  const finish = useMutation({
-    mutationFn: (recordingId: string) =>
-      call(endpoints.finishRecording, { ...place, recordingId }, null),
-    onSuccess: async (saved) => {
-      void client.invalidateQueries(recordingsQuery(workspaceId, conversationId));
-      await navigate(draftPath(workspaceId, agentId, conversationId, saved.id));
-    },
-    onError: reload,
-  });
+  const start = useStartRecording(workspaceId, conversationId);
+  const cancel = useCancelRecording(workspaceId, conversationId);
+  const finish = useFinishRecording(workspaceId, conversationId, ({ id }) =>
+    navigate(draftPath(workspaceId, agentId, conversationId, id)),
+  );
   const isEnding = cancel.isPending || finish.isPending;
   const forget = () => {
     for (const change of [start, cancel, finish]) {

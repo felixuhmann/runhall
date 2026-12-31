@@ -1,4 +1,4 @@
-import { budget as budgetContract, budgetUnitOf, endpoints } from "@company/shared";
+import { budget as budgetContract, budgetUnitOf } from "@company/shared";
 import type { Budget, Member, ModelConnection, PersonBudget } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Check, TriangleAlert } from "lucide-react";
@@ -28,10 +28,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { setBudget, setPersonBudget } from "@/features/usage/api/mutations";
+import { personBudgetQuery } from "@/features/usage/api/queries";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
-import { explain, formatAmount, formatNames } from "@/lib/messages";
-import { personBudgetQuery, useChange } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { useChange } from "@/lib/api/use-change";
+import { formatNames } from "@/lib/format/names";
+import { formatAmount } from "@/lib/format/numbers";
 
 interface Opened {
   isOpen: boolean;
@@ -62,9 +65,7 @@ export function ProviderBudgetDialog({
         period="Monthly"
         unit={budgetUnitOf(models)}
         budget={budget}
-        save={(next) =>
-          call(endpoints.setBudget, { workspaceId: workspace.id, connectionId }, { budget: next })
-        }
+        save={(next) => setBudget(workspace.id, connectionId, next)}
         onSaved={() => {
           opened.onOpenChange(false);
         }}
@@ -158,9 +159,7 @@ function PersonBudgetForm({
             ? `Reported costs this week: ${formatAmount(unit, used.usd)}. `
             : `Used ${formatAmount(unit, used.tokens)} this week. `
         }
-        save={(next) =>
-          call(endpoints.setPersonBudget, { workspaceId: workspace.id, userId }, { budget: next })
-        }
+        save={(next) => setPersonBudget(workspace.id, userId, next)}
         onSaved={onSaved}
       />
     </>

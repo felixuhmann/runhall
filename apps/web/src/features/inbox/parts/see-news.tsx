@@ -1,8 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent } from "react";
+import { markNewsSeen } from "@/features/inbox/api/mark-seen";
+import type { NewsTarget } from "@/features/inbox/api/mark-seen";
 import { useShell } from "@/hooks/use-shell";
-import { markNewsSeen } from "@/lib/queries";
-import type { NewsTarget } from "@/lib/queries";
 
 /**
  * Whoever looks at something has seen its news. Only up to what is on the screen, so what came since

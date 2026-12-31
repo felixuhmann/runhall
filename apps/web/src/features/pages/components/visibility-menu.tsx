@@ -1,6 +1,5 @@
-import { endpoints } from "@company/shared";
 import type { Member, Page, PageAccessInput, People } from "@company/shared";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Eye, Globe, Lock } from "lucide-react";
 import { Checklist, toggled } from "@/components/common/checklist";
 import { ErrorText, Loaded } from "@/components/common/feedback";
@@ -21,12 +20,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
+import { useSetPageAccess } from "@/features/pages/api/mutations";
 import { accessInput } from "@/features/pages/model/pages";
 import { PeopleGroup, RolesGroup } from "@/features/people/parts/people-group";
+import { peopleQuery } from "@/features/workspace/api/queries";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { pageQuery, peopleQuery, useChange } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
 
 type Selected = Extract<PageAccessInput, { kind: "selected" }>;
 
@@ -57,23 +57,7 @@ export function VisibilityMenu({
 
 function Readers({ page, people: { members, readRoles } }: { page: Page; people: People }) {
   const { me, workspace } = useShell();
-  const client = useQueryClient();
-  const { queryKey } = pageQuery(workspace.id, page.id);
-  // Quick clicks run one after another, and each starts from the answer to the one before.
-  const change = useChange(
-    workspace.id,
-    async (next: (now: PageAccessInput) => PageAccessInput) => {
-      const base = accessInput((client.getQueryData(queryKey) ?? page).access);
-      const saved = await call(
-        endpoints.setPageAccess,
-        { workspaceId: workspace.id, pageId: page.id },
-        { access: next(base), base },
-      );
-      await client.cancelQueries({ queryKey });
-      client.setQueryData(queryKey, saved);
-    },
-    `access ${page.id}`,
-  );
+  const change = useSetPageAccess(workspace.id, page);
   const select = (next: (now: Selected) => Partial<Selected>) => {
     change.mutate((now) => {
       const selected: Selected =

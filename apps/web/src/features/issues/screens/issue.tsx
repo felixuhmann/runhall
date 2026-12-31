@@ -24,11 +24,15 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { CommentDrafts } from "@/features/comments/model/comments";
+import { companyQuery } from "@/features/customers/api/queries";
 import { customersPath, salesPath } from "@/features/customers/model/customers";
 import { ContactRow } from "@/features/customers/parts/contact-row";
+import { dealQuery } from "@/features/deals/api/queries";
 import { Markdown } from "@/features/editor/parts/markdown";
 import { SaveStatus } from "@/features/editor/parts/save-status";
 import { SeeNews } from "@/features/inbox/parts/see-news";
+import { useTrashIssue } from "@/features/issues/api/mutations";
+import { issueQuery, trashedIssuesQuery } from "@/features/issues/api/queries";
 import { Activity } from "@/features/issues/components/activity";
 import { ChangeDialog, changeKeys } from "@/features/issues/components/change-dialog";
 import type { Changed } from "@/features/issues/components/change-dialog";
@@ -56,14 +60,7 @@ import { projectsPath } from "@/features/projects/model/projects";
 import { WorkThreads } from "@/features/threads/parts/work-threads";
 import { useKeys } from "@/hooks/use-keys";
 import { useShell } from "@/hooks/use-shell";
-import { codeOf } from "@/lib/api/call";
-import {
-  companyQuery,
-  dealQuery,
-  issueQuery,
-  trashedIssuesQuery,
-  useTrashIssue,
-} from "@/lib/queries";
+import { codeOf } from "@/lib/api/refusal";
 
 const IssueEditor = lazy(() => import("@/features/issues/components/issue-editor"));
 

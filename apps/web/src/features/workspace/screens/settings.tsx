@@ -1,12 +1,10 @@
-import { can, editWorkspaceInput, endpoints } from "@company/shared";
+import { can, editWorkspaceInput } from "@company/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, LogOut, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
-import type { z } from "zod";
 import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { ErrorText } from "@/components/common/feedback";
@@ -33,10 +31,14 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { useLeaving } from "@/features/issues/parts/leaving";
+import {
+  useEditWorkspace,
+  useLeaveWorkspace,
+  useDeleteWorkspace,
+} from "@/features/workspace/api/mutations";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
-import { explain, formatInstant } from "@/lib/messages";
-import { meQuery, sendAndShow, useChange, workspaceQuery } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { formatInstant } from "@/lib/format/time";
 
 export function GeneralSettings() {
   return (
@@ -49,7 +51,6 @@ export function GeneralSettings() {
 
 function WorkspaceDetails() {
   const { workspace } = useShell();
-  const client = useQueryClient();
   const isEditor = can(workspace.role, "workspace.edit");
   const { name, timeZone, issuePrefix, owner, lastEdit } = workspace;
   const form = useForm({
@@ -57,13 +58,7 @@ function WorkspaceDetails() {
     values: { name, timeZone, issuePrefix },
     resetOptions: { keepDirtyValues: true },
   });
-  const edit = useChange(workspace.id, async (input: z.infer<typeof editWorkspaceInput>) => {
-    const query = workspaceQuery(workspace.id);
-    const sent = form.getValues();
-    const saved = await sendAndShow(client, query, () =>
-      call(endpoints.editWorkspace, { workspaceId: workspace.id }, input),
-    );
-    const { name, timeZone, issuePrefix } = client.getQueryData(query.queryKey) ?? saved;
+  const edit = useEditWorkspace(workspace.id, ({ name, timeZone, issuePrefix }, sent) => {
     const newest = { name, timeZone, issuePrefix };
     const written = form.getValues();
     for (const field of ["name", "timeZone", "issuePrefix"] as const) {
@@ -80,11 +75,14 @@ function WorkspaceDetails() {
       noValidate
       onSubmit={(event) =>
         void form.handleSubmit((input) => {
-          edit.mutate(input, {
-            onSuccess: () => {
-              toast.success("Changes saved.");
+          edit.mutate(
+            { input, sent: form.getValues() },
+            {
+              onSuccess: () => {
+                toast.success("Changes saved.");
+              },
             },
-          });
+          );
         })(event)
       }
     >
@@ -159,24 +157,11 @@ function WorkspaceDetails() {
 /** Both ways out of a workspace. The owner can only delete it, and everyone else can only leave. */
 function DangerZone() {
   const { me, workspace } = useShell();
-  const client = useQueryClient();
   const navigate = useNavigate();
   const [open, setOpen] = useState<"leave" | "delete" | null>(null);
   const isOwner = can(workspace.role, "workspace.delete");
-  const settle = {
-    // Also after a failure, since the request may have arrived even if the answer did not.
-    onSettled: () => client.refetchQueries({ queryKey: meQuery.queryKey }),
-    onError: () => client.invalidateQueries({ queryKey: workspaceQuery(workspace.id).queryKey }),
-  };
-  const leave = useMutation({
-    mutationFn: () =>
-      call(endpoints.removeMember, { workspaceId: workspace.id, userId: me.user.id }, null),
-    ...settle,
-  });
-  const remove = useMutation({
-    mutationFn: () => call(endpoints.deleteWorkspace, { workspaceId: workspace.id }, null),
-    ...settle,
-  });
+  const leave = useLeaveWorkspace(workspace.id, me.user.id);
+  const remove = useDeleteWorkspace(workspace.id);
   const { sentence, ...count } = useLeaving("You are", me.user.id, open === "leave");
   const close = () => {
     setOpen(null);

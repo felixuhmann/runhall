@@ -1,7 +1,7 @@
-import { PASSWORD_LENGTH, endpoints, inviteeInput } from "@company/shared";
-import type { Me, WorkspaceSummary } from "@company/shared";
+import { PASSWORD_LENGTH, inviteeInput } from "@company/shared";
+import type { Me } from "@company/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Check, UserPlus } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { Link, Navigate, useParams } from "react-router";
@@ -10,11 +10,14 @@ import { ErrorText, Loaded } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
 import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useJoin, useSignUpInvited } from "@/features/account/api/mutations";
+import type { InvitationLink } from "@/features/account/api/mutations";
+import { joinQuery } from "@/features/account/api/queries";
 import { accountPath } from "@/features/account/model/next";
 import { AccountCard, SignOutButton } from "@/features/account/parts/account-frame";
-import { call, codeOf, reasonOf } from "@/lib/api/call";
-import { explain, roleAccess, roleName } from "@/lib/messages";
-import { joinQuery, meQuery, signInHere } from "@/lib/queries";
+import { roleAccess, roleName } from "@/features/workspace/model/wording";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
 
 export function Join({ me }: { me: Me | null }) {
   const { workspaceId = "", token = "" } = useParams();
@@ -61,42 +64,11 @@ export function Join({ me }: { me: Me | null }) {
   );
 }
 
-interface InvitationLink {
-  workspaceId: string;
-  token: string;
-}
-
-/**
- * Once the account lists the workspace, Join sends the person there. Reads it after a failure too,
- * since signing in or joining may have worked although the answer got lost.
- */
-function useJoin<Input>(mutationFn: (input: Input) => Promise<WorkspaceSummary>) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn,
-    onSettled: () => client.refetchQueries({ queryKey: meQuery.queryKey }),
-  });
-}
-
 const accountInput = inviteeInput.pick({ name: true, password: true });
 
 /** Creates the invited account, signs in and joins in one step. */
 function JoinAsNewAccount({ email, link }: { email: string; link: InvitationLink }) {
-  const join = useJoin(async (input: { name: string; password: string }) => {
-    // An earlier try may have been cut off after this step. The same password then signs in.
-    const taken = await call(endpoints.signUpInvited, {}, { ...link, ...input }).catch(
-      (error: unknown) => {
-        if (codeOf(error) !== "already_registered") {
-          throw error;
-        }
-        return error;
-      },
-    );
-    await signInHere({ email, password: input.password }).catch((error: unknown) => {
-      throw taken && reasonOf(error) === "INVALID_EMAIL_OR_PASSWORD" ? taken : error;
-    });
-    return await call(endpoints.acceptInvitation, {}, link);
-  });
+  const join = useSignUpInvited(email, link);
   const form = useForm({
     resolver: zodResolver(accountInput),
     defaultValues: { name: "", password: "" },
@@ -154,7 +126,7 @@ function NextStep({
   link: InvitationLink;
   here: string;
 }) {
-  const accept = useJoin(() => call(endpoints.acceptInvitation, {}, link));
+  const accept = useJoin(link);
   if (!me) {
     return <JoinAsNewAccount email={email} link={link} />;
   }

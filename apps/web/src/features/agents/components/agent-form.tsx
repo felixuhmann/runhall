@@ -8,11 +8,11 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FacePicker } from "@/features/agents/components/face-picker";
 import { problemsOf } from "@/features/agents/model/agents";
+import { modelChoicesQuery } from "@/features/models/api/queries";
 import { endpointsOf, ModelPicker } from "@/features/models/parts/model-picker";
 import { NoModels } from "@/features/models/parts/no-models";
 import { SkillChecklist } from "@/features/skills/parts/skill-checklist";
 import { useShell } from "@/hooks/use-shell";
-import { modelChoicesQuery } from "@/lib/queries";
 
 /** Everything that someone writes about an agent. `children` holds the buttons. */
 export function AgentForm({

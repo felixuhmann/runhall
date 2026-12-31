@@ -1,10 +1,9 @@
-import { endpoints, saveConnectionInput } from "@company/shared";
+import { saveConnectionInput } from "@company/shared";
 import type { ModelConnection } from "@company/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Check, Plus } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
-import type { z } from "zod";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
@@ -20,10 +19,10 @@ import {
 } from "@/components/ui/dialog";
 import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useSaveConnection } from "@/features/models/api/mutations";
+import { explainModel } from "@/features/models/model/wording";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
-import { explain, explainModel } from "@/lib/messages";
-import { useChange } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
 
 const textOrNull = (value: string | null) => value?.trim() || null;
 
@@ -62,9 +61,7 @@ function ConnectionForm({
   onSaved: (connection: ModelConnection) => void;
 }) {
   const { workspace } = useShell();
-  const save = useChange(workspace.id, (input: z.infer<typeof saveConnectionInput>) =>
-    call(endpoints.saveConnection, { workspaceId: workspace.id, connectionId }, input),
-  );
+  const save = useSaveConnection(workspace.id, connectionId);
   const form = useForm({
     resolver: zodResolver(
       saveConnectionInput.refine(

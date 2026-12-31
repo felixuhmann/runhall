@@ -1,4 +1,4 @@
-import { can, endpoints } from "@company/shared";
+import { can } from "@company/shared";
 import type {
   Audience,
   InstallSkillsInput,
@@ -22,6 +22,9 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
+import { agentsQuery } from "@/features/agents/api/queries";
+import { useInstallSkills } from "@/features/skills/api/mutations";
+import { skillsQuery } from "@/features/skills/api/queries";
 import { AudienceField } from "@/features/skills/components/audience-field";
 import { OfferedFiles } from "@/features/skills/components/skill-files";
 import { SkillUpdate } from "@/features/skills/components/skill-update";
@@ -34,12 +37,12 @@ import {
   skillPath,
 } from "@/features/skills/model/skills";
 import type { AudienceChoice } from "@/features/skills/model/skills";
+import { explainAdded } from "@/features/skills/model/wording";
 import { Part } from "@/features/skills/parts/part";
 import { SkillNeeds } from "@/features/skills/parts/skill-needs";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explainAdded, formatNames } from "@/lib/messages";
-import { agentsQuery, skillsQuery, useChange } from "@/lib/queries";
+import { codeOf } from "@/lib/api/refusal";
+import { formatNames } from "@/lib/format/names";
 
 const status = {
   new: "New",
@@ -127,27 +130,7 @@ export function SkillPreview({
   const editsAgent = useQuery(agentsQuery(workspace.id)).data?.some(({ canEdit }) => canEdit);
   const canAddServers =
     audience.kind === "agent" ? isChosen(audience) : can(workspace.role, "servers.manage");
-  const install = useChange(workspace.id, (audience: Audience) =>
-    call(
-      endpoints.installSkills,
-      { workspaceId: workspace.id },
-      {
-        from,
-        audience,
-        servers: offered
-          .filter(({ name }) => selected.includes(name))
-          .map(({ name, previous }) => ({
-            name,
-            base: previous ? { id: previous.id, address: previous.address } : null,
-          })),
-        skills: ready.map(({ path, previous }) => ({
-          id: previous?.id ?? ids.get(path) ?? "",
-          path,
-          base: previous?.version ?? null,
-        })),
-      },
-    ),
-  );
+  const install = useInstallSkills(workspace.id);
   return (
     <form
       className="grid grid-cols-1 gap-6"
@@ -156,7 +139,22 @@ export function SkillPreview({
         if (!isChosen(audience)) {
           return;
         }
-        install.mutate(audience, {
+        const input = {
+          from,
+          audience,
+          servers: offered
+            .filter(({ name }) => selected.includes(name))
+            .map(({ name, previous }) => ({
+              name,
+              base: previous ? { id: previous.id, address: previous.address } : null,
+            })),
+          skills: ready.map(({ path, previous }) => ({
+            id: previous?.id ?? ids.get(path) ?? "",
+            path,
+            base: previous?.version ?? null,
+          })),
+        };
+        install.mutate(input, {
           onSuccess: (skills) => onInstalled(skills, selected),
           onError: (error) => {
             if (codeOf(error) === "already_created") {

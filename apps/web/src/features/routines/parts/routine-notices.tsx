@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { agentSettingsPath } from "@/features/agents/model/agents";
 import { conversationPath } from "@/features/chat/model/conversations";
 import { placeOf } from "@/features/requests/model/requests";
-import { useEdit, useRead, useRetry, useStart, useWaiting } from "@/features/routines/api/routines";
+import { useRead, useRetry, useStart, useWaiting } from "@/features/routines/api/routines";
 import {
   describeTrouble,
   hasFailed,
@@ -26,7 +26,7 @@ import {
   whyOf,
 } from "@/features/routines/model/routines";
 import { useShell } from "@/hooks/use-shell";
-import { explain } from "@/lib/messages";
+import { explain } from "@/lib/api/explain";
 
 export const showError = (error: Error) => {
   toast.error(explain(error));
@@ -68,7 +68,7 @@ function OpenThread({ to }: { to: string }) {
 }
 
 /** What waits or went wrong, and what someone can do about it. Nothing while it does its work. */
-export function RoutineNotices({ routine }: { routine: Routine }) {
+export function RoutineNotices({ routine, onEdit }: { routine: Routine; onEdit: () => void }) {
   const { trouble, pausedBecause } = routine;
   // Read or not, it does not run until someone does something about it.
   const paused: Array<RoutineTrouble> = pausedBecause
@@ -79,7 +79,7 @@ export function RoutineNotices({ routine }: { routine: Routine }) {
     <>
       <WaitingNotice routine={routine} />
       {items.map((item, index) => (
-        <TroubleNotice key={item.kind} item={item} routine={routine}>
+        <TroubleNotice key={item.kind} item={item} routine={routine} onEdit={onEdit}>
           {trouble.length > 0 && index === items.length - 1 ? (
             <MarkAsRead routine={routine} />
           ) : null}
@@ -154,16 +154,17 @@ function WaitingNotice({ routine }: { routine: Routine }) {
 function TroubleNotice({
   item,
   routine,
+  onEdit,
   children,
 }: {
   item: RoutineTrouble;
   routine: ListedRoutine;
+  onEdit: () => void;
   children: ReactNode;
 }) {
   const { workspace } = useShell();
   const retry = useRetry(routine);
   const start = useStart(routine.id);
-  const edit = useEdit(routine);
   const { line, why } = describeTrouble(item);
   const { agent } = routine;
   const threadId = "conversationId" in item ? item.conversationId : null;
@@ -181,7 +182,7 @@ function TroubleNotice({
           Tools of {agent.name}
         </LinkButton>
       ) : item.kind === "paused" && !isRetry ? (
-        <Button variant="outline" size="sm" onClick={edit}>
+        <Button variant="outline" size="sm" onClick={onEdit}>
           <Pencil aria-hidden data-icon="inline-start" />
           Edit
         </Button>

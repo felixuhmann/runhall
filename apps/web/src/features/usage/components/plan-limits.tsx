@@ -1,4 +1,3 @@
-import { endpoints } from "@company/shared";
 import type { HarnessName, PlanLimits, PlanUsage } from "@company/shared";
 import { RefreshCw } from "lucide-react";
 import { useId, useState } from "react";
@@ -23,11 +22,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { planNameOf, toolNameOf } from "@/features/chat/model/pauses";
+import { useRefreshDevice } from "@/features/devices/api/mutations";
 import { limitLeft, limitsByPlan } from "@/features/usage/model/plan-usage";
 import { ManageUsage } from "@/features/usage/parts/chat-gpt";
-import { call } from "@/lib/api/call";
-import { explain, formatAgo, planNameOf, toolNameOf } from "@/lib/messages";
-import { useChange } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { formatAgo } from "@/lib/format/time";
 
 type Reading = PlanUsage["plans"][number];
 
@@ -138,9 +138,7 @@ function Refresh({
   workspaceId,
   device: { id: deviceId, isReading },
 }: Pick<Reading, "device"> & { workspaceId: string }) {
-  const refresh = useChange(workspaceId, () =>
-    call(endpoints.refreshDevice, { workspaceId, deviceId }, null),
-  );
+  const refresh = useRefreshDevice(workspaceId, deviceId);
   const pending = refresh.isPending || isReading;
   return (
     <PendingButton

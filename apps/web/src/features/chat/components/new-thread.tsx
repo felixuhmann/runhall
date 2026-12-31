@@ -1,14 +1,15 @@
-import { endpoints } from "@company/shared";
-import type { Agent, AskInput, ThreadModel } from "@company/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Agent, ThreadModel } from "@company/shared";
+import { useQuery } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { useAsk } from "@/features/chat/api/mutations";
 import { Chat } from "@/features/chat/components/chat";
 import { AudiencePicker } from "@/features/chat/components/composer/audience";
 import { conversationPath } from "@/features/chat/model/conversations";
+import { modelChoicesQuery } from "@/features/models/api/queries";
 import {
   ModelPicker,
   offeredNow,
@@ -19,8 +20,6 @@ import {
 import { NoModels } from "@/features/models/parts/no-models";
 import { ChatGptPlan } from "@/features/usage/parts/chat-gpt";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { agentQuery, conversationQuery, modelChoicesQuery } from "@/lib/queries";
 import { SendFailed } from "./send-failed.tsx";
 
 /** A first message to an agent. Sending it opens the thread. */
@@ -37,11 +36,8 @@ export function NewThread({
   below?: ReactNode;
 }) {
   const { workspace } = useShell();
-  const client = useQueryClient();
   const navigate = useNavigate();
   const agentId = agent.id;
-  // The same for every try, so that sending again asks once.
-  const [conversationId, setConversationId] = useState(() => crypto.randomUUID());
   const choices = useQuery(modelChoicesQuery(workspace.id));
   const [picked, setPicked] = useState<ThreadModel | null>(null);
   const isPublic = agent.access.kind === "public";
@@ -55,24 +51,10 @@ export function NewThread({
   const own = agent.yours?.model ?? null;
   // One that is gone since does not become that of the agent by itself, because the workspace pays it.
   const model = kept ? offeredNow(sources, kept) : (lastPicked ?? own);
-  const ask = useMutation({
-    mutationFn: (input: AskInput) =>
-      call(endpoints.ask, { workspaceId: workspace.id, conversationId }, input),
-    onSuccess: async (conversation) => {
-      client.setQueryData(conversationQuery(workspace.id, conversationId).queryKey, conversation);
-      await navigate(conversationPath(workspace.id, agentId, conversationId));
-    },
-    onError: async (error) => {
-      if (codeOf(error) === "already_created") {
-        setConversationId(crypto.randomUUID());
-      }
-      if (codeOf(error) === "model_removed") {
-        setPicked(null);
-        await Promise.all([
-          client.invalidateQueries({ queryKey: modelChoicesQuery(workspace.id).queryKey }),
-          client.invalidateQueries({ queryKey: agentQuery(workspace.id, agentId).queryKey }),
-        ]);
-      }
+  const ask = useAsk(workspace.id, agentId, {
+    onAsked: (conversationId) => navigate(conversationPath(workspace.id, agentId, conversationId)),
+    onModelRemoved: () => {
+      setPicked(null);
     },
   });
   return (

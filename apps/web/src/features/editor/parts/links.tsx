@@ -18,9 +18,9 @@ import {
 import { pathOf, targetOf } from "@/features/editor/model/live-links";
 import { attributesOf, liveLinkWithSpace } from "@/features/editor/model/schema";
 import { LiveName } from "@/features/editor/parts/live-name";
+import { pagesQuery } from "@/features/pages/api/queries";
 import { addressFrom, isOutside } from "@/features/pages/model/pages";
 import { useShell } from "@/hooks/use-shell";
-import { pagesQuery } from "@/lib/queries";
 import type { TextSession } from "./commands.ts";
 import { elementAt } from "./view.ts";
 

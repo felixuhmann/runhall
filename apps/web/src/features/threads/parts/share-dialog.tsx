@@ -1,6 +1,5 @@
-import { endpoints } from "@company/shared";
 import type { ShareInput, SharePreview, Thread } from "@company/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { File, Users } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
@@ -29,8 +28,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { agentsQuery } from "@/features/agents/api/queries";
 import { conversationPath, writerIn } from "@/features/chat/model/conversations";
 import { AgentFace } from "@/features/people/parts/names";
+import { useShareThread } from "@/features/threads/api/mutations";
+import { sharePreviewQuery } from "@/features/threads/api/queries";
 import {
   chosenIn,
   decideAll,
@@ -39,10 +41,13 @@ import {
   publishedIn,
 } from "@/features/threads/model/sharing";
 import type { Decisions } from "@/features/threads/model/sharing";
+import { explainShare } from "@/features/threads/model/wording";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explain, explainShare, formatInstant, formatNames, formatSize } from "@/lib/messages";
-import { agentsQuery, conversationQuery, sharePreviewQuery, threadsKey } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
+import { formatNames } from "@/lib/format/names";
+import { formatSize } from "@/lib/format/numbers";
+import { formatInstant } from "@/lib/format/time";
 
 /** Copies an Only me thread into a new Shared one, once its person has looked at what goes along. */
 export function ShareThreadDialog({
@@ -57,7 +62,6 @@ export function ShareThreadDialog({
   finalFocus: false | (() => HTMLElement | null);
 }) {
   const { workspace } = useShell();
-  const client = useQueryClient();
   const navigate = useNavigate();
   const agents = useQuery(agentsQuery(workspaceId));
   const offered = (agents.data ?? []).filter(
@@ -77,12 +81,8 @@ export function ShareThreadDialog({
   const decisions = decided ?? decideAll(data?.messages ?? [], true);
   const chosen = data && chosenIn(data, decisions, files);
 
-  const share = useMutation({
-    mutationFn: (input: ShareInput) =>
-      call(endpoints.share, { workspaceId, conversationId: thread.id }, input),
-    onSuccess: async (copy) => {
-      client.setQueryData(conversationQuery(workspaceId, copy.id).queryKey, copy);
-      void client.invalidateQueries({ queryKey: threadsKey(workspaceId) });
+  const share = useShareThread(workspaceId, thread.id, {
+    onShared: async (copy) => {
       onClose();
       await navigate(conversationPath(workspaceId, copy.agent.id, copy.id));
     },

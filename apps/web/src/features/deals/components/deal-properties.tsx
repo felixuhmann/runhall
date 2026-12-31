@@ -13,15 +13,16 @@ import {
   SourcePicker,
   StagePicker,
 } from "@/features/customers/parts/pickers";
+import { dealsQuery } from "@/features/deals/api/queries";
 import { Renewals } from "@/features/deals/components/closing";
 import { useDealEdit } from "@/features/deals/hooks/use-deal-edit";
 import { StageIcon } from "@/features/deals/parts/icons";
+import { labelsQuery } from "@/features/labels/api/queries";
 import { LabelPicker } from "@/features/labels/parts/labels";
 import { OpenProject } from "@/features/projects/parts/open-project";
 import { rowOf } from "@/features/sales-fields/parts/fields";
 import { useFields } from "@/features/sales-fields/parts/use-fields";
 import { useShell } from "@/hooks/use-shell";
-import { dealsQuery, labelsQuery } from "@/lib/queries";
 
 /** Each choice applies at once. */
 export function DealProperties({ deal }: { deal: Deal }) {

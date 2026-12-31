@@ -1,4 +1,3 @@
-import { endpoints } from "@company/shared";
 import type { Objective, ProjectSummary } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Box, Plus, RotateCcw, X } from "lucide-react";
@@ -16,13 +15,13 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { useRemoveFromObjective } from "@/features/projects/api/mutations";
+import { projectsQuery } from "@/features/projects/api/queries";
 import { ProjectTable } from "@/features/projects/components/project-table";
 import { useProjectEdit } from "@/features/projects/hooks/use-project-edit";
 import { countProjects } from "@/features/projects/model/projects";
 import { ProjectProgress } from "@/features/projects/parts/project-progress";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
-import { projectsQuery, useChange } from "@/lib/queries";
 
 /** How many of its projects are completed. That does not complete the objective. */
 export const ObjectiveProgress = ({ objective: { progress } }: { objective: Objective }) => (
@@ -128,13 +127,7 @@ function RemoveProject({
   onDone: () => void;
 }) {
   const { workspace } = useShell();
-  const remove = useChange(workspace.id, () =>
-    call(
-      endpoints.changeObjective,
-      { workspaceId: workspace.id, objectiveId: objective.id },
-      { property: "project", projectId, isServed: false },
-    ),
-  );
+  const remove = useRemoveFromObjective(workspace.id, objective.id, projectId);
   return (
     <Confirm
       isOpen

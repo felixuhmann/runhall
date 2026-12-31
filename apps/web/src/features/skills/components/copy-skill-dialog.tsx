@@ -1,5 +1,5 @@
-import { endpoints, skillName } from "@company/shared";
-import type { Audience, Skill } from "@company/shared";
+import { skillName } from "@company/shared";
+import type { Skill } from "@company/shared";
 import { Copy } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
@@ -18,13 +18,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useCopySkill } from "@/features/skills/api/mutations";
 import { AudienceField } from "@/features/skills/components/audience-field";
 import { isChosen, skillPath } from "@/features/skills/model/skills";
 import type { AudienceChoice } from "@/features/skills/model/skills";
+import { explainAdded } from "@/features/skills/model/wording";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explainAdded } from "@/lib/messages";
-import { useChange } from "@/lib/queries";
+import { codeOf } from "@/lib/api/refusal";
 
 /**
  * The copy is a skill of its own that people can change. It gets no updates from the first one.
@@ -40,13 +40,7 @@ export function CopySkillDialog({ skill, onClose }: { skill: Skill; onClose: () 
     kind: skill.isMine || skill.owner ? "mine" : "team",
   });
   const [problem, setProblem] = useState<string>();
-  const copy = useChange(workspace.id, (audience: Audience) =>
-    call(
-      endpoints.copySkill,
-      { workspaceId: workspace.id, skillId: skill.id },
-      { id, version: skill.newest.number, name, audience },
-    ),
-  );
+  const copy = useCopySkill(workspace.id, skill.id);
   return (
     <Dialog open onOpenChange={onClose}>
       <DialogContent className="max-h-svh overflow-y-auto">
@@ -65,7 +59,8 @@ export function CopySkillDialog({ skill, onClose }: { skill: Skill; onClose: () 
             const refused = skillName.safeParse(name).error?.issues[0]?.message;
             setProblem(refused);
             if (!refused && isChosen(audience)) {
-              copy.mutate(audience, {
+              const input = { id, version: skill.newest.number, name, audience };
+              copy.mutate(input, {
                 onSuccess: (made) => {
                   toast.success(`${made.name} is ready to change.`);
                   void navigate(skillPath(workspace.id, made.id));

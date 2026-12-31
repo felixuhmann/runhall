@@ -16,14 +16,14 @@ import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/co
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { DealProjectPicker, useCustomer } from "@/features/customers/parts/pickers";
-import { useCloseDeal } from "@/features/deals/hooks/use-closing";
+import { useClosing } from "@/features/deals/hooks/use-closing";
 import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
 import { NO_AMOUNT, readAmount, writeAmount } from "@/features/deals/model/deals";
 import { projectPath } from "@/features/projects/model/projects";
 import { LeadPicker } from "@/features/projects/parts/pickers";
+import { peopleQuery } from "@/features/workspace/api/queries";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell, useToday } from "@/hooks/use-shell";
-import { peopleQuery } from "@/lib/queries";
 import { Box, CheckField, FollowUpChoices } from "./closing-fields.tsx";
 
 interface Props {
@@ -133,7 +133,7 @@ function WonForm({ deal, onClose }: Props) {
     }
     setSaw(next);
   };
-  const { close, isPending, problem, setProblem } = useCloseDeal(deal, follow);
+  const { close, isPending, problem, setProblem } = useClosing(deal, follow);
   const draft = useFormDraft(isTouched, "", isPending);
   const owner = deal.owner?.userId;
   const leadId =

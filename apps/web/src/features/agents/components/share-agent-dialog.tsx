@@ -1,4 +1,3 @@
-import { endpoints } from "@company/shared";
 import type { Agent, Member } from "@company/shared";
 import { Share2 } from "lucide-react";
 import { useState } from "react";
@@ -15,11 +14,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useShareAgent } from "@/features/agents/api/mutations";
 import { PeopleGroup } from "@/features/people/parts/people-group";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { useChange } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
 
 interface Props {
   agent: Agent;
@@ -52,19 +50,13 @@ export function ShareDialog({
 function ShareForm({ agent, members, onShared }: Props) {
   const { workspace } = useShell();
   const [chosen, setChosen] = useState<Array<string>>([]);
-  const share = useChange(workspace.id, () =>
-    call(
-      endpoints.shareAgent,
-      { workspaceId: workspace.id, agentId: agent.id },
-      { userIds: chosen },
-    ),
-  );
+  const share = useShareAgent(workspace.id, agent.id);
   return (
     <form
       className="grid min-w-0 gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        share.mutate(undefined, {
+        share.mutate(chosen, {
           onSuccess: () => {
             onShared(
               members.filter(({ userId }) => chosen.includes(userId)).map(({ name }) => name),

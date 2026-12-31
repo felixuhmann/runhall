@@ -3,17 +3,14 @@ import { RotateCcw } from "lucide-react";
 import { ErrorText } from "@/components/common/feedback";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { companiesQuery, contactsQuery } from "@/features/customers/api/queries";
 import { describeOwned } from "@/features/customers/model/customers";
+import { dealsQuery } from "@/features/deals/api/queries";
+import { issuesQuery } from "@/features/issues/api/queries";
 import { describeLeaving } from "@/features/issues/model/issues";
+import { objectivesQuery } from "@/features/projects/api/queries";
 import { useShell } from "@/hooks/use-shell";
-import { explain } from "@/lib/messages";
-import {
-  companiesQuery,
-  contactsQuery,
-  dealsQuery,
-  issuesQuery,
-  objectivesQuery,
-} from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
 
 /**
  * What the question before someone leaves says about their open work and their customers. It counts that while

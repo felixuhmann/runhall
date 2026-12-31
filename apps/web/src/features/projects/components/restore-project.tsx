@@ -1,12 +1,10 @@
-import { endpoints } from "@company/shared";
 import type { ProjectRef } from "@company/shared";
 import { Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
+import { useRestoreProject } from "@/features/projects/api/mutations";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { useChange } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
 
 /** Brings a project back from Trash with its issues in it, or an objective with its projects. */
 export function RestoreProject({
@@ -17,11 +15,7 @@ export function RestoreProject({
   isSmall?: boolean;
 }) {
   const { workspace } = useShell();
-  const restore = useChange(workspace.id, async () => {
-    await (kind === "project"
-      ? call(endpoints.restoreProject, { workspaceId: workspace.id, projectId: id }, null)
-      : call(endpoints.restoreObjective, { workspaceId: workspace.id, objectiveId: id }, null));
-  });
+  const restore = useRestoreProject(workspace.id, kind, id);
   return (
     <PendingButton
       icon={Undo2}

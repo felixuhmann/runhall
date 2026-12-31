@@ -1,4 +1,4 @@
-import { endpoints, serverHeaders } from "@company/shared";
+import { serverHeaders } from "@company/shared";
 import type { McpServer, ToolAccount, ToolOwner } from "@company/shared";
 import { ArrowUpRight, Plug, Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -19,11 +19,11 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { AgentChoice } from "@/features/agents/parts/agent-choice";
+import { addServer, connectAccount } from "@/features/connections/api/mutations";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { useChange } from "@/lib/api/use-change";
 import { formDraft } from "@/lib/leaving";
-import { explain } from "@/lib/messages";
-import { useChange } from "@/lib/queries";
 
 function field(
   label: string,
@@ -85,28 +85,20 @@ export function ToolSignIn({ setup, close }: { setup: Setup; close: () => void }
       if (agentId === undefined) {
         return null;
       }
-      return call(
-        endpoints.addServer,
-        { workspaceId, serverId: id },
-        { name, address, agentId, headers: fields },
-      );
+      return addServer(workspaceId, id, { name, address, agentId, headers: fields });
     }
     const { server, account, owner } = setup;
-    return call(
-      endpoints.connectAccount,
-      { workspaceId, serverId: server.id },
-      {
-        requestId: id,
-        owner,
-        returnTo: pathname + search,
-        revision: account?.revision ?? null,
-        label: name,
-        method:
-          prompt === "key"
-            ? { kind: "key", key }
-            : { kind: "discover", clientId: client.trim() || null },
-      },
-    );
+    return connectAccount(workspaceId, server.id, {
+      requestId: id,
+      owner,
+      returnTo: pathname + search,
+      revision: account?.revision ?? null,
+      label: name,
+      method:
+        prompt === "key"
+          ? { kind: "key", key }
+          : { kind: "discover", clientId: client.trim() || null },
+    });
   });
   const [draft] = useState(formDraft);
   const dirty = Boolean(key || client || address || headers.length || name !== original);

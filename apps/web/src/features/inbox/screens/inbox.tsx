@@ -39,6 +39,9 @@ import { ComputerSpace } from "@/features/computers/parts/computer-panel";
 import { customerPath } from "@/features/customers/model/customers";
 import { customerIcon } from "@/features/deals/parts/icons";
 import { Markdown } from "@/features/editor/parts/markdown";
+import type { NewsTarget } from "@/features/inbox/api/mark-seen";
+import { useReadThreadNews, useReadNews } from "@/features/inbox/api/mutations";
+import { inboxQuery } from "@/features/inbox/api/queries";
 import {
   describeDecision,
   describeNewsItem,
@@ -55,17 +58,18 @@ import {
 import { issuePath } from "@/features/issues/model/issues";
 import { AuthorFace } from "@/features/people/parts/author";
 import { AgentFace } from "@/features/people/parts/names";
+import { inboxRequestQuery } from "@/features/requests/api/queries";
 import { deviceAwaited, placeOf } from "@/features/requests/model/requests";
 import { RequestCard } from "@/features/requests/parts/request-card";
 import { describeTrouble, routinePath } from "@/features/routines/model/routines";
+import { threadQuery } from "@/features/threads/api/queries";
 import { ThreadDialog } from "@/features/threads/parts/thread-forms";
 import { SnoozeItems } from "@/features/threads/parts/thread-menu";
 import { useOrganize } from "@/features/threads/parts/use-organize";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { explain, formatAgo } from "@/lib/messages";
-import { inboxQuery, inboxRequestQuery, markNewsSeen, threadQuery } from "@/lib/queries";
-import type { NewsTarget } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { formatAgo } from "@/lib/format/time";
 
 /** Leads to the first entry, so that one after another is done without a list in between. */
 export function InboxScreen() {
@@ -209,11 +213,7 @@ function News({ inbox, conversationId }: { inbox: Entries; conversationId: strin
   const { queryKey } = inboxQuery(workspace.id);
   const { next, goOn } = useNext(newsPath(workspace.id, conversationId));
   const findIn = ({ news }: Entries) => news.find(({ thread }) => thread.id === conversationId);
-  const read = useMutation({
-    mutationFn: (through: string) =>
-      call(endpoints.readThread, { workspaceId: workspace.id, conversationId }, { through }),
-    onSuccess: () => client.invalidateQueries({ queryKey }),
-  });
+  const read = useReadThreadNews(workspace.id, conversationId);
   const news = findIn(inbox);
   const [latest] = news?.items ?? [];
   return (
@@ -477,10 +477,7 @@ function NewsOf({
   const { workspace } = useShell();
   const client = useQueryClient();
   const { next, goOn } = useNext(path);
-  const read = useMutation({
-    mutationFn: ({ seen, through }: { seen: NewsTarget; through: number }) =>
-      markNewsSeen(client, workspace.id, seen, through),
-  });
+  const read = useReadNews(workspace.id);
   return (
     <Screen
       title={title ?? "News"}
@@ -503,7 +500,7 @@ function NewsOf({
               onClick={() => {
                 const through = Math.max(...items.map(({ position }) => position));
                 read.mutate(
-                  { seen: target, through },
+                  { target, through },
                   {
                     onSuccess: () => {
                       // Something can have happened since.

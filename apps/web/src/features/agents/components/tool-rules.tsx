@@ -1,6 +1,5 @@
-import { endpoints } from "@company/shared";
 import type { Agent, AgentTool, ToolRule } from "@company/shared";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { RotateCcw } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
@@ -22,10 +21,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useSetAgentTool } from "@/features/agents/api/mutations";
+import { agentToolsQuery } from "@/features/agents/api/queries";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explain, formatInstant } from "@/lib/messages";
-import { agentToolsQuery, useChange } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
+import { formatInstant } from "@/lib/format/time";
 
 const ruleName: Record<ToolRule, string> = { on: "On", ask: "Ask", off: "Off" };
 
@@ -92,21 +93,7 @@ function ToolRow({
   tool: AgentTool;
 }) {
   const { workspace } = useShell();
-  const client = useQueryClient();
-  const query = agentToolsQuery(workspace.id, agentId);
-  const change = useChange(workspace.id, async (next: ToolRule) => {
-    try {
-      const target = { workspaceId: workspace.id, agentId, tool };
-      const saved = await call(endpoints.setAgentTool, target, { rule: next, base: rule });
-      client.setQueryData(query.queryKey, saved);
-    } catch (error) {
-      if (codeOf(error) === "changed_elsewhere") {
-        // The message below names the rule as it is now.
-        await client.refetchQueries({ queryKey: query.queryKey });
-      }
-      throw error;
-    }
-  });
+  const change = useSetAgentTool(workspace.id, agentId, tool, rule);
   const [picked, setPicked] = useState<ToolRule>();
   const pick = (next: ToolRule) => {
     setPicked(next);

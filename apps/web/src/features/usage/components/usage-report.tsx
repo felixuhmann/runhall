@@ -21,7 +21,7 @@ import {
   formatTokens,
   withoutPrice,
 } from "@/features/usage/model/spending";
-import { formatAmount } from "@/lib/messages";
+import { formatAmount } from "@/lib/format/numbers";
 
 export function MonthSelect({
   months,

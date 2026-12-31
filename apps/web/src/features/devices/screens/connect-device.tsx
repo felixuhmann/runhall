@@ -1,6 +1,5 @@
-import { endpoints } from "@company/shared";
 import type { Me } from "@company/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Check, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -18,9 +17,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { AccountCard, SignOutButton } from "@/features/account/parts/account-frame";
-import { call, codeOf } from "@/lib/api/call";
-import { explain, platformName } from "@/lib/messages";
-import { deviceRequestQuery, meQuery } from "@/lib/queries";
+import { useAllowDevice, useRefuseDevice } from "@/features/devices/api/mutations";
+import { deviceRequestQuery } from "@/features/devices/api/queries";
+import { platformName } from "@/features/devices/model/wording";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
 
 /** Where the runner sends its person. The link alone allows nothing, because anyone can send one. */
 export function ConnectDevice({ me }: { me: Me }) {
@@ -50,36 +51,21 @@ export function ConnectDevice({ me }: { me: Me }) {
 }
 
 function Decision({ me, requestId, name }: { me: Me; requestId: string; name: string }) {
-  const client = useQueryClient();
   const navigate = useNavigate();
   const [only, ...others] = me.workspaces;
   const [chosen, setChosen] = useState<string | null>(null);
   const workspaceId = others.length === 0 ? (only?.id ?? null) : chosen;
   const [code, setCode] = useState("");
-  // Shows what is left after a refusal: another account, fewer workspaces or no request at all.
-  const reload = () =>
-    Promise.all([
-      client.refetchQueries({ queryKey: meQuery.queryKey }),
-      client.refetchQueries({ queryKey: deviceRequestQuery(requestId).queryKey }),
-    ]);
-  const allow = useMutation({
-    mutationFn: (into: string) =>
-      call(endpoints.allowDevice, { workspaceId: into }, { requestId, code, userId: me.user.id }),
-    onSuccess: (_, into) => {
+  const allow = useAllowDevice(requestId, me.user.id, {
+    onAllowed: (into) => {
       toast.success(`${name} is one of your devices now.`);
       void navigate(`/w/${into}/settings/devices`, { replace: true });
     },
-    onError: async () => {
-      await reload();
-      if (client.getQueryData(meQuery.queryKey)?.user.id !== me.user.id) {
-        toast.error("Another account is signed in now. Check it before you go on.");
-      }
+    onOtherAccount: () => {
+      toast.error("Another account is signed in now. Check it before you go on.");
     },
   });
-  const refuse = useMutation({
-    mutationFn: () => call(endpoints.refuseDevice, { requestId }, null),
-    onSuccess: reload,
-  });
+  const refuse = useRefuseDevice(requestId);
   const isWrong = codeOf(allow.error) === "wrong_code";
   const error = isWrong ? refuse.error : (allow.error ?? refuse.error);
   return (
@@ -96,7 +82,7 @@ function Decision({ me, requestId, name }: { me: Me; requestId: string; name: st
           onSubmit={(event) => {
             event.preventDefault();
             if (workspaceId && code.trim()) {
-              allow.mutate(workspaceId);
+              allow.mutate({ workspaceId, code });
             }
           }}
         >

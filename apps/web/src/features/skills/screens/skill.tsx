@@ -1,6 +1,5 @@
-import { endpoints } from "@company/shared";
-import type { AgentSummary, SaveSkillInput, Skill, SkillVersionSummary } from "@company/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { AgentSummary, Skill, SkillVersionSummary } from "@company/shared";
+import { useQuery } from "@tanstack/react-query";
 import {
   Archive,
   ArchiveRestore,
@@ -42,8 +41,26 @@ import {
 } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { agentsQuery } from "@/features/agents/api/queries";
 import { OnlyFor } from "@/features/agents/parts/only-for";
 import { AgentFace } from "@/features/people/parts/names";
+import {
+  useArchiveSkill,
+  useCheckSkill,
+  useDownloadSkill,
+  useMakeTeamSkill,
+  useRestoreSkill,
+  useSaveSkill,
+  useSetSkillForAll,
+  useSwitchSkill,
+  useUnarchiveSkill,
+} from "@/features/skills/api/mutations";
+import {
+  skillCheckQuery,
+  skillQuery,
+  skillVersionQuery,
+  skillVersionsQuery,
+} from "@/features/skills/api/queries";
 import { CopySkillDialog } from "@/features/skills/components/copy-skill-dialog";
 import { SavedFiles } from "@/features/skills/components/skill-files";
 import { SkillForm } from "@/features/skills/components/skill-form";
@@ -63,18 +80,10 @@ import type { SkillValues } from "@/features/skills/model/skills";
 import { Part } from "@/features/skills/parts/part";
 import { SkillNeeds } from "@/features/skills/parts/skill-needs";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
+import { formatInstant } from "@/lib/format/time";
 import { askToLeave, formDraft } from "@/lib/leaving";
-import { explain, formatInstant } from "@/lib/messages";
-import {
-  agentsQuery,
-  sendAndShow,
-  skillCheckQuery,
-  skillQuery,
-  skillVersionQuery,
-  skillVersionsQuery,
-  useChange,
-} from "@/lib/queries";
 
 const tabs = [
   { path: "", label: "Skill", Content: General },
@@ -158,14 +167,8 @@ function OwnerLink({ owner }: { owner: NonNullable<Skill["owner"]> }) {
 
 function DownloadZip({ skill }: { skill: Skill }) {
   const { workspace } = useShell();
-  const download = useMutation({
-    mutationFn: () =>
-      call(
-        endpoints.skillZip,
-        { workspaceId: workspace.id, skillId: skill.id, number: String(skill.newest.number) },
-        null,
-      ),
-    onSuccess: ({ content }) => {
+  const download = useDownloadSkill(workspace.id, skill.id, skill.newest.number, {
+    onLoaded: (content) => {
       const link = document.createElement("a");
       link.href = "data:application/zip;base64," + content;
       link.download = `${skill.name}.zip`;
@@ -190,9 +193,7 @@ function DownloadZip({ skill }: { skill: Skill }) {
 
 function Archived({ skill }: { skill: Skill }) {
   const { workspace } = useShell();
-  const bringBack = useChange(workspace.id, async () => {
-    const target = { workspaceId: workspace.id, skillId: skill.id };
-    const { name } = await call(endpoints.unarchiveSkill, target, null);
+  const bringBack = useUnarchiveSkill(workspace.id, skill.id, ({ name }) => {
     // Said here, since this notice is gone as soon as the skill is loaded again.
     toast.success(`${name} is back.`);
   });
@@ -290,20 +291,14 @@ function Source({
   source: Extract<Skill["source"], { kind: "github" }>;
 }) {
   const { workspace } = useShell();
-  const client = useQueryClient();
-  const target = { workspaceId: workspace.id, skillId: skill.id };
   const checked = useQuery({
     ...skillCheckQuery(workspace.id, skill.id),
     enabled: !skill.isArchived && skill.canEdit,
   });
-  const check = useMutation({
-    mutationFn: () => call(endpoints.checkSkill, target, { isAsked: true }),
-    onSuccess: (found) => {
-      client.setQueryData(skillQuery(workspace.id, skill.id).queryKey, found);
-      if (found.source.kind === "github" && !found.source.latest) {
-        toast.success("There is nothing newer.");
-      }
-    },
+  const check = useCheckSkill(workspace.id, skill.id, ({ source: found }) => {
+    if (found.kind === "github" && !found.latest) {
+      toast.success("There is nothing newer.");
+    }
   });
   const error = check.error ?? (check.isSuccess ? null : checked.error);
   const place = [source.owner, source.repo, source.path].filter(Boolean).join("/");
@@ -388,7 +383,6 @@ function EditSkill({
   onWrite: (written: Written) => void;
 }) {
   const { workspace } = useShell();
-  const client = useQueryClient();
   const [reason, setReason] = useState("");
   const edit =
     written && ![written.on, skill].some((known) => isSameSkill(written.values, valuesOf(known)))
@@ -403,21 +397,9 @@ function EditSkill({
   useEffect(() => {
     draft.set(isUnsaved);
   }, [draft, isUnsaved]);
-  const change = useChange(workspace.id, async (input: SaveSkillInput) => {
-    try {
-      const saved = await sendAndShow(client, skillQuery(workspace.id, skill.id), () =>
-        call(endpoints.saveSkill, { workspaceId: workspace.id, skillId: skill.id }, input),
-      );
-      onWrite(null);
-      setReason("");
-      return saved;
-    } catch (error) {
-      if (codeOf(error) === "changed_elsewhere") {
-        // The next Save goes on top of the newer one, so it waits until that is here.
-        await client.refetchQueries(skillQuery(workspace.id, skill.id));
-      }
-      throw error;
-    }
+  const change = useSaveSkill(workspace.id, skill.id, () => {
+    onWrite(null);
+    setReason("");
   });
   const save = () => {
     change.mutate(
@@ -555,9 +537,7 @@ function CopyItem({ skill }: { skill: Skill }) {
 function TeamItem({ skill }: { skill: Skill }) {
   const { workspace } = useShell();
   const [isAsking, setIsAsking] = useState(false);
-  const share = useChange(workspace.id, () =>
-    call(endpoints.makeTeamSkill, { workspaceId: workspace.id, skillId: skill.id }, null),
-  );
+  const share = useMakeTeamSkill(workspace.id, skill.id);
   return (
     <ActionItem
       title="Make it a team skill"
@@ -590,9 +570,7 @@ function TeamItem({ skill }: { skill: Skill }) {
 function ArchiveItem({ skill, onArchived }: { skill: Skill; onArchived: () => void }) {
   const { workspace } = useShell();
   const [isAsking, setIsAsking] = useState(false);
-  const archive = useChange(workspace.id, () =>
-    call(endpoints.archiveSkill, { workspaceId: workspace.id, skillId: skill.id }, null),
-  );
+  const archive = useArchiveSkill(workspace.id, skill.id);
   return (
     <ActionItem
       title="Archive skill"
@@ -636,10 +614,7 @@ function ArchiveItem({ skill, onArchived }: { skill: Skill; onArchived: () => vo
 function Agents({ skill }: { skill: Skill }) {
   const { workspace } = useShell();
   const query = useQuery(agentsQuery(workspace.id));
-  const target = { workspaceId: workspace.id, skillId: skill.id };
-  const forAll = useChange(workspace.id, (next: boolean) =>
-    call(endpoints.setSkillForAll, target, { forAll: next }),
-  );
+  const forAll = useSetSkillForAll(workspace.id, skill.id);
   return (
     <div className="grid grid-cols-1 gap-4">
       <p className="text-sm text-muted-foreground">
@@ -692,13 +667,7 @@ function Agents({ skill }: { skill: Skill }) {
 
 function AgentSwitch({ skill, agent }: { skill: Skill; agent: AgentSummary }) {
   const { workspace } = useShell();
-  const change = useChange(workspace.id, (isOn: boolean) =>
-    call(
-      endpoints.switchSkill,
-      { workspaceId: workspace.id, skillId: skill.id, agentId: agent.id },
-      { isOn },
-    ),
-  );
+  const change = useSwitchSkill(workspace.id, skill.id, agent.id);
   const isOn = skill.agents.some(({ id }) => id === agent.id);
   const isPublic = agent.access.kind === "public";
   const isRefused = skill.isMine && isPublic;
@@ -779,13 +748,7 @@ function VersionItem({
   version: SkillVersionSummary;
 }) {
   const { workspace } = useShell();
-  const restore = useChange(workspace.id, () =>
-    call(
-      endpoints.restoreSkill,
-      { workspaceId: workspace.id, skillId: skill.id, number: String(number) },
-      { base: skill.newest.number },
-    ),
-  );
+  const restore = useRestoreSkill(workspace.id, skill.id, number, skill.newest.number);
   const isCurrent = number === skill.newest.number;
   const notes = [
     name === skill.name ? null : `Named ${name}`,

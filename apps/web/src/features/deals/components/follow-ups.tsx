@@ -15,8 +15,8 @@ import { NextFollowUp } from "@/features/deals/components/next-follow-up";
 import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
 import { followUpsAddress, issuePath } from "@/features/issues/model/issues";
 import { DuePicker } from "@/features/issues/parts/pickers";
-import { useCreateIssue } from "@/features/issues/parts/use-create-issue";
 import { useEdits } from "@/features/issues/parts/use-edits";
+import { useIssueForm } from "@/features/issues/parts/use-issue-form";
 import { AgentFace } from "@/features/people/parts/names";
 import { AssigneePicker } from "@/features/people/parts/person-picker";
 import { useFormDraft } from "@/hooks/use-form-draft";
@@ -162,7 +162,7 @@ function NewFollowUp({ dealId }: { dealId: string }) {
   const [dueOn, setDueOn] = useState("");
   const [assigneeId, setAssigneeId] = useState<string | null>(me.user.id);
   const titleBox = useRef<HTMLInputElement>(null);
-  const { send, isPending, problem } = useCreateIssue("Add", () => {
+  const { send, isPending, problem } = useIssueForm("Add", () => {
     setTitle("");
     setDueOn("");
     titleBox.current?.focus();

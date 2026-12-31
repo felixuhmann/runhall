@@ -1,9 +1,9 @@
-import { useMutation } from "@tanstack/react-query";
 import { Bell, BellRing } from "lucide-react";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
-import type { CommentPlace } from "@/features/comments/parts/use-comment-place";
-import { explain } from "@/lib/messages";
+import { useInPlace } from "@/features/comments/api/mutations";
+import type { CommentPlace } from "@/features/comments/api/mutations";
+import { explain } from "@/lib/api/explain";
 
 export function Follow({
   place,
@@ -15,7 +15,7 @@ export function Follow({
   /** What a follower hears about, such as comments. */
   news: string;
 }) {
-  const follow = useMutation({ mutationFn: place.follow, scope: { id: place.scope } });
+  const follow = useInPlace(place.scope, place.follow);
   return (
     <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
       {follow.error ? <ErrorText>{explain(follow.error)}</ErrorText> : null}

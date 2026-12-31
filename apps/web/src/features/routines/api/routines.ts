@@ -7,12 +7,13 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useNavigate } from "react-router";
-import { agentPath, onlyMePath } from "@/features/agents/model/agents";
-import { canRun, writing } from "@/features/routines/model/routines";
+import { inboxQuery } from "@/features/inbox/api/queries";
+import { useRoutineChange } from "@/features/routines/api/mutations";
+import { canRun } from "@/features/routines/model/routines";
+import { threadsKey } from "@/features/threads/api/queries";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { inboxQuery, threadsKey, useChange, useRoutineChange } from "@/lib/queries";
+import { useChange } from "@/lib/api/use-change";
 
 /** All routines that this person sees. */
 export const routinesQuery = (workspaceId: string) =>
@@ -77,14 +78,4 @@ export function useWaiting({ id }: Pick<ListedRoutine, "id">) {
   const { workspace } = useShell();
   const { data } = useQuery(inboxQuery(workspace.id));
   return (data?.waiting ?? []).filter(({ routineRun }) => routineRun?.routineId === id);
-}
-
-/** Its agent changes it, in a new thread that the same people see. */
-export function useEdit({ name, isShared, agent }: ListedRoutine) {
-  const { workspace } = useShell();
-  const navigate = useNavigate();
-  return () =>
-    void navigate((isShared ? agentPath : onlyMePath)(workspace.id, agent.id), {
-      state: writing(`Edit your routine “${name}”: `),
-    });
 }

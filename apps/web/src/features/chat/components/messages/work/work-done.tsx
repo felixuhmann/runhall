@@ -1,6 +1,5 @@
-import { endpoints } from "@company/shared";
 import type { Change, Lookup, ProjectRef, SalesRef, TrashItem } from "@company/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArchiveRestore,
   Blocks,
@@ -38,7 +37,10 @@ import { ErrorText } from "@/components/common/feedback";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Spinner } from "@/components/ui/spinner";
+import { agentsQuery } from "@/features/agents/api/queries";
 import { agentNotePath } from "@/features/agents/model/agents";
+import { useStopCommand } from "@/features/chat/api/mutations";
+import { commandQuery, stepResultsQuery } from "@/features/chat/api/queries";
 import { SentFiles } from "@/features/chat/components/files";
 import {
   aKind,
@@ -61,9 +63,7 @@ import { projectPath } from "@/features/projects/model/projects";
 import { Whole } from "@/features/requests/parts/request-content";
 import { skillPath } from "@/features/skills/model/skills";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { agentsQuery, commandQuery, stepResultsQuery } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
 
 type CommandResult = Extract<Work, { kind: "result" }> & {
   change: Extract<Change, { kind: "command" }>;
@@ -190,22 +190,13 @@ function Opens({
 function CommandLine({ entry }: { entry: CommandWork }) {
   const { workspace } = useShell();
   const conversationId = use(TaskContext)?.conversation.id ?? "";
-  const client = useQueryClient();
   const awaited = entry.kind === "running" ? entry.command : null;
   const { id, command } = entry.kind === "running" ? entry.command : entry.change;
   const stored = entry.kind === "running" ? null : entry.change.outcome;
   const isLeft = wasLeft(entry);
   const query = commandQuery(workspace.id, conversationId, id);
   const { data: now } = useQuery({ ...query, enabled: isLeft });
-  const stop = useMutation({
-    mutationFn: () =>
-      call(
-        endpoints.stopCommand,
-        { workspaceId: workspace.id, conversationId, commandId: id },
-        null,
-      ),
-    onSuccess: (it) => client.setQueryData(query.queryKey, it),
-  });
+  const stop = useStopCommand(workspace.id, conversationId, id);
   const outcome = isLeft ? now?.outcome : (stored ?? { kind: "running" as const });
   const isRunning = outcome?.kind === "running" && !awaited?.isWaiting;
   const latest = awaited ?? (isLeft && now?.outcome.kind !== "unknown" ? now : null);

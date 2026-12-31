@@ -6,6 +6,7 @@ import type { LucideIcon } from "lucide-react";
 import { useMemo } from "react";
 import { PanelItem } from "@/components/common/panel-item";
 import { SidebarContent, SidebarFooter, SidebarGroup, SidebarMenu } from "@/components/ui/sidebar";
+import { issuesQuery } from "@/features/issues/api/queries";
 import {
   arrangementOf,
   isWithin,
@@ -16,7 +17,6 @@ import {
 } from "@/features/issues/model/issues";
 import type { IssueAddress } from "@/features/issues/model/issues";
 import { ViewsGroup } from "@/features/views/parts/views-group";
-import { issuesQuery } from "@/lib/queries";
 
 const views: Array<{ view: IssueView; icon: LucideIcon }> = [
   { view: "mine", icon: CircleUserRound },

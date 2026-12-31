@@ -6,21 +6,21 @@ import type {
   RoutineSummary,
 } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
-import { formatDay, formatDayWithin } from "@/lib/messages";
+import { formatDayAndTime, formatDayWithin } from "@/lib/format/time";
 import {
   canRun,
   describePause,
   describeTrouble,
+  isDue,
+  whyOf,
   groupsOf,
   happenedText,
   hasFailed,
-  isDue,
   nextText,
   outcomeText,
   runName,
   stateText,
   tookText,
-  whyOf,
 } from "./routines.ts";
 
 const thread = "4d1c5a4e-6f0c-4d0e-9d3b-0a4a3c1f7e11";
@@ -86,7 +86,7 @@ describe("a routine in the inbox", () => {
         computer: null,
         at,
       }),
-    ).toEqual({ line: "Missed a run", why: `${formatDay(at)}. Runhall was off` });
+    ).toEqual({ line: "Missed a run", why: `${formatDayAndTime(at)}. Runhall was off` });
     expect(
       describeTrouble({ kind: "failed", conversationId: thread, reason: limit, at }).line,
     ).toBe("Its last run failed");
@@ -170,7 +170,7 @@ it("names a run by what started it", () => {
     to: null,
     text: null,
   } as const;
-  const time = formatDay(dueAt);
+  const time = formatDayAndTime(dueAt);
   expect(runName({ dueAt, startedBy: "time", happened: null })).toBe(time);
   expect(runName({ dueAt, startedBy: "hand", happened: null })).toBe(`${time}, by hand`);
   expect(runName({ dueAt, startedBy: "event", happened })).toBe(`${time}, Jay won the deal Harbor`);

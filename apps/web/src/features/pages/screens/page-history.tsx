@@ -1,4 +1,3 @@
-import { endpoints } from "@company/shared";
 import type { Page } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
@@ -22,14 +21,16 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useRestoreRevision } from "@/features/pages/api/mutations";
+import { revisionQuery, revisionsQuery } from "@/features/pages/api/queries";
 import { usePage, useTrail } from "@/features/pages/hooks/use-page";
 import { pagePath } from "@/features/pages/model/pages";
 import { PageBody } from "@/features/pages/parts/page-body";
 import { Author, Edit, ThreadLink } from "@/features/people/parts/author";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explain, formatInstant } from "@/lib/messages";
-import { revisionQuery, revisionsQuery, useChange } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
+import { formatInstant } from "@/lib/format/time";
 
 export function History() {
   return <LoadedScreen query={usePage()}>{(page) => <VersionList page={page} />}</LoadedScreen>;
@@ -105,13 +106,7 @@ function VersionView({ page }: { page: Page }) {
   const isBehind = page.revision !== current;
   // Reloading after Restore replaces the button. The view stays until we open the restored page.
   const navigate = useNavigate();
-  const restore = useChange(workspace.id, () =>
-    call(
-      endpoints.restoreRevision,
-      { workspaceId: workspace.id, pageId: page.id, revision },
-      { baseRevision: page.revision },
-    ),
-  );
+  const restore = useRestoreRevision(workspace.id, page, revision);
   const button = (
     <PendingButton
       icon={HistoryIcon}

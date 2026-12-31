@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { FileText } from "lucide-react";
-import { pagesQuery } from "@/lib/queries";
+import { pagesQuery } from "@/features/pages/api/queries";
 
 /** What a page is called now. A link shows this when its writer gave it no words of its own. */
 export function PageTitle({ workspaceId, pageId }: { workspaceId: string; pageId: string }) {

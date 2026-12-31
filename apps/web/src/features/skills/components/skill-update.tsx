@@ -1,4 +1,3 @@
-import { endpoints } from "@company/shared";
 import type { SkillSummary } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Check, FileDiff, RefreshCw } from "lucide-react";
@@ -17,12 +16,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useApplySkillUpdate } from "@/features/skills/api/mutations";
+import { skillUpdateQuery } from "@/features/skills/api/queries";
 import { shortCommit } from "@/features/skills/model/skills";
 import { ChangedFile } from "@/features/skills/parts/changed-file";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { skillUpdateQuery, useChange } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
 
 /** A newer version waits at the source. Nothing changes until someone has seen it and applies it. */
 export function SkillUpdate({ skill, commit }: { skill: SkillSummary; commit: string }) {
@@ -82,9 +82,7 @@ function Changes({
   });
   const update = { base: shown.from.number, commit: shown.commit };
   const query = useQuery(skillUpdateQuery(workspace.id, skill.id, update));
-  const apply = useChange(workspace.id, () =>
-    call(endpoints.applySkillUpdate, { workspaceId: workspace.id, skillId: skill.id }, update),
-  );
+  const apply = useApplySkillUpdate(workspace.id, skill.id, update);
   return (
     <>
       <DialogHeader>

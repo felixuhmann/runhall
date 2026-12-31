@@ -12,8 +12,10 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { agentsPath } from "@/features/agents/model/agents";
 import { AgentFace } from "@/features/people/parts/names";
-import { useEdit, useStart } from "@/features/routines/api/routines";
+import { routineQuery } from "@/features/routines/api/queries";
+import { useStart } from "@/features/routines/api/routines";
 import { RunHistory } from "@/features/routines/components/run-history";
+import { useEdit } from "@/features/routines/hooks/use-edit";
 import { routinesPath } from "@/features/routines/model/routines";
 import { DeleteRoutine } from "@/features/routines/parts/delete-routine";
 import {
@@ -23,7 +25,6 @@ import {
 } from "@/features/routines/parts/routine-facts";
 import { RoutineNotices, showError } from "@/features/routines/parts/routine-notices";
 import { useShell } from "@/hooks/use-shell";
-import { routineQuery } from "@/lib/queries";
 
 const useTrail = () => {
   const { workspace } = useShell();
@@ -64,6 +65,7 @@ export function RoutineScreen() {
 function Details({ routine }: { routine: Routine }) {
   const trail = useTrail();
   const { name, agent, instruction } = routine;
+  const edit = useEdit(routine);
   return (
     <Screen
       title={name}
@@ -75,7 +77,7 @@ function Details({ routine }: { routine: Routine }) {
     >
       <div className="grid gap-3">
         <RoutineStanding routine={routine} />
-        <RoutineNotices routine={routine} />
+        <RoutineNotices routine={routine} onEdit={edit} />
       </div>
       <div className="@container text-sm">
         <div className="flex flex-col rounded-xl border @lg:flex-row">

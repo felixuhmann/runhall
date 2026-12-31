@@ -1,5 +1,4 @@
 import { createCommentInput } from "@company/shared";
-import { useMutation } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -9,6 +8,8 @@ import { ErrorText } from "@/components/common/feedback";
 import { useTypedMenu } from "@/components/common/typed-menu";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupTextarea } from "@/components/ui/input-group";
+import { useInPlace } from "@/features/comments/api/mutations";
+import type { CommentPlace } from "@/features/comments/api/mutations";
 import {
   mentionAt,
   newDraft,
@@ -19,13 +20,12 @@ import {
   wordsFor,
 } from "@/features/comments/model/comments";
 import type { CommentDraft, CommentDrafts } from "@/features/comments/model/comments";
-import type { CommentPlace } from "@/features/comments/parts/use-comment-place";
 import { useMentionables } from "@/features/comments/parts/use-mentionables";
 import { NO_MODEL } from "@/features/issues/model/issues";
 import { AgentFace, PersonAvatar } from "@/features/people/parts/names";
 import { useShell } from "@/hooks/use-shell";
-import { codeOf } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
 
 function explainComment(error: unknown, { what }: CommentPlace) {
   switch (codeOf(error)) {
@@ -100,10 +100,9 @@ export function CommentBox({
   };
   const hasAgents = start === undefined;
   const { inputProps, menu } = useMentionMenu(draft, write, input, hasAgents);
-  const save = useMutation({
-    mutationFn: ({ id, body }: { id: string; body: string }) => send(id, body),
-    scope: { id: place.scope },
-  });
+  const save = useInPlace(place.scope, ({ id, body }: { id: string; body: string }) =>
+    send(id, body),
+  );
   useEffect(() => {
     if (isFocused) {
       input.current?.focus();

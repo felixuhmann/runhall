@@ -21,6 +21,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { agentsQuery } from "@/features/agents/api/queries";
 import { agentPath, agentsPath } from "@/features/agents/model/agents";
 import { AgentFace } from "@/features/people/parts/names";
 import { AgentRoutines } from "@/features/routines/parts/agent-routines";
@@ -29,7 +30,6 @@ import { ThreadsContext } from "@/features/threads/parts/threads-button";
 import { THREADS, usePanel } from "@/hooks/use-panel";
 import { useShell } from "@/hooks/use-shell";
 import { useIsWide } from "@/hooks/use-wide";
-import { agentsQuery } from "@/lib/queries";
 
 /**
  * The threads on the right of everything in Agents: those of the agent in the address, or of all.

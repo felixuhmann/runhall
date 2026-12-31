@@ -1,4 +1,4 @@
-import { can, endpoints } from "@company/shared";
+import { can } from "@company/shared";
 import type { Plugin } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { FileUp, Package, Plus, RefreshCw, Trash2 } from "lucide-react";
@@ -20,7 +20,10 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { agentsQuery } from "@/features/agents/api/queries";
 import { OnlyFor } from "@/features/agents/parts/only-for";
+import { useRemovePlugin } from "@/features/connections/api/mutations";
+import { pluginsQuery } from "@/features/connections/api/queries";
 import {
   audienceSearch,
   gitHubLink,
@@ -30,9 +33,7 @@ import {
 } from "@/features/skills/model/skills";
 import { Part } from "@/features/skills/parts/part";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
-import { formatNames } from "@/lib/messages";
-import { agentsQuery, pluginsQuery, useChange } from "@/lib/queries";
+import { formatNames } from "@/lib/format/names";
 
 export function Plugins() {
   const { workspace } = useShell();
@@ -199,9 +200,7 @@ function RemovePlugin({ plugin }: { plugin: Plugin }) {
   const { id, name, isMine, owner, servers, agents } = plugin;
   const skills = plugin.skills.filter(({ isArchived }) => !isArchived);
   const parts = [...skills, ...servers].map((part) => part.id);
-  const remove = useChange(workspace.id, () =>
-    call(endpoints.removePlugin, { workspaceId: workspace.id, pluginId: id }, { parts }),
-  );
+  const remove = useRemovePlugin(workspace.id, id, parts);
   const forAll = skills.filter((skill) => skill.forAll);
   const lines = [
     { title: "Skills", items: skills, text: "Archived. You can bring them back one by one." },

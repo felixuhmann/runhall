@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { ThreadLink } from "@/features/people/parts/author";
-import { formatAgo, formatInstant } from "@/lib/messages";
+import { formatAgo, formatInstant } from "@/lib/format/time";
 
 const FEW = 5;
 interface Changed {

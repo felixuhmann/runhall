@@ -1,12 +1,8 @@
-import { endpoints } from "@company/shared";
-import type { OrganizeInput, Thread } from "@company/shared";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { QueryClient } from "@tanstack/react-query";
+import type { Thread } from "@company/shared";
 import { toast } from "sonner";
+import { useOrganizeThread } from "@/features/threads/api/mutations";
 import { formatUntil } from "@/features/threads/model/snooze";
-import { call } from "@/lib/api/call";
-import { explainOrganize } from "@/lib/messages";
-import { threadQuery, threadsKey } from "@/lib/queries";
+import { explainOrganize } from "@/features/threads/model/wording";
 
 export const nameOf = ({ title, question }: Pick<Thread, "title" | "question">) =>
   title ?? question;
@@ -36,38 +32,14 @@ const tellWhy = (error: Error) => {
   toast.error(explainOrganize(error));
 };
 
-async function reload(client: QueryClient, workspaceId: string, thread?: Thread) {
-  if (thread) {
-    client.setQueryData(threadQuery(workspaceId, thread.id).queryKey, thread);
-  }
-  await client.invalidateQueries({ queryKey: threadsKey(workspaceId) });
-}
-
 /**
- * Changes a thread for everyone in it. It counts as under way until the lists show the change, so
- * nobody clicks on a row that is about to move. Snoozing and settling offer Undo. A form shows
+ * Changes a thread for everyone in it and says so. Snoozing and settling offer Undo. A form shows
  * itself why it was refused.
  */
 export function useOrganize(workspaceId: string, { isForm = false } = {}) {
-  const client = useQueryClient();
-  const undo = useMutation({
-    mutationFn: ({ thread, before }: { thread: Thread; before: Thread["place"] }) =>
-      call(
-        endpoints.organize,
-        { workspaceId, conversationId: thread.id },
-        {
-          action: "undo",
-          snoozedUntil: before.kind === "snoozed" ? before.until : null,
-          base: thread.revision,
-        },
-      ),
-    onError: tellWhy,
-    onSettled: (thread) => reload(client, workspaceId, thread),
-  });
-  return useMutation({
-    mutationFn: ({ thread, change }: { thread: Thread; change: OrganizeInput }) =>
-      call(endpoints.organize, { workspaceId, conversationId: thread.id }, change),
-    onSuccess: (thread, { thread: { place: before }, change: { action } }) => {
+  const undo = useOrganizeThread(workspaceId, { onError: tellWhy });
+  return useOrganizeThread(workspaceId, {
+    onOrganized: (thread, { thread: { place: before }, change: { action } }) => {
       if ((action === "snooze" || action === "settle") && thread.place.kind !== "active") {
         const { place } = thread;
         toast(place.kind === "snoozed" ? `Snoozed until ${formatUntil(place.until)}` : "Settled", {
@@ -77,7 +49,14 @@ export function useOrganize(workspaceId: string, { isForm = false } = {}) {
           action: {
             label: "Undo",
             onClick: () => {
-              undo.mutate({ thread, before });
+              undo.mutate({
+                thread,
+                change: {
+                  action: "undo",
+                  snoozedUntil: before.kind === "snoozed" ? before.until : null,
+                  base: thread.revision,
+                },
+              });
             },
           },
         });
@@ -88,6 +67,5 @@ export function useOrganize(workspaceId: string, { isForm = false } = {}) {
         tellWhy(error);
       }
     },
-    onSettled: (thread) => reload(client, workspaceId, thread),
   });
 }

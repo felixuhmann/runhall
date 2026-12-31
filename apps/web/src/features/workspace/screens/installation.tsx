@@ -1,5 +1,3 @@
-import { endpoints } from "@company/shared";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { LockOpen } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -9,10 +7,9 @@ import { Screen } from "@/components/common/screen";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
+import { useEditInstallation } from "@/features/workspace/api/mutations";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { meQuery } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
 
 /** Settings for everyone on this server, not for one workspace. */
 export function InstallationSettings() {
@@ -37,13 +34,8 @@ export function InstallationSettings() {
 }
 
 function SignUpSetting({ isOpen }: { isOpen: boolean }) {
-  const client = useQueryClient();
   const [isAsking, setIsAsking] = useState(false);
-  const change = useMutation({
-    mutationFn: () => call(endpoints.editInstallation, {}, { openSignUps: !isOpen }),
-    // Also after a failure, since the change may have arrived even if the answer did not.
-    onSettled: () => client.refetchQueries({ queryKey: meQuery.queryKey }),
-  });
+  const change = useEditInstallation(!isOpen);
   return (
     <>
       <Field orientation="horizontal">
