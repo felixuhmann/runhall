@@ -2,6 +2,7 @@ import { reads } from "../../tools/tool.ts";
 import type { RunContext } from "../../tools/tool.ts";
 import { hasSkills } from "../skills.rules.ts";
 import { findSkillsTool } from "../skills.schemas.ts";
+
 const wordsIn = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /** Those with the most words of the query in their name or description first. */
