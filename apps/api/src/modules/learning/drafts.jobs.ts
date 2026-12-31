@@ -12,7 +12,7 @@ export const workOnDrafts = (runtime: Runtime, listener: Listener) =>
       await writeDraft(runtime, job, signal);
       // A worker that has to stop gives the job to another one, which goes on with this attempt.
       if (!signal.aborted) {
-        await runtime.database.endDraftAttempt(job);
+        await runtime.database.recordings.endDraftAttempt(job);
       }
     } catch (error) {
       // Its person has left, and the recording went with them.

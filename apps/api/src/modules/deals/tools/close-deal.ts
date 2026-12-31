@@ -107,7 +107,7 @@ async function projectGiven(call: Call, row: DealRow, { project }: Given) {
     return { lead: null, wanted: { kind: "known", id: project.id.trim(), withLinks } };
   }
   const owner =
-    row.owner && (await call.records.member(row.owner.userId)) ? { ...row.owner } : null;
+    row.owner && (await call.records.members.find(row.owner.userId)) ? { ...row.owner } : null;
   const lead =
     project.lead === undefined
       ? owner
@@ -217,7 +217,7 @@ async function planClosing(call: Call, given: Given): Promise<Approvable | strin
     });
   };
   if (given.to === "open") {
-    const isOwned = row.owner !== null && (await records.member(row.owner.userId)) !== null;
+    const isOwned = row.owner !== null && (await records.members.find(row.owner.userId)) !== null;
     return {
       title: `Reopen the deal “${row.name}”`,
       content: {
@@ -239,7 +239,7 @@ async function planClosing(call: Call, given: Given): Promise<Approvable | strin
   if (!isAmount(given.once) || !isAmount(given.monthly)) {
     return refused(NO_CENTS);
   }
-  const prefix = await records.issues.prefix();
+  const prefix = await records.workspaces.prefix();
   const open = followUpsIn(await allIssues(records)).get(row.id) ?? [];
   const followUps = chosenFollowUps(given, open, prefix);
   if (typeof followUps === "string") {
@@ -288,7 +288,7 @@ async function planClosing(call: Call, given: Given): Promise<Approvable | strin
         : noProjectCalled(given.project?.id ?? ""),
     );
   }
-  const currency = currencies.parse((await records.workspace())?.currency);
+  const currency = currencies.parse((await records.workspaces.find())?.currency);
   if (data.to === "lost") {
     return {
       title: `Mark the deal “${row.name}” as lost`,

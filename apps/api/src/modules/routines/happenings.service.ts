@@ -31,7 +31,7 @@ interface Known {
 
 /** As its agent reads it, or null when it is gone or out of sight by now. */
 async function read(
-  { routines, runs }: WorkspaceRecords,
+  { actors, routines }: WorkspaceRecords,
   { event, noted }: Known,
 ): Promise<Happened | null> {
   const found = await routines.happened(event, noted.id);
@@ -39,7 +39,7 @@ async function read(
     return null;
   }
   const { at, from, to, text } = found;
-  const names = await runs.names(mentionedIn(text ?? "").map((it) => it.id));
+  const names = await actors.names(mentionedIn(text ?? "").map((it) => it.id));
   const named = (value: string | null) =>
     value !== null && event === "issue_moved" ? statusName[issueStatus.parse(value)] : value;
   return {

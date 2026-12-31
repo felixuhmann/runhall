@@ -1,12 +1,15 @@
 import { connect, inScope, withLock } from "@company/db";
 import type { Scope } from "@company/db";
-import { prismaAdapter } from "better-auth/adapters/prisma";
-import { deviceLookups } from "../modules/devices/devices.repository.ts";
+import { accountRecords } from "../modules/accounts/accounts.repository.ts";
+import { installationRecords } from "../modules/accounts/installation.repository.ts";
+import { computerLookups } from "../modules/computers/computers.repository.ts";
+import { deviceLookups } from "../modules/devices/gateway.repository.ts";
+import { draftAttempts } from "../modules/learning/recordings.repository.ts";
+import { passageRecords } from "../modules/search/passages.repository.ts";
 import { routineReader, threadReader } from "../modules/threads/readers.repository.ts";
+import { membershipLookups } from "../modules/workspaces/members.repository.ts";
 import { openQueue } from "../platform/queue.ts";
-import type { DraftJob } from "../platform/queue.ts";
 import type { Reader } from "./actors.ts";
-import { vector } from "./ranking.ts";
 import { workspaceRecords } from "./records.ts";
 import type { WorkspaceRecords } from "./records.ts";
 
@@ -18,21 +21,13 @@ export function openDatabase(url: string, onQueueError: (error: Error) => void) 
   let lastTurn: Promise<unknown> = Promise.resolve();
   return {
     queue,
+    accounts: accountRecords(db),
+    installation: installationRecords(db),
+    memberships: membershipLookups(db),
     devices: deviceLookups(db),
-    authAdapter: prismaAdapter(db, { provider: "postgresql" }),
-
-    membershipsOf: (userId: string) =>
-      inScope(db, { userId }, (tx) =>
-        tx.membership.findMany({
-          where: { userId },
-          select: {
-            userId: true,
-            role: true,
-            workspace: { select: { id: true, name: true, ownerId: true } },
-          },
-          orderBy: { joinedAt: "asc" },
-        }),
-      ),
+    computers: computerLookups(db),
+    recordings: draftAttempts(db),
+    passages: passageRecords(db),
 
     inWorkspace: <T>(
       scope: Scope & { workspaceId: string },
@@ -87,46 +82,6 @@ export function openDatabase(url: string, onQueueError: (error: Error) => void) 
     },
 
     /**
-     * Gives up to `most` passages of any workspace their meaning, and returns how many. Only one
-     * worker does it at a time. The others get 0.
-     */
-    readPassages: (meaningOf: (text: string) => Promise<Array<number>>, most: number) =>
-      db.$transaction(async (tx) => {
-        const [turn] = await tx.$queryRaw<
-          [{ isMine: boolean }]
-        >`SELECT pg_try_advisory_xact_lock(hashtext('runhall passages')) AS "isMine"`;
-        const passages = turn.isMine
-          ? await tx.$queryRaw<
-              Array<{ id: string; written: string }>
-            >`SELECT "id", "written" FROM unread_passages(${most}::int)`
-          : [];
-        const meanings: Array<string> = [];
-        for (const { written } of passages) {
-          meanings.push(vector(await meaningOf(written)));
-        }
-        if (passages.length > 0) {
-          // All at the end, so that nobody who saves a page waits for the model.
-          await tx.$executeRaw`
-            SELECT keep_meanings(${passages.map(({ id }) => id)}::uuid[], ${meanings}::text[]::halfvec[])`;
-        }
-        return passages.length;
-      }),
-
-    /** Lets its person try again, unless this attempt has saved something. Also when they lost access. */
-    endDraftAttempt: async ({ workspaceId, recordingId, attempt }: DraftJob) => {
-      await db.$executeRaw`
-        SELECT end_draft_attempt(${workspaceId}::uuid, ${recordingId}::uuid, ${attempt}::uuid)`;
-    },
-
-    /** Those of these computers that still exist, in any workspace. */
-    existingComputers: async (ids: Array<string>) => {
-      const rows = await db.$queryRaw<
-        Array<{ id: string }>
-      >`SELECT existing_computers(${ids}::uuid[]) AS "id"`;
-      return new Set(rows.map(({ id }) => id));
-    },
-
-    /**
      * Only one worker at a time does this, whatever process it runs in and however long it takes.
      * The signal aborts when the turn is lost. Within this process they wait here, so that waiting
      * takes one connection. An error that `endsAll` accepts also goes to those who wait here now.
@@ -152,70 +107,6 @@ export function openDatabase(url: string, onQueueError: (error: Error) => void) 
         }
       });
       return mine;
-    },
-
-    /** What marks this installation in Docker. Null until someone claims it. */
-    dockerLabel: async () =>
-      (await db.installation.findFirst({ select: { dockerLabel: true } }))?.dockerLabel ?? null,
-
-    /** A reset link stores the user ID as its value. No other verification in use does. */
-    forgetResetLinks: (userId: string) => db.verification.deleteMany({ where: { value: userId } }),
-
-    /**
-     * Creates an account whose address is already proven, or takes over an unconfirmed one, which
-     * belongs to nobody yet. Returns false when a confirmed account has the address. The row lock
-     * lets only one of two simultaneous requests win.
-     */
-    createConfirmedUser: ({
-      name,
-      email,
-      password,
-    }: {
-      name: string;
-      email: string;
-      password: string;
-    }) =>
-      db.$transaction(async (tx) => {
-        await tx.user.createMany({
-          data: { name, email, emailVerified: false },
-          skipDuplicates: true,
-        });
-        const [user] = await tx.$queryRaw<
-          Array<{ id: string; emailVerified: boolean }>
-        >`SELECT "id", "emailVerified" FROM "user" WHERE "email" = ${email} FOR UPDATE`;
-        if (!user || user.emailVerified) {
-          return false;
-        }
-        const { id } = user;
-        await tx.account.deleteMany({ where: { userId: id } });
-        // The shape Better Auth gives an account with a password.
-        await tx.account.create({
-          data: { userId: id, accountId: id, providerId: "credential", password },
-        });
-        await tx.user.update({ where: { id }, data: { name, emailVerified: true } });
-        return true;
-      }),
-
-    setTimeZone: (userId: string, timeZone: string) =>
-      db.user.updateMany({
-        where: { id: userId, OR: [{ timeZone: null }, { timeZone: { not: timeZone } }] },
-        data: { timeZone },
-      }),
-
-    /** Null until someone claims it. */
-    installation: () => db.installation.findFirst({ select: { adminId: true, openSignUps: true } }),
-
-    /** Does nothing once the installation has an admin. */
-    claimInstallation: (adminId: string) =>
-      db.installation.createMany({ data: { adminId }, skipDuplicates: true }),
-
-    /** Returns false unless this person is the admin. */
-    setOpenSignUps: async (adminId: string, openSignUps: boolean) => {
-      const { count } = await db.installation.updateMany({
-        where: { adminId },
-        data: { openSignUps },
-      });
-      return count === 1;
     },
 
     close: () => Promise.all([db.$disconnect(), queue.close()]),

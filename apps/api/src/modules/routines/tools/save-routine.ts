@@ -143,7 +143,7 @@ async function warningsFor(
   { answersIn, isOnComputer }: { answersIn: string | null; isOnComputer: boolean },
 ): Promise<Array<string>> {
   const { records, job, onDevice } = call;
-  const agent = await records.runs.agentOf(job.runId);
+  const agent = await records.agents.agentOf(job.runId);
   const [usable] = await records.agents.usable(call.agentId);
   const { accounts } = agent
     ? await chosenWith(records, agent, chosenTools.parse(agent.tools))
@@ -268,7 +268,7 @@ async function computerFor(
   if (old && !where) {
     return old;
   }
-  const model = (await records.runs.thread(job.conversationId))?.model;
+  const model = (await records.threads.thread(job.conversationId))?.model;
   if (isOnDevice(model)) {
     return model;
   }
@@ -279,7 +279,7 @@ async function computerFor(
 
 /** Whether it answers in a thread that is on a computer, or why it cannot run where someone wants. */
 async function threadIsOnComputer({ records }: Call, answersIn: string, where: Given["where"]) {
-  const isOnComputer = isOnDevice((await records.runs.thread(answersIn))?.model);
+  const isOnComputer = isOnDevice((await records.threads.thread(answersIn))?.model);
   return where && isOnComputer !== (where === "this_computer")
     ? "A routine that answers in a thread runs where that thread does. Leave where out. Nothing was saved."
     : isOnComputer;
@@ -300,7 +300,7 @@ async function prepareSave(
     return NO_ROUTINE;
   }
   const { personId } = work;
-  const { timeZone } = await records.runs.clockOf(personId);
+  const { timeZone } = await records.members.clockOf(personId);
   const asked = await startsCalled(call, called, timeZone);
   if (typeof asked === "string") {
     return `${asked} Nothing was saved.`;
@@ -312,7 +312,7 @@ async function prepareSave(
     return place;
   }
   const { answersIn } = place;
-  const agent = await records.runs.agentOf(call.job.runId);
+  const agent = await records.agents.agentOf(call.job.runId);
   const saved = toSave(call, old, given, { personId, answersIn });
   if (typeof saved === "string") {
     return saved;

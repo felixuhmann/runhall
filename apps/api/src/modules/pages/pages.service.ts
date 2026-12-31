@@ -94,7 +94,7 @@ export const readerNamesOf = ({ selected }: PageRow): ReaderNames =>
 
 /** Needs either workspace lock, so that nobody and no role chosen here can go in between. */
 async function restrict(records: WorkspaceRecords, pageId: string, access: Selected) {
-  const members = new Set((await records.members()).map(({ userId }) => userId));
+  const members = new Set((await records.members.list()).map(({ userId }) => userId));
   const roles = new Set((await records.readRoles.all()).map(({ id }) => id));
   if (
     !access.readerIds.every((userId) => members.has(userId)) ||
@@ -302,7 +302,7 @@ export function setPageAccess(
       throw new Problem("changed_elsewhere");
     }
     await (selected ? restrict(records, pageId, selected) : records.pages.setReaders(pageId, null));
-    await records.record(actor.id, {
+    await records.workspaces.record(actor.id, {
       kind: "page.access_changed",
       detail: {
         pageId,
@@ -330,7 +330,7 @@ async function setTrashed(
   }
   if ((row.trashedAt !== null) !== isTrashed) {
     await records.pages.setTrashedAt(pageId, isTrashed ? new Date() : null);
-    await records.record(actor.id, {
+    await records.workspaces.record(actor.id, {
       kind: isTrashed ? "page.trashed" : "page.restored",
       detail: { pageId },
     });

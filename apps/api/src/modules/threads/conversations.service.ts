@@ -58,18 +58,18 @@ export async function describe(
   conversationId: string,
   after = 0,
 ): Promise<Conversation> {
-  const { runs } = records;
+  const { runs, threads, actors, lookBacks } = records;
   const all = await runs.list(conversationId);
   const latest = all.at(-1);
-  const thread = await runs.thread(conversationId);
+  const thread = await threads.thread(conversationId);
   if (!latest || !thread) {
     throw new Problem("not_found");
   }
-  const news = await runs.events(conversationId, { after });
+  const news = await records.events.list(conversationId, { after });
   // What a run used is added up from all its events, so only when one has begun or ended.
   const isGoingOn =
     after > 0 && isUnderWay(latest.status) && !news.some(({ event }) => beginsRun.has(event.kind));
-  const events = after > 0 && !isGoingOn ? await runs.events(conversationId) : news;
+  const events = after > 0 && !isGoingOn ? await records.events.list(conversationId) : news;
   const [run, ...earlier] = (isGoingOn ? [latest] : all.toReversed()).map((it) => ({
     ...it,
     used: isUnderWay(it.status)
@@ -98,11 +98,11 @@ export async function describe(
     ...thread,
     tasks: await visibleTasks(records, conversationId),
     requests: await visibleRequests(tools, records, conversationId),
-    names: Object.fromEntries(await runs.names(named)),
+    names: Object.fromEntries(await actors.names(named)),
     events: screen,
     earlier: earlier.toReversed(),
     run,
-    isLookingBack: await runs.isLookBackPending(conversationId),
+    isLookingBack: await lookBacks.isLookBackPending(conversationId),
   });
 }
 
@@ -129,7 +129,7 @@ export function listMentions(
     const agents = await targets(records, agentId);
     const members = [];
     if (agents.some((it) => it.id === agentId && it.kind === "public")) {
-      for (const member of await records.members()) {
+      for (const member of await records.members.list()) {
         if (await records.actingAs(member.userId, () => records.agents.canUse(agentId))) {
           members.push(member);
         }
@@ -175,7 +175,7 @@ async function addressed(
   if (!shared) {
     throw new Problem("invalid");
   }
-  const member = (await records.members()).find(({ userId }) => userId === mention.id);
+  const member = (await records.members.list()).find(({ userId }) => userId === mention.id);
   if (!member) {
     throw new Problem("not_found");
   }
@@ -294,8 +294,8 @@ async function checkAllowed(
   model?: ThreadModel,
   { reason, isNext = false }: { reason: PauseReason | null; isNext?: boolean } = { reason: null },
 ): Promise<string | null> {
-  const { runs } = records;
-  const thread = await runs.thread(conversationId);
+  const { threads, events } = records;
+  const thread = await threads.thread(conversationId);
   const current = thread?.model;
   const picked = model ?? current;
   if (!picked) {
@@ -325,14 +325,14 @@ async function checkAllowed(
     isOnDevice(current) &&
     "refusal" in
       (await openPlace(runtime, { records, workspace }, current, { ...whose, isKept: true }));
-  const isBack = isNext && isOnDevice(picked) && (await runs.hasLeftDevice(conversationId));
+  const isBack = isNext && isOnDevice(picked) && (await events.hasLeftDevice(conversationId));
   const mayChange = leaves
     ? isNext && isWithdrawn
     : isWithdrawn || isBack || mayChangeModel(reason);
   if (current && !mayChange) {
     throw new Problem("changed_elsewhere");
   }
-  if (!(await runs.pickModel(conversationId, picked))) {
+  if (!(await threads.pickModel(conversationId, picked))) {
     throw new Problem("model_removed");
   }
   return leaves ? (thread?.device ?? null) : null;
@@ -400,7 +400,7 @@ async function deliver(
   model?: ThreadModel,
 ) {
   const { records } = entry;
-  const { runs } = records;
+  const { runs, events } = records;
   const { text, by, ...rest } = words;
   const runId = run.id;
   if (text !== null) {
@@ -439,7 +439,7 @@ async function deliver(
     if (device !== null && model && !isOnDevice(model)) {
       const from = { runId, claim: run.claim };
       const content = { id: randomUUID(), by, from, device, picked: model };
-      await runs.append(next, { kind: "company", content });
+      await events.append(next, { kind: "company", content });
     }
   }
 }
@@ -455,15 +455,15 @@ export async function say(
   await database.queue.ready();
   return enter(database, { ...request, lock: "shared" }, async (entry) => {
     const { records } = entry;
-    const { runs } = records;
+    const { runs, threads, events } = records;
     await records.turns.holdTree(conversationId);
     const run = await runs.hold(conversationId);
-    const thread = await runs.thread(conversationId);
+    const thread = await threads.thread(conversationId);
     if (!run || !thread) {
       throw new Problem("not_found");
     }
     const { id: runId } = run;
-    const said = await runs.said(conversationId, id);
+    const said = await events.said(conversationId, id);
     if (
       said &&
       (!("by" in said.content && "text" in said.content && "files" in said.content) ||
@@ -482,7 +482,7 @@ export async function say(
     const to = await addressed(records, thread.agent.id, thread.shared, text, mention);
     if (text !== null && to.length > 0) {
       if (!said) {
-        await runs.addNote(
+        await events.addNote(
           { conversationId, runId },
           { id, text, by: actor.id, for: null, to, files: sent },
         );
@@ -496,7 +496,7 @@ export async function say(
       (!isPlanPause(run.reason) &&
         said.kind === "message" &&
         said.runId === runId &&
-        !(await runs.hasContinuedAfter({ conversationId, runId }, said.position)));
+        !(await events.hasContinuedAfter({ conversationId, runId }, said.position)));
     if (!said && skills.length > 0) {
       await checkStarted(records, skills, thread.agent);
     }
@@ -535,7 +535,7 @@ export async function sendOnWork(
   const plain = { delegateTo: null, skillIds: [], files: [] };
   if (held) {
     const words = { id: randomUUID(), text, by: actor.id, ...plain };
-    const thread = await entry.records.runs.thread(held.conversationId);
+    const thread = await entry.records.threads.thread(held.conversationId);
     // A shared thread whose model was removed goes on with the one that the agent has now. One of a
     // person may have lost their device, and never moves to a model of the workspace by itself.
     const own = thread?.shared && !thread.model ? (model ?? undefined) : undefined;
@@ -587,7 +587,7 @@ export function readStepResults(
   position: number,
 ): Promise<StepResults> {
   return enter(database, { userId: actor.id, workspaceId }, async ({ records }) => {
-    const event = await records.runs.event(conversationId, position);
+    const event = await records.events.find(conversationId, position);
     if (!event) {
       throw new Problem("not_found");
     }
@@ -601,7 +601,7 @@ export function stopTask(
   { workspaceId, conversationId, taskId }: Target & { taskId: string },
 ) {
   return enter(database, { userId: actor.id, workspaceId, lock: true }, async ({ records }) => {
-    if (!(await records.runs.thread(conversationId))) {
+    if (!(await records.threads.thread(conversationId))) {
       throw new Problem("not_found");
     }
     const edge = await records.tasks.find(taskId);
@@ -627,8 +627,8 @@ export async function continueTask(
   await database.queue.ready();
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
     const { records } = entry;
-    const { runs, tasks } = records;
-    if (!(await runs.thread(conversationId))) {
+    const { runs, events, tasks } = records;
+    if (!(await records.threads.thread(conversationId))) {
       throw new Problem("not_found");
     }
     const edge = await tasks.find(taskId);
@@ -639,7 +639,7 @@ export async function continueTask(
     const paused: Array<string> = [];
     for (const id of threads) {
       await records.asThreadReader(id, async () => {
-        if ((await runs.latest(id))?.run.status === "paused") {
+        if ((await events.latest(id))?.run.status === "paused") {
           paused.push(id);
           return;
         }
@@ -675,7 +675,7 @@ export async function continueTask(
         try {
           await continuePaused(runtime, entry, id, run, words);
         } catch (error) {
-          const thread = isProblem(error) && (await runs.thread(id));
+          const thread = isProblem(error) && (await records.threads.thread(id));
           // A thread that paused for another reason keeps its model, so nobody can pick one there.
           const { model = null } = thread || {};
           if (!thread || (model && !isOnDevice(model) && !mayChangeModel(run.reason))) {
@@ -702,14 +702,14 @@ export async function continueOnCompany(
   await database.queue.ready();
   return enter(database, { ...request, lock: "shared" }, async (entry) => {
     const { records } = entry;
-    const { runs } = records;
+    const { runs, threads, events } = records;
     const run = await runs.hold(conversationId);
-    const thread = await runs.thread(conversationId);
+    const thread = await threads.thread(conversationId);
     if (!run || thread?.privateTo !== actor.id) {
       throw new Problem("not_found");
     }
     const content = { id, by: actor.id, from: { runId, claim }, picked: model };
-    const said = await runs.said(conversationId, id);
+    const said = await events.said(conversationId, id);
     if (said) {
       if (
         said.kind !== "company" ||
@@ -740,7 +740,7 @@ export async function continueOnCompany(
     }
     await leaveDevice(records, { conversationId, runId });
     await runs.retire(runId);
-    if (!(await runs.pickModel(conversationId, model))) {
+    if (!(await threads.pickModel(conversationId, model))) {
       throw new Problem("model_removed");
     }
     const edge = await records.tasks.of(conversationId);
@@ -794,7 +794,7 @@ export async function* followConversation(
   let quiet: Pick<Conversation, "run" | "isLookingBack"> | null = null;
   while (!signal.aborted) {
     const conversation = await enter(runtime.database, request, async ({ records }) => {
-      const latest = await records.runs.latest(target.conversationId);
+      const latest = await records.events.latest(target.conversationId);
       if (!latest) {
         throw new Problem("not_found");
       }
@@ -803,7 +803,7 @@ export async function* followConversation(
         latest.position === position &&
         latest.run.status === quiet.run.status &&
         latest.run.waitsForDevice === quiet.run.waitsForDevice &&
-        (await records.runs.isLookBackPending(target.conversationId)) === quiet.isLookingBack
+        (await records.lookBacks.isLookBackPending(target.conversationId)) === quiet.isLookingBack
       ) {
         return null;
       }

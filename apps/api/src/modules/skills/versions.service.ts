@@ -48,7 +48,7 @@ export async function folderOf(
     description: row.description,
     body: row.body,
     frontmatter: frontmatterFields.parse(row.frontmatter),
-    files: await records.skills.contents(skillId, row.number),
+    files: await records.skillFiles.contents(skillId, row.number),
   };
 }
 
@@ -108,7 +108,7 @@ export function readSkillFile(
   path: string,
 ) {
   return enter(database, shared(actor, workspaceId), async ({ records }) => {
-    const bytes = await records.skills.file(skillId, number, path);
+    const bytes = await records.skillFiles.find(skillId, number, path);
     if (!bytes) {
       throw new Problem("not_found");
     }

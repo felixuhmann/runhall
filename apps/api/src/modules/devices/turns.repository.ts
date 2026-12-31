@@ -2,7 +2,8 @@ import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import { z } from "zod";
 import { storable } from "../../platform/stored-json.ts";
-import type { Claim, RunKey } from "../runs/runs.repository.ts";
+import type { RunKey } from "../runs/events.repository.ts";
+import type { Claim } from "../runs/runs.repository.ts";
 import { PATIENCE_SECONDS, readPart, readPause } from "./turns.schemas.ts";
 import type { Begin, Part, Pause, Result } from "./turns.schemas.ts";
 

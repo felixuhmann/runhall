@@ -3,8 +3,8 @@ import { oldestCommand } from "../computers/computer.client.ts";
 import { commandId } from "../computers/computers.schemas.ts";
 import { stoppedReceipt } from "../computers/receipts.text.ts";
 import { stopMacCalls } from "../devices/calls.service.ts";
+import type { RunKey } from "./events.repository.ts";
 import { STOPPED, UNKNOWN } from "./requests.text.ts";
-import type { RunKey } from "./runs.repository.ts";
 import { OPEN } from "./runs.rules.ts";
 import type { Latest } from "./tasks.service.ts";
 import { transition } from "./tasks.service.ts";
@@ -14,7 +14,7 @@ import { transition } from "./tasks.service.ts";
  * The history says so, because the agent was told that both would come.
  */
 async function closeRequests(
-  { requests, runs }: WorkspaceRecords,
+  { requests, events }: WorkspaceRecords,
   run: RunKey,
   because: "stopped" | "expired",
 ) {
@@ -23,7 +23,7 @@ async function closeRequests(
     : requests.close(run.conversationId));
   for (const { id, step, call, tool } of closed) {
     const content = { requestId: id, step, call, tool, because };
-    await runs.append(run, { kind: "closed", content });
+    await events.append(run, { kind: "closed", content });
   }
   return closed.length > 0;
 }
@@ -34,15 +34,15 @@ async function closeRequests(
  * a stopped run might never get another worker to finish it.
  */
 async function dropDueCalls(records: WorkspaceRecords, run: RunKey, awaited: Latest["awaited"]) {
-  const { requests, runs } = records;
+  const { requests, events } = records;
   for (const due of await requests.due(run.conversationId)) {
     const { id: requestId, step, call, toolCallId, tool, decidedBy: by } = due;
-    const hasRun = (await runs.callState(run.conversationId, due, true)) === "sent";
+    const hasRun = (await events.callState(run.conversationId, due, true)) === "sent";
     const ended = hasRun && awaited?.id === commandId(due) ? stoppedReceipt(awaited) : null;
     const output = ended ?? (hasRun ? UNKNOWN : STOPPED);
     if (by && (await requests.finish(requestId, output, ended !== null))) {
       const content = { requestId, step, call, toolCallId, tool, by, hasRun, output };
-      await runs.append(run, { kind: "made", content });
+      await events.append(run, { kind: "made", content });
     }
   }
   await stopMacCalls(records, run, STOPPED);

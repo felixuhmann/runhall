@@ -32,7 +32,10 @@ export async function startsCalled(
     projects: isNamed("project") ? await records.projects.choices() : [],
     people:
       isNamed("owner") || isNamed("assignee")
-        ? (await records.members()).map(({ userId, user }) => ({ id: userId, name: user.name }))
+        ? (await records.members.list()).map(({ userId, user }) => ({
+            id: userId,
+            name: user.name,
+          }))
         : [],
     me: "userId" in reader ? reader.userId : reader.privateTo,
   };

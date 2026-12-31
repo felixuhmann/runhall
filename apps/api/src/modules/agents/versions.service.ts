@@ -70,7 +70,7 @@ export function restoreAgent(
         throw new Problem("changed_elsewhere");
       }
       await saveVersion(entry, actor, row, told);
-      await entry.records.record(actor.id, {
+      await entry.records.workspaces.record(actor.id, {
         kind: "agent.changed",
         detail: { agentId, name: row.actor.name ?? "" },
       });

@@ -6,7 +6,7 @@ import type { Reader } from "./actors.ts";
 import type { Database } from "./database.ts";
 import type { WorkspaceRecords } from "./records.ts";
 
-type WorkspaceRow = NonNullable<Awaited<ReturnType<WorkspaceRecords["workspace"]>>>;
+type WorkspaceRow = NonNullable<Awaited<ReturnType<WorkspaceRecords["workspaces"]["find"]>>>;
 
 interface Request {
   userId: string;
@@ -41,8 +41,8 @@ export function enter<T>(
       if (lock) {
         await (lock === "shared" ? records.lockShared() : records.lock());
       }
-      const workspace = await records.workspace();
-      const membership = await records.member(userId);
+      const workspace = await records.workspaces.find();
+      const membership = await records.members.find(userId);
       if (!workspace || !membership) {
         throw new Problem("not_found");
       }
@@ -72,7 +72,7 @@ export function enterAs<T>(
   }
   return database.inWorkspace({ ...reader, workspaceId }, async (records) => {
     await (lock === "shared" ? records.lockShared() : records.lock());
-    const workspace = await records.workspace();
+    const workspace = await records.workspaces.find();
     if (!workspace || !(await records.agents.exists(reader.agentId))) {
       throw new Problem("not_found");
     }

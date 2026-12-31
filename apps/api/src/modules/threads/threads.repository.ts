@@ -1,6 +1,8 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import type { AboutSales } from "@company/shared";
+import { modelColumns, threadModel, unlessModelRemoved } from "../models/picked-model.rules.ts";
+import type { ThreadModel } from "../models/picked-model.rules.ts";
 import { NAME_LENGTH } from "./threads.rules.ts";
 import type { Place, Work, WorkOn } from "./threads.rules.ts";
 
@@ -206,6 +208,27 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
     LEFT JOIN "user" putter ON putter."id" = p."user_id"
     ORDER BY t."at" DESC, t."id" DESC`;
 
+  /**
+   * The next Only me thread of this person with the agent starts with this model. Not while they only
+   * ever took that of the agent, so that they still get another one when the agent does.
+   */
+  const rememberChoice = (conversationId: string) =>
+    tx.$executeRaw`
+      UPDATE "conversation" c SET "picked_at" = clock_timestamp()
+      FROM "agent" a
+      LEFT JOIN "agent_share" s
+        ON s."workspace_id" = a."workspace_id" AND s."agent_id" = a."id" AND s."user_id" = scope_user()
+      JOIN "agent_version" v ON v."workspace_id" = a."workspace_id" AND v."agent_id" = a."id"
+        AND v."number" = coalesce(s."version", a."version")
+      WHERE c."workspace_id" = ${workspaceId}::uuid AND c."id" = ${conversationId}::uuid
+        AND a."workspace_id" = c."workspace_id" AND a."id" = c."agent_id"
+        AND c."private_to" IS NOT NULL AND (
+          (c."connection_id", c."model") IS DISTINCT FROM (v."connection_id", v."model")
+          OR EXISTS (SELECT 1 FROM "conversation" earlier WHERE earlier."workspace_id" = c."workspace_id"
+            AND earlier."private_to" = c."private_to" AND earlier."agent_id" = c."agent_id"
+            AND earlier."picked_at" IS NOT NULL)
+        )`;
+
   return {
     /** Comes last, after every other lock. Whoever wakes the thread meanwhile waits for its turn. */
     lock: async (conversationId: string) => {
@@ -383,6 +406,89 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
         where: { workspaceId, conversationId, userId },
       });
       return count === 1;
+    },
+
+    rememberChoice,
+
+    /**
+     * A new thread, which needs `start`, because every thread has a run. Returns false when the ID is
+     * taken, also by a thread that whoever acts cannot see.
+     */
+    open: async (thread: Omit<Prisma.ConversationCreateManyInput, "workspaceId">) => {
+      const { count } = await tx.conversation.createMany({
+        data: { workspaceId, ...thread },
+        skipDuplicates: true,
+      });
+      return count === 1;
+    },
+
+    /**
+     * `model` is null once it was removed, and `privateTo` for a shared thread. Only its person sees the
+     * name of `device`, and none of their agents does.
+     */
+    thread: async (conversationId: string) => {
+      const [found] = await tx.$queryRaw<
+        Array<{
+          connectionId: string | null;
+          deviceId: string | null;
+          harness: string | null;
+          model: string | null;
+          /** The name of the device. */
+          device: string | null;
+          privateTo: string | null;
+          /** The issue that the thread is the work on, unless that is in Trash. */
+          issueNumber: number | null;
+          /** The same for a company or a deal. */
+          sales: AboutSales | null;
+          agent: { id: string; name: string; face: string; kind: "private" | "public" };
+        }>
+      >`
+        SELECT c."connection_id" AS "connectionId", c."device_id" AS "deviceId", c."harness", c."model",
+          d."name" AS "device", c."private_to" AS "privateTo", i."number" AS "issueNumber",
+          ${salesOf("c")} AS "sales",
+          json_build_object('id', a."id", 'name', a."name", 'face', a."face", 'kind', c."agent_kind") AS "agent"
+        FROM "conversation" c
+        JOIN "actor" a ON a."workspace_id" = c."workspace_id" AND a."id" = c."agent_id"
+        LEFT JOIN "device" d ON d."workspace_id" = c."workspace_id" AND d."id" = c."device_id"
+        LEFT JOIN "issue" i ON i."workspace_id" = c."workspace_id" AND i."number" = c."issue_number"
+          AND i."trashed_at" IS NULL
+        WHERE c."workspace_id" = ${workspaceId}::uuid AND c."id" = ${conversationId}::uuid`;
+      if (!found) {
+        return null;
+      }
+      const { device, privateTo, issueNumber, sales, agent } = found;
+      const shared = privateTo === null;
+      return { model: threadModel(found), device, shared, privateTo, issueNumber, sales, agent };
+    },
+
+    /** Needs `hold`, and a thread that may get another model. Returns false when this one is gone too. */
+    pickModel: async (conversationId: string, picked: ThreadModel) => {
+      const changed = await unlessModelRemoved(
+        tx.conversation.updateMany({
+          where: { workspaceId, id: conversationId },
+          data: modelColumns(picked),
+        }),
+      );
+      if (changed) {
+        await rememberChoice(conversationId);
+      }
+      return changed !== null;
+    },
+
+    /** Null when this person never chose another model than that of the agent, or it was removed. */
+    lastPicked: async (agentId: string, userId: string) => {
+      const last = await tx.conversation.findFirst({
+        where: {
+          workspaceId,
+          agentId,
+          privateTo: userId,
+          pickedAt: { not: null },
+          model: { not: null },
+        },
+        select: { connectionId: true, deviceId: true, harness: true, model: true },
+        orderBy: { pickedAt: "desc" },
+      });
+      return last && threadModel(last);
     },
   };
 }

@@ -23,7 +23,7 @@ export const snapshot = z.object({
   unavailable: z.array(z.string()),
 });
 export type Connected = z.infer<typeof connected>;
-type Agent = NonNullable<Awaited<ReturnType<WorkspaceRecords["runs"]["agentOf"]>>>;
+type Agent = NonNullable<Awaited<ReturnType<WorkspaceRecords["agents"]["agentOf"]>>>;
 
 /** Discovery is per account. A restart or a later step must never substitute another account. */
 export async function toolsAtStart(records: WorkspaceRecords, claim: Claim, agent: Agent) {

@@ -8,6 +8,11 @@ import { Problem } from "../../platform/problem.ts";
 import { hashToken } from "../../platform/token.ts";
 import { transition } from "../runs/tasks.service.ts";
 import { hashCode, newCode } from "./connect-code.rules.ts";
+import type { deviceLookups } from "./gateway.repository.ts";
+
+export type DeviceOfKey = NonNullable<
+  Awaited<ReturnType<ReturnType<typeof deviceLookups>["ofKey"]>>
+>;
 
 /** The program for computers that this installation gives out. */
 export interface RunnerFiles {

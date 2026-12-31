@@ -19,7 +19,7 @@ interface Target {
 
 /** An Only me thread that is no task, once nothing in it works, waits or can be continued. */
 async function finishedRun({ runs, tasks, threads }: Entry["records"], conversationId: string) {
-  const thread = await runs.thread(conversationId);
+  const thread = await threads.thread(conversationId);
   if (!thread || thread.shared || (await tasks.of(conversationId))) {
     throw new Problem("invalid");
   }
@@ -48,7 +48,7 @@ async function prepare(
   conversationId: string,
   agentId: string,
 ) {
-  const { agents, pages, runs, threads } = records;
+  const { agents, pages, events, actors, threads } = records;
   const { ended, newest, writer } = await finishedRun(records, conversationId);
   const [agent] = await agents.usable(agentId);
   if (!agent) {
@@ -57,7 +57,7 @@ async function prepare(
   if (agent.kind !== "public") {
     throw new Problem("invalid");
   }
-  const offered = offeredIn(await runs.events(conversationId), ended, writer);
+  const offered = offeredIn(await events.list(conversationId), ended, writer);
   const named = [...new Set(offered.flatMap(({ text }) => idsIn(text, baseUrl)))];
   // Everyone who can use the agent can read what it reads in a shared thread.
   const open = await records.actingAs({ agentId }, () => pages.readable(named));
@@ -73,7 +73,7 @@ async function prepare(
     model: pickedModel(agent),
     people: await threads.people(agentId),
     names: Object.fromEntries(
-      await runs.names(offered.flatMap(({ by, for: person }) => (person ? [by, person] : [by]))),
+      await actors.names(offered.flatMap(({ by, for: person }) => (person ? [by, person] : [by]))),
     ),
     messages: offered.map((message) => {
       const { text, removed } = withoutClosedLinks(message.text, here);
@@ -134,10 +134,10 @@ export function shareThread(
     { userId: actor.id, workspaceId, lock: "shared" },
     async (entry) => {
       const { records } = entry;
-      const { files, runs, threads } = records;
+      const { files, runs, events, threads } = records;
       await holdThread(records, conversationId);
       const request = requestOf(conversationId, input);
-      const begun = await runs.event(id, 1);
+      const begun = await events.find(id, 1);
       if (begun) {
         if (begun.kind !== "copied" || begun.content.request !== request) {
           throw new Problem("already_created");
@@ -149,7 +149,7 @@ export function shareThread(
         throw new Problem("changed_elsewhere");
       }
       const { first, others } = chosen(preview, input);
-      const isOpened = await runs.open({
+      const isOpened = await threads.open({
         id,
         privateTo: null,
         agentId,
