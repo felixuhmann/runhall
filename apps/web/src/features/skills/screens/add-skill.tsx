@@ -1,11 +1,4 @@
-import { endpoints } from "@company/shared";
-import type {
-  Audience,
-  InstallSkillsInput,
-  PreviewSkillsInput,
-  SkillSummary,
-} from "@company/shared";
-import { useMutation } from "@tanstack/react-query";
+import type { Audience, InstallSkillsInput, SkillSummary } from "@company/shared";
 import { FileUp, FolderUp, Plus, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
@@ -20,6 +13,7 @@ import { UnknownScreen } from "@/components/common/loaded-screen";
 import { Screen } from "@/components/common/screen";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useCreateSkill, usePreviewSkills } from "@/features/skills/api/mutations";
 import { AudienceField } from "@/features/skills/components/audience-field";
 import { PickFiles } from "@/features/skills/components/skill-files";
 import { SkillForm } from "@/features/skills/components/skill-form";
@@ -38,10 +32,8 @@ import {
 import type { AudienceChoice } from "@/features/skills/model/skills";
 import { explainAdded } from "@/features/skills/model/wording";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
-import { useChange } from "@/lib/api/use-change";
 import { formatNames } from "@/lib/format/names";
 import { formDraft } from "@/lib/leaving";
 
@@ -108,16 +100,8 @@ function useGivenAudience(): Audience | null {
   return kind ? { kind } : agentId ? { kind: "agent", agentId } : null;
 }
 
-function usePreview() {
-  const { workspace } = useShell();
-  return useMutation({
-    mutationFn: (input: PreviewSkillsInput) =>
-      call(endpoints.previewSkills, { workspaceId: workspace.id }, input),
-  });
-}
-
 /** What the last look found, or why it found nothing. */
-function Found({ look, isPlugin }: Kind & { look: ReturnType<typeof usePreview> }) {
+function Found({ look, isPlugin }: Kind & { look: ReturnType<typeof usePreviewSkills> }) {
   const { workspace } = useShell();
   const navigate = useNavigate();
   const given = useGivenAudience();
@@ -190,10 +174,11 @@ const Explained = ({ children }: { children: ReactNode }) => (
 );
 
 function FromGitHub({ isPlugin }: Kind) {
+  const { workspace } = useShell();
   const [params] = useSearchParams();
   const given = params.get("link");
   const [link, setLink] = useState(given ?? "");
-  const look = usePreview();
+  const look = usePreviewSkills(workspace.id);
   const { mutate } = look;
   useEffect(() => {
     if (given) {
@@ -252,7 +237,8 @@ function FromGitHub({ isPlugin }: Kind) {
 }
 
 function Upload({ isPlugin }: Kind) {
-  const look = usePreview();
+  const { workspace } = useShell();
+  const look = usePreviewSkills(workspace.id);
   const [problem, setProblem] = useState<string | null>(null);
   const pick = (chosen: Array<File>) => {
     setProblem(null);
@@ -301,17 +287,7 @@ function Write() {
   useEffect(() => {
     draft.set(isUnsaved);
   }, [draft, isUnsaved]);
-  const create = useChange(workspace.id, (audience: Audience) =>
-    call(
-      endpoints.createSkill,
-      { workspaceId: workspace.id, skillId },
-      {
-        ...values,
-        audience,
-        files: values.files.map((file) => ({ ...file, content: file.content ?? encodeText("") })),
-      },
-    ),
-  );
+  const create = useCreateSkill(workspace.id, skillId);
   return (
     <SkillForm
       values={values}
@@ -323,18 +299,25 @@ function Write() {
         if (!isChosen(audience)) {
           return;
         }
-        create.mutate(audience, {
-          onSuccess: ({ id, name }) => {
-            draft.set(false);
-            toast.success(`${name} is ready.`);
-            void navigate(skillPath(workspace.id, id));
+        const files = values.files.map((file) => ({
+          ...file,
+          content: file.content ?? encodeText(""),
+        }));
+        create.mutate(
+          { ...values, audience, files },
+          {
+            onSuccess: ({ id, name }) => {
+              draft.set(false);
+              toast.success(`${name} is ready.`);
+              void navigate(skillPath(workspace.id, id));
+            },
+            onError: (error) => {
+              if (codeOf(error) === "already_created") {
+                setSkillId(crypto.randomUUID());
+              }
+            },
           },
-          onError: (error) => {
-            if (codeOf(error) === "already_created") {
-              setSkillId(crypto.randomUUID());
-            }
-          },
-        });
+        );
       }}
       after={<AudienceField value={audience} onChange={setAudience} />}
     >
