@@ -212,7 +212,9 @@ test("many links to issues on one screen ask one question", async ({
 
   // Links that come later ask nothing of their own.
   const known = asked;
-  await textOf(page).click();
+  // A click in the middle of so many links could open one.
+  await textOf(page).focus();
+  await page.keyboard.press("ControlOrMeta+End");
   for (let count = 31; count <= 36; count += 1) {
     await paste(page, `${new URL(page.url()).origin}${workspace}/issues/${number}`);
     await expect(linkIn(page, "To do FOR-1 The checkout is late")).toHaveCount(count);

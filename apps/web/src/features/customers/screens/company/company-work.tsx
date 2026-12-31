@@ -143,7 +143,8 @@ export function CompanyWork({ company: { id } }: { company: Company }) {
       </Loaded>
       {adding === "project" ? (
         <NewProjectDialog kind="project" companyId={id} onClose={close} />
-      ) : adding === "issue" ? (
+      ) : null}
+      {adding === "issue" ? (
         <NewIssueDialog
           start={startIn(address, { me: me.user.id, today })}
           labels={labels}
