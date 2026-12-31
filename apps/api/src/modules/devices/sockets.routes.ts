@@ -6,7 +6,7 @@ import type { Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
 import { logFailure } from "../../platform/failure-log.ts";
 import { withPictures } from "../runs/pictures.service.ts";
-import { claimDevice } from "./connection.service.ts";
+import { claimDevice, releaseDevice } from "./connection.service.ts";
 import type { DeviceOfKey } from "./devices.service.ts";
 import type { SentDraft } from "./turns.schemas.ts";
 
@@ -67,13 +67,6 @@ export function deviceSockets(runtime: Runtime) {
   let looking: Promise<void> | undefined;
   let telling: Promise<void> | undefined;
   let stopped: Promise<unknown> | undefined;
-
-  const release = ({ workspaceId, userId, id }: DeviceOfKey, connection: string) =>
-    database
-      .inWorkspace({ workspaceId, userId }, ({ devices }) => devices.release(id, connection))
-      .catch((error: unknown) => {
-        logFailure("Releasing the connection of a device failed", error);
-      });
 
   /** Every way to lose a device ends here, whoever removed it and in whatever process. */
   async function look() {
@@ -232,7 +225,7 @@ export function deviceSockets(runtime: Runtime) {
       socket.on("close", () => {
         clearTimeout(patience);
         if (held.delete(connection)) {
-          void release(device, connection);
+          void releaseDevice(runtime, device, connection);
         }
       });
       socket.on("message", (data: Buffer, isBinary) => {
@@ -272,7 +265,7 @@ export function deviceSockets(runtime: Runtime) {
       }
       if (stopped || socket.readyState !== WebSocket.OPEN) {
         end(socket, RESTART);
-        await release(device, connection);
+        await releaseDevice(runtime, device, connection);
         return;
       }
       held.set(connection, {
@@ -298,7 +291,9 @@ export function deviceSockets(runtime: Runtime) {
           end(socket, RESTART);
         }
         await Promise.all([looking, telling, ...now.map(([, { reading }]) => reading)]);
-        await Promise.all(now.map(([connection, { device }]) => release(device, connection)));
+        await Promise.all(
+          now.map(([connection, { device }]) => releaseDevice(runtime, device, connection)),
+        );
       })();
       return stopped;
     },

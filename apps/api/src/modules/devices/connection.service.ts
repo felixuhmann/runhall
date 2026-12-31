@@ -1,5 +1,6 @@
 import type { Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
+import { logFailure } from "../../platform/failure-log.ts";
 import { isProblem } from "../../platform/problem.ts";
 import type { DeviceOfKey } from "./devices.service.ts";
 
@@ -23,3 +24,15 @@ export async function claimDevice(
     throw error;
   }
 }
+
+/** The device is offline from now on, unless a newer connection counts. */
+export const releaseDevice = (
+  { database }: Runtime,
+  { workspaceId, userId, id }: DeviceOfKey,
+  connection: string,
+) =>
+  database
+    .inWorkspace({ workspaceId, userId }, ({ devices }) => devices.release(id, connection))
+    .catch((error: unknown) => {
+      logFailure("Releasing the connection of a device failed", error);
+    });
