@@ -12,16 +12,9 @@ import type { Entry } from "../../database/gate.ts";
 import { Problem } from "../../platform/problem.ts";
 import { agentServers } from "../connections/access.service.ts";
 import { pickedModel } from "../models/picked-model.rules.ts";
+import { distinct, rolesOf, sameRoles } from "./agents.rules.ts";
 import type { Records, AgentRow, Target } from "./agents.service.ts";
-import {
-  checkRoles,
-  sameRoles,
-  rolesOf,
-  distinct,
-  toAgent,
-  editable,
-  existing,
-} from "./agents.service.ts";
+import { checkRoles, toAgent, editable, existing } from "./agents.service.ts";
 import { isSameWork, saveVersion, sameTools } from "./versions.service.ts";
 
 /**

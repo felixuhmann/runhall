@@ -5,8 +5,9 @@ import { enter } from "../../database/gate.ts";
 import { Problem } from "../../platform/problem.ts";
 import { pickedModel } from "../models/picked-model.rules.ts";
 import type { Told } from "./agents.repository.ts";
+import { sameIds } from "./agents.rules.ts";
 import type { VersionRow, Records, AgentRow, Target } from "./agents.service.ts";
-import { sameIds, existing, toVersion, editable, toAgent } from "./agents.service.ts";
+import { existing, toVersion, editable, toAgent } from "./agents.service.ts";
 
 export const isSameWork = (
   row: VersionRow,
