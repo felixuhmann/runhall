@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Audience, PickedModel, PreviewSkillsInput } from "@company/shared";
 import { zipSync } from "fflate";
 import type { Zippable } from "fflate";
@@ -42,7 +42,7 @@ export async function addSkill(
   } = {},
 ) {
   const target = { workspaceId, skillId: randomUUID() };
-  await author.ask(endpoints.createSkill, target, {
+  await author.ask(api.skills.create, target, {
     ...written(name),
     audience: { kind: "team" },
     ...change,
@@ -62,7 +62,7 @@ export async function installFrom(
   from: PreviewSkillsInput,
   { audience = { kind: "team" }, only }: { audience?: Audience; only?: Array<string> } = {},
 ) {
-  const shown = await person.ask(endpoints.previewSkills, { workspaceId }, from);
+  const shown = await person.ask(api.skills.preview, { workspaceId }, from);
   const source = from.kind === "upload" ? from : shown.gitHub && { ...from, ...shown.gitHub };
   if (!source) {
     throw new Error("The preview names no commit");
@@ -73,7 +73,7 @@ export async function installFrom(
   const isServerHere = (it: { audience: Audience }) =>
     audience.kind === "mine" ? it.audience.kind === "team" : isHere(it);
   return person.ask(
-    endpoints.installSkills,
+    api.skills.install,
     { workspaceId },
     {
       from: source,
@@ -156,7 +156,7 @@ export const pluginFiles = (
 });
 
 export const listed = async (reader: Person, workspaceId: string) =>
-  (await reader.ask(endpoints.skills, { workspaceId }, null))
+  (await reader.ask(api.skills.list, { workspaceId }, null))
     .filter(({ isArchived }) => !isArchived)
     .map(({ name }) => name);
 
@@ -190,8 +190,8 @@ export const edit = async (
   target: { workspaceId: string; skillId: string },
   body: string,
 ) => {
-  const { newest } = await editor.ask(endpoints.skill, target, null);
-  return editor.ask(endpoints.saveSkill, target, {
+  const { newest } = await editor.ask(api.skills.read, target, null);
+  return editor.ask(api.skills.save, target, {
     name: newest.name,
     description: newest.description,
     body,

@@ -271,7 +271,7 @@ describe("the computer of an agent", () => {
     const { workspaceId, ask } = await agent();
     const name = "count-lines";
     await mira.ask(
-      endpoints.createSkill,
+      api.skills.create,
       { workspaceId, skillId: randomUUID() },
       {
         name,

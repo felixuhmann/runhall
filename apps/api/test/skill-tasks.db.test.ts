@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { PickedModel } from "@company/shared";
 import { beforeAll, expect, it, vi } from "vite-plus/test";
 import { holdDeliveries, read, releaseDeliveries, untilRun, work } from "./harness.ts";
@@ -121,7 +121,7 @@ it("a run that reports wake has the skills its request started with, in the same
     target = await ask(agentId, question, [team.skillId]);
     await untilRun(jay, target, "complete");
     await edit(mira, on, "Second method");
-    await mira.ask(endpoints.archiveSkill, team, null);
+    await mira.ask(api.skills.archive, team, null);
     // What someone writes next is a request of its own, and it ends before the reports arrive.
     const next = `Next ${tag}. ${script("Calls", load(listed))}`;
     await jay.ask(endpoints.say, target, { id: randomUUID(), text: next, files: [], skills: [] });

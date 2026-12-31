@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import { callApi, heading, loseReloads, pickModel, test, workspaceIn } from "./person.ts";
 
 async function addAgent(page: Page, workspace: string, kind: "private" | "public") {
@@ -64,10 +64,10 @@ test("corrects an agent, sees what it learned, looks at it and takes it back", a
   const costs = learned.filter({ hasText: "Costs too" });
   await expect(costs).toBeVisible();
   const workspaceId = workspaceIn(workspace);
-  const [skill] = await callApi(page, endpoints.skills, { workspaceId }, null);
+  const [skill] = await callApi(page, api.skills.list, { workspaceId }, null);
   await callApi(
     page,
-    endpoints.saveSkill,
+    api.skills.save,
     { workspaceId, skillId: skill?.id ?? "" },
     {
       name: "weekly-report",

@@ -271,7 +271,7 @@ test("someone who uses a public agent sees whom to ask for a missing server acco
   );
   await callApi(
     mira,
-    endpoints.installSkills,
+    api.skills.install,
     { workspaceId },
     {
       from: {

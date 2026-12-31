@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { AccountAction, serverInput, toolSignInInput } from "@company/shared";
 import type { z } from "zod";
 import { call } from "@/lib/api/call";
@@ -34,4 +34,6 @@ export const useChangeAccount = (
 
 /** `parts` are the IDs of what someone saw that goes with it. */
 export const useRemovePlugin = (workspaceId: string, pluginId: string, parts: Array<string>) =>
-  useChange(workspaceId, () => call(endpoints.removePlugin, { workspaceId, pluginId }, { parts }));
+  useChange(workspaceId, () =>
+    call(api.plugins.remove, { param: { workspaceId, pluginId }, json: { parts } }),
+  );

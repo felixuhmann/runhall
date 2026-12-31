@@ -53,7 +53,7 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
   const skills = workspace + "/connections/skills";
   const { id: skillId } = await callApi(
     page,
-    endpoints.createSkill,
+    api.skills.create,
     { workspaceId: workspaceIn(workspace), skillId: crypto.randomUUID() },
     {
       name: "w".repeat(64),

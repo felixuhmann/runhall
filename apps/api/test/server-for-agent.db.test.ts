@@ -328,12 +328,12 @@ it("is never taken over by a plugin for every agent", async () => {
       mcpServers: { Mail: { type: "streamable-http", url: address } },
     }),
   });
-  const preview = await mira.ask(endpoints.previewSkills, { workspaceId }, from);
+  const preview = await mira.ask(api.skills.preview, { workspaceId }, from);
   expect(preview.servers).toMatchObject([
     { name: "Mail", installed: [{ audience: { kind: "agent", agentId: payroll } }] },
   ]);
   await mira.ask(
-    endpoints.installSkills,
+    api.skills.install,
     { workspaceId },
     { from, audience: { kind: "team" }, skills: [], servers: [{ name: "Mail", base: null }] },
   );

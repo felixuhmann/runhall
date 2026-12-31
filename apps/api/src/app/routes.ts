@@ -73,30 +73,6 @@ import {
 } from "../modules/routines/routines.service.ts";
 import { allowInRoutine, askAgain, decide } from "../modules/runs/decide.service.ts";
 import { readRequestContent } from "../modules/runs/requests.service.ts";
-import { copySkill, createSkill, saveSkill } from "../modules/skills/change.service.ts";
-import { installSkills, previewSkills } from "../modules/skills/install.service.ts";
-import { listPlugins, removePlugin } from "../modules/skills/plugins.service.ts";
-import {
-  archiveSkill,
-  listAllSkills,
-  makeTeamSkill,
-  readSkill,
-  setSkillForAll,
-  switchSkillOf,
-  unarchiveSkill,
-} from "../modules/skills/skills.service.ts";
-import {
-  applySkillUpdate,
-  checkSkill,
-  readSkillUpdate,
-} from "../modules/skills/updates.service.ts";
-import {
-  listSkillVersions,
-  readSkillFile,
-  readSkillVersion,
-  restoreSkill,
-  zipSkill,
-} from "../modules/skills/versions.service.ts";
 import {
   ask,
   continueOnCompany,
@@ -253,12 +229,6 @@ export function registerRoutes(
     addServer(runtime, actor.id, params, input),
   );
   signedIn(endpoints.removeServer, (actor, { params }) => removeServer(runtime, actor.id, params));
-  signedIn(endpoints.plugins, (actor, { params }) =>
-    listPlugins(runtime, actor, params.workspaceId),
-  );
-  signedIn(endpoints.removePlugin, (actor, { input, params }) =>
-    removePlugin(runtime, actor, params, input),
-  );
   signedIn(endpoints.changeAccount, (actor, { params, input, signal }) =>
     changeAccount(runtime, actor.id, params, input, signal),
   );
@@ -372,59 +342,6 @@ export function registerRoutes(
   open(endpoints.health, healthOf(runtime.database));
   signedIn(endpoints.setLearns, (actor, { input, params }) =>
     setLearns(runtime, actor, params, input.learns),
-  );
-
-  signedIn(endpoints.skills, (actor, { params }) =>
-    listAllSkills(runtime, actor, params.workspaceId),
-  );
-  signedIn(endpoints.createSkill, (actor, { input, params }) =>
-    createSkill(runtime, actor, params, input),
-  );
-  signedIn(endpoints.skill, (actor, { params }) => readSkill(runtime, actor, params));
-  signedIn(endpoints.saveSkill, (actor, { input, params }) =>
-    saveSkill(runtime, actor, params, input),
-  );
-  signedIn(endpoints.archiveSkill, (actor, { params }) => archiveSkill(runtime, actor, params));
-  signedIn(endpoints.unarchiveSkill, (actor, { params }) => unarchiveSkill(runtime, actor, params));
-  signedIn(endpoints.skillVersions, (actor, { params }) =>
-    listSkillVersions(runtime, actor, params),
-  );
-  signedIn(endpoints.skillVersion, (actor, { params }) =>
-    readSkillVersion(runtime, actor, params, Number(params.number)),
-  );
-  signedIn(endpoints.skillFile, (actor, { input, params }) =>
-    readSkillFile(runtime, actor, params, Number(params.number), input.path),
-  );
-  signedIn(endpoints.skillZip, (actor, { params }) =>
-    zipSkill(runtime, actor, params, Number(params.number)),
-  );
-  signedIn(endpoints.restoreSkill, (actor, { input, params }) =>
-    restoreSkill(runtime, actor, params, Number(params.number), input.base),
-  );
-  signedIn(endpoints.copySkill, (actor, { input, params }) =>
-    copySkill(runtime, actor, params, input),
-  );
-  signedIn(endpoints.makeTeamSkill, (actor, { params }) => makeTeamSkill(runtime, actor, params));
-  signedIn(endpoints.setSkillForAll, (actor, { input, params }) =>
-    setSkillForAll(runtime, actor, params, input.forAll),
-  );
-  signedIn(endpoints.switchSkill, (actor, { input, params }) =>
-    switchSkillOf(runtime, actor, params, input.isOn),
-  );
-  signedIn(endpoints.checkSkill, (actor, { input, params }) =>
-    checkSkill(runtime, actor, params, input.isAsked),
-  );
-  signedIn(endpoints.skillUpdate, (actor, { input, params }) =>
-    readSkillUpdate(runtime, actor, params, input),
-  );
-  signedIn(endpoints.applySkillUpdate, (actor, { input, params }) =>
-    applySkillUpdate(runtime, actor, params, input),
-  );
-  signedIn(endpoints.previewSkills, (actor, { input, params }) =>
-    previewSkills(runtime, actor, params.workspaceId, input),
-  );
-  signedIn(endpoints.installSkills, (actor, { input, params }) =>
-    installSkills(runtime, actor, params.workspaceId, input),
   );
 
   signedIn(endpoints.conversations, (actor, { input, params }) =>

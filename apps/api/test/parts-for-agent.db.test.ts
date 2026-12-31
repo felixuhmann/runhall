@@ -105,9 +105,9 @@ async function tell(
   return { events, list: listOf(tag)[0] ?? "", sent: JSON.stringify(requestsOf(tag)) };
 }
 
-const all = (by: Person) => by.ask(endpoints.skills, { workspaceId }, null);
+const all = (by: Person) => by.ask(api.skills.list, { workspaceId }, null);
 const idsOf = async (by: Person) => (await all(by)).map(({ id }) => id);
-const plugins = (by: Person) => by.ask(endpoints.plugins, { workspaceId }, null);
+const plugins = (by: Person) => by.ask(api.plugins.list, { workspaceId }, null);
 const pluginOf = async (by: Person, agentId: string | null) => {
   const found = (await plugins(by)).find((it) => (it.owner?.id ?? null) === agentId);
   if (!found) {
@@ -117,7 +117,7 @@ const pluginOf = async (by: Person, agentId: string | null) => {
 };
 const remove = (by: Person, { id, skills, servers }: Plugin) =>
   by.call(
-    endpoints.removePlugin,
+    api.plugins.remove,
     { workspaceId, pluginId: id },
     {
       parts: [...skills.filter(({ isArchived }) => !isArchived), ...servers].map((part) => part.id),
@@ -173,9 +173,9 @@ it("is loaded and found by its agent, and by no other agent of the same person",
   };
   const thread = { workspaceId, conversationId: randomUUID() };
   expect(await outcome(sam.call(endpoints.ask, thread, started))).toEqual(gone);
-  const switched = sam.call(endpoints.switchSkill, { ...target, agentId: cleo }, { isOn: true });
+  const switched = sam.call(api.skills.setForAgent, { ...target, agentId: cleo }, { isOn: true });
   expect(await outcome(switched)).toEqual(gone);
-  expect(await outcome(sam.call(endpoints.setSkillForAll, target, { forAll: true }))).toEqual(
+  expect(await outcome(sam.call(api.skills.setForAll, target, { forAll: true }))).toEqual(
     problem(400, "invalid"),
   );
 
@@ -239,9 +239,9 @@ it("shares its name with skills of the team, of a person and of another agent", 
   const again = { ...written(name), files: [], audience: only(payroll) };
   const target = { workspaceId, skillId: randomUUID() };
   const exists = problem(409, "skill_exists");
-  expect(await outcome(sam.call(endpoints.createSkill, target, again))).toEqual(exists);
+  expect(await outcome(sam.call(api.skills.create, target, again))).toEqual(exists);
   const copy = { id: randomUUID(), version: 1, name, audience: only(desk) };
-  expect(await outcome(sam.call(endpoints.copySkill, twin, copy))).toEqual(exists);
+  expect(await outcome(sam.call(api.skills.copy, twin, copy))).toEqual(exists);
 });
 
 it("is changed by whoever can edit its agent, and only read by whoever uses it", async () => {
@@ -253,23 +253,23 @@ it("is changed by whoever can edit its agent, and only read by whoever uses it",
   await installFrom(sam, workspaceId, from, { audience: only(desk) });
   const plugin = await pluginOf(jay, desk);
 
-  await expect(jay.ask(endpoints.skill, target, null)).resolves.toMatchObject({
+  await expect(jay.ask(api.skills.read, target, null)).resolves.toMatchObject({
     canEdit: false,
     owner: { id: desk },
     maker: null,
   });
-  await expect(sam.ask(endpoints.skill, target, null)).resolves.toMatchObject({ canEdit: true });
+  await expect(sam.ask(api.skills.read, target, null)).resolves.toMatchObject({ canEdit: true });
   const before = await stored(workspaceId);
   const input = { ...written(name), body: "By Jay" };
   const spare = upload(pluginFiles("spare", { [unique()]: "Go" }, ["Letters"]));
   const attempts = [
     () => edit(jay, target, "By Jay"),
-    () => jay.ask(endpoints.restoreSkill, { ...target, number: "1" }, { base: 2 }),
-    () => jay.ask(endpoints.archiveSkill, target, null),
-    () => jay.ask(endpoints.makeTeamSkill, target, null),
+    () => jay.ask(api.skills.restore, { ...target, number: "1" }, { base: 2 }),
+    () => jay.ask(api.skills.archive, target, null),
+    () => jay.ask(api.skills.shareWithTeam, target, null),
     () => addSkill(jay, workspaceId, unique(), { audience: only(desk) }),
     () =>
-      jay.ask(endpoints.copySkill, target, {
+      jay.ask(api.skills.copy, target, {
         id: randomUUID(),
         version: 1,
         name: unique(),
@@ -278,23 +278,23 @@ it("is changed by whoever can edit its agent, and only read by whoever uses it",
     () => installFrom(jay, workspaceId, spare, { audience: only(desk) }),
     () => installFrom(jay, workspaceId, spare, { audience: only(desk), only: ["Letters"] }),
     () => installFrom(jay, workspaceId, from, { audience: only(desk) }),
-    () => jay.ask(endpoints.createSkill, target, { ...input, files: [], audience: only(desk) }),
+    () => jay.ask(api.skills.create, target, { ...input, files: [], audience: only(desk) }),
   ];
   for (const attempt of attempts) {
     await expect(attempt()).rejects.toThrow(/forbidden|already_created/u);
   }
   expect(await outcome(remove(jay, plugin))).toEqual(forbidden);
   expect(await stored(workspaceId)).toEqual(before);
-  await sam.ask(endpoints.archiveSkill, target, null);
+  await sam.ask(api.skills.archive, target, null);
   const archived = await stored(workspaceId);
-  expect(await outcome(jay.call(endpoints.unarchiveSkill, target, null))).toEqual(forbidden);
+  expect(await outcome(jay.call(api.skills.unarchive, target, null))).toEqual(forbidden);
   expect(await stored(workspaceId)).toEqual(archived);
 
   // Someone who does not see a private agent learns nothing about what it has.
   const payroll = await make(sam, "Payroll");
   const hidden = await addSkill(sam, workspaceId, unique(), { audience: only(payroll) });
   expect(await idsOf(jay)).not.toContain(hidden.skillId);
-  expect((await jay.call(endpoints.skill, hidden, null)).status).toBe(404);
+  expect((await jay.call(api.skills.read, hidden, null)).status).toBe(404);
   await expect(addSkill(jay, workspaceId, unique(), { audience: only(payroll) })).rejects.toThrow(
     "forbidden",
   );
@@ -372,7 +372,7 @@ it("stands for every agent and for two agents at once, and changes for one only"
   await signIn(sam, ofPayroll ?? "", me, "sam-key");
   await signIn(sam, ofDesk ?? "", { kind: "agent", agentId: desk }, "desk-key");
 
-  const shown = await sam.ask(endpoints.previewSkills, { workspaceId }, version("Second"));
+  const shown = await sam.ask(api.skills.preview, { workspaceId }, version("Second"));
   const audiences = [team, only(payroll), only(desk)];
   for (const found of [
     shown.plugin?.installed,
@@ -453,12 +453,12 @@ it("of a public agent is changed by its users only if the agent learned it", asy
     shared: true,
   });
   expect(sent).toContain("only people who can edit you change it");
-  expect((await sam.ask(endpoints.skill, target, null)).version).toBe(1);
+  expect((await sam.ask(api.skills.read, target, null)).version).toBe(1);
 
   await tell(jay, desk, doing(creating(learned, "Sort the letters.")), { shared: true });
   const [row] = await skillsNamed(workspaceId, learned);
   const own = { workspaceId, skillId: row?.id ?? "" };
-  await expect(jay.ask(endpoints.skill, own, null)).resolves.toMatchObject({
+  await expect(jay.ask(api.skills.read, own, null)).resolves.toMatchObject({
     canEdit: true,
     maker: desk,
   });
@@ -511,7 +511,7 @@ it("becomes a team skill for good, and stays on for its agent", async () => {
   });
   const { skills } = await pluginOf(sam, payroll);
   const target = { workspaceId, skillId: skills[0]?.id ?? "" };
-  await expect(sam.ask(endpoints.makeTeamSkill, target, null)).resolves.toMatchObject({
+  await expect(sam.ask(api.skills.shareWithTeam, target, null)).resolves.toMatchObject({
     owner: null,
     isMine: false,
     plugin: null,

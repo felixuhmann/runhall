@@ -258,7 +258,7 @@ async function fill(mira: Page, ana: Page, workspace: string) {
   const skillId = randomUUID();
   await callApi(
     mira,
-    endpoints.createSkill,
+    api.skills.create,
     { ...at, skillId },
     {
       name: "write-an-offer",

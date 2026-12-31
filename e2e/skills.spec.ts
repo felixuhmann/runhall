@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { devices, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import {
   addAgent,
   callApi,
@@ -43,7 +43,7 @@ async function addSkill(
 ) {
   const target = { workspaceId: workspaceIn(workspace), skillId: randomUUID() };
   const input = { name, description: `Writes the ${name}`, body, audience: { kind }, files };
-  await callApi(page, endpoints.createSkill, target, input);
+  await callApi(page, api.skills.create, target, input);
   return { target, path: `${workspace}/connections/skills/${target.skillId}` };
 }
 
@@ -141,7 +141,7 @@ test("downloads a zip and uploads it, and archives a skill and brings it back", 
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download" }).click();
   const zip = await (await download).path();
-  await callApi(page, endpoints.archiveSkill, first.target, null);
+  await callApi(page, api.skills.archive, first.target, null);
 
   await page.goto(workspace + "/connections/skills/new/upload");
   await page.getByLabel("Choose a file").setInputFiles({
@@ -215,7 +215,7 @@ test("keeps the update on screen when another look finds a later one", async ({
   await push(page, repository, repositoryWith("Third"));
   const skillId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
   const target = { workspaceId: workspaceIn(workspace), skillId };
-  await callApi(page, endpoints.checkSkill, target, { isAsked: true });
+  await callApi(page, api.skills.check, target, { isAsked: true });
   await page.getByRole("button", { name: "See what changes" }).click();
   const changes = page.getByRole("dialog");
   await expect(changes.getByText("to " + second.slice(0, 7))).toBeVisible();
@@ -244,7 +244,7 @@ test("asks before archiving drops what someone writes, and keeps it when a teamm
   await mira.getByRole("button", { name: "Archive skill" }).click();
   await mira.getByRole("button", { name: "Keep editing" }).click();
 
-  await callApi(ana, endpoints.archiveSkill, target, null);
+  await callApi(ana, api.skills.archive, target, null);
   await mira.getByRole("button", { name: "Save changes" }).click();
   await expect(mira.getByText("Nobody can use this skill while it is archived.")).toBeVisible();
   await expect(mira.getByRole("textbox", { name: "Instructions" })).toHaveValue("My draft");
@@ -323,7 +323,7 @@ test("keeps what a teammate saved while the answer to an earlier save was on its
   await mira.getByRole("button", { name: "Save changes" }).click();
   await arrived;
   const text = { name: "notes", description: "Writes the notes", body: "By Ana" };
-  await callApi(ana, endpoints.saveSkill, target, { ...text, base: 2, reason: "", files: [] });
+  await callApi(ana, api.skills.save, target, { ...text, base: 2, reason: "", files: [] });
   release();
   await expect(mira.getByText("Saved as version 2.")).toBeVisible();
   await expect(mira.getByLabel("Instructions", { exact: true })).toHaveValue("By Ana");
@@ -343,7 +343,7 @@ test("copies what was on screen", async ({ team: { mira, ana, workspace } }) => 
   const { target, path } = await addSkill(ana, workspace, "notes", "First");
   await mira.goto(path);
   await mira.getByRole("button", { name: "Make a copy" }).click();
-  await callApi(ana, endpoints.saveSkill, target, {
+  await callApi(ana, api.skills.save, target, {
     name: "notes",
     description: "Writes the notes",
     body: "By Ana",
@@ -367,7 +367,7 @@ test("keeps what two people write, and a Mine skill to its owner", async ({
 
   await mira.goto(shared.path);
   await mira.getByLabel("Instructions").fill("By Mira");
-  await callApi(ana, endpoints.saveSkill, shared.target, {
+  await callApi(ana, api.skills.save, shared.target, {
     name: "notes",
     description: "Writes the notes",
     body: "By Ana",
@@ -548,6 +548,6 @@ test("a public copy of an agent keeps the team skills and leaves out Mine", asyn
   await expect(form.getByText("my-notes")).toHaveCount(0);
   await form.getByRole("button", { name: "Create agent" }).click();
   await expect(page.getByText("A public copy of Helper is ready.")).toBeVisible();
-  const { agents: after } = await callApi(page, endpoints.skill, team.target, null);
+  const { agents: after } = await callApi(page, api.skills.read, team.target, null);
   expect(after).toHaveLength(2);
 });

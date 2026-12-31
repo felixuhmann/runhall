@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { InstallSkillsInput, PreviewSkillsInput } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { gitHub, modelServer, later, outcome, problem, stored } from "./harness.ts";
@@ -21,10 +21,9 @@ const linkTo = (repository: string) => ({
   link: "https://github.com/" + repository,
 });
 
-const preview = (input: PreviewSkillsInput) =>
-  jay.ask(endpoints.previewSkills, { workspaceId }, input);
+const preview = (input: PreviewSkillsInput) => jay.ask(api.skills.preview, { workspaceId }, input);
 const refused = async (input: PreviewSkillsInput) => {
-  const [status, body] = await outcome(jay.call(endpoints.previewSkills, { workspaceId }, input));
+  const [status, body] = await outcome(jay.call(api.skills.preview, { workspaceId }, input));
   expect(status).toBe(422);
   return body;
 };
@@ -42,14 +41,13 @@ async function installFrom(repository: string, path: string) {
     throw new Error("The preview names no commit");
   }
   const input = install({ kind: "github", ...shown }, [path]);
-  await jay.ask(endpoints.installSkills, { workspaceId }, input);
+  await jay.ask(api.skills.install, { workspaceId }, input);
   return { workspaceId, skillId: input.skills[0]?.id ?? "" };
 }
 type Target = Awaited<ReturnType<typeof installFrom>>;
 
-const read = (target: Target) => jay.ask(endpoints.skill, target, null);
-const check = (target: Target, isAsked = true) =>
-  jay.ask(endpoints.checkSkill, target, { isAsked });
+const read = (target: Target) => jay.ask(api.skills.read, target, null);
+const check = (target: Target, isAsked = true) => jay.ask(api.skills.check, target, { isAsked });
 
 const folder = (name: string, body = "Go") => ({
   [`${name}/SKILL.md`]: `---\nname: ${name}\ndescription: Writes it\nlicense: MIT\n---\n${body}`,
@@ -91,7 +89,7 @@ describe("installing from GitHub", () => {
 
     gitHub.push(repository, folder(name, "Moved"));
     const input = install({ kind: "github", commit: shown, source: found.gitHub!.source }, [name]);
-    const [made] = await jay.ask(endpoints.installSkills, { workspaceId }, input);
+    const [made] = await jay.ask(api.skills.install, { workspaceId }, input);
     expect(made).toMatchObject({
       name,
       version: 1,
@@ -101,14 +99,10 @@ describe("installing from GitHub", () => {
     await expect(read(target)).resolves.toMatchObject({
       newest: { body: "Go", commit: shown, details: [{ name: "license", value: "MIT" }] },
     });
-    await expect(jay.ask(endpoints.installSkills, { workspaceId }, input)).resolves.toEqual([made]);
+    await expect(jay.ask(api.skills.install, { workspaceId }, input)).resolves.toEqual([made]);
     await expect(
       outcome(
-        jay.call(
-          endpoints.installSkills,
-          { workspaceId },
-          { ...input, audience: { kind: "mine" } },
-        ),
+        jay.call(api.skills.install, { workspaceId }, { ...input, audience: { kind: "mine" } }),
       ),
     ).resolves.toEqual(problem(409, "already_created"));
     expect(gitHub.requests.filter((path) => path.startsWith(repository))).toEqual([
@@ -125,11 +119,11 @@ describe("installing from GitHub", () => {
     gitHub.push("acme/" + good, { ...folder(good), ...folder(taken) });
     const { gitHub: shown } = await preview(linkTo("acme/" + good));
     const input = install({ kind: "github", ...shown! }, [good, taken]);
-    await expect(
-      outcome(jay.call(endpoints.installSkills, { workspaceId }, input)),
-    ).resolves.toEqual(problem(409, "skill_exists"));
+    await expect(outcome(jay.call(api.skills.install, { workspaceId }, input))).resolves.toEqual(
+      problem(409, "skill_exists"),
+    );
     const twins = install({ kind: "github", ...shown! }, [good, "missing"]);
-    const [status] = await outcome(jay.call(endpoints.installSkills, { workspaceId }, twins));
+    const [status] = await outcome(jay.call(api.skills.install, { workspaceId }, twins));
     expect(status).toBe(422);
     expect(await listed(jay, workspaceId)).not.toContain(good);
   });
@@ -176,7 +170,7 @@ it("previews an unresolved plugin host and checks it only when selected", async 
   expect((await preview(from)).servers).toEqual([{ name, address, installed: [] }]);
   await expect(
     mira.ask(
-      endpoints.installSkills,
+      api.skills.install,
       { workspaceId },
       { ...install(from, []), servers: [{ name, base: null }] },
     ),
@@ -195,7 +189,7 @@ it("updates a release zip when its top folder changes", async () => {
     );
   const first = release("1.0");
   const path = (await preview(first)).skills[0]!.path;
-  const [made] = await jay.ask(endpoints.installSkills, { workspaceId }, install(first, [path]));
+  const [made] = await jay.ask(api.skills.install, { workspaceId }, install(first, [path]));
   const id = made!.id;
   const next = release("1.1");
   expect((await preview(next)).skills[0]).toMatchObject({
@@ -203,7 +197,7 @@ it("updates a release zip when its top folder changes", async () => {
     installed: [{ id, state: "changed" }],
   });
   await jay.ask(
-    endpoints.installSkills,
+    api.skills.install,
     { workspaceId },
     { ...install(next, []), skills: [{ id, path, base: 1 }] },
   );
@@ -217,10 +211,10 @@ it("keeps a personal edit when the uploaded plugin has not changed", async () =>
   const name = unique();
   const from = upload(pluginFiles(name, modelServer.origin + "/mail"));
   const path = "skills/" + name;
-  const [made] = await jay.ask(endpoints.installSkills, { workspaceId }, install(from, [path]));
+  const [made] = await jay.ask(api.skills.install, { workspaceId }, install(from, [path]));
   const id = made!.id;
   const target = { workspaceId, skillId: id };
-  await jay.ask(endpoints.saveSkill, target, {
+  await jay.ask(api.skills.save, target, {
     name,
     description: "Revised",
     body: "My edit",
@@ -230,7 +224,7 @@ it("keeps a personal edit when the uploaded plugin has not changed", async () =>
   });
   expect((await preview(from)).skills[0]?.installed).toMatchObject([{ id, state: "same" }]);
   await jay.ask(
-    endpoints.installSkills,
+    api.skills.install,
     { workspaceId },
     { ...install(from, []), skills: [{ id, path, base: 2 }] },
   );
@@ -242,23 +236,23 @@ it("restores an archived plugin skill and applies an uploaded change once", asyn
   const path = "skills/" + name;
   const version = (text: string) => upload(pluginFiles(name, modelServer.origin + "/mail", text));
   const first = version("First");
-  const [saved] = await jay.ask(endpoints.installSkills, { workspaceId }, install(first, [path]));
+  const [saved] = await jay.ask(api.skills.install, { workspaceId }, install(first, [path]));
   const id = saved!.id;
-  await jay.ask(endpoints.archiveSkill, { workspaceId, skillId: id }, null);
+  await jay.ask(api.skills.archive, { workspaceId, skillId: id }, null);
   expect((await preview(first)).skills[0]?.installed).toMatchObject([
     { id, archived: true, state: "same" },
   ]);
-  expect(
-    await jay.ask(endpoints.installSkills, { workspaceId }, install(first, [path])),
-  ).toMatchObject([{ id, isArchived: false, version: 1 }]);
+  expect(await jay.ask(api.skills.install, { workspaceId }, install(first, [path]))).toMatchObject([
+    { id, isArchived: false, version: 1 },
+  ]);
   const next = { ...install(version("Next"), []), skills: [{ id, path, base: 1 }] };
   for (let attempt = 0; attempt < 2; attempt++) {
-    expect(await jay.ask(endpoints.installSkills, { workspaceId }, next)).toMatchObject([
+    expect(await jay.ask(api.skills.install, { workspaceId }, next)).toMatchObject([
       { id, version: 2 },
     ]);
   }
   await expect(
-    jay.ask(endpoints.installSkills, { workspaceId }, { ...next, from: first }),
+    jay.ask(api.skills.install, { workspaceId }, { ...next, from: first }),
   ).rejects.toThrow("changed_elsewhere");
 });
 
@@ -283,8 +277,7 @@ it("updates one plugin across commits, keeps skills pinned and drops accounts at
       },
     };
   };
-  const save = (input: InstallSkillsInput) =>
-    mira.ask(endpoints.installSkills, { workspaceId }, input);
+  const save = (input: InstallSkillsInput) => mira.ask(api.skills.install, { workspaceId }, input);
   const initial = await read();
   const second = await read();
   const [[made], [again]] = await Promise.all([save(initial.input), save(second.input)]);
@@ -320,7 +313,7 @@ it("updates one plugin across commits, keeps skills pinned and drops accounts at
   expect(await servers()).toMatchObject([{ id: serverId, address: next, accounts: [] }]);
   expect((await read()).previous?.address).toBe(next);
   await expect(save(same.input)).rejects.toThrow("changed_elsewhere");
-  await jay.ask(endpoints.applySkillUpdate, { workspaceId, skillId: id }, { base: 1, commit });
+  await jay.ask(api.skills.applyUpdate, { workspaceId, skillId: id }, { base: 1, commit });
   expect((await read()).known).toMatchObject({ id, state: "same", version: 2 });
 });
 
@@ -339,7 +332,7 @@ it("requires confirmation to adopt a manually added server", async () => {
     { id: serverId, address, audience: { kind: "team" }, state: "manual" },
   ]);
   const save = (base: { id: string; address: string } | null) =>
-    mira.ask(endpoints.installSkills, { workspaceId }, { ...input, servers: [{ name, base }] });
+    mira.ask(api.skills.install, { workspaceId }, { ...input, servers: [{ name, base }] });
   await expect(save(null)).rejects.toThrow("changed_elsewhere");
   await save({ id: serverId, address });
   expect((await preview(from)).servers[0]?.installed).toMatchObject([
@@ -388,23 +381,21 @@ it("previews servers with skills, validates the choices and installs once or not
   expect(await servers()).toEqual([]);
   const from = { kind: "github" as const, ...shown.gitHub! };
   const input = { ...install(from, [path]), servers: [{ name: "Mail", base: null }] };
-  await expect(jay.ask(endpoints.installSkills, { workspaceId }, input)).rejects.toThrow(
-    "forbidden",
-  );
+  await expect(jay.ask(api.skills.install, { workspaceId }, input)).rejects.toThrow("forbidden");
   await expect(
     mira.ask(
-      endpoints.installSkills,
+      api.skills.install,
       { workspaceId },
       { ...input, servers: [{ name: "Secret", base: null }] },
     ),
   ).rejects.toThrow("skill_refused");
   expect(await listed(mira, workspaceId)).not.toContain(name);
   gitHub.push(repo, { "README.md": "changed" });
-  const made = await mira.ask(endpoints.installSkills, { workspaceId }, input);
+  const made = await mira.ask(api.skills.install, { workspaceId }, input);
   expect(made).toMatchObject([{ name }]);
   expect(
     await mira.ask(
-      endpoints.installSkills,
+      api.skills.install,
       { workspaceId },
       { ...install(from, [path]), servers: [{ name: "Mail", base: null }] },
     ),
@@ -433,7 +424,7 @@ it("previews servers with skills, validates the choices and installs once or not
   const broken = upload({ ...plugin, [path + "/SKILL.md"]: markdown(name, "Different") });
   await expect(
     mira.ask(
-      endpoints.installSkills,
+      api.skills.install,
       { workspaceId },
       { ...install(broken, [path]), servers: [{ name: "Other", base: null }] },
     ),
@@ -442,7 +433,7 @@ it("previews servers with skills, validates the choices and installs once or not
   const only = zipOf(plugin);
   expect((await preview(only)).skills).toEqual([]);
   await mira.ask(
-    endpoints.installSkills,
+    api.skills.install,
     { workspaceId },
     { ...install(only, []), servers: [{ name: "Other", base: null }] },
   );
@@ -471,7 +462,7 @@ describe("installing an upload", () => {
         ...install(from, [item?.path ?? "?"]),
         audience: { kind: "mine" as const },
       };
-      const [made] = await jay.ask(endpoints.installSkills, { workspaceId }, input);
+      const [made] = await jay.ask(api.skills.install, { workspaceId }, input);
       expect(made).toMatchObject({ name, isMine: true, source: { kind: "uploaded" } });
       expect(await listed(mira, workspaceId)).not.toContain(name);
     }
@@ -489,7 +480,7 @@ describe("installing an upload", () => {
       [name, true],
     ]);
     const broken = install(from, [name, "broken"]);
-    const [status] = await outcome(jay.call(endpoints.installSkills, { workspaceId }, broken));
+    const [status] = await outcome(jay.call(api.skills.install, { workspaceId }, broken));
     expect(status).toBe(422);
     expect(await listed(jay, workspaceId)).not.toContain(name);
   });
@@ -526,7 +517,7 @@ describe("an update at the source", () => {
     const later = gitHub.push(repository, folder(name, "Newer still"));
     await expect(check(target)).resolves.toMatchObject({ source: { latest: later } });
     const input = { base: 1, commit: moved };
-    const update = await jay.ask(endpoints.skillUpdate, target, input);
+    const update = await jay.ask(api.skills.readUpdate, target, input);
     expect(update).toEqual({
       files: [
         {
@@ -549,13 +540,13 @@ describe("an update at the source", () => {
         },
       ],
     });
-    const applied = await jay.ask(endpoints.applySkillUpdate, target, input);
+    const applied = await jay.ask(api.skills.applyUpdate, target, input);
     expect(applied).toMatchObject({
       version: 2,
       source: { commit: moved, latest: later },
       newest: { body: "New text", reason: "Updated from GitHub", commit: moved },
     });
-    await expect(outcome(mira.call(endpoints.applySkillUpdate, target, input))).resolves.toEqual(
+    await expect(outcome(mira.call(api.skills.applyUpdate, target, input))).resolves.toEqual(
       problem(409, "changed_elsewhere"),
     );
   });
@@ -576,7 +567,7 @@ describe("an update at the source", () => {
     const commit = gitHub.push("acme/" + name, { ...folder(name), [path + "*"]: "echo go" });
     await expect(check(target)).resolves.toMatchObject({ source: { latest: commit } });
     await expect(
-      jay.ask(endpoints.skillUpdate, target, { base: 1, commit }),
+      jay.ask(api.skills.readUpdate, target, { base: 1, commit }),
     ).resolves.toMatchObject({
       files: [
         {
@@ -610,7 +601,7 @@ describe("an update at the source", () => {
     gitHub.push("acme/" + name, folder(name));
     const target = await installFrom("acme/" + name, name);
     gitHub.push("acme/" + name, { "README.md": "Moved away" });
-    const [status, body] = await outcome(jay.call(endpoints.checkSkill, target, { isAsked: true }));
+    const [status, body] = await outcome(jay.call(api.skills.check, target, { isAsked: true }));
     expect(status).toBe(422);
     expect(body).toContain("There is no skill at");
     await expect(read(target)).resolves.toMatchObject({ version: 1, newest: { body: "Go" } });
@@ -623,9 +614,9 @@ describe("an update at the source", () => {
     const target = await installFrom(repository, name);
     const moved = gitHub.push(repository, folder(name, "Two"));
     await check(target);
-    await jay.ask(endpoints.applySkillUpdate, target, { base: 1, commit: moved });
+    await jay.ask(api.skills.applyUpdate, target, { base: 1, commit: moved });
     const old = { ...target, number: "1" };
-    await expect(jay.ask(endpoints.restoreSkill, old, { base: 2 })).resolves.toMatchObject({
+    await expect(jay.ask(api.skills.restore, old, { base: 2 })).resolves.toMatchObject({
       version: 3,
       source: { commit: first, latest: null },
       newest: { body: "Go" },
@@ -647,12 +638,12 @@ it("changes a skill from GitHub only through its source, and a copy of it freely
     reason: "",
     files: [],
   };
-  await expect(outcome(jay.call(endpoints.saveSkill, target, edit))).resolves.toEqual(
+  await expect(outcome(jay.call(api.skills.save, target, edit))).resolves.toEqual(
     problem(409, "skill_pinned"),
   );
   const id = randomUUID();
   const copied = { workspaceId, skillId: id };
-  const copy = await jay.ask(endpoints.copySkill, target, {
+  const copy = await jay.ask(api.skills.copy, target, {
     id,
     name: name + "-ours",
     audience: { kind: "team" },
@@ -662,10 +653,10 @@ it("changes a skill from GitHub only through its source, and a copy of it freely
     reason: expect.stringContaining(`Copied from github.com/${repository}/${name} at `),
     files: [{ path: "references/guide.md" }, { path: "scripts/run.sh", isExecutable: true }],
   });
-  await jay.ask(endpoints.saveSkill, copied, { ...edit, name: name + "-ours" });
+  await jay.ask(api.skills.save, copied, { ...edit, name: name + "-ours" });
   gitHub.push(repository, folder(name, "Upstream"));
   const moved = (await check(target)).source;
-  await jay.ask(endpoints.applySkillUpdate, target, {
+  await jay.ask(api.skills.applyUpdate, target, {
     base: 1,
     commit: moved.kind === "github" ? (moved.latest ?? "") : "",
   });
@@ -682,12 +673,12 @@ it("installs a skill with 200 files, which come out as they went in", async () =
   );
   const from = zipOf({ "SKILL.md": markdown(name), ...files });
   const input = install(from, [""]);
-  await jay.ask(endpoints.installSkills, { workspaceId }, input);
+  await jay.ask(api.skills.install, { workspaceId }, input);
   const target = { workspaceId, skillId: input.skills[0]?.id ?? "", number: "1" };
-  const { content } = await jay.ask(endpoints.skillZip, target, null);
+  const { content } = await jay.ask(api.skills.zip, target, null);
   const again = await preview({ kind: "upload", files: [{ path: "again.zip", content }] });
   expect(again.skills[0]?.skill?.files).toHaveLength(199);
   await expect(
-    jay.ask(endpoints.skillFile, target, { path: "references/150.md" }),
+    jay.ask(api.skills.readFile, target, { path: "references/150.md" }),
   ).resolves.toEqual({ text: "File 150" });
 });

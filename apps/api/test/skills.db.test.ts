@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Audience, SaveSkillInput, Skill } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { outcome, problem, stored, unrestricted, untilBlocked } from "./harness.ts";
@@ -25,7 +25,7 @@ beforeAll(async () => {
   ({ mira, jay, workspaceId } = await skillTeam());
 });
 
-const read = (reader: Person, target: Target) => reader.ask(endpoints.skill, target, null);
+const read = (reader: Person, target: Target) => reader.ask(api.skills.read, target, null);
 
 /** What saving the skill as it is would send. */
 const inputOf = ({ newest }: Skill): SaveSkillInput => ({
@@ -38,10 +38,10 @@ const inputOf = ({ newest }: Skill): SaveSkillInput => ({
 });
 
 const edit = async (editor: Person, target: Target, change: Partial<SaveSkillInput>) =>
-  editor.ask(endpoints.saveSkill, target, { ...inputOf(await read(editor, target)), ...change });
+  editor.ask(api.skills.save, target, { ...inputOf(await read(editor, target)), ...change });
 
 const textOf = async (reader: Person, target: Target, number: number, path: string) =>
-  (await reader.ask(endpoints.skillFile, { ...target, number: String(number) }, { path })).text;
+  (await reader.ask(api.skills.readFile, { ...target, number: String(number) }, { path })).text;
 
 const unique = () => "s" + randomUUID().slice(0, 8);
 
@@ -50,7 +50,7 @@ const mine: Audience = { kind: "mine" };
 const makeWith = (change: object) =>
   outcome(
     mira.call(
-      endpoints.createSkill,
+      api.skills.create,
       { workspaceId, skillId: randomUUID() },
       { ...written(unique()), audience: team, files: [], ...change },
     ),
@@ -71,7 +71,7 @@ describe("a skill written by hand", () => {
         { path: "check.sh", content: base64("echo"), isExecutable: true },
       ],
     };
-    const made = await mira.ask(endpoints.createSkill, target, input);
+    const made = await mira.ask(api.skills.create, target, input);
     expect(made).toMatchObject({
       name,
       isMine: false,
@@ -87,13 +87,13 @@ describe("a skill written by hand", () => {
         ],
       },
     });
-    await expect(mira.ask(endpoints.createSkill, target, input)).resolves.toEqual(made);
-    await expect(outcome(jay.call(endpoints.createSkill, target, input))).resolves.toEqual(
+    await expect(mira.ask(api.skills.create, target, input)).resolves.toEqual(made);
+    await expect(outcome(jay.call(api.skills.create, target, input))).resolves.toEqual(
       problem(409, "already_created"),
     );
     await expect(textOf(jay, target, 1, "references/guide.md")).resolves.toBe("Read me");
     await edit(jay, target, { body: "By Jay" });
-    await expect(mira.ask(endpoints.createSkill, target, input)).resolves.toMatchObject({
+    await expect(mira.ask(api.skills.create, target, input)).resolves.toMatchObject({
       newest: { number: 2, body: "By Jay" },
     });
   });
@@ -101,7 +101,7 @@ describe("a skill written by hand", () => {
   it("is not taken for another one that was sent with its ID", async () => {
     const target = { workspaceId, skillId: randomUUID() };
     const input = { ...written(unique()), audience: team, files: [file("a.md")] };
-    await mira.ask(endpoints.createSkill, target, input);
+    await mira.ask(api.skills.create, target, input);
     for (const change of [
       { body: "Second" },
       { description: "Second" },
@@ -111,7 +111,7 @@ describe("a skill written by hand", () => {
       { files: [{ ...file("a.md"), isExecutable: true }] },
     ]) {
       await expect(
-        outcome(mira.call(endpoints.createSkill, target, { ...input, ...change })),
+        outcome(mira.call(api.skills.create, target, { ...input, ...change })),
       ).resolves.toEqual(problem(409, "already_created"));
     }
     await expect(read(mira, target)).resolves.toMatchObject({ version: 1, newest: { body: "Go" } });
@@ -126,15 +126,15 @@ describe("a skill written by hand", () => {
     const from = upload({ "SKILL.md": markdown(installed) });
     for (const send of [
       () =>
-        mira.call(endpoints.createSkill, target, {
+        mira.call(api.skills.create, target, {
           ...written(created),
           audience: team,
           files: [],
         }),
-      () => mira.call(endpoints.copySkill, source, copy),
+      () => mira.call(api.skills.copy, source, copy),
       () =>
         mira.call(
-          endpoints.installSkills,
+          api.skills.install,
           { workspaceId },
           { from, servers: [], audience: team, skills: chosen },
         ),
@@ -183,7 +183,7 @@ describe("a skill written by hand", () => {
     const make = (maker: Person, audience: Audience) =>
       outcome(
         maker.call(
-          endpoints.createSkill,
+          api.skills.create,
           { workspaceId, skillId: randomUUID() },
           { ...written(name), audience, files: [] },
         ),
@@ -192,12 +192,12 @@ describe("a skill written by hand", () => {
     await expect(make(jay, mine)).resolves.toEqual(problem(409, "skill_exists"));
     const other = await addSkill(jay, workspaceId, unique());
     await expect(
-      outcome(jay.call(endpoints.saveSkill, other, { ...inputOf(await read(jay, other)), name })),
+      outcome(jay.call(api.skills.save, other, { ...inputOf(await read(jay, other)), name })),
     ).resolves.toEqual(problem(409, "skill_exists"));
-    await mira.ask(endpoints.archiveSkill, first, null);
+    await mira.ask(api.skills.archive, first, null);
     const [status] = await make(jay, team);
     expect(status).toBe(200);
-    await expect(outcome(mira.call(endpoints.unarchiveSkill, first, null))).resolves.toEqual(
+    await expect(outcome(mira.call(api.skills.unarchive, first, null))).resolves.toEqual(
       problem(409, "skill_exists"),
     );
   });
@@ -208,7 +208,7 @@ describe("a skill written by hand", () => {
       [mira, jay, mira, jay].map((maker) =>
         outcome(
           maker.call(
-            endpoints.createSkill,
+            api.skills.create,
             { workspaceId, skillId: randomUUID() },
             { ...written(name), audience: team, files: [] },
           ),
@@ -232,11 +232,11 @@ describe("saving a skill", () => {
     const saved = await edit(jay, his, { body: "Changed" });
     expect(saved.newest).toMatchObject({ number: 2, name, body: "Changed" });
     await expect(
-      jay.ask(endpoints.restoreSkill, { ...his, number: "1" }, { base: 2 }),
+      jay.ask(api.skills.restore, { ...his, number: "1" }, { base: 2 }),
     ).resolves.toMatchObject({ version: 3 });
     await edit(jay, his, { name: unique() });
     await expect(
-      outcome(jay.call(endpoints.restoreSkill, { ...his, number: "1" }, { base: 4 })),
+      outcome(jay.call(api.skills.restore, { ...his, number: "1" }, { base: 4 })),
     ).resolves.toEqual(problem(409, "skill_exists"));
   });
 
@@ -245,7 +245,7 @@ describe("saving a skill", () => {
     const input = inputOf(await read(mira, target));
     const more = Array.from({ length: 499 }, (_, index) => file(`${index}.md`));
     const [status, body] = await outcome(
-      mira.call(endpoints.saveSkill, target, { ...input, files: [...input.files, ...more] }),
+      mira.call(api.skills.save, target, { ...input, files: [...input.files, ...more] }),
     );
     expect(status).toBe(422);
     // With SKILL.md.
@@ -257,7 +257,7 @@ describe("saving a skill", () => {
     const input = inputOf(await read(mira, target));
     await edit(jay, target, { files: [] });
     const [status, body] = await outcome(
-      mira.call(endpoints.saveSkill, target, { ...input, body: "Mine", base: 2 }),
+      mira.call(api.skills.save, target, { ...input, body: "Mine", base: 2 }),
     );
     expect(status).toBe(422);
     expect(body).toContain("a.md is no longer in the newest version");
@@ -284,7 +284,7 @@ describe("saving a skill", () => {
     await expect(textOf(mira, target, 2, "keep.md")).resolves.toBe("Keep");
     await expect(textOf(mira, target, 2, "change.md")).resolves.toBe("New");
     await expect(textOf(mira, target, 1, "change.md")).resolves.toBe("Old");
-    const old = await mira.ask(endpoints.skillVersion, { ...target, number: "1" }, null);
+    const old = await mira.ask(api.skills.readVersion, { ...target, number: "1" }, null);
     expect(old.files).toHaveLength(3);
     expect(old.body).toBe("Go");
   });
@@ -300,7 +300,7 @@ describe("saving a skill", () => {
     const input = inputOf(await read(mira, target));
     await edit(jay, target, { body: "By Jay" });
     await expect(
-      outcome(mira.call(endpoints.saveSkill, target, { ...input, body: "By Mira" })),
+      outcome(mira.call(api.skills.save, target, { ...input, body: "By Mira" })),
     ).resolves.toEqual(problem(409, "changed_elsewhere"));
     await expect(read(mira, target)).resolves.toMatchObject({ newest: { body: "By Jay" } });
   });
@@ -311,7 +311,7 @@ describe("saving a skill", () => {
     });
     const { newest } = await read(mira, target);
     const [status, body] = await outcome(
-      mira.call(endpoints.saveSkill, target, {
+      mira.call(api.skills.save, target, {
         ...inputOf(await read(mira, target)),
         files: [
           ...newest.files.map(({ path }) => ({ path, content: null, isExecutable: false })),
@@ -329,10 +329,10 @@ describe("saving a skill", () => {
     const target = await addSkill(mira, workspaceId, unique(), { files: { "a.md": "Old" } });
     await edit(mira, target, { body: "Worse", files: [] });
     const old = { ...target, number: "1" };
-    await expect(outcome(jay.call(endpoints.restoreSkill, old, { base: 1 }))).resolves.toEqual(
+    await expect(outcome(jay.call(api.skills.restore, old, { base: 1 }))).resolves.toEqual(
       problem(409, "changed_elsewhere"),
     );
-    const restored = await jay.ask(endpoints.restoreSkill, old, { base: 2 });
+    const restored = await jay.ask(api.skills.restore, old, { base: 2 });
     expect(restored.newest).toMatchObject({
       number: 3,
       body: "Go",
@@ -340,7 +340,7 @@ describe("saving a skill", () => {
       by: "Jay",
     });
     await expect(textOf(jay, target, 3, "a.md")).resolves.toBe("Old");
-    const versions = await jay.ask(endpoints.skillVersions, target, null);
+    const versions = await jay.ask(api.skills.listVersions, target, null);
     expect(versions.map(({ number }) => number)).toEqual([3, 2, 1]);
   });
 });
@@ -353,13 +353,13 @@ describe("a Mine skill", () => {
     expect(await listed(mira, workspaceId)).not.toContain(name);
     const old = { ...target, number: "1" };
     for (const refused of [
-      mira.call(endpoints.skill, target, null),
-      mira.call(endpoints.skillVersions, target, null),
-      mira.call(endpoints.skillVersion, old, null),
-      mira.call(endpoints.skillZip, old, null),
-      mira.call(endpoints.archiveSkill, target, null),
-      mira.call(endpoints.makeTeamSkill, target, null),
-      mira.call(endpoints.copySkill, target, copyOf(name)),
+      mira.call(api.skills.read, target, null),
+      mira.call(api.skills.listVersions, target, null),
+      mira.call(api.skills.readVersion, old, null),
+      mira.call(api.skills.zip, old, null),
+      mira.call(api.skills.archive, target, null),
+      mira.call(api.skills.shareWithTeam, target, null),
+      mira.call(api.skills.copy, target, copyOf(name)),
     ]) {
       await expect(outcome(refused)).resolves.toEqual(problem(404, "not_found"));
     }
@@ -370,11 +370,11 @@ describe("a Mine skill", () => {
     // Mira cannot see that Jay has one of this name.
     const his = await addSkill(jay, workspaceId, name, { audience: mine });
     const hers = await addSkill(mira, workspaceId, name);
-    await expect(outcome(jay.call(endpoints.makeTeamSkill, his, null))).resolves.toEqual(
+    await expect(outcome(jay.call(api.skills.shareWithTeam, his, null))).resolves.toEqual(
       problem(409, "skill_exists"),
     );
-    await mira.ask(endpoints.archiveSkill, hers, null);
-    await expect(jay.ask(endpoints.makeTeamSkill, his, null)).resolves.toMatchObject({
+    await mira.ask(api.skills.archive, hers, null);
+    await expect(jay.ask(api.skills.shareWithTeam, his, null)).resolves.toMatchObject({
       isMine: false,
     });
     await expect(read(mira, his)).resolves.toMatchObject({ name, isMine: false });
@@ -385,7 +385,7 @@ describe("a Mine skill", () => {
     const { skillId } = hers;
     const agentId = await addAgent(jay, workspaceId, null, [], "public");
     await expect(
-      outcome(mira.call(endpoints.switchSkill, { ...hers, agentId }, { isOn: true })),
+      outcome(mira.call(api.skills.setForAgent, { ...hers, agentId }, { isOn: true })),
     ).resolves.toEqual(problem(409, "skill_gone"));
     await expect(
       outcome(
@@ -419,9 +419,9 @@ describe("a Mine skill", () => {
         ),
       ),
     ).resolves.toEqual(problem(409, "skill_gone"));
-    await expect(
-      outcome(mira.call(endpoints.setSkillForAll, hers, { forAll: true })),
-    ).resolves.toEqual(problem(400, "invalid"));
+    await expect(outcome(mira.call(api.skills.setForAll, hers, { forAll: true }))).resolves.toEqual(
+      problem(400, "invalid"),
+    );
   });
 });
 
@@ -430,16 +430,16 @@ describe("switching a skill on", () => {
     const target = await addSkill(mira, workspaceId, unique());
     const agentId = await addAgent(jay, workspaceId, null);
     const there = { ...target, agentId };
-    const on = await jay.ask(endpoints.switchSkill, there, { isOn: true });
+    const on = await jay.ask(api.skills.setForAgent, there, { isOn: true });
     expect(on.agents).toEqual([{ id: agentId, name: "Helper", face: "🛟" }]);
-    await jay.ask(endpoints.switchSkill, there, { isOn: true });
+    await jay.ask(api.skills.setForAgent, there, { isOn: true });
     const agent = await jay.ask(api.agents.read, { workspaceId, agentId }, null);
     expect(agent.newest).toMatchObject({
       number: 2,
       instructions: "Help.",
       skillIds: [target.skillId],
     });
-    const off = await jay.ask(endpoints.switchSkill, there, { isOn: false });
+    const off = await jay.ask(api.skills.setForAgent, there, { isOn: false });
     expect(off.agents).toEqual([]);
     const versions = await jay.ask(api.agents.listVersions, { workspaceId, agentId }, null);
     expect(versions.map(({ skillIds }) => skillIds.length)).toEqual([0, 1, 0]);
@@ -454,7 +454,7 @@ describe("switching a skill on", () => {
         WHERE "agent_id" = ${agentId}::uuid`,
     );
     const [status, body] = await outcome(
-      mira.call(endpoints.switchSkill, { ...target, agentId }, { isOn: true }),
+      mira.call(api.skills.setForAgent, { ...target, agentId }, { isOn: true }),
     );
     expect(status).toBe(422);
     expect(body).toContain("at most 500 skills");
@@ -466,9 +466,9 @@ describe("switching a skill on", () => {
     const target = await addSkill(mira, workspaceId, unique());
     const agentId = await addAgent(mira, workspaceId, null);
     await expect(
-      outcome(jay.call(endpoints.switchSkill, { ...target, agentId }, { isOn: true })),
+      outcome(jay.call(api.skills.setForAgent, { ...target, agentId }, { isOn: true })),
     ).resolves.toEqual(problem(404, "not_found"));
-    await mira.ask(endpoints.switchSkill, { ...target, agentId }, { isOn: true });
+    await mira.ask(api.skills.setForAgent, { ...target, agentId }, { isOn: true });
     await expect(read(jay, target)).resolves.toMatchObject({ agents: [] });
   });
 
@@ -494,23 +494,23 @@ describe("an archived skill", () => {
     const name = unique();
     const target = await addSkill(mira, workspaceId, name);
     const agentId = await addAgent(mira, workspaceId, null, [target.skillId]);
-    await jay.ask(endpoints.archiveSkill, target, null);
-    await jay.ask(endpoints.archiveSkill, target, null);
+    await jay.ask(api.skills.archive, target, null);
+    await jay.ask(api.skills.archive, target, null);
     expect(await listed(mira, workspaceId)).not.toContain(name);
     await expect(read(mira, target)).resolves.toMatchObject({ isArchived: true });
     for (const refused of [
-      mira.call(endpoints.saveSkill, target, inputOf(await read(mira, target))),
-      mira.call(endpoints.restoreSkill, { ...target, number: "1" }, { base: 1 }),
-      mira.call(endpoints.setSkillForAll, target, { forAll: true }),
+      mira.call(api.skills.save, target, inputOf(await read(mira, target))),
+      mira.call(api.skills.restore, { ...target, number: "1" }, { base: 1 }),
+      mira.call(api.skills.setForAll, target, { forAll: true }),
       mira.call(
-        endpoints.switchSkill,
+        api.skills.setForAgent,
         { ...target, agentId: await addAgent(mira, workspaceId, null) },
         { isOn: true },
       ),
     ]) {
       await expect(outcome(refused)).resolves.toEqual(problem(409, "skill_gone"));
     }
-    const back = await mira.ask(endpoints.unarchiveSkill, target, null);
+    const back = await mira.ask(api.skills.unarchive, target, null);
     expect(back).toMatchObject({ isArchived: false, agents: [{ id: agentId }] });
     expect(await listed(jay, workspaceId)).toContain(name);
     const { events } = await stored(workspaceId);
@@ -529,17 +529,17 @@ it("copies a skill with its files under a new name", async () => {
   const input = { id, name: name + "-2", audience: mine, version: 1 };
   // The copy is of what Jay had on his screen.
   await edit(mira, target, { body: "Newer", files: [] });
-  const copy = await jay.ask(endpoints.copySkill, target, input);
+  const copy = await jay.ask(api.skills.copy, target, input);
   expect(copy).toMatchObject({
     id,
     isMine: true,
     source: { kind: "written" },
     newest: { number: 1, body: "Go", reason: `Copied from ${name}, version 1` },
   });
-  await expect(jay.ask(endpoints.copySkill, target, input)).resolves.toEqual(copy);
+  await expect(jay.ask(api.skills.copy, target, input)).resolves.toEqual(copy);
   for (const change of [{ name: name + "-3" }, { audience: team }, { version: 2 }]) {
     await expect(
-      outcome(jay.call(endpoints.copySkill, target, { ...input, ...change })),
+      outcome(jay.call(api.skills.copy, target, { ...input, ...change })),
     ).resolves.toEqual(problem(409, "already_created"));
   }
   await expect(textOf(jay, { workspaceId, skillId: id }, 1, "a.md")).resolves.toBe("A");

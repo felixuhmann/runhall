@@ -236,14 +236,14 @@ it("becomes a skill and deletes the recording, once when the request is repeated
   await expect(owner.ask(endpoints.saveDraft, take, input)).resolves.toEqual(saved);
   const other = await owner.call(endpoints.saveDraft, take, { ...input, body: "2. Wait." });
   expect(await other.json()).toEqual({ error: "already_created" });
-  await expect(owner.ask(endpoints.skills, { workspaceId }, null)).resolves.toHaveLength(1);
+  await expect(owner.ask(api.skills.list, { workspaceId }, null)).resolves.toHaveLength(1);
 });
 
 it("stays with its recording when the skill cannot be added", async () => {
   const place = await quietShop();
   const { owner, take, workspaceId } = place;
   const { skillId, ...taken } = skill();
-  await owner.ask(endpoints.createSkill, { workspaceId, skillId }, taken);
+  await owner.ask(api.skills.create, { workspaceId, skillId }, taken);
   await teach(place);
   await untilDraft(owner, take, "ready");
   const saved = await owner.call(endpoints.saveDraft, take, skill());

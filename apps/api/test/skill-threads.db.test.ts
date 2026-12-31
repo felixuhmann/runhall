@@ -36,13 +36,13 @@ it("starting a skill brings back a snoozed or settled thread, and one that is go
     const { place } = await organize(jay, target, move);
     expect(place.kind).not.toBe("active");
     const say = { id: randomUUID(), text: `/${name} ${tag}`, files: [], skills: [skill.skillId] };
-    await mira.ask(endpoints.archiveSkill, skill, null);
+    await mira.ask(api.skills.archive, skill, null);
     await expect(outcome(jay.call(endpoints.say, target, say))).resolves.toEqual(
       problem(409, "skill_gone"),
     );
     expect((await threadOf(jay, target)).place).toEqual(place);
 
-    await mira.ask(endpoints.unarchiveSkill, skill, null);
+    await mira.ask(api.skills.unarchive, skill, null);
     await jay.ask(endpoints.say, target, say);
     expect((await threadOf(jay, target)).place).toEqual({ kind: "active" });
     await untilRun(jay, target, "complete");

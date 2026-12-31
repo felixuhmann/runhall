@@ -63,9 +63,9 @@ async function begin(asker: Person, agentId: string, question: string, shared = 
   return { target, ...(await untilRun(asker, target, "complete")) };
 }
 const skillOf = (reader: Person, skillId: string) =>
-  reader.ask(endpoints.skill, { workspaceId, skillId }, null);
+  reader.ask(api.skills.read, { workspaceId, skillId }, null);
 const versionsOf = (reader: Person, skillId: string) =>
-  reader.ask(endpoints.skillVersions, { workspaceId, skillId }, null);
+  reader.ask(api.skills.listVersions, { workspaceId, skillId }, null);
 
 /** An agent of Mira that wrote a skill of its own, in a thread anyone can read. */
 async function learnedOnce(maker = mira) {
@@ -253,7 +253,7 @@ describe("whose a lesson is", () => {
     await expect(listed(mira, workspaceId)).resolves.toContain(name);
     await expect(listed(jay, workspaceId)).resolves.not.toContain(name);
     await expect(
-      outcome(jay.call(endpoints.skill, { workspaceId, skillId }, null)),
+      outcome(jay.call(api.skills.read, { workspaceId, skillId }, null)),
     ).resolves.toEqual(problem(404, "not_found"));
   });
 
@@ -269,8 +269,8 @@ describe("whose a lesson is", () => {
     await expect(listed(mira, workspaceId)).resolves.not.toContain(name);
     const target = { workspaceId, skillId };
     for (const request of [
-      mira.call(endpoints.skill, target, null),
-      mira.call(endpoints.skillVersions, target, null),
+      mira.call(api.skills.read, target, null),
+      mira.call(api.skills.listVersions, target, null),
     ]) {
       await expect(outcome(request)).resolves.toEqual(problem(404, "not_found"));
     }
@@ -293,7 +293,7 @@ describe("whose a lesson is", () => {
 
   it("can become a team skill, and is then no longer undone as if it were new", async () => {
     const { target, first, skillId } = await learnedOnce();
-    const shared = await jay.ask(endpoints.makeTeamSkill, { workspaceId, skillId }, null);
+    const shared = await jay.ask(api.skills.shareWithTeam, { workspaceId, skillId }, null);
     expect(shared).toMatchObject({ isMine: false, owner: null });
     await expect(outcome(undo(mira, target, first.position))).resolves.toEqual(
       problem(409, "changed_elsewhere"),
@@ -304,7 +304,7 @@ describe("whose a lesson is", () => {
     const made = await learnedOnce();
     const lesson = await correct(made);
     const { skillId, target } = made;
-    await jay.ask(endpoints.makeTeamSkill, { workspaceId, skillId }, null);
+    await jay.ask(api.skills.shareWithTeam, { workspaceId, skillId }, null);
     await expect(outcome(undo(mira, target, lesson?.position))).resolves.toEqual(
       problem(409, "changed_elsewhere"),
     );
@@ -324,15 +324,15 @@ describe("what an agent changes", () => {
       const [lesson] = lessonsIn((await begin(mira, agentId, change, isShared)).events);
       const skillId = lesson?.change.of === "skill" ? lesson.change.skillId : "";
       const copy = { workspaceId, skillId };
-      await mira.ask(endpoints.archiveSkill, copy, null);
-      const restored = await mira.ask(endpoints.unarchiveSkill, copy, null);
+      await mira.ask(api.skills.archive, copy, null);
+      const restored = await mira.ask(api.skills.unarchive, copy, null);
       expect(restored).toMatchObject({ name, isArchived: false });
 
       // Two of the same owner never share a name.
-      await mira.ask(endpoints.archiveSkill, copy, null);
+      await mira.ask(api.skills.archive, copy, null);
       const again = await begin(mira, agentId, change, isShared);
       expect(lessonsIn(again.events)).toHaveLength(1);
-      await expect(outcome(mira.call(endpoints.unarchiveSkill, copy, null))).resolves.toEqual(
+      await expect(outcome(mira.call(api.skills.unarchive, copy, null))).resolves.toEqual(
         problem(409, "skill_exists"),
       );
     },
@@ -458,7 +458,7 @@ describe("what an agent changes", () => {
     const source = { owner: "team", repo: "learning", ref: "main", target: "tree" } as const;
     for (const path of [ours, own]) {
       await mira.ask(
-        endpoints.installSkills,
+        api.skills.install,
         { workspaceId },
         {
           from: { kind: "github", source: { ...source, path: "" }, commit },
@@ -511,7 +511,7 @@ describe("what an agent changes", () => {
         [path + "/SKILL.md"]: markdown(name, "Sort by date."),
       });
       const [installed] = await mira.ask(
-        endpoints.installSkills,
+        api.skills.install,
         { workspaceId },
         { from, audience: { kind }, skills: [{ id: randomUUID(), base: null, path }], servers: [] },
       );
@@ -746,11 +746,7 @@ describe("its own settings", () => {
     const { skillId } = await addSkill(mira, workspaceId, on);
     await addSkill(mira, workspaceId, off);
     const all = await addSkill(mira, workspaceId, forAll);
-    await mira.ask(
-      endpoints.setSkillForAll,
-      { workspaceId, skillId: all.skillId },
-      { forAll: true },
-    );
+    await mira.ask(api.skills.setForAll, { workspaceId, skillId: all.skillId }, { forAll: true });
     const team = await addSkill(mira, workspaceId, copied, { body: "One." });
     const agentId = await make(mira, "public", [skillId, team.skillId]);
     await begin(mira, agentId, doing(changing(copied, "One.", "Two.")), true);

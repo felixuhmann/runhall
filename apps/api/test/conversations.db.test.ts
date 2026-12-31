@@ -986,7 +986,7 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
   await member.ask(endpoints.startRoutine, { workspaceId, routineId }, { runId: randomUUID() });
   await untilLast(member, helpdesk, routineId, "done");
   await owner.ask(
-    endpoints.installSkills,
+    api.skills.install,
     { workspaceId },
     {
       from: upload(pluginFiles("post", { stamps: "Go" }, ["mailbox"])),

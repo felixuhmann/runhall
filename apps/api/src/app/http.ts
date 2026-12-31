@@ -21,6 +21,7 @@ import { salesActivityRoutes } from "../modules/sales-activity/sales-activity.ro
 import { salesFieldRoutes } from "../modules/sales-fields/sales-fields.routes.ts";
 import { salesImportRoutes } from "../modules/sales-import/sales-import.routes.ts";
 import { searchRoutes } from "../modules/search/search.routes.ts";
+import { skillRoutes } from "../modules/skills/skills.routes.ts";
 import { toolRoutes } from "../modules/tools/tools.routes.ts";
 import { viewRoutes } from "../modules/views/views.routes.ts";
 import { onError } from "../platform/http/errors.ts";
@@ -101,6 +102,7 @@ export function createApp({ clientIpHeader, runner, ...options }: AppOptions) {
     salesFieldRoutes,
     salesImportRoutes,
     searchRoutes,
+    skillRoutes,
     toolRoutes,
     viewRoutes,
   ]) {

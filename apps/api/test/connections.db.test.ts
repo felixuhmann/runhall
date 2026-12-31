@@ -861,7 +861,7 @@ describe("connected tools in an agent run", () => {
   it("checks the acting account and enabled tools on a slash start and load_skill", async () => {
     const id = randomUUID();
     const [made] = await owner.ask(
-      endpoints.installSkills,
+      api.skills.install,
       { workspaceId },
       {
         audience: { kind: "team" },
@@ -894,7 +894,7 @@ describe("connected tools in an agent run", () => {
       return text;
     };
     expect(
-      (await owner.ask(endpoints.skill, { workspaceId, skillId: id }, null)).newest.details,
+      (await owner.ask(api.skills.read, { workspaceId, skillId: id }, null)).newest.details,
     ).toEqual([]);
     expect(await names(agentId)).toEqual([{ name: "Mail", state: "ready" }]);
     expect(await messages(agentId, true)).not.toContain("Needs Mail");
@@ -1046,7 +1046,7 @@ describe("connected tools in an agent run", () => {
     const { events } = await ask(doing(loading(name), changing(name, "postage", "mail")));
     expect(fixture.skillReads).toHaveLength(1);
     expect(lessonsIn(events)).toEqual([]);
-    expect(await owner.ask(endpoints.skills, { workspaceId }, null)).toEqual([]);
+    expect(await owner.ask(api.skills.list, { workspaceId }, null)).toEqual([]);
   });
 
   it("keeps local skills and the last list when a server is away", async () => {
@@ -1059,7 +1059,7 @@ describe("connected tools in an agent run", () => {
       skills: [{ name: "postage" }],
       skillProblem: expect.stringContaining("unavailable"),
     });
-    expect(await owner.ask(endpoints.skills, { workspaceId }, null)).toMatchObject([
+    expect(await owner.ask(api.skills.list, { workspaceId }, null)).toMatchObject([
       { name: "report" },
     ]);
     fixture.answer = "ok";

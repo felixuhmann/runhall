@@ -285,7 +285,7 @@ describe("a look back and the rules of the tools", () => {
     const agentId = await make(mira);
     await setRule(agentId, "create_skill", "ask");
     const { skillId } = await addSkill(mira, workspaceId, name, { body: "One." });
-    await mira.ask(endpoints.switchSkill, { workspaceId, skillId, agentId }, { isOn: true });
+    await mira.ask(api.skills.setForAgent, { workspaceId, skillId, agentId }, { isOn: true });
     const target = await begin(
       mira,
       agentId,

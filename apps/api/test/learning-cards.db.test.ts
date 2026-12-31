@@ -116,7 +116,7 @@ it("says that a team skill gets a copy, and asks anew once there is one", async 
   const name = unique();
   const { skillId } = await addSkill(owner, workspaceId, name, { body: "One.\nTwo." });
   const switched = { workspaceId, skillId, agentId };
-  await owner.ask(endpoints.switchSkill, switched, { isOn: true });
+  await owner.ask(api.skills.setForAgent, switched, { isOn: true });
   const target = await ask(calls(changing(name, "One.", "First.")));
   const first = await onlyCard(target);
   await expect(contentOf(target, first)).resolves.toMatchObject({
@@ -181,7 +181,7 @@ it("does not switch on another skill that took the name since", async () => {
   const { skillId } = await addSkill(owner, workspaceId, name);
   const target = await ask(calls(settings({ skills: { on: [name] } })));
   const card = await onlyCard(target);
-  await owner.ask(endpoints.archiveSkill, { workspaceId, skillId }, null);
+  await owner.ask(api.skills.archive, { workspaceId, skillId }, null);
   await addSkill(owner, workspaceId, name);
   await allow(owner, target, card);
   const refused = await result(target, card.id);

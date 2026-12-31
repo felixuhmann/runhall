@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { nothing, workspacePath } from "../endpoint.ts";
-import type { Endpoints } from "../endpoint.ts";
+import { countingNumber, inWorkspace, nothing, workspacePath } from "../endpoint.ts";
+import type { Contracts } from "../endpoint.ts";
+import { id } from "../primitives.ts";
 import { installSkillsInput, previewSkillsInput, skillPreview } from "./install.ts";
 import { plugin, removePluginInput } from "./plugin.ts";
 import {
@@ -23,33 +24,40 @@ import {
 } from "./skill.ts";
 
 const skillPath = `${workspacePath}/skills/:skillId` as const;
+const ofPlugin = inWorkspace.extend({ pluginId: id });
+const ofSkill = inWorkspace.extend({ skillId: id });
+const ofVersion = ofSkill.extend({ number: countingNumber });
+const ofSkillAndAgent = ofSkill.extend({ agentId: id });
 
-export const skillsEndpoints = {
+export const plugins = {
   /** Those for everyone, the caller’s own and those of agents they can use, by name. */
-  plugins: {
+  list: {
     method: "GET",
     path: `${workspacePath}/plugins`,
-    input: nothing,
-    output: z.array(plugin),
+    param: inWorkspace,
+    response: z.array(plugin),
   },
   /**
    * Archives its skills and removes its servers with all their accounts. Answers `changed_elsewhere`
    * when these are not the parts that the person saw, and `forbidden` when it has a server that the
    * caller may not remove, or belongs to an agent that they cannot edit.
    */
-  removePlugin: {
+  remove: {
     method: "DELETE",
     path: `${workspacePath}/plugins/:pluginId`,
-    input: removePluginInput,
-    output: nothing,
+    param: ofPlugin,
+    json: removePluginInput,
+    response: nothing,
   },
+} as const satisfies Contracts;
 
+export const skills = {
   /** Team skills, the caller's own and those of agents they can use, with archived ones, by name. */
-  skills: {
+  list: {
     method: "GET",
     path: `${workspacePath}/skills`,
-    input: nothing,
-    output: z.array(skillSummary),
+    param: inWorkspace,
+    response: z.array(skillSummary),
   },
   /**
    * The client picks the ID, so repeating the request returns the same skill. A repeat that says
@@ -58,123 +66,139 @@ export const skillsEndpoints = {
    * wrong. Whatever adds or changes a skill that someone added for one agent answers `forbidden` to
    * those who cannot edit it. What an agent learned itself, everyone who uses it can change.
    */
-  createSkill: { method: "PUT", path: skillPath, input: createSkillInput, output: skill },
-  skill: { method: "GET", path: skillPath, input: nothing, output: skill },
+  create: {
+    method: "PUT",
+    path: skillPath,
+    param: ofSkill,
+    json: createSkillInput,
+    response: skill,
+  },
+  read: { method: "GET", path: skillPath, param: ofSkill, response: skill },
   /**
    * Adds a version with the whole folder. Runs under way keep theirs. Answers `changed_elsewhere`
    * when someone saved after `base`, `skill_pinned` for a skill from GitHub, and otherwise refuses
    * like `createSkill`. Saving what it already says changes nothing.
    */
-  saveSkill: { method: "PATCH", path: skillPath, input: saveSkillInput, output: skill },
+  save: { method: "PATCH", path: skillPath, param: ofSkill, json: saveSkillInput, response: skill },
   /** Takes it out of every list and frees its name. Runs, agents and its history still name it. */
-  archiveSkill: { method: "DELETE", path: skillPath, input: nothing, output: nothing },
+  archive: { method: "DELETE", path: skillPath, param: ofSkill, response: nothing },
   /** Brings an archived one back, where it was switched on too. Answers `skill_exists`. */
-  unarchiveSkill: {
-    method: "POST",
-    path: `${skillPath}/unarchive`,
-    input: nothing,
-    output: skill,
-  },
+  unarchive: { method: "POST", path: `${skillPath}/unarchive`, param: ofSkill, response: skill },
   /** Newest first. */
-  skillVersions: {
+  listVersions: {
     method: "GET",
     path: `${skillPath}/versions`,
-    input: nothing,
-    output: z.array(skillVersionSummary),
+    param: ofSkill,
+    response: z.array(skillVersionSummary),
   },
-  skillVersion: {
+  readVersion: {
     method: "GET",
     path: `${skillPath}/versions/:number`,
-    input: nothing,
-    output: skillVersion,
+    param: ofVersion,
+    response: skillVersion,
   },
   /** The path travels in the body, because it can contain slashes. */
-  skillFile: {
+  readFile: {
     method: "POST",
     path: `${skillPath}/versions/:number/file`,
-    input: skillFileInput,
-    output: skillFileText,
+    param: ofVersion,
+    json: skillFileInput,
+    response: skillFileText,
   },
-  skillZip: {
+  zip: {
     method: "GET",
     path: `${skillPath}/versions/:number/zip`,
-    input: nothing,
-    output: skillZip,
+    param: ofVersion,
+    response: skillZip,
   },
   /** Adds a new version with the folder of this one. Refuses like `saveSkill`, also from GitHub. */
-  restoreSkill: {
+  restore: {
     method: "POST",
     path: `${skillPath}/versions/:number/restore`,
-    input: restoreSkillInput,
-    output: skill,
+    param: ofVersion,
+    json: restoreSkillInput,
+    response: skill,
   },
   /**
    * A skill of its own that people can edit. Its first version names where it comes from. Repeats
    * and refuses like `createSkill`.
    */
-  copySkill: {
+  copy: {
     method: "POST",
     path: `${skillPath}/copy`,
-    input: copySkillInput,
-    output: skill,
+    param: ofSkill,
+    json: copySkillInput,
+    response: skill,
   },
   /**
    * Shows a Mine skill or one of an agent to everyone, for good. It stays on for that agent, unless
    * it is archived. Answers `skill_exists`.
    */
-  makeTeamSkill: { method: "POST", path: `${skillPath}/team`, input: nothing, output: skill },
+  shareWithTeam: { method: "POST", path: `${skillPath}/team`, param: ofSkill, response: skill },
   /** Answers `invalid` for all but team skills. */
-  setSkillForAll: {
+  setForAll: {
     method: "PUT",
     path: `${skillPath}/for-all`,
-    input: setSkillForAllInput,
-    output: skill,
+    param: ofSkill,
+    json: setSkillForAllInput,
+    response: skill,
   },
   /**
    * Saves a version of the agent with this skill switched on or off, whatever else changed in it.
    * Answers `skill_gone` for a Mine skill and a public agent, and for the own skill of an agent.
    */
-  switchSkill: {
+  setForAgent: {
     method: "PUT",
     path: `${skillPath}/agents/:agentId`,
-    input: switchSkillInput,
-    output: skill,
+    param: ofSkillAndAgent,
+    json: switchSkillInput,
+    response: skill,
   },
   /**
    * Looks at the source on GitHub for other contents, at most once an hour unless a person asks.
    * It changes nothing that agents use. Answers `skill_refused` when the source cannot be read.
    */
-  checkSkill: { method: "POST", path: `${skillPath}/check`, input: checkSkillInput, output: skill },
+  check: {
+    method: "POST",
+    path: `${skillPath}/check`,
+    param: ofSkill,
+    json: checkSkillInput,
+    response: skill,
+  },
   /** What applying that commit to that version changes. The answer to one input never changes. */
-  skillUpdate: {
+  readUpdate: {
     method: "POST",
     path: `${skillPath}/update/changes`,
-    input: applySkillUpdateInput,
-    output: skillUpdate,
+    param: ofSkill,
+    json: applySkillUpdateInput,
+    response: skillUpdate,
   },
   /** Installs exactly the commit that was shown, as a new version. Refuses like `saveSkill`. */
-  applySkillUpdate: {
+  applyUpdate: {
     method: "POST",
     path: `${skillPath}/update`,
-    input: applySkillUpdateInput,
-    output: skill,
+    param: ofSkill,
+    json: applySkillUpdateInput,
+    response: skill,
   },
   /** Lists what is there, runs nothing and stores nothing. Answers `skill_refused`. */
-  previewSkills: {
+  preview: {
     method: "POST",
     path: `${workspacePath}/skill-sources/preview`,
-    input: previewSkillsInput,
-    output: skillPreview,
+    param: inWorkspace,
+    json: previewSkillsInput,
+    response: skillPreview,
   },
   /**
    * Installs all chosen folders or none. From GitHub, it reads the commit of the preview again.
    * Repeats and refuses like `createSkill`, and answers `forbidden` for a server that the caller may
    * not add.
    */
-  installSkills: {
+  install: {
     method: "POST",
     path: `${workspacePath}/skill-sources/install`,
-    input: installSkillsInput,
-    output: z.array(skillSummary),
+    param: inWorkspace,
+    json: installSkillsInput,
+    response: z.array(skillSummary),
   },
-} as const satisfies Endpoints;
+} as const satisfies Contracts;

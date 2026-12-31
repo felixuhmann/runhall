@@ -22,5 +22,5 @@ export const serversQuery = (workspaceId: string, agentId?: string) =>
 export const pluginsQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "plugins"],
-    queryFn: ({ signal }) => call(endpoints.plugins, { workspaceId }, null, signal),
+    queryFn: ({ signal }) => call(api.plugins.list, { param: { workspaceId } }, { signal }),
   });

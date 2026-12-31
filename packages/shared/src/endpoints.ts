@@ -22,7 +22,7 @@ import { salesActivity } from "./sales-activity/endpoints.ts";
 import { salesFields } from "./sales-fields/endpoints.ts";
 import { salesImports } from "./sales-import/endpoints.ts";
 import { search } from "./search/endpoints.ts";
-import { skillsEndpoints } from "./skills/endpoints.ts";
+import { plugins, skills } from "./skills/endpoints.ts";
 import { threadsEndpoints } from "./threads/endpoints.ts";
 import { agentTools } from "./tools/endpoints.ts";
 import { views } from "./views/endpoints.ts";
@@ -46,11 +46,13 @@ export const api = {
   models,
   objectives,
   pages,
+  plugins,
   projects,
   salesActivity,
   salesFields,
   salesImports,
   search,
+  skills,
   spending,
   views,
 } as const;
@@ -67,7 +69,6 @@ export const endpoints = {
   ...learningEndpoints,
   ...routinesEndpoints,
   ...runsEndpoints,
-  ...skillsEndpoints,
   ...threadsEndpoints,
   ...workspacesEndpoints,
   /** For whoever watches the installation. A worker looks at the clock every ten seconds. */

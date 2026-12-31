@@ -644,7 +644,7 @@ describe.concurrent("a skill with files", () => {
     const name = unique();
     const skill = await addSkill(mira, workspaceId, name, script);
     const plain = await addSkill(mira, workspaceId, unique());
-    const { name: other } = (await mira.ask(endpoints.skill, plain, null)).newest;
+    const { name: other } = (await mira.ask(api.skills.read, plain, null)).newest;
     const target = await ask(
       [run("echo before")],
       [...load(name), ...load(other)],
@@ -679,7 +679,7 @@ describe.concurrent("a skill with files", () => {
     const { computer, workspaceId, agentId } = await office();
     const [started, listed] = [unique(), unique()];
     const on = await addSkill(mira, workspaceId, listed, script);
-    await mira.ask(endpoints.setSkillForAll, on, { forAll: true });
+    await mira.ask(api.skills.setForAll, on, { forAll: true });
     const { skillId } = await addSkill(mira, workspaceId, started, script);
     const question = steps([run("echo started")]);
     const target = await askNew(mira, workspaceId, question, agentId, [skillId]);

@@ -173,7 +173,7 @@ const inputs = (
   new Map<string, unknown>([
     ["readThread", { through: "2026-12-27T09:00:00.000Z" }],
     ["addServer", mail],
-    ["removePlugin", { parts: [pluginPart] }],
+    ["plugins.remove", { parts: [pluginPart] }],
     [
       "connectAccount",
       {
@@ -291,19 +291,19 @@ const inputs = (
     ["decide", { decision: "decline", reason: null }],
     ["ask", { agentId: helperId, shared: false, question: "Who?", files: [], skills: [] }],
     ["say", { id: randomUUID(), text: "Only 2026", files: [], skills: [] }],
-    ["createSkill", teamReport],
-    ["saveSkill", { ...report, base: 1, reason: "", body: "Taken" }],
-    ["restoreSkill", { base: 1 }],
-    ["copySkill", { id: randomUUID(), version: 1, name: "copied", audience: team }],
-    ["setSkillForAll", { forAll: true }],
-    ["switchSkill", { isOn: true }],
-    ["checkSkill", { isAsked: true }],
-    ["skillUpdate", { base: 1, commit: secondCommit }],
-    ["applySkillUpdate", { base: 1, commit: secondCommit }],
-    ["skillFile", { path: "notes.md" }],
-    ["previewSkills", { kind: "github", link: `https://github.com/${repository}` }],
+    ["skills.create", teamReport],
+    ["skills.save", { ...report, base: 1, reason: "", body: "Taken" }],
+    ["skills.restore", { base: 1 }],
+    ["skills.copy", { id: randomUUID(), version: 1, name: "copied", audience: team }],
+    ["skills.setForAll", { forAll: true }],
+    ["skills.setForAgent", { isOn: true }],
+    ["skills.check", { isAsked: true }],
+    ["skills.readUpdate", { base: 1, commit: secondCommit }],
+    ["skills.applyUpdate", { base: 1, commit: secondCommit }],
+    ["skills.readFile", { path: "notes.md" }],
+    ["skills.preview", { kind: "github", link: `https://github.com/${repository}` }],
     [
-      "installSkills",
+      "skills.install",
       {
         from: { kind: "github", source: { ...place, repo: "other" }, commit: otherCommit },
         audience: team,
@@ -345,7 +345,7 @@ const inputs = (
     ],
   ]);
 
-const FROM_GITHUB = new Set(["skillUpdate", "applySkillUpdate"]);
+const FROM_GITHUB = new Set(["skills.readUpdate", "skills.applyUpdate"]);
 
 let owner: Person;
 let bystander: Person;
@@ -494,9 +494,9 @@ async function world() {
   // No worker runs here.
   await unrestricted((tx) => tx.run.updateMany({ where: finished, data: { status: "complete" } }));
   const [skillId, learnedId, installedId] = [randomUUID(), randomUUID(), randomUUID()];
-  await owner.ask(endpoints.createSkill, { workspaceId, skillId }, teamReport);
+  await owner.ask(api.skills.create, { workspaceId, skillId }, teamReport);
   const learned = { ...report, name: "learned", audience: { kind: "mine" as const } };
-  await owner.ask(endpoints.createSkill, { workspaceId, skillId: learnedId }, learned);
+  await owner.ask(api.skills.create, { workspaceId, skillId: learnedId }, learned);
   // As if an agent had saved the version that is there.
   const { run } = await owner.ask(endpoints.conversation, { workspaceId, conversationId }, null);
   await unrestricted((tx) =>
@@ -517,7 +517,7 @@ async function world() {
     }),
   );
   await owner.ask(
-    endpoints.installSkills,
+    api.skills.install,
     { workspaceId },
     {
       from: { kind: "github", source: place, commit: firstCommit },
@@ -526,9 +526,9 @@ async function world() {
       skills: [{ id: installedId, base: null, path: "" }],
     },
   );
-  await owner.ask(endpoints.checkSkill, { workspaceId, skillId: installedId }, { isAsked: true });
+  await owner.ask(api.skills.check, { workspaceId, skillId: installedId }, { isAsked: true });
   await owner.ask(
-    endpoints.installSkills,
+    api.skills.install,
     { workspaceId },
     {
       from: { kind: "github", source: { ...place, repo: "plugin" }, commit: pluginCommit },
@@ -537,7 +537,7 @@ async function world() {
       skills: [{ id: randomUUID(), base: null, path: "skills/stamps" }],
     },
   );
-  const [plugin] = await owner.ask(endpoints.plugins, { workspaceId }, null);
+  const [plugin] = await owner.ask(api.plugins.list, { workspaceId }, null);
   const pluginPart = plugin?.skills[0]?.id;
   if (!plugin || !pluginPart) {
     throw new Error("Missing plugin");

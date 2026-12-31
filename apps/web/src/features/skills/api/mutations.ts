@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type {
   ApplySkillUpdateInput,
   CopySkillInput,
@@ -19,22 +19,22 @@ import { skillQuery } from "./queries.ts";
 export const usePreviewSkills = (workspaceId: string) =>
   useMutation({
     mutationFn: (input: PreviewSkillsInput) =>
-      call(endpoints.previewSkills, { workspaceId }, input),
+      call(api.skills.preview, { param: { workspaceId }, json: input }),
   });
 
 export const useInstallSkills = (workspaceId: string) =>
   useChange(workspaceId, (input: InstallSkillsInput) =>
-    call(endpoints.installSkills, { workspaceId }, input),
+    call(api.skills.install, { param: { workspaceId }, json: input }),
   );
 
 export const useCreateSkill = (workspaceId: string, skillId: string) =>
   useChange(workspaceId, (input: CreateSkillInput) =>
-    call(endpoints.createSkill, { workspaceId, skillId }, input),
+    call(api.skills.create, { param: { workspaceId, skillId }, json: input }),
   );
 
 export const useCopySkill = (workspaceId: string, skillId: string) =>
   useChange(workspaceId, (input: CopySkillInput) =>
-    call(endpoints.copySkill, { workspaceId, skillId }, input),
+    call(api.skills.copy, { param: { workspaceId, skillId }, json: input }),
   );
 
 /** `onSaved` runs once the answer is in the cache, before everything loads again. */
@@ -44,7 +44,7 @@ export function useSaveSkill(workspaceId: string, skillId: string, onSaved: () =
   return useChange(workspaceId, async (input: SaveSkillInput) => {
     try {
       const saved = await sendAndShow(client, query, () =>
-        call(endpoints.saveSkill, { workspaceId, skillId }, input),
+        call(api.skills.save, { param: { workspaceId, skillId }, json: input }),
       );
       onSaved();
       return saved;
@@ -66,7 +66,8 @@ export function useCheckSkill(
 ) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => call(endpoints.checkSkill, { workspaceId, skillId }, { isAsked: true }),
+    mutationFn: () =>
+      call(api.skills.check, { param: { workspaceId, skillId }, json: { isAsked: true } }),
     onSuccess: (found) => {
       client.setQueryData(skillQuery(workspaceId, skillId).queryKey, found);
       onChecked(found);
@@ -79,7 +80,9 @@ export const useApplySkillUpdate = (
   skillId: string,
   update: ApplySkillUpdateInput,
 ) =>
-  useChange(workspaceId, () => call(endpoints.applySkillUpdate, { workspaceId, skillId }, update));
+  useChange(workspaceId, () =>
+    call(api.skills.applyUpdate, { param: { workspaceId, skillId }, json: update }),
+  );
 
 /** `onLoaded` gets the ZIP file as Base64. */
 export const useDownloadSkill = (
@@ -90,7 +93,7 @@ export const useDownloadSkill = (
 ) =>
   useMutation({
     mutationFn: () =>
-      call(endpoints.skillZip, { workspaceId, skillId, number: String(number) }, null),
+      call(api.skills.zip, { param: { workspaceId, skillId, number: String(number) } }),
     onSuccess: ({ content }) => {
       onLoaded(content);
     },
@@ -98,7 +101,7 @@ export const useDownloadSkill = (
   });
 
 export const useArchiveSkill = (workspaceId: string, skillId: string) =>
-  useChange(workspaceId, () => call(endpoints.archiveSkill, { workspaceId, skillId }, null));
+  useChange(workspaceId, () => call(api.skills.archive, { param: { workspaceId, skillId } }));
 
 /** `onSaved` runs before everything loads again. */
 export const useUnarchiveSkill = (
@@ -107,21 +110,21 @@ export const useUnarchiveSkill = (
   onSaved: (saved: Skill) => void,
 ) =>
   useChange(workspaceId, async () => {
-    onSaved(await call(endpoints.unarchiveSkill, { workspaceId, skillId }, null));
+    onSaved(await call(api.skills.unarchive, { param: { workspaceId, skillId } }));
   });
 
 export const useMakeTeamSkill = (workspaceId: string, skillId: string) =>
-  useChange(workspaceId, () => call(endpoints.makeTeamSkill, { workspaceId, skillId }, null));
+  useChange(workspaceId, () => call(api.skills.shareWithTeam, { param: { workspaceId, skillId } }));
 
 export const useSetSkillForAll = (workspaceId: string, skillId: string) =>
   useChange(workspaceId, (forAll: boolean) =>
-    call(endpoints.setSkillForAll, { workspaceId, skillId }, { forAll }),
+    call(api.skills.setForAll, { param: { workspaceId, skillId }, json: { forAll } }),
   );
 
 /** Switches it on or off for one agent. */
 export const useSwitchSkill = (workspaceId: string, skillId: string, agentId: string) =>
   useChange(workspaceId, (isOn: boolean) =>
-    call(endpoints.switchSkill, { workspaceId, skillId, agentId }, { isOn }),
+    call(api.skills.setForAgent, { param: { workspaceId, skillId, agentId }, json: { isOn } }),
   );
 
 /** Makes a version like an older one. `base` is the one that is on screen as the newest. */
@@ -132,5 +135,8 @@ export const useRestoreSkill = (
   base: number,
 ) =>
   useChange(workspaceId, () =>
-    call(endpoints.restoreSkill, { workspaceId, skillId, number: String(number) }, { base }),
+    call(api.skills.restore, {
+      param: { workspaceId, skillId, number: String(number) },
+      json: { base },
+    }),
   );
