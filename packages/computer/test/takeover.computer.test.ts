@@ -405,6 +405,25 @@ describe.concurrent("recording", () => {
     expect(JSON.stringify(actions)).not.toMatch(/hunter|4711/u);
   });
 
+  test("it begins with the address and has no click that nobody made, also on a busy page", async ({
+    createComputer,
+  }) => {
+    const { computer } = await withPage(await createComputer(), "/busy");
+    const mira = await computer.connect("mira");
+    await computer.takeOver("mira", "a");
+    await mira.pressKey(KEYS.escape);
+    await pageGot(computer, "Escape");
+    await computer.call("PUT", "/recordings/one?person=mira&thread=a");
+    await mira.pressKey(KEYS.enter);
+    await pageGot(computer, "/welcome  ");
+    const { actions } = await actionsOf(await stopRecording(computer, "one"));
+    expect(actions).toMatchObject([
+      { kind: "navigate", url: SITE + "/busy" },
+      { kind: "press", url: SITE + "/busy", key: "Enter" },
+      { kind: "navigate" },
+    ]);
+  });
+
   test("the last click and the field in use are in it, also in a frame of another site", async ({
     createComputer,
   }) => {

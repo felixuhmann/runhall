@@ -100,6 +100,12 @@ const pages = {
     <button onclick="this.textContent='Ready'">Continue</button>`),
   "/frozen": () =>
     page(`<input autofocus onkeydown="navigator.sendBeacon('/frozen-key');while(true){}">`),
+  // Escape keeps it busy for longer than anyone waits for its answers, and Enter for a moment.
+  "/busy": () =>
+    page(`<form action="/welcome"><input id="field" autofocus onkeydown="
+      navigator.sendBeacon('/got', event.key);
+      const until = Date.now() + (event.key === 'Escape' ? 5000 : 400);
+      while (Date.now() < until) {}"><button>Send</button></form>`),
   "/ticker": () =>
     page(`<button onclick="this.textContent='Done'">Go</button>
     <iframe id="ticker" src="/"></iframe><script>setInterval(()=>ticker.src="/?t="+Date.now(),250)</script>`),
