@@ -12,7 +12,8 @@ import {
   trashedOf,
 } from "../customers/sales-rows.repository.ts";
 import { fieldsOf } from "../sales-fields/sales-fields.repository.ts";
-import { customersOf, dealEvent, toDealActivity } from "./deals.schemas.ts";
+import { toDealActivity } from "./activity.rules.ts";
+import { customersOf, dealEvent } from "./deals.schemas.ts";
 import type { ChosenDeal, DealBehind, DealEvent, DealRow, DealValues } from "./deals.schemas.ts";
 
 type Changes = Partial<Omit<DealValues, "addedOn">>;

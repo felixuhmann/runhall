@@ -1,179 +1,46 @@
-import { randomUUID } from "node:crypto";
-import {
-  NO_OWNER,
-  SEARCH_LIMIT,
-  changeDealInput,
-  createDealInput,
-  currency as currencies,
-  dealHasWords,
-  dealSource,
-  dealSourceName,
-  dealsInOrder,
-  renewalOf,
-  sumOfDeals,
-  todayIn,
-} from "@company/shared";
+import { changeDealInput, currency as currencies } from "@company/shared";
 import type { ChangeDealInput, DealStage } from "@company/shared";
 import { z } from "zod";
-import type { WorkspaceRecords } from "../../../database/records.ts";
 import { isProblem } from "../../../platform/problem.ts";
 import { applyEdits, explainRefusal } from "../../../platform/text-edits.ts";
 import { partOf } from "../../../platform/text-part.ts";
-import { noCustomerCalled } from "../../customers/by-name.rules.ts";
-import { filterOfLabels, labelsCalled } from "../../issues/filter-by-name.rules.ts";
+import { labelsCalled } from "../../issues/filter-by-name.rules.ts";
 import { allIssues } from "../../issues/list.service.ts";
 import { newestOf, toldOf } from "../../sales-activity/sales-activity.text.ts";
-import {
-  fieldCalled,
-  filtersCalled,
-  namedIds,
-  valuesCalled,
-} from "../../sales-fields/by-name.rules.ts";
+import { namedIds, valuesCalled } from "../../sales-fields/by-name.rules.ts";
 import type { NamedValue } from "../../sales-fields/by-name.rules.ts";
-import { givenValues } from "../../sales-fields/sales-fields.schemas.ts";
-import { setValues } from "../../sales-fields/sales-fields.service.ts";
 import {
   FIND_FIELDS,
   OWN_FIELDS,
   SET_FIELDS,
   describeFields,
-  valueInWords,
 } from "../../sales-fields/sales-fields.text.ts";
 import { linkFields } from "../../tools/links.ts";
 import { memberCalled } from "../../tools/people.ts";
 import { prepared, refused, signerOf, saved } from "../../tools/plan.ts";
 import { reads, writes } from "../../tools/tool.ts";
-import type { Approvable, Call, Reading } from "../../tools/tool.ts";
-import { listOf, problemsIn, NOT_FOUND } from "../../tools/wording.text.ts";
+import type { Approvable, Call } from "../../tools/tool.ts";
+import { problemsIn } from "../../tools/wording.text.ts";
+import { toDealChange } from "../activity.rules.ts";
+import { hundredths, isAmount, NO_CENTS } from "../amounts.rules.ts";
+import { dealWith, stageCalled, customerMissing } from "../by-name.service.ts";
+import { planDealChange, saveDealChange } from "../change.service.ts";
+import type { DealPlan } from "../change.service.ts";
 import {
-  ownersCalled,
-  stagesCalled,
-  dealWith,
-  stageCalled,
-  customerMissing,
-} from "../by-name.service.ts";
-import { addRenewal, renewalInput } from "../closing.service.ts";
-import { customersOf, toDealChange, findDealsTool, readDealTool } from "../deals.schemas.ts";
+  customersOf,
+  findDealsTool,
+  readDealTool,
+  properties,
+  text,
+  names,
+} from "../deals.schemas.ts";
 import type { DealRow } from "../deals.schemas.ts";
-import {
-  activityOfDeal,
-  addDeal,
-  planDealChange,
-  saveDealChange,
-  aboutDeals,
-} from "../deals.service.ts";
-import type { DealPlan } from "../deals.service.ts";
-import {
-  toHundredths,
-  dealForModel,
-  inCurrency,
-  money,
-  whyNot,
-  inWords,
-  PERIODS,
-  inOneLine,
-} from "../deals.text.ts";
+import { activityOfDeal, aboutDeals } from "../deals.service.ts";
+import { dealForModel, whyNot, inWords, PERIODS, inOneLine } from "../deals.text.ts";
+import { createInput, planNew } from "./create-deal.ts";
+import { findDeals } from "./find-deals.ts";
 
-/** The same filter, order and sum as on the screen. It comes before the limit. */
-function findDeals(
-  { reader, inRecords }: Reading,
-  { words = "", order = "closes", ...given }: z.output<typeof findDealsTool.input>,
-): Promise<z.output<typeof findDealsTool.output> | string> {
-  return inRecords(async (entry) => {
-    const { records, workspace } = entry;
-    const deals = await records.deals.live();
-    const { me, owner } = await ownersCalled(entry, reader, deals, given.owner ?? []);
-    if (typeof owner === "string") {
-      return owner;
-    }
-    const stages = await records.stages.all();
-    const stage = stagesCalled(stages, given.stage ?? []);
-    if (typeof stage === "string") {
-      return stage;
-    }
-    const label = filterOfLabels(given.label ?? [], await records.labels.all());
-    if (typeof label === "string") {
-      return label;
-    }
-    const company = (given.customer ?? []).map((id) => id.trim().toLowerCase());
-    const known = new Set((await records.companies.live()).map(({ id }) => id));
-    const unknown = company.find((id) => !known.has(id));
-    if (unknown !== undefined) {
-      return noCustomerCalled(unknown, "company");
-    }
-    const { source = [], closes = [], closed = [], lostReason = [] } = given;
-    const { followUp = [], renewal = [] } = given;
-    const state = renewal.length > 0 ? ["won" as const] : (given.state ?? []);
-    const today = todayIn(workspace.timeZone, new Date());
-    const about = await aboutDeals(entry, await allIssues(records));
-    const { own, currency, followUps } = about;
-    const fields = filtersCalled(own, "deal", given.fields ?? []);
-    if (typeof fields === "string") {
-      return fields;
-    }
-    const field =
-      given.orderField === undefined ? null : fieldCalled(own, "deal", given.orderField);
-    if (typeof field === "string") {
-      return field;
-    }
-    const found = dealsInOrder(
-      deals,
-      [
-        {
-          state,
-          owner,
-          stage: stage.map(({ id }) => id),
-          company,
-          source,
-          label,
-          closes,
-          closed,
-          lostReason,
-          followUp,
-          fields,
-        },
-      ],
-      field ?? order,
-      { me, today, followUps },
-    ).filter((deal) => {
-      const when = renewalOf(deal, today);
-      const isWanted = renewal.length === 0 || (when !== null && renewal.includes(when));
-      return isWanted && dealHasWords(deal, words, own);
-    });
-    const { once, monthly } = sumOfDeals(found);
-    return {
-      total: found.length,
-      sum: { once: once / 100, monthly: monthly / 100, currency },
-      stages: stages.map(({ name }) => name),
-      ownFields: describeFields(own),
-      deals: found.slice(0, SEARCH_LIMIT).map((deal) => dealForModel(deal, about)),
-    };
-  });
-}
-
-const text = z.string().nullable();
-const amount = z.number().nullable();
-const names = z.array(z.string());
 const link = z.object({ url: z.string(), title: z.string() });
-const properties = {
-  owner: text.optional(),
-  once: amount.optional(),
-  monthly: amount.optional(),
-  closesOn: text.optional(),
-  source: dealSource.nullable().optional(),
-  sentBy: text.optional(),
-  fields: givenValues.optional(),
-};
-const createInput = z.object({
-  renews: z.string().optional(),
-  name: z.string().optional(),
-  customer: z.string().optional(),
-  stage: z.string().optional(),
-  description: z.string().optional(),
-  ...properties,
-  contacts: names.optional(),
-  labels: names.optional(),
-});
 const changeInput = z.object({
   id: z.string(),
   name: z.string().optional(),
@@ -194,141 +61,6 @@ const changeInput = z.object({
   removeLinks: names.optional(),
   edits: z.array(z.object({ old: z.string(), new: z.string() })).optional(),
 });
-
-export const NO_CENTS = "Amounts have at most two decimals.";
-export const isAmount = (value: number | null | undefined) =>
-  !value || Math.abs(value * 100 - toHundredths(value)) < 1e-4;
-export const hundredths = (value: number | null) => (value === null ? null : toHundredths(value));
-
-/** What a renewal takes from the deal that it carries on, or why there is none to make. */
-async function renewing(records: WorkspaceRecords, given: string) {
-  const old = await dealWith(records, given);
-  if (typeof old === "string") {
-    return old;
-  }
-  if (old.renewal) {
-    return `“${old.renewal.name}” renews “${old.name}” already. Its ID is ${old.renewal.id}.`;
-  }
-  if (old.state !== "won" || old.endsOn === null) {
-    return "Only a won deal with an end can be renewed. change_deal sets endsOn.";
-  }
-  return { old, ...(await renewalInput(records, old, randomUUID())) };
-}
-
-async function planNew(
-  call: Call,
-  given: z.output<typeof createInput>,
-): Promise<Approvable | string> {
-  const { records } = call;
-  const renewal = given.renews === undefined ? null : await renewing(records, given.renews);
-  if (typeof renewal === "string") {
-    return refused(renewal);
-  }
-  const base = renewal?.input;
-  const customer = given.customer ?? base?.companyId;
-  if (customer === undefined) {
-    return refused("Name the customer.");
-  }
-  if (base && customer.trim() !== base.companyId) {
-    return refused("A renewal has the customer of the deal that it renews.");
-  }
-  const { contacts = base?.contactIds ?? [], sentBy = null } = given;
-  const once = given.once === undefined ? inCurrency(base?.once ?? null) : given.once;
-  const monthly = given.monthly === undefined ? inCurrency(base?.monthly ?? null) : given.monthly;
-  const called = given.owner ? await memberCalled(call, given.owner) : null;
-  if (typeof called === "string") {
-    return refused(called);
-  }
-  const kept = given.owner === undefined && base?.ownerId ? (renewal?.old.owner ?? null) : null;
-  const owner = called ?? kept;
-  const stages = await records.stages.all();
-  const stage = given.stage === undefined ? stages[0] : stageCalled(stages, given.stage);
-  if (stage === undefined || typeof stage === "string") {
-    return refused(stage ?? NOT_FOUND);
-  }
-  const labels = labelsCalled(await records.labels.all(), given.labels ?? []);
-  if (typeof labels === "string") {
-    return refused(labels);
-  }
-  const wanted = { company: customer, contacts: sentBy ? [...contacts, sentBy] : contacts };
-  const missing = await customerMissing(records, wanted);
-  if (missing) {
-    return refused(missing);
-  }
-  if (!isAmount(once) || !isAmount(monthly)) {
-    return refused(NO_CENTS);
-  }
-  const values = valuesCalled(await records.fields.all(), "deal", given.fields ?? []);
-  if (typeof values === "string") {
-    return refused(values);
-  }
-  const { data, error } = createDealInput.safeParse({
-    id: base?.id ?? randomUUID(),
-    name: given.name ?? base?.name ?? "",
-    description: given.description ?? "",
-    companyId: customer.trim(),
-    stageId: stage.id,
-    ownerId: owner?.userId ?? null,
-    once: hundredths(once),
-    monthly: hundredths(monthly),
-    closesOn: given.closesOn === undefined ? (base?.closesOn ?? null) : given.closesOn,
-    source: given.source === undefined ? (base?.source ?? null) : given.source,
-    sentById: sentBy?.trim() ?? null,
-    contactIds: contacts.map((id) => id.trim()),
-    labelIds: labels.map(({ id }) => id),
-  });
-  if (error) {
-    return refused(problemsIn(error));
-  }
-  const currency = currencies.parse((await records.workspaces.find())?.currency);
-  const contactCalled = async (id: string) => (await records.contacts.find(id))?.name;
-  const people = await Promise.all(data.contactIds.map(contactCalled));
-  const company = (await records.companies.find(data.companyId))?.name;
-  const fields: Array<[string, string | null | undefined]> = [
-    ["Renews", renewal?.old.name],
-    ["Customer", company],
-    ["Project", renewal?.old.project?.name],
-    ["Stage", stage.name],
-    ["Owner", owner?.name ?? NO_OWNER],
-    ["Once", money(data.once, currency)],
-    ["Monthly", money(data.monthly, currency)],
-    ["Closes", data.closesOn],
-    ["Source", data.source && dealSourceName[data.source]],
-    ["Sent by", data.sentById && (await contactCalled(data.sentById))],
-    ["Contacts", listOf(people.flatMap((name) => name ?? []))],
-    ["Labels", listOf(labels.map(({ name }) => name))],
-    ...values.map((it): [string, string | null] => [it.field.name, valueInWords(it)]),
-    ["Description", data.description],
-    ["Readers", "Everyone in the workspace"],
-  ];
-  return {
-    title: `Create the deal “${data.name}”`,
-    content: {
-      kind: "fields",
-      fields: fields.flatMap(([name, value]) => (value ? [{ name, value }] : [])),
-    },
-    plan: {
-      ids: [
-        data.stageId,
-        ...(owner ? [owner.userId] : []),
-        ...data.labelIds,
-        ...values.flatMap(namedIds),
-      ],
-    },
-    run: async () => {
-      const by = signerOf(call);
-      await (renewal
-        ? addRenewal(records, by, renewal.old, { input: data, startsOn: renewal.startsOn })
-        : addDeal(records, by, data));
-      await setValues(records, data.id, values);
-      const { id, name } = data;
-      return saved({
-        text: `Created the deal “${name}” for “${company ?? data.companyId}” in ${stage.name}.`,
-        customer: { kind: "deal", id, name },
-      });
-    },
-  };
-}
 
 const set = (property: ChangeDealInput["property"], from: unknown, to: unknown) =>
   to === undefined ? [] : [{ property, from, to }];

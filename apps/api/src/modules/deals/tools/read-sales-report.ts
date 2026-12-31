@@ -12,7 +12,7 @@ import { reads } from "../../tools/tool.ts";
 import type { Reading } from "../../tools/tool.ts";
 import { ownersCalled } from "../by-name.service.ts";
 import { PERIODS } from "../deals.text.ts";
-import { USUAL_PERIOD, readSalesReportTool } from "../report.text.ts";
+import { USUAL_PERIOD, readSalesReportTool } from "../report.schemas.ts";
 
 /** So many closed deals come with their names. */
 const FEW = 10;

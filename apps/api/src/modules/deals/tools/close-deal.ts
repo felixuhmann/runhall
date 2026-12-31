@@ -26,11 +26,11 @@ import { prepared, refused, saved, signerOf } from "../../tools/plan.ts";
 import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { listOf, problemsIn } from "../../tools/wording.text.ts";
+import { NO_CENTS, hundredths, isAmount } from "../amounts.rules.ts";
 import { dealWith } from "../by-name.service.ts";
 import { checkClosing, setClosed } from "../closing.service.ts";
 import type { DealRow } from "../deals.schemas.ts";
 import { todayAt } from "../deals.service.ts";
-import { NO_CENTS, hundredths, isAmount } from "./change-deal.ts";
 
 const text = z.string().nullable();
 const amount = z.number().nullable();

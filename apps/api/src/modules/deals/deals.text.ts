@@ -35,7 +35,9 @@ import {
   fieldInWords,
 } from "../sales-fields/sales-fields.text.ts";
 import { isNone, said, LINKED_ALREADY, NOT_FOUND } from "../tools/wording.text.ts";
-import type { DealChange, FoundDeal } from "./deals.schemas.ts";
+import type { DealChange } from "./activity.rules.ts";
+import { valueOf } from "./amounts.rules.ts";
+import type { FoundDeal } from "./deals.schemas.ts";
 import { findDealsTool, readDealTool } from "./deals.schemas.ts";
 
 const filterInWords = (
@@ -94,11 +96,6 @@ export function dealLookup(toolName: string, input: unknown, output?: unknown): 
       }
     : null;
 }
-
-export const toHundredths = (value: number) => Math.round(value * 100);
-const inHundredths = (value: number | null) => (value === null ? null : toHundredths(value));
-export const valueOf = (value: { once: number | null; monthly: number | null }, of: Currency) =>
-  formatValue({ once: inHundredths(value.once), monthly: inHundredths(value.monthly) }, of);
 
 const stands = ({ state, stage }: FoundDeal) => (state === "open" ? stage : dealStateName[state]);
 
