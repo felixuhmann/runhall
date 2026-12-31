@@ -1,3 +1,4 @@
+import { Trash2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
@@ -105,6 +106,7 @@ export function SetupDialog({
                 Keep editing
               </Button>
               <Button variant="destructive" onClick={close}>
+                <Trash2 data-icon="inline-start" />
                 Discard
               </Button>
             </DialogFooter>
