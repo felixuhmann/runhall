@@ -1,23 +1,17 @@
-import type { PreviewImportInput, SalesKind } from "@company/shared";
+import type { SalesKind } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { FileUp, Upload, X } from "lucide-react";
-import { useState } from "react";
-import { useNavigate } from "react-router";
-import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { Screen } from "@/components/common/screen";
 import { Button } from "@/components/ui/button";
-import { importPath } from "@/features/customers/model/address";
 import { dealsQuery } from "@/features/deals/api/queries";
 import { useFields } from "@/features/sales-fields/parts/use-fields";
-import { useImportSales } from "@/features/sales-import/api/mutations";
-import { importPreviewQuery } from "@/features/sales-import/api/queries";
+import { useImportCheck } from "@/features/sales-import/hooks/use-import-check";
 import { trailTo } from "@/features/sales-import/model/address";
 import { countsOf, importAction, inFull } from "@/features/sales-import/model/sales-import";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
-import { isUnanswered } from "@/lib/api/refusal";
 import { CompaniesTogether } from "./companies-together.tsx";
 import { ImportColumns } from "./import-columns.tsx";
 import { ImportCounts } from "./import-counts.tsx";
@@ -35,27 +29,10 @@ export function CheckFile({
   onCancel: () => void;
 }) {
   const { workspace } = useShell();
-  const navigate = useNavigate();
-  const [choice, setChoice] = useState<Pick<PreviewImportInput, "columns" | "stages">>({
-    columns: null,
-    stages: {},
-  });
-  // The same for every try with these choices, so that sending again after a lost answer imports once.
-  const [id, setId] = useState(() => crypto.randomUUID());
   const { query: fieldsQuery, fields } = useFields(kind);
   const { data: { stages } = { stages: [] } } = useQuery(dealsQuery(workspace.id));
-  const save = useImportSales(workspace.id);
-  const query = useQuery({
-    ...importPreviewQuery(workspace.id, { kind, fileId, ...choice }),
-    // Until someone tries again, nobody knows whether the file is imported, and all of it could be known now.
-    enabled: !save.isPending && !(save.error && isUnanswered(save.error)),
-  });
+  const { query, save, chooseColumns, chooseStage, start } = useImportCheck(kind, fileId);
   const { data: preview, isPlaceholderData, error } = query;
-  const change = (next: Partial<typeof choice>) => {
-    setChoice({ ...choice, ...next });
-    setId(crypto.randomUUID());
-    save.reset();
-  };
   const action = preview ? importAction(preview, kind) : null;
   return (
     <Screen
@@ -72,25 +49,7 @@ export function CheckFile({
             size="sm"
             pending={save.isPending}
             disabled={action === null || isPlaceholderData}
-            onClick={() => {
-              if (preview) {
-                save.mutate(
-                  {
-                    id,
-                    kind,
-                    fileId,
-                    columns: preview.columns.map(({ to }) => to),
-                    stages: choice.stages,
-                  },
-                  {
-                    onSuccess: (made) => {
-                      toast.success(`${made.file} is imported.`);
-                      void navigate(importPath(workspace.id, made.id), { replace: true });
-                    },
-                  },
-                );
-              }
-            }}
+            onClick={start}
           >
             {save.isPending ? "Importing…" : (action ?? "Import")}
           </PendingButton>
@@ -98,17 +57,14 @@ export function CheckFile({
       }
     >
       {save.error ? <ErrorText>{explain(save.error)}</ErrorText> : null}
-      {error && preview ? <ErrorText>{explain(error)}</ErrorText> : null}
+      {error ? <ErrorText>{explain(error)}</ErrorText> : null}
       {error && !preview ? (
-        <>
-          <ErrorText>{explain(error)}</ErrorText>
-          <div>
-            <Button variant="outline" onClick={onCancel}>
-              <FileUp aria-hidden data-icon="inline-start" />
-              Choose another file
-            </Button>
-          </div>
-        </>
+        <div>
+          <Button variant="outline" onClick={onCancel}>
+            <FileUp aria-hidden data-icon="inline-start" />
+            Choose another file
+          </Button>
+        </div>
       ) : (
         <Loaded query={fieldsQuery}>
           {() => (
@@ -124,22 +80,10 @@ export function CheckFile({
                     preview={shown}
                     kind={kind}
                     fields={fields}
-                    onChange={(columns) => {
-                      change({ columns });
-                    }}
+                    onChange={chooseColumns}
                   />
                   {shown.stages.length > 0 ? (
-                    <ImportStages
-                      preview={shown}
-                      stages={stages}
-                      onChange={(name, to) => {
-                        const { [name.toLowerCase()]: _changed, ...others } = choice.stages;
-                        change({
-                          columns: shown.columns.map((column) => column.to),
-                          stages: to === null ? others : { ...others, [name.toLowerCase()]: to },
-                        });
-                      }}
-                    />
+                    <ImportStages preview={shown} stages={stages} onChange={chooseStage} />
                   ) : null}
                   <CompaniesTogether together={shown.together} />
                   <LeftOut preview={shown} kind={kind} />

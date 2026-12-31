@@ -27,11 +27,8 @@ export function DeleteField({
     workspace.id,
     choice ? { change: "deleteChoice", fieldId: field.id, id } : { change: "deleteField", id },
   );
-  const uses = data
-    ? describeUses(field.kind, usesOf(data, choice))
-    : error
-      ? describeRefusal(error)
-      : "Counting where it is used…";
+  const counting = error ? describeRefusal(error) : "Counting where it is used…";
+  const uses = data ? describeUses(field.kind, usesOf(data, choice)) : counting;
   return (
     <Confirm
       isOpen

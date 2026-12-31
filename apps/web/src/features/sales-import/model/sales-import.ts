@@ -53,11 +53,10 @@ export function importAction(
   { newCount, filledCount }: Pick<ImportPreview, "newCount" | "filledCount">,
   kind: SalesKind,
 ): string | null {
-  return newCount > 0
-    ? `Import ${countRecords(kind, newCount)}`
-    : filledCount > 0
-      ? `Fill in ${countRecords(kind, filledCount)}`
-      : null;
+  if (newCount > 0) {
+    return `Import ${countRecords(kind, newCount)}`;
+  }
+  return filledCount > 0 ? `Fill in ${countRecords(kind, filledCount)}` : null;
 }
 
 const known: Record<SalesKind, string> = {
@@ -76,12 +75,13 @@ export function countsOf(
   kind: SalesKind,
   preview?: ImportPreview,
 ): Array<{ count: number; label: string; note: string }> {
+  const newCompanies =
+    companyCount === 1 ? "1 new company" : `${companyCount.toLocaleString("en")} new companies`;
+  const along = companyCount > 0 ? `with ${newCompanies}` : "";
   const companies =
     preview && preview.usedCompanyCount > 0
       ? `at ${countRecords("company", preview.usedCompanyCount)}, ${companyCount.toLocaleString("en")} of them new`
-      : companyCount > 0
-        ? `with ${companyCount === 1 ? "1 new company" : `${companyCount.toLocaleString("en")} new companies`}`
-        : "";
+      : along;
   return [
     {
       count: newCount,
@@ -120,12 +120,12 @@ export function newFieldsInWords({
     fields.filter(({ stays }) => stays),
   ];
   const one = staying.length === 1;
-  const stay = isUndone ? "stayed" : one ? "stays" : "stay";
+  const stays = one ? "stays" : "stay";
   return [
     ...(going.length > 0 ? [`Undoing deletes the new ${namesOf(going)}.`] : []),
     ...(staying.length > 0
       ? [
-          `The new ${namesOf(staying)} ${stay}, because somebody changed ${one ? "it" : "them"} or something still has a value there.`,
+          `The new ${namesOf(staying)} ${isUndone ? "stayed" : stays}, because somebody changed ${one ? "it" : "them"} or something still has a value there.`,
         ]
       : []),
   ];

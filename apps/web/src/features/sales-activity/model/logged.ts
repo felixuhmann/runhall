@@ -5,9 +5,10 @@ export interface Details {
   day: string;
   contacts: Array<CustomerName>;
 }
-export const checkDay = ({ day }: Details, today: string) =>
-  day === ""
-    ? "Enter the day on which it took place."
-    : day > today
-      ? "This day is still to come. Log it once it took place."
-      : null;
+/** What is wrong with the day, if anything is. */
+export function checkDay({ day }: Details, today: string): string | null {
+  if (day === "") {
+    return "Enter the day on which it took place.";
+  }
+  return day > today ? "This day is still to come. Log it once it took place." : null;
+}
