@@ -62,7 +62,7 @@ export function readRequest<C extends Contract>(
 }
 
 /** Lets a request on when someone is signed in. Every address asks alone, so an unknown one is not found. */
-export const authenticate = defineMiddleware<AppEnv>(async (c, next) => {
+const authenticate = defineMiddleware<AppEnv>(async (c, next) => {
   const { auth, baseUrl } = c.var.runtime;
   // Cookies also travel from other sites on the same domain. Browsers name the sender of a change.
   if (c.req.method !== "GET" && c.req.header("origin") !== baseUrl) {

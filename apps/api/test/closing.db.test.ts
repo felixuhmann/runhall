@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, dayAfter, deal as dealOutput, endpoints, sawOf, todayIn } from "@company/shared";
+import { api, dayAfter, deal as dealOutput, sawOf, todayIn } from "@company/shared";
 import type {
   ChangeDealInput,
   CloseDealInput,
@@ -100,7 +100,7 @@ async function team() {
   const project = (projectId: string) =>
     ana.ask(api.projects.read, { workspaceId, projectId }, null);
   const news = async (who: Person) =>
-    (await who.ask(endpoints.inbox, { workspaceId }, null)).sales.flatMap(({ items }) =>
+    (await who.ask(api.inbox.list, { workspaceId }, null)).sales.flatMap(({ items }) =>
       items.map(({ kind, by, ...item }) => [
         kind,
         by.name,

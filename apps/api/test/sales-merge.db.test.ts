@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints, noDealFilter } from "@company/shared";
+import { api, noDealFilter } from "@company/shared";
 import type {
   ActivityTarget,
   ChangeCompanyInput,
@@ -473,7 +473,7 @@ describe.concurrent("two companies that become one", () => {
     await all.say(sam, ofOther!, "Not seen.");
     await all.mergeCompanies(stays, other);
     const news = async (who: Person) =>
-      (await who.ask(endpoints.inbox, { workspaceId }, null)).sales.flatMap(({ about, items }) =>
+      (await who.ask(api.inbox.list, { workspaceId }, null)).sales.flatMap(({ about, items }) =>
         items.map((item) => [about.id, item.kind === "comment" ? item.text : null]),
       );
     await expect(news(ana)).resolves.toEqual([[stays, "Not seen."]]);

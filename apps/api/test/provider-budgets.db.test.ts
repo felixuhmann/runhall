@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { PickedModel } from "@company/shared";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { calls, delegate, jay, owner, untilSaid } from "./cards.ts";
@@ -128,7 +128,7 @@ describe.concurrent("when one provider has used its budget", () => {
     await say(owner, other, "Still?");
     await untilRun(owner, other, "complete");
 
-    const { news } = await owner.ask(endpoints.inbox, { workspaceId }, null);
+    const { news } = await owner.ask(api.inbox.list, { workspaceId }, null);
     expect(news.flatMap(({ items }) => items)).toContainEqual(
       expect.objectContaining({ reason: usedUp("Hosted") }),
     );

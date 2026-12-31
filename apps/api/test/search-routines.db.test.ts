@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { read, unrestricted, untilRead, untilRun, work } from "./harness.ts";
 import type { Person } from "./harness.ts";
@@ -56,7 +56,7 @@ describe.concurrent("the search finds a routine", () => {
     await expect(names(jay, workspaceId, "florists")).resolves.toEqual(["Payments"]);
     await remove(jay, at, id);
     await expect(names(jay, workspaceId, "florists")).resolves.toEqual([]);
-    await jay.ask(endpoints.restoreRoutine, { workspaceId, routineId: id }, null);
+    await jay.ask(api.routines.restore, { workspaceId, routineId: id }, null);
     await expect(names(jay, workspaceId, "florists")).resolves.toEqual(["Payments"]);
 
     await remove(jay, at, id);

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Budget, PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import {
@@ -443,7 +443,7 @@ describe("a look back under way", () => {
     const target = await begin(mira, await make(mira), longer(creating(name, "Go")));
     await settled(target);
     expect(lessonsIn((await read(mira, target)).events)).toHaveLength(1);
-    const { news, waiting } = await mira.ask(endpoints.inbox, { workspaceId }, null);
+    const { news, waiting } = await mira.ask(api.inbox.list, { workspaceId }, null);
     const threads = [...news, ...waiting].map(({ thread }) => thread.id);
     expect(threads).not.toContain(target.conversationId);
   });

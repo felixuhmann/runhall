@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints, MOST_FAILURES } from "@company/shared";
+import { api, MOST_FAILURES } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import {
   holdAnswer,
@@ -294,7 +294,7 @@ describe.concurrent("a routine that comes back and fails", () => {
     );
     await expect(troubleOf(at.jay, at, id)).resolves.toMatchObject([{ kind: "paused" }]);
     // The paused run in the thread is the same trouble, and no line of its own.
-    const { news } = await at.jay.ask(endpoints.inbox, { workspaceId: at.workspaceId }, null);
+    const { news } = await at.jay.ask(api.inbox.list, { workspaceId: at.workspaceId }, null);
     expect(news).toEqual([]);
 
     // Someone can try it by hand, which takes the place of the one that failed.
@@ -345,7 +345,7 @@ describe.concurrent("a run that fails when no line of its routine says it", () =
     const answer = { decision: "answer" as const, answers: ["May"] };
     await jay.ask(api.requests.decide, { workspaceId, requestId }, answer);
     await untilRuns(jay, at, id, [state, "failed"]);
-    await expect(jay.ask(endpoints.inbox, { workspaceId }, null)).resolves.toMatchObject({
+    await expect(jay.ask(api.inbox.list, { workspaceId }, null)).resolves.toMatchObject({
       news: [{ thread: { id: target.conversationId }, items: [{ kind: "paused" }] }],
       routines: [],
       waiting: [],
@@ -354,7 +354,7 @@ describe.concurrent("a run that fails when no line of its routine says it", () =
     await stop(jay, target);
     await comeDue(id);
     await untilRuns(jay, at, id, ["failed", state, "stopped"]);
-    await expect(jay.ask(endpoints.inbox, { workspaceId }, null)).resolves.toMatchObject({
+    await expect(jay.ask(api.inbox.list, { workspaceId }, null)).resolves.toMatchObject({
       news: [],
       routines: [{ routine: { id } }],
     });
@@ -372,11 +372,11 @@ describe.concurrent("a run that fails when no line of its routine says it", () =
     await loseModel(at);
     await comeDue(id);
     await untilRuns(jay, at, id, ["failed"]);
-    await expect(jay.ask(endpoints.inbox, { workspaceId }, null)).resolves.toMatchObject({
+    await expect(jay.ask(api.inbox.list, { workspaceId }, null)).resolves.toMatchObject({
       news: [],
       routines: [{ routine: { id } }],
     });
-    await expect(mira.ask(endpoints.inbox, { workspaceId }, null)).resolves.toMatchObject({
+    await expect(mira.ask(api.inbox.list, { workspaceId }, null)).resolves.toMatchObject({
       news: [{ thread: { id: target.conversationId }, items: [{ kind: "paused" }] }],
       routines: [],
     });

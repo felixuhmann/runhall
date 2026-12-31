@@ -14,17 +14,10 @@ export interface Contract {
   /** One message of an answer that goes on, for a stream. */
   event?: z.ZodType;
 }
+/** One that answers with JSON. */
+export type Answering = Contract & { response: z.ZodType };
 /** Those of one thing, by what they do with it. */
 export type Contracts = Record<string, Contract>;
-
-interface Endpoint {
-  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-  path: `/api/${string}`;
-  input: z.ZodType;
-  output: z.ZodType;
-}
-/** Those of one area, by name. */
-export type Endpoints = Record<string, Endpoint>;
 
 /** The names in a path, such as `pageId` in `/pages/:pageId`. */
 export type PathParam<Path extends string> = Path extends `${string}:${infer Name}/${infer Rest}`

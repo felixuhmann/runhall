@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { ActivityTarget, AgentAccess, Company, Deal, LogActivityInput } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { allow } from "./cards.ts";
@@ -154,7 +154,7 @@ async function team() {
     expect(threads).toHaveLength(1);
     return threads[0]!;
   };
-  const inbox = (who: Person) => who.ask(endpoints.inbox, { workspaceId }, null);
+  const inbox = (who: Person) => who.ask(api.inbox.list, { workspaceId }, null);
   const trash = (at: Place) =>
     mira.ask(at.kind === "deal" ? api.deals.trash : api.companies.trash, inAddress(at), null);
   const restore = async (at: Place) => {
