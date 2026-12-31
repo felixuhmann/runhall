@@ -316,7 +316,9 @@ describe.concurrent("what a budget counts", () => {
 describe.concurrent("who sets and sees it", () => {
   it("is the owner or an admin, also for themselves and each other", async () => {
     const { workspaceId } = await team();
-    const budget = { unit: "tokens" as const, amount: 4321 };
+    // So long that no random ID or address in an answer holds it by chance.
+    const amount = 987_654_321;
+    const budget = { unit: "tokens" as const, amount };
     for (const [setter, who] of [
       [ana, ana],
       [ana, mira],
@@ -348,9 +350,10 @@ describe.concurrent("who sets and sees it", () => {
       await expect(outcome(answer)).resolves.toEqual(problem(403, "forbidden"));
     }
     const [, people] = await outcome(sam.call(api.people.list, { workspaceId }, null));
-    expect(people).not.toMatch(/budget|4321/u);
+    expect(people).not.toContain("budget");
+    expect(people).not.toContain(String(amount));
     const { personBudgets } = await stored(workspaceId);
-    expect(personBudgets.map(({ amount }) => amount)).toEqual([4321, 4321, 4321]);
+    expect(personBudgets.map((one) => one.amount)).toEqual([amount, amount, amount]);
   });
 
   it("ends with the membership, and an invitation has none", async () => {
