@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { NO_OWNER, createDealInput, dealSourceName } from "@company/shared";
+import type { CreateDealInput } from "@company/shared";
 import { z } from "zod";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { labelsCalled } from "../../issues/filter-by-name.rules.ts";
@@ -14,8 +15,9 @@ import { listOf, problemsIn, NOT_FOUND } from "../../tools/wording.text.ts";
 import { isAmount, NO_CENTS, hundredths } from "../amounts.rules.ts";
 import { dealWith, stageCalled, customerIds } from "../by-name.service.ts";
 import { properties, names } from "../deals.schemas.ts";
+import type { DealRow } from "../deals.schemas.ts";
 import { addDeal } from "../deals.service.ts";
-import { inCurrency, money } from "../deals.text.ts";
+import { money } from "../deals.text.ts";
 import { addRenewal, renewalInput } from "../renewal.service.ts";
 
 const input = z.object({
@@ -28,6 +30,8 @@ const input = z.object({
   contacts: names.optional(),
   labels: names.optional(),
 });
+
+type Given = z.output<typeof input>;
 
 /** What a renewal takes from the deal that it carries on, or why there is none to make. */
 async function renewing(records: WorkspaceRecords, given: string) {
@@ -44,76 +48,72 @@ async function renewing(records: WorkspaceRecords, given: string) {
   return { old, ...(await renewalInput(records, old, randomUUID())) };
 }
 
-async function planNew(call: Call, given: z.output<typeof input>): Promise<Approvable | string> {
+type Renewal = Exclude<Awaited<ReturnType<typeof renewing>>, string>;
+
+/** Whom and what the call names, or why something is not there. */
+async function meantBy(call: Call, given: Given, renewal: Renewal | null) {
   const { records } = call;
-  const renewal = given.renews === undefined ? null : await renewing(records, given.renews);
-  if (typeof renewal === "string") {
-    return refused(renewal);
-  }
   const base = renewal?.input;
   const customer = given.customer ?? base?.companyId;
   if (customer === undefined) {
-    return refused("Name the customer.");
+    return "Name the customer.";
   }
   const { contacts = base?.contactIds ?? [], sentBy = null } = given;
-  const once = given.once === undefined ? inCurrency(base?.once ?? null) : given.once;
-  const monthly = given.monthly === undefined ? inCurrency(base?.monthly ?? null) : given.monthly;
   const called = given.owner ? await memberCalled(call, given.owner) : null;
   if (typeof called === "string") {
-    return refused(called);
+    return called;
   }
   const kept = given.owner === undefined && base?.ownerId ? (renewal?.old.owner ?? null) : null;
-  const owner = called ?? kept;
   const stages = await records.stages.all();
   const stage = given.stage === undefined ? stages[0] : stageCalled(stages, given.stage);
   if (stage === undefined || typeof stage === "string") {
-    return refused(stage ?? NOT_FOUND);
+    return stage ?? NOT_FOUND;
   }
   const labels = labelsCalled(await records.labels.all(), given.labels ?? []);
   if (typeof labels === "string") {
-    return refused(labels);
+    return labels;
   }
   const wanted = { company: customer, contacts: sentBy ? [...contacts, sentBy] : contacts };
   const idOf = await customerIds(records, wanted);
   if (typeof idOf === "string") {
-    return refused(idOf);
+    return idOf;
   }
   if (base && idOf(customer) !== base.companyId) {
-    return refused("A renewal has the customer of the deal that it renews.");
+    return "A renewal has the customer of the deal that it renews.";
   }
-  if (!isAmount(once) || !isAmount(monthly)) {
-    return refused(NO_CENTS);
+  if (!isAmount(given.once) || !isAmount(given.monthly)) {
+    return NO_CENTS;
   }
   const values = valuesCalled(await records.fields.all(), "deal", given.fields ?? []);
   if (typeof values === "string") {
-    return refused(values);
+    return values;
   }
-  const { data, error } = createDealInput.safeParse({
-    id: base?.id ?? randomUUID(),
-    name: given.name ?? base?.name ?? "",
-    description: given.description ?? "",
+  return {
+    owner: called ?? kept,
+    stage,
+    labels,
+    values,
     companyId: idOf(customer),
-    stageId: stage.id,
-    ownerId: owner?.userId ?? null,
-    once: hundredths(once),
-    monthly: hundredths(monthly),
-    closesOn: given.closesOn === undefined ? (base?.closesOn ?? null) : given.closesOn,
-    source: given.source === undefined ? (base?.source ?? null) : given.source,
-    sentById: sentBy === null ? null : idOf(sentBy),
     contactIds: contacts.map(idOf),
-    labelIds: labels.map(({ id }) => id),
-  });
-  if (error) {
-    return refused(problemsIn(error));
-  }
+    sentById: sentBy === null ? null : idOf(sentBy),
+  };
+}
+type Meant = Exclude<Awaited<ReturnType<typeof meantBy>>, string>;
+
+/** What a card says about the new deal, without what is empty. */
+async function fieldsOf(
+  records: WorkspaceRecords,
+  data: CreateDealInput,
+  { owner, stage, labels, values }: Meant,
+  { company, renewed }: { company: string | undefined; renewed: DealRow | undefined },
+) {
   const currency = await records.workspaces.currency();
   const contactCalled = async (id: string) => (await records.contacts.find(id))?.name;
   const people = await Promise.all(data.contactIds.map(contactCalled));
-  const company = (await records.companies.find(data.companyId))?.name;
   const fields: Array<[string, string | null | undefined]> = [
-    ["Renews", renewal?.old.name],
+    ["Renews", renewed?.name],
     ["Customer", company],
-    ["Project", renewal?.old.project?.name],
+    ["Project", renewed?.project?.name],
     ["Stage", stage.name],
     ["Owner", owner?.name ?? NO_OWNER],
     ["Once", money(data.once, currency)],
@@ -127,11 +127,45 @@ async function planNew(call: Call, given: z.output<typeof input>): Promise<Appro
     ["Description", data.description],
     ["Readers", "Everyone in the workspace"],
   ];
+  return fields.flatMap(([name, value]) => (value ? [{ name, value }] : []));
+}
+
+async function planNew(call: Call, given: Given): Promise<Approvable | string> {
+  const { records } = call;
+  const renewal = given.renews === undefined ? null : await renewing(records, given.renews);
+  if (typeof renewal === "string") {
+    return refused(renewal);
+  }
+  const meant = await meantBy(call, given, renewal);
+  if (typeof meant === "string") {
+    return refused(meant);
+  }
+  const { owner, stage, labels, values, companyId, contactIds, sentById } = meant;
+  const base = renewal?.input;
+  const { data, error } = createDealInput.safeParse({
+    id: base?.id ?? randomUUID(),
+    name: given.name ?? base?.name ?? "",
+    description: given.description ?? "",
+    companyId,
+    stageId: stage.id,
+    ownerId: owner?.userId ?? null,
+    once: given.once === undefined ? (base?.once ?? null) : hundredths(given.once),
+    monthly: given.monthly === undefined ? (base?.monthly ?? null) : hundredths(given.monthly),
+    closesOn: given.closesOn === undefined ? (base?.closesOn ?? null) : given.closesOn,
+    source: given.source === undefined ? (base?.source ?? null) : given.source,
+    sentById,
+    contactIds,
+    labelIds: labels.map(({ id }) => id),
+  });
+  if (error) {
+    return refused(problemsIn(error));
+  }
+  const company = (await records.companies.find(data.companyId))?.name;
   return {
     title: `Create the deal “${data.name}”`,
     content: {
       kind: "fields",
-      fields: fields.flatMap(([name, value]) => (value ? [{ name, value }] : [])),
+      fields: await fieldsOf(records, data, meant, { company, renewed: renewal?.old }),
     },
     plan: {
       ids: [
