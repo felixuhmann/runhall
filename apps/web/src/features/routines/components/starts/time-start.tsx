@@ -115,7 +115,7 @@ export function TimeStart({
           }}
         >
           <Repeat aria-hidden data-icon="inline-start" />
-          {"at" in times ? "Repeat through the day" : "Set times instead"}
+          {"at" in times ? "Every hour instead" : "Set times instead"}
         </Button>
         <ZoneButton
           value={timeZone}

@@ -1,6 +1,16 @@
-import type { Repeated, When } from "@company/shared";
+import { routineChoices } from "@company/shared";
+import type { Repeated, Routine, When } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
-import { changedIn, inWords, newValues, thenOf, wordsAbout, wordsAboutStart } from "./form.ts";
+import {
+  changedIn,
+  choicesOf,
+  inWords,
+  newValues,
+  thenOf,
+  valuesOf,
+  wordsAbout,
+  wordsAboutStart,
+} from "./form.ts";
 import { daysFrom, firstOf, kindOf, startOn, timesOf } from "./starts.ts";
 
 const VIENNA = "Europe/Vienna";
@@ -93,6 +103,43 @@ describe("what is wrong", () => {
     expect(thenOf(null, { when: [start], runsLeft: "" }, VIENNA, now)).toBeNull();
   });
 
+  const days = ["", "0001-01-01", "0002-02-02", "0202-12-31", "2027-01-07", "9999-12-31"];
+  const clocks = ["", "00:00", "09:00", "23:59"];
+  it.each<[string, Array<When>]>([
+    [
+      "a start that comes once",
+      days.flatMap((day) =>
+        clocks.flatMap((time) =>
+          [VIENNA, "Pacific/Kiritimati", "Pacific/Pago_Pago"].map((timeZone) => ({
+            on: "once" as const,
+            at: `${day}T${time}`,
+            timeZone,
+          })),
+        ),
+      ),
+    ],
+    [
+      "one that repeats",
+      clocks.flatMap((time) => [
+        repeated({ times: { at: [time] } }),
+        repeated({ times: { at: [time, time] }, days: { month: [] } }),
+        repeated({ times: { every: 60, from: time, to: "" }, days: { week: [] } }),
+        repeated({ times: { every: 60, from: "18:00", to: time } }),
+      ]),
+    ],
+  ])("never throws while someone fills in %s", (_, starts) => {
+    for (const start of starts) {
+      const when = [start];
+      wordsAboutStart(start);
+      wordsAbout({ ...values, when });
+      for (const runsLeft of ["", "0", "-0", "often", "1e999", "1.5"]) {
+        thenOf(null, { when, runsLeft }, VIENNA, now);
+      }
+      expect(inWords({ when }, { namesOf: () => "", computers: [] })).toMatch(/^When to run: /u);
+      expect(changedIn(values, { when })).toHaveProperty("when");
+    }
+  });
+
   it("is a time that has passed", () => {
     const when: Array<When> = [{ on: "once", at: "2027-01-05T09:00", timeZone: VIENNA }];
     expect(thenOf(null, { when, runsLeft: "" }, VIENNA, now)).toMatchObject({
@@ -128,6 +175,50 @@ describe("the sentence below the starts", () => {
   });
 });
 
+const routine = (change: Partial<Routine>): Routine => ({
+  ...choicesOf({ ...values, name: "Brief", instruction: "Look." }),
+  id: "0b9f8d5e-9c7f-4b0e-8d3b-0a4a3c1f7e12",
+  agent: { id: "0b9f8d5e-9c7f-4b0e-8d3b-0a4a3c1f7e13", name: "Cleo", face: "🦊" },
+  isShared: true,
+  state: "on",
+  nextAt: "2027-01-07T08:00:00.000Z",
+  pausedBecause: null,
+  pausedBy: null,
+  answersIn: null,
+  trouble: [],
+  last: null,
+  revision: 1,
+  computer: null,
+  ranAt: null,
+  cameAt: null,
+  endsWithNext: false,
+  owners: [{ id: "0b9f8d5e-9c7f-4b0e-8d3b-0a4a3c1f7e14", name: "Mira Klein" }],
+  alsoHear: [],
+  runs: [],
+  ...change,
+});
+
+it("lets someone rename a routine that has no run left", () => {
+  const finished = routine({ state: "finished", runsLeft: 0, nextAt: null });
+  const renamed = { ...valuesOf(finished), name: "Report" };
+  expect(thenOf(finished, renamed, VIENNA, now)).toMatchObject({
+    sentence: expect.stringContaining("It stays finished."),
+  });
+  // Zero is still nothing that someone can ask for.
+  expect(
+    thenOf(routine({ runsLeft: 3 }), { ...renamed, runsLeft: "0" }, VIENNA, now),
+  ).toMatchObject({ problem: { field: "runsLeft" } });
+});
+
+it("compares the number of runs and not how someone typed it", () => {
+  const typed = { ...values, name: "Brief", instruction: "Look.", runsLeft: "03" };
+  const made = routineChoices.parse(choicesOf(typed));
+  expect(changedIn(valuesOf(routine({ runsLeft: made.runsLeft })), typed)).toEqual({});
+  expect(changedIn({ ...typed, runsLeft: "3" }, { runsLeft: "4" })).toEqual({ runsLeft: "4" });
+  expect(changedIn({ ...typed, runsLeft: "3" }, { runsLeft: "often" })).toHaveProperty("runsLeft");
+  expect(changedIn({ ...typed, runsLeft: "0" }, { runsLeft: "" })).toHaveProperty("runsLeft");
+});
+
 it("knows what someone changed, and forgets what they changed back", () => {
   const known = { ...values, name: "Brief", alsoHear: ["ana", "jay"] };
   expect(changedIn(known, { name: "Brief ", alsoHear: ["jay", "ana"], runsLeft: "" })).toEqual({});
@@ -143,5 +234,19 @@ it("takes what someone wrote into a message to the agent", () => {
       "Number of runs: Until someone ends it",
       "Also hears about it: Ana Rivera",
     ].join("\n"),
+  );
+});
+
+it("says the time zone of each start when they differ", () => {
+  const when = [
+    repeated({}),
+    first("event"),
+    repeated({ times: { at: ["16:00"] }, timeZone: "America/New_York" }),
+  ];
+  expect(inWords({ when }, { namesOf: () => "", computers: [] })).toBe(
+    "When to run: Mondays at 09:00, Europe/Vienna · When a deal is added · Mondays at 16:00, America/New_York",
+  );
+  expect(sentence(when)).toContain(
+    "Mondays at 09:00, Vienna time · When a deal is added · Mondays at 16:00, New York time.",
   );
 });

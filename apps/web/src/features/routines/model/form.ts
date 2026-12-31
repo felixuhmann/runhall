@@ -3,8 +3,9 @@ import {
   hasEvents,
   planStarts,
   routineChoices,
-  whensInWords,
+  whensInZones,
   zoneInWords,
+  zonesOf,
 } from "@company/shared";
 import type { DeviceModel, Routine, RoutineChoices, SaveProblem, When } from "@company/shared";
 import type { z } from "zod";
@@ -47,6 +48,7 @@ const placeIn = (computer: RoutineValues["computer"]) =>
   computer && typeof computer === "object"
     ? [sourceIdOf(computer), computer.model].join()
     : computer;
+const runsOf = (text: string) => (text.trim() === "" ? null : Number(text));
 const sameIds = (one: Array<string>, other: Array<string>) =>
   one.toSorted().join() === other.toSorted().join();
 
@@ -61,7 +63,7 @@ export function changedIn(
     ...(name.trim() !== now.name && { name }),
     ...(instruction.trim() !== now.instruction && { instruction }),
     ...(!areSameStarts(when, now.when) && { when }),
-    ...(runsLeft.trim() !== now.runsLeft && { runsLeft }),
+    ...(runsOf(runsLeft) !== runsOf(now.runsLeft) && { runsLeft }),
     ...(placeIn(computer) !== placeIn(now.computer) && { computer }),
     ...(!sameIds(alsoHear, now.alsoHear) && { alsoHear }),
   };
@@ -70,8 +72,6 @@ export function changedIn(
 /** Only a routine for one person uses their computer, and only a shared one has others who hear of it. */
 export const fitting = (values: RoutineValues, isShared: boolean): RoutineValues =>
   isShared ? { ...values, computer: null } : { ...values, alsoHear: [] };
-
-const runsOf = (text: string) => (text.trim() === "" ? null : Number(text));
 
 /** Everything about a new one, as the API takes it. */
 export const choicesOf = ({ runsLeft, computer, ...values }: RoutineValues): RoutineChoices => ({
@@ -136,9 +136,9 @@ export function thenOf(
   now = new Date(),
 ): Then | null {
   const { data: starts } = routineChoices.shape.when.safeParse(when);
-  const { data: runs } = routineChoices.shape.runsLeft.safeParse(runsOf(runsLeft));
+  const runs = runsOf(runsLeft);
   // The field that is wrong says so itself. One whose runs are over has zero.
-  if (!starts || (runs === undefined && runsOf(runsLeft) !== 0)) {
+  if (!starts || (runs !== 0 && !routineChoices.shape.runsLeft.safeParse(runs).success)) {
     return null;
   }
   const isGiven = !routine || !areSameStarts(starts, routine.when) || runs !== routine.runsLeft;
@@ -149,15 +149,14 @@ export function thenOf(
       ran: dateOf(routine.ranAt),
       came: dateOf(routine.cameAt),
     },
-    { when: starts, runsLeft: runs === undefined ? 0 : runs, isGiven },
+    { when: starts, runsLeft: runs, isGiven },
     { now, timeZone },
   );
   if ("problem" in plan) {
     return plan;
   }
   const { state, nextAt } = plan;
-  const zones = zonesOf(starts);
-  const own = zones.some((zone) => zone !== timeZone) ? " your time" : "";
+  const own = zonesOf(starts).some((zone) => zone !== timeZone) ? " your time" : "";
   const next =
     state !== "on"
       ? `It stays ${state}.`
@@ -166,15 +165,9 @@ export function thenOf(
         : "";
   const also = nextAt && hasEvents(starts) ? "It also runs each time that this happens." : "";
   return {
-    sentence: [`${[whensInWords(starts), ...zones.map(zoneInWords)].join(", ")}.`, next, also]
-      .filter(Boolean)
-      .join(" "),
+    sentence: [`${whensInZones(starts, zoneInWords)}.`, next, also].filter(Boolean).join(" "),
   };
 }
-
-const zonesOf = (starts: Array<When>) => [
-  ...new Set(starts.flatMap((start) => (start.on === "event" ? [] : [start.timeZone]))),
-];
 
 const labels: Record<RoutineField, string> = {
   name: "Name",
@@ -197,7 +190,7 @@ export function inWords(
   const said: Array<[RoutineField, string | undefined]> = [
     ["name", name?.trim()],
     ["instruction", instruction?.trim()],
-    ["when", when && [whensInWords(when), ...zonesOf(when)].join(", ")],
+    ["when", when && whensInZones(when)],
     ["runsLeft", runsLeft === undefined ? undefined : runsLeft.trim() || "Until someone ends it"],
     ["computer", computer === undefined ? undefined : placeOf(computer, computers)],
     ["alsoHear", alsoHear && (namesOf(alsoHear) || "Nobody else")],
