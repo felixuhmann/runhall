@@ -81,6 +81,12 @@ export default defineConfig({
   },
   test: {
     include: ["apps/**/*.test.ts", "packages/**/*.test.ts", "scripts/**/*.test.ts"],
-    exclude: ["**/node_modules/**", "**/*.db.test.*", "**/*.computer.test.ts"],
+    exclude: [
+      "**/node_modules/**",
+      // `pnpm run test:runner` has these.
+      "apps/runner/**",
+      "**/*.db.test.*",
+      "**/*.computer.test.ts",
+    ],
   },
 });

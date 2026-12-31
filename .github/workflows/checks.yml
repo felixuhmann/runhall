@@ -23,6 +23,16 @@ jobs:
       - name: The generated indexes are committed
         run: git diff --exit-code -- docs/CATALOG.md docs/PRODUCT.md
       - run: pnpm run build
+  runner:
+    name: Program for computers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm run test:runner
   database:
     name: Database and API
     runs-on: ubuntu-24.04
