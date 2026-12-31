@@ -355,7 +355,13 @@ describe("a long run", () => {
     const steps = log.filter(({ kind }) => kind === "step");
     expect(steps).toHaveLength(29);
     expect(events.flatMap((event) => (event.kind === "step" ? event.lookups : []))).toEqual(
-      numbers.map((note) => ({ kind: "search", query: `note ${note}`, found: 1, inSales: 0 })),
+      numbers.map((note) => ({
+        kind: "search",
+        query: `note ${note}`,
+        found: 1,
+        inSales: 0,
+        inRoutines: 0,
+      })),
     );
     const withResult = steps.filter(({ content }) =>
       JSON.stringify(content).includes("All the notes"),

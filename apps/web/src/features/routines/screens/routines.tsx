@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Bot, Clock } from "lucide-react";
+import { Bot, Clock, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { LinkButton } from "@/components/common/buttons";
 import { EmptyState, Loaded } from "@/components/common/feedback";
@@ -7,7 +7,7 @@ import { Screen } from "@/components/common/screen";
 import { agentsPath } from "@/features/agents/model/agents";
 import { routinesQuery } from "@/features/routines/api/routines";
 import { RoutineRow } from "@/features/routines/components/routine-row";
-import { groupsOf } from "@/features/routines/model/routines";
+import { groupsOf, routinesPath } from "@/features/routines/model/routines";
 import { useShell } from "@/hooks/use-shell";
 
 /** Every routine that this person sees, and whether they can rely on each. */
@@ -22,6 +22,16 @@ export function RoutinesScreen() {
       isDocument
       description="Work that an agent does on its own, at the times you choose."
       trail={[{ label: "Agents", to: agentsPath(workspace.id) }]}
+      actions={
+        <LinkButton
+          icon={Trash2}
+          size="sm"
+          variant="outline"
+          to={`${routinesPath(workspace.id)}/trash`}
+        >
+          <span className="max-sm:sr-only">Trash</span>
+        </LinkButton>
+      }
     >
       <Loaded query={query}>
         {(routines) =>

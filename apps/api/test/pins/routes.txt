@@ -139,11 +139,13 @@ POST /api/workspaces/:workspaceId/agents/:agentId/shares: session, layer
 DELETE /api/workspaces/:workspaceId/agents/:agentId/shares/:userId: session, layer
 GET /api/workspaces/:workspaceId/agents/:agentId/routines: session, layer
 GET /api/workspaces/:workspaceId/routines: session, layer
+GET /api/workspaces/:workspaceId/routines/trash: session, layer
 POST /api/workspaces/:workspaceId/routines/:routineId/history: session, layer
 GET /api/workspaces/:workspaceId/routines/:routineId: session, layer
 PATCH /api/workspaces/:workspaceId/routines/:routineId: session, layer
 POST /api/workspaces/:workspaceId/routines/:routineId/runs: session, layer
 DELETE /api/workspaces/:workspaceId/routines/:routineId: session, layer
+POST /api/workspaces/:workspaceId/routines/:routineId/restore: session, layer
 POST /api/workspaces/:workspaceId/routines/:routineId/read: session, layer
 GET /api/health: layer
 PUT /api/workspaces/:workspaceId/agents/:agentId/roles: session, layer

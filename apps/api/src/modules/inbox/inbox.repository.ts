@@ -89,7 +89,7 @@ export function inboxRecords(tx: Transaction, workspaceId: string) {
           SELECT 1 FROM "routine_run" s
           JOIN "routine" own ON own."workspace_id" = s."workspace_id" AND own."id" = s."routine_id"
           WHERE s."workspace_id" = ${workspaceId}::uuid AND s."id" = w."routine_run"
-            AND routine_owner(own."id") = ${userId}::uuid
+            AND own."trashed_at" IS NULL AND routine_owner(own."id") = ${userId}::uuid
             AND NOT EXISTS (
               SELECT 1 FROM (${NEWER}) newer
               WHERE newer."state" NOT IN ('working', 'missed', 'skipped')

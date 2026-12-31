@@ -80,8 +80,8 @@ for (const width of [1440, 390]) {
     expect(await mira.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 
     await listed.getByRole("link", { name: /^Weekly summary/u }).click();
-    await panel(ana, 1280).getByRole("button", { name: "Delete" }).click();
-    await confirm(ana, "Delete routine");
+    await panel(ana, 1280).getByRole("button", { name: "Move to Trash" }).click();
+    await confirm(ana, "Move to Trash");
     await expect(panel(ana, 1280)).toHaveCount(0);
     await expect(listed).toHaveCount(0);
     await expect(mira.getByRole("link", { name: "Open routine" })).toHaveCount(0);

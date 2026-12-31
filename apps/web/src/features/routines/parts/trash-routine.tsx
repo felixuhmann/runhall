@@ -1,9 +1,11 @@
+import { TRASH_DAYS } from "@company/shared";
 import type { ListedRoutine } from "@company/shared";
 import { Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { Confirm } from "@/components/common/confirm";
-import { useDelete } from "@/features/routines/api/routines";
+import { useTrash } from "@/features/routines/api/routines";
 
-export function DeleteRoutine({
+export function TrashRoutine({
   routine: { id, name, agent, isShared, answersIn },
   isOpen,
   onOpenChange,
@@ -14,23 +16,25 @@ export function DeleteRoutine({
   onOpenChange: (isOpen: boolean) => void;
   onDone: () => void;
 }) {
-  const remove = useDelete(id);
   return (
     <Confirm
       icon={Trash2}
       isOpen={isOpen}
       onOpenChange={onOpenChange}
-      title={`Delete ${name}?`}
+      title={`Move ${name} to Trash?`}
       body={`${
         isShared ? `It goes for everyone with access to ${agent.name}` : "It does not run any more"
       }${
         answersIn
           ? ". The thread where it answers stays, with a run that works there and all cards."
-          : ", and a run that works or waits ends, unless someone wrote in it. The threads of runs that had something to say stay. The others can no longer be found."
-      } You cannot undo this.`}
-      action="Delete routine"
-      mutation={remove}
-      onDone={onDone}
+          : ", and a run that works or waits ends, unless someone wrote in it. The threads of runs that had something to say stay. The others are in its history."
+      } You can restore the routine with its history for ${TRASH_DAYS} days. It comes back paused.`}
+      action="Move to Trash"
+      mutation={useTrash(id)}
+      onDone={() => {
+        toast.success(`${name} is in Trash.`);
+        onDone();
+      }}
     />
   );
 }

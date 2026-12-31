@@ -48,7 +48,7 @@ async function prepare(
   conversationId: string,
   agentId: string,
 ) {
-  const { agents, pages, events, actors, threads } = records;
+  const { actors, agents, events, pages, routines, threads } = records;
   const { ended, newest, writer } = await finishedRun(records, conversationId);
   const [agent] = await agents.usable(agentId);
   if (!agent) {
@@ -60,8 +60,12 @@ async function prepare(
   const offered = offeredIn(await events.list(conversationId), ended, writer);
   const named = [...new Set(offered.flatMap(({ text }) => idsIn(text, baseUrl)))];
   // Everyone who can use the agent can read what it reads in a shared thread.
-  const open = await records.actingAs({ agentId }, () => pages.readable(named));
-  const known = await pages.here(named);
+  const seenRoutines = async () => (await routines.names(named)).map(({ id }) => id);
+  const open = await records.actingAs(
+    { agentId },
+    async () => new Set([...(await pages.readable(named)), ...(await seenRoutines())]),
+  );
+  const known = new Set([...(await pages.here(named)), ...(await seenRoutines())]);
   const here = {
     baseUrl,
     workspaceId: workspace.id,

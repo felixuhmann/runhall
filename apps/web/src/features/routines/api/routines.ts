@@ -22,6 +22,13 @@ export const routinesQuery = (workspaceId: string) =>
     refetchInterval: 5000,
   });
 
+export const trashedRoutinesQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: [...threadsKey(workspaceId), "routines-trash"],
+    queryFn: ({ signal }) => call(endpoints.trashedRoutines, { workspaceId }, null, signal),
+    refetchInterval: 5000,
+  });
+
 export const historyQuery = (workspaceId: string, routineId: string) =>
   infiniteQueryOptions({
     queryKey: [...threadsKey(workspaceId), "routine-history", routineId],
@@ -52,9 +59,14 @@ export function useRetry(routine: ListedRoutine) {
   });
 }
 
-export function useDelete(routineId: string) {
+export function useTrash(routineId: string) {
   const target = useTarget(routineId);
-  return useChange(target.workspaceId, () => call(endpoints.deleteRoutine, target, null));
+  return useChange(target.workspaceId, () => call(endpoints.trashRoutine, target, null));
+}
+
+export function useRestore(routineId: string) {
+  const target = useTarget(routineId);
+  return useRoutineChange(target.workspaceId, () => call(endpoints.restoreRoutine, target, null));
 }
 
 /** Its trouble so far is no longer news to this person, here and in the inbox. */

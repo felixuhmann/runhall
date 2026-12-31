@@ -840,9 +840,10 @@ model Passage {
   dealId         String?                      @map("deal_id") @db.Uuid
   /// Set beside its company or deal for a comment, call, meeting or email.
   activityId     String?                      @map("activity_id") @db.Uuid
+  routineId      String?                      @map("routine_id") @db.Uuid
   /// The title of the page or the issue, or the name of the thread, the project, the company, the
-  /// contact or the deal. The last two also have the name of their company, and a company its domain.
-  /// Empty for a comment, call, meeting or email.
+  /// contact, the deal or the routine. A contact and a deal also have the name of their company, and a
+  /// company its domain. Empty for a comment, call, meeting or email.
   heading        String
   text           String
   /// What the model for search made of the heading and the text. Null until a worker has read it.
@@ -859,8 +860,10 @@ model Passage {
   contact  Contact?       @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   deal     Deal?          @relation(fields: [workspaceId, dealId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   activity SalesActivity? @relation(fields: [workspaceId, activityId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  routine  Routine?       @relation(fields: [workspaceId, routineId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
 
-  /// The migration adds a unique index of the projects alone, and one of each kind of Sales.
+  /// The migrations add a unique index of the projects alone, one of each kind of Sales and one of the
+  /// routines.
   @@id([workspaceId, id])
   @@index([workspaceId, pageId])
   @@index([workspaceId, conversationId, position])
@@ -964,18 +967,21 @@ model Routine {
   model         String?
   /// The chosen tools of its agent that its last run could not use, and since when. Null when all work.
   unavailable   Json?
+  /// While it is in Trash, for 30 days. It is never on then.
+  trashedAt     DateTime?    @map("trashed_at") @db.Timestamptz(3)
   createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  agent  Agent         @relation(fields: [workspaceId, agentId, agentKind], references: [workspaceId, id, kind], onDelete: Cascade, onUpdate: NoAction)
-  person Membership?   @relation(fields: [workspaceId, privateTo], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
-  owner  Actor         @relation("owner", fields: [workspaceId, ownerId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  pauser Actor?        @relation("pauser", fields: [workspaceId, pausedBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  thread Conversation? @relation(fields: [workspaceId, answersIn], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  agent    Agent         @relation(fields: [workspaceId, agentId, agentKind], references: [workspaceId, id, kind], onDelete: Cascade, onUpdate: NoAction)
+  person   Membership?   @relation(fields: [workspaceId, privateTo], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+  owner    Actor         @relation("owner", fields: [workspaceId, ownerId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  pauser   Actor?        @relation("pauser", fields: [workspaceId, pausedBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  thread   Conversation? @relation(fields: [workspaceId, answersIn], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   /// The migration sets only `deviceId` to null.
-  device Device?       @relation(fields: [workspaceId, privateTo, deviceId], references: [workspaceId, userId, id], onDelete: SetNull, onUpdate: NoAction)
-  runs   RoutineRun[]
-  reads  RoutineRead[]
-  grants ToolGrant[]
+  device   Device?       @relation(fields: [workspaceId, privateTo, deviceId], references: [workspaceId, userId, id], onDelete: SetNull, onUpdate: NoAction)
+  runs     RoutineRun[]
+  reads    RoutineRead[]
+  grants   ToolGrant[]
+  passages Passage[]
 
   @@id([workspaceId, id])
   @@index([agentId, workspaceId])

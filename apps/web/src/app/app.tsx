@@ -49,6 +49,7 @@ import { Trash } from "@/features/pages/screens/trash";
 import { ObjectiveScreen, ProjectScreen } from "@/features/projects/screens/project";
 import { ObjectivesScreen, ProjectsScreen } from "@/features/projects/screens/projects";
 import { RoutineScreen } from "@/features/routines/screens/routine";
+import { RoutineTrashScreen } from "@/features/routines/screens/routine-trash";
 import { RoutinesScreen } from "@/features/routines/screens/routines";
 import { SalesSettings } from "@/features/sales-fields/screens/sales-settings";
 import { ImportScreen, ImportedScreen } from "@/features/sales-import/screens/sales-import";
@@ -201,6 +202,7 @@ function Screens({ me }: { me: Me | null }) {
           </Route>
           <Route path="agents/routines">
             <Route index element={<RoutinesScreen />} />
+            <Route path="trash" element={<RoutineTrashScreen />} />
             <Route path=":routineId" element={<RoutineScreen />} />
           </Route>
           <Route path="agents" element={<AgentsFrame />}>

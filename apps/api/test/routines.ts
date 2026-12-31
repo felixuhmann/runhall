@@ -233,6 +233,10 @@ export const untilLast = (
 export const runNow = (who: Person, { workspaceId }: { workspaceId: string }, routineId: string) =>
   who.ask(endpoints.startRoutine, { workspaceId, routineId }, { runId: randomUUID() });
 
+/** How many runs it had, whoever sees them. */
+export const runsOf = (routineId: string) =>
+  unrestricted((tx) => tx.routineRun.count({ where: { routineId } }));
+
 /** The newest at the beginning. */
 export const untilRuns = (
   who: Person,
@@ -314,7 +318,7 @@ export const remove = (
   who: Person,
   { workspaceId }: Pick<Office, "workspaceId">,
   routineId: string,
-) => who.ask(endpoints.deleteRoutine, { workspaceId, routineId }, null);
+) => who.ask(endpoints.trashRoutine, { workspaceId, routineId }, null);
 export async function cardOf(who: Person, target: Target) {
   const [card] = (await read(who, target)).requests;
   if (!card) {

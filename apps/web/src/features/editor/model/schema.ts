@@ -28,6 +28,7 @@ export type Attributes = {
   companyId?: string;
   contactId?: string;
   dealId?: string;
+  routineId?: string;
   href?: string;
   issueNumber?: number;
   kind?: CalloutKind;
@@ -118,8 +119,9 @@ const named = {
   company: "companyId",
   contact: "contactId",
   deal: "dealId",
+  routine: "routineId",
 } as const;
-const liveKinds = ["page", "issue", "company", "contact", "deal"] as const;
+const liveKinds = ["page", "issue", "company", "contact", "deal", "routine"] as const;
 
 /** Where a link without words of its own leads. Undefined for any other node. */
 export function targetIn(node: { readonly attrs: Attributes }): LiveTarget | undefined {

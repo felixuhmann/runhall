@@ -74,7 +74,7 @@ export function openDatabase(url: string, onQueueError: (error: Error) => void) 
     purge: async () => {
       await db.$executeRaw`SELECT purge_expired_projects()`;
       await db.$executeRaw`SELECT purge_expired_customers()`;
-      await db.$executeRaw`SELECT purge_expired_pages(), purge_expired_issues(), purge_unsent_files(), purge_sales_imports(), purge_recordings(), purge_device_requests(), purge_turns(), purge_plan_usage(), purge_words()`;
+      await db.$executeRaw`SELECT purge_expired_pages(), purge_expired_issues(), purge_expired_routines(), purge_unsent_files(), purge_sales_imports(), purge_recordings(), purge_device_requests(), purge_turns(), purge_plan_usage(), purge_words()`;
     },
 
     /**

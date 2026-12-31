@@ -1,10 +1,12 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
+import { closeToBest, foundIn, ranked, rankedBy } from "../../database/ranking.ts";
+import type { Wanted } from "../../database/ranking.ts";
 import { WAITS_FOR_DEVICE } from "../threads/threads.repository.ts";
 import type { MissedBecause, Outcome, RunState } from "./routines.rules.ts";
 
 type Row = Prisma.RoutineModel;
-type Saved = Omit<Row, "workspaceId" | "createdAt">;
+type Saved = Omit<Row, "workspaceId" | "createdAt" | "trashedAt">;
 /** Whose routine it is and where it answers stays, and the database refuses to change it. */
 type Changeable = Omit<
   Saved,
@@ -119,6 +121,13 @@ export const described = (rows: Prisma.Sql) => Prisma.sql`
   ) below
   ORDER BY s."due_at" DESC, s."id"`;
 
+/** What anyone reads or changes here is not in Trash, except where a name says so. */
+const LIVE = Prisma.sql`"trashed_at" IS NULL`;
+const FACE = Prisma.sql`(
+  SELECT json_build_object('id', a."id", 'name', a."name", 'face', a."face") FROM "actor" a
+  WHERE a."workspace_id" = "routine"."workspace_id" AND a."id" = "routine"."agent_id"
+)`;
+
 /**
  * The routines that whoever acts can see, inside one transaction, each with all its runs. Row-level
  * security leaves out all others.
@@ -128,28 +137,25 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
     Prisma.sql`"workspace_id" = ${workspaceId}::uuid AND "id" = ${id}::uuid`;
   const seen = (userId: string, which: Prisma.Sql) =>
     tx.$queryRaw<Array<SeenRoutine>>`
-      SELECT ${COLUMNS}, (
-        SELECT json_build_object('id', a."id", 'name', a."name", 'face', a."face") FROM "actor" a
-        WHERE a."workspace_id" = "routine"."workspace_id" AND a."id" = "routine"."agent_id"
-      ) AS "agent", ${personNamed(Prisma.sql`"routine"."paused_by"`)} AS "pauser", (
+      SELECT ${COLUMNS}, ${FACE} AS "agent", ${personNamed(Prisma.sql`"routine"."paused_by"`)} AS "pauser", (
         SELECT r."read_at" FROM "routine_read" r
         WHERE r."workspace_id" = "routine"."workspace_id" AND r."routine_id" = "routine"."id"
           AND r."user_id" = ${userId}::uuid
       ) AS "readAt"
-      FROM "routine" WHERE "workspace_id" = ${workspaceId}::uuid AND ${which}
+      FROM "routine" WHERE "workspace_id" = ${workspaceId}::uuid AND ${LIVE} AND ${which}
       ORDER BY lower("name"), "id"`;
 
   return {
     of: (agentId: string) =>
       tx.$queryRaw<Array<RoutineRow>>`
         SELECT ${COLUMNS} FROM "routine"
-        WHERE "workspace_id" = ${workspaceId}::uuid AND "agent_id" = ${agentId}::uuid
+        WHERE "workspace_id" = ${workspaceId}::uuid AND "agent_id" = ${agentId}::uuid AND ${LIVE}
         ORDER BY lower("name"), "id"`,
 
     find: async (id: string) => {
       const [routine] = await tx.$queryRaw<
         Array<RoutineRow>
-      >`SELECT ${COLUMNS} FROM "routine" WHERE ${isRoutine(id)}`;
+      >`SELECT ${COLUMNS} FROM "routine" WHERE ${isRoutine(id)} AND ${LIVE}`;
       return routine;
     },
 
@@ -157,7 +163,7 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
     lock: async (id: string) => {
       const [routine] = await tx.$queryRaw<
         Array<RoutineRow>
-      >`SELECT ${COLUMNS} FROM "routine" WHERE ${isRoutine(id)} FOR UPDATE`;
+      >`SELECT ${COLUMNS} FROM "routine" WHERE ${isRoutine(id)} AND ${LIVE} FOR UPDATE`;
       return routine;
     },
 
@@ -189,11 +195,21 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
       });
     },
 
-    remove: async (id: string) => {
-      await tx.routine.deleteMany({ where: { workspaceId, id } });
+    /** Those in Trash, the last one first. */
+    trashed: () =>
+      tx.$queryRaw<
+        Array<Named & { agent: SeenRoutine["agent"]; isShared: boolean; trashedAt: Date }>
+      >`
+        SELECT "id", "name", ${FACE} AS "agent", "private_to" IS NULL AS "isShared", "trashed_at" AS "trashedAt"
+        FROM "routine" WHERE "workspace_id" = ${workspaceId}::uuid AND NOT ${LIVE}
+        ORDER BY "trashed_at" DESC, "id"`,
+
+    /** The database refuses to move one there that is on. */
+    setTrashedAt: async (id: string, trashedAt: Date | null) => {
+      await tx.routine.updateMany({ where: { workspaceId, id }, data: { trashedAt } });
     },
 
-    /** What one person has an agent do for them alone. */
+    /** What one person has an agent do for them alone, also in Trash. */
     removeOf: async (userId: string, agentId: string) => {
       await tx.routine.deleteMany({ where: { workspaceId, agentId, privateTo: userId } });
     },
@@ -281,9 +297,27 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
           )
         ) s`)}`,
 
+    /** Those that fit best by name and instruction, with the passage that does. */
+    search: (wanted: Wanted, limit: number) =>
+      rankedBy(
+        tx,
+        () => tx.$queryRaw<
+          Array<Named & { agent: SeenRoutine["agent"]; text: string; found: Array<string> }>
+        >`
+        WITH ${ranked(wanted, {
+          seen: Prisma.sql`SELECT "id" FROM "routine" WHERE "workspace_id" = ${workspaceId}::uuid AND ${LIVE}`,
+          of: "routine_id",
+        })}
+        SELECT "routine"."id", "routine"."name", ${FACE} AS "agent", p."text", ${foundIn} AS "found" FROM best
+        JOIN "routine" ON "routine"."workspace_id" = ${workspaceId}::uuid AND "routine"."id" = best."owner"
+        JOIN "passage" p ON p."workspace_id" = ${workspaceId}::uuid AND p."id" = best."passage"
+        WHERE ${closeToBest(Prisma.sql`best`)}
+        ORDER BY best."fit" DESC, "routine"."id" LIMIT ${limit}`,
+      ),
+
     names: (ids: Array<string>) =>
       tx.routine.findMany({
-        where: { workspaceId, id: { in: ids } },
+        where: { workspaceId, id: { in: ids }, trashedAt: null },
         select: { id: true, name: true },
       }),
 
@@ -306,7 +340,7 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
       const count = await tx.$executeRaw`
         INSERT INTO "routine_read" ("workspace_id", "routine_id", "user_id", "read_at")
         SELECT "workspace_id", "id", ${userId}::uuid, ${through}::timestamptz FROM "routine"
-        WHERE ${isRoutine(id)}
+        WHERE ${isRoutine(id)} AND ${LIVE}
         ON CONFLICT ("workspace_id", "routine_id", "user_id")
         DO UPDATE SET "read_at" = greatest("routine_read"."read_at", excluded."read_at")`;
       return count === 1;

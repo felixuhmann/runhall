@@ -186,21 +186,31 @@ describe.concurrent("an agent that is asked for a routine", () => {
     await expect(routinesOf(at.jay, at)).resolves.toEqual([]);
   });
 
-  it("finds and reads only its own", async () => {
+  it("finds only its own, and opens every one that its reader sees", async () => {
     const at = await office();
     const other = await at.hire("Otto");
     const id = await addRoutine(at.jay, at);
-    const foreign = await addRoutine(at.jay, { ...at, agentId: other }, { name: "Otto's" });
+    const foreign = await addRoutine(
+      at.jay,
+      { ...at, agentId: other },
+      { name: "Otto's", who: "everyone" },
+    );
+    const hidden = await addRoutine(at.mira, at, { name: "Mira's" });
     const answer = await heard(at.jay, at, [
       { name: "find_routines", input: {} },
       { name: "read_routine", input: { routineId: id } },
-      { name: "read_routine", input: { routineId: foreign } },
+      { name: "read_routine", input: { routineId: hidden } },
       control(foreign, "delete"),
     ]);
     expect(answer).toContain("Fridays at 16:00, Europe/Vienna");
     expect(answer).toContain(PLAIN);
     expect(answer).not.toContain("Otto's");
-    expect(answer.match(/You have no routine with this ID/gu)).toHaveLength(2);
+    expect(answer).not.toContain("Mira's");
+    expect(answer).toContain("There is no routine with this ID that you can open.");
+    expect(answer.match(/You have no routine with this ID/gu)).toHaveLength(1);
+    await expect(
+      heard(at.jay, at, [{ name: "read_routine", input: { routineId: foreign } }]),
+    ).resolves.toMatch(/Otto's[\s\S]+"agent":\s*"Otto"/u);
     await expect(routineOf(at.jay, at, foreign)).resolves.toMatchObject({ id: foreign });
   });
 
@@ -224,7 +234,7 @@ describe.concurrent("an agent that is asked for a routine", () => {
       state: "finished",
       nextAt: null,
     });
-    await expect(did("delete")).resolves.toEqual(["deleted"]);
+    await expect(did("delete")).resolves.toEqual(["trashed"]);
     await expect(routinesOf(at.jay, at)).resolves.toEqual([]);
   });
 

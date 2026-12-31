@@ -1,17 +1,21 @@
 import { salesKind } from "@company/shared";
 import type { SalesKind } from "@company/shared";
+import { z } from "zod";
 import { customerPath, manyCustomers } from "@/features/customers/model/customers";
 import { issuePath, linkedIssue, pastedIssue } from "@/features/issues/model/issues";
 import { addressIn, linkedPageId, pagePath, pastedPage } from "@/features/pages/model/pages";
 import type { Here } from "@/features/pages/model/pages";
+import { routinePath } from "@/features/routines/model/routines";
 
 /** Where a link leads that shows what its target is called now, as `<page:ID>` or `<deal:ID>` does. */
 export type LiveTarget =
   | { kind: "page"; id: string }
   | { kind: "issue"; number: number }
-  | { kind: SalesKind; id: string };
+  | { kind: SalesKind; id: string }
+  | { kind: "routine"; id: string };
 
-const salesLink = /^(company|contact|deal):([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/iu;
+const kindsWithId = z.enum([...salesKind.options, "routine"]);
+const idLink = /^(\w+):([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/u;
 
 /** What a Markdown address points to here, or undefined for any other address. */
 export function targetOf(address: string): LiveTarget | undefined {
@@ -23,9 +27,9 @@ export function targetOf(address: string): LiveTarget | undefined {
   if (number !== undefined) {
     return { kind: "issue", number };
   }
-  const [, kind, id] = salesLink.exec(address.toLowerCase()) ?? [];
-  const { data: sales } = salesKind.safeParse(kind);
-  return sales && id ? { kind: sales, id } : undefined;
+  const [, named, id] = idLink.exec(address.toLowerCase()) ?? [];
+  const { data: kind } = kindsWithId.safeParse(named);
+  return kind && id ? { kind, id } : undefined;
 }
 
 /** What the text leads to when all of it is an address in the workspace that is open. */
@@ -38,8 +42,12 @@ export function pastedTarget(text: string, here: Here): LiveTarget | undefined {
   if (number !== undefined) {
     return { kind: "issue", number };
   }
-  return salesKind.options
-    .map((kind) => targetOf(`${kind}:${addressIn(`sales/${manyCustomers[kind]}`, text, here)}`))
+  const areas = {
+    ...Object.fromEntries(salesKind.options.map((kind) => [kind, `sales/${manyCustomers[kind]}`])),
+    routine: "agents/routines",
+  };
+  return Object.entries(areas)
+    .map(([kind, area]) => targetOf(`${kind}:${addressIn(area, text, here)}`))
     .find(Boolean);
 }
 
@@ -52,6 +60,8 @@ export function pathOf(workspaceId: string, target: LiveTarget): string {
       return pagePath(workspaceId, target.id);
     case "issue":
       return issuePath(workspaceId, target.number, { view: "all" });
+    case "routine":
+      return routinePath(workspaceId, target.id);
     default:
       return customerPath(workspaceId, target);
   }

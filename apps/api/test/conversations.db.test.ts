@@ -132,7 +132,7 @@ describe.concurrent("asking", () => {
           position: 2,
           kind: "step",
           text: "",
-          lookups: [{ kind: "search", query: "launch", found: 1, inSales: 0 }],
+          lookups: [{ kind: "search", query: "launch", found: 1, inSales: 0, inRoutines: 0 }],
         },
         {
           position: 3,

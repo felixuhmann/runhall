@@ -44,6 +44,7 @@ import {
   untilLast,
   untilRuns,
   waitingFor,
+  runsOf,
 } from "./routines.ts";
 import type { Office } from "./routines.ts";
 
@@ -55,8 +56,6 @@ beforeAll(async () => {
 });
 
 const weekly = { when: [FRIDAY], answersIn: "this_thread" };
-const runsOf = (routineId: string) =>
-  unrestricted((tx) => tx.routineRun.count({ where: { routineId } }));
 const cardsIn = async (at: Office, target: Parameters<typeof read>[1]) =>
   (await read(at.jay, target)).requests.map(({ state }) => state);
 /** A person asks for something that lasts until `release`. */

@@ -5,11 +5,12 @@ import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import { useImperativeHandle, useRef } from "react";
 import type { Ref } from "react";
 import { useNavigate } from "react-router";
-import { addressOf, pathOf, targetOf } from "@/features/editor/model/live-links";
+import { addressOf, targetOf } from "@/features/editor/model/live-links";
 import { readMarkdown, writeMarkdown } from "@/features/editor/model/markdown";
 import { Paste } from "@/features/editor/model/paste";
 import { isLiveLink, schemaExtensions, targetIn } from "@/features/editor/model/schema";
 import { Tables } from "@/features/editor/model/tables";
+import { useLivePath } from "@/features/editor/parts/use-live-path";
 import { isOutside } from "@/features/pages/model/pages";
 import { useShell } from "@/hooks/use-shell";
 import { LiveLinkView } from "./live-link-view.tsx";
@@ -68,13 +69,14 @@ export function useTextEditor({
 }) {
   const { workspace } = useShell();
   const navigate = useNavigate();
+  const livePath = useLivePath(workspace.id);
   const wasReading = useRef(false);
   const source = useRef<ReturnType<typeof readMarkdown>>(null);
 
   const openLink = (href: string) => {
     const target = targetOf(href);
     if (target) {
-      void navigate(pathOf(workspace.id, target));
+      void navigate(livePath(target));
     } else if (isOutside(href)) {
       window.open(href, "_blank", "noopener,noreferrer");
     }

@@ -177,10 +177,14 @@ import {
 } from "../modules/routines/overview.service.ts";
 import {
   changeRoutine,
-  deleteRoutine,
   markRoutineRead,
   startRoutine,
 } from "../modules/routines/routines.service.ts";
+import {
+  listTrashedRoutines,
+  restoreRoutine,
+  trashRoutine,
+} from "../modules/routines/trash.service.ts";
 import { allowInRoutine, askAgain, decide } from "../modules/runs/decide.service.ts";
 import { readRequestContent } from "../modules/runs/requests.service.ts";
 import {
@@ -826,6 +830,9 @@ export function registerRoutes(
     listAgentRoutines(runtime, actor, params),
   );
   signedIn(endpoints.routines, (actor, { params }) => listRoutines(runtime, actor, params));
+  signedIn(endpoints.trashedRoutines, (actor, { params }) =>
+    listTrashedRoutines(runtime, actor, params),
+  );
   signedIn(endpoints.routineHistory, (actor, { input, params }) =>
     readHistory(runtime, actor, params, input),
   );
@@ -836,7 +843,8 @@ export function registerRoutes(
   signedIn(endpoints.startRoutine, (actor, { input, params }) =>
     startRoutine(runtime, actor, params, input.runId),
   );
-  signedIn(endpoints.deleteRoutine, (actor, { params }) => deleteRoutine(runtime, actor, params));
+  signedIn(endpoints.trashRoutine, (actor, { params }) => trashRoutine(runtime, actor, params));
+  signedIn(endpoints.restoreRoutine, (actor, { params }) => restoreRoutine(runtime, actor, params));
   signedIn(endpoints.readRoutineNews, (actor, { input, params }) =>
     markRoutineRead(runtime, actor, params, input),
   );

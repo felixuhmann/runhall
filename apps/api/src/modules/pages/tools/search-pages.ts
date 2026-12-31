@@ -3,6 +3,7 @@ import { z } from "zod";
 import { isProblem } from "../../../platform/problem.ts";
 import { connectedResult } from "../../connections/connected-tools.text.ts";
 import { searchSales } from "../../customers/search.service.ts";
+import { searchRoutines } from "../../routines/search.service.ts";
 import { transcript } from "../../runs/compaction.text.ts";
 import { paired } from "../../runs/history.rules.ts";
 import { wantedBy } from "../../search/passages.service.ts";
@@ -18,6 +19,7 @@ import { readPageWithRelations, searchPages } from "../pages.service.ts";
 export const PASSAGE_LENGTH = 400;
 /** Of companies, contacts and deals together, beside the pages. */
 const SALES_LIMIT = 10;
+const ROUTINES_LIMIT = 5;
 const textOf = (snippet: Snippet) => snippet.map(({ text }) => text).join("");
 
 /**
@@ -28,10 +30,11 @@ export const pageTools = {
   search_pages: reads({
     setting: {
       title: "Search pages",
-      about: "Finds pages, companies, contacts and deals by their words and by what they say.",
+      about:
+        "Finds pages, companies, contacts, deals and routines by their words and by what they say.",
     },
     description:
-      'Finds pages by the words and the meaning of the query, the best match first, and in sales the companies, contacts and deals that fit, also by what people wrote about them in comments, calls, meetings and emails. A question, a few words, a word with a typo or one of another language all work. Not every word has to be there. Use "quotes" for words that must stand together and -word to leave something out. The text is the passage that fits best. Read a page with read_page, a deal with read_deal, and a company or contact with read_customer.',
+      'Finds pages by the words and the meaning of the query, the best match first, and in sales the companies, contacts and deals that fit, also by what people wrote about them in comments, calls, meetings and emails. routines are the work that agents do by themselves at certain times, found by name and instruction. A question, a few words, a word with a typo or one of another language all work. Not every word has to be there. Use "quotes" for words that must stand together and -word to leave something out. The text is the passage that fits best. Read a page with read_page, a deal with read_deal, a company or contact with read_customer, and a routine with read_routine. Link a routine that you used as <routine:ID>, and people see its name there.',
     input: searchPagesTool.input,
     run: async (
       { runtime, reader, job: { workspaceId }, inRecords },
@@ -40,15 +43,18 @@ export const pageTools = {
       // A model may ask with a whole paragraph.
       const { data } = searchInput.safeParse({ query: input.query.slice(0, 200) });
       if (!data) {
-        return { pages: [], sales: [] };
+        return { pages: [], sales: [], routines: [] };
       }
       const wanted = await wantedBy(runtime, data.query);
-      const [pages, sales] = await Promise.all([
+      const [pages, sales, routines] = await Promise.all([
         searchPages(runtime, reader, workspaceId, wanted, PASSAGE_LENGTH),
         searchSales((work) => inRecords(({ records }) => work(records)), wanted, {
           limit: SALES_LIMIT,
           length: PASSAGE_LENGTH,
         }),
+        inRecords(({ records }) =>
+          searchRoutines(records, wanted, { limit: ROUTINES_LIMIT, length: PASSAGE_LENGTH }),
+        ),
       ]);
       return {
         pages: pages.map(({ id, title, snippet }) => ({ id, title, snippet: textOf(snippet) })),
@@ -62,6 +68,12 @@ export const pageTools = {
             company: company?.name ?? null,
             snippet: textOf(snippet),
           })),
+        routines: routines.map(({ id, name, agent, snippet }) => ({
+          id,
+          name,
+          agent: agent.name,
+          snippet: textOf(snippet),
+        })),
       };
     },
   }),

@@ -48,8 +48,8 @@ describe("a snippet", () => {
         ["invoices", "invoice"],
       ),
     ).toBe("Terms Pay [invoices] on time, an [invoice] a day.");
-    expect(marked("Asks <company:1>, <contact:2> and <deal:3> to pay.", ["pay"])).toBe(
-      "Asks , and to [pay].",
+    expect(marked("Asks <company:1>, <contact:2>, <deal:3> and <routine:4> to pay.", ["pay"])).toBe(
+      "Asks , , and to [pay].",
     );
     expect(marked("| Part | Time |\n| - | - |\n| Motors | 14 weeks |", ["motors"])).toBe(
       "| Part | Time | | [Motors] | 14 weeks |",

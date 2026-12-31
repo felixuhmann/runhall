@@ -870,6 +870,7 @@ describe("a function that reads past the policies", () => {
       { name: "index_new_customers", callers: null },
       { name: "index_page", callers: null },
       { name: "index_project", callers: null },
+      { name: "index_routine", callers: null },
       { name: "index_sales_activity", callers: null },
       { name: "index_title", callers: null },
       { name: "is_creating_agent", callers: ["company_app"] },
@@ -888,12 +889,14 @@ describe("a function that reads past the policies", () => {
       { name: "purge_expired_issues", callers: ["company_app"] },
       { name: "purge_expired_pages", callers: ["company_app"] },
       { name: "purge_expired_projects", callers: ["company_app"] },
+      { name: "purge_expired_routines", callers: ["company_app"] },
       { name: "purge_plan_usage", callers: ["company_app"] },
       { name: "purge_recordings", callers: ["company_app"] },
       { name: "purge_sales_imports", callers: ["company_app"] },
       { name: "purge_turns", callers: ["company_app"] },
       { name: "purge_unsent_files", callers: ["company_app"] },
       { name: "purge_words", callers: ["company_app"] },
+      { name: "routine_is_trashed", callers: ["company_app"] },
       { name: "routine_open", callers: ["company_app"] },
       { name: "routine_reader", callers: ["company_app"] },
       { name: "show_request", callers: null },
@@ -3143,7 +3146,8 @@ type Of =
   | { issueId: string }
   | { companyId: string }
   | { contactId: string }
-  | { dealId: string };
+  | { dealId: string }
+  | { routineId: string };
 const passagesOf = (scope: Parameters<typeof inScope>[1], of: Of) =>
   inScope(db, scope, (tx) =>
     tx.passage.findMany({
@@ -5290,6 +5294,80 @@ describe("a routine", () => {
       routineCounts({ workspaceId: forma, agentId, privateTo: null }, id),
     ).resolves.toEqual([1, 1]);
     await expect(routineCounts({ userId: jay, workspaceId: juniper }, id)).resolves.toEqual([0, 0]);
+  });
+
+  it("is found by its words only by whoever sees it", async () => {
+    const agentId = await publicAgent(inForma(mira));
+    const [{ id: own }, { id: everyones }] = [
+      await routine(inForma(mira), agentId, mira),
+      await routine(inForma(mira), agentId, null),
+    ];
+    const passage = { heading: "Weekly", text: "Look." };
+    const asAgent = { workspaceId: forma, agentId, privateTo: null };
+    for (const [scope, routineId] of [
+      [inForma(mira), own],
+      [{ ...asAgent, privateTo: mira }, own],
+      [inForma(kim), everyones],
+      [asAgent, everyones],
+    ] as const) {
+      await expect(passagesOf(scope, { routineId })).resolves.toMatchObject([passage]);
+    }
+    for (const [scope, routineId] of [
+      [inForma(kim), own],
+      [asAgent, own],
+      [inJuniper(), everyones],
+      [{}, everyones],
+    ] as const) {
+      await expect(passagesOf(scope, { routineId })).resolves.toEqual([]);
+    }
+    await inScope(db, inForma(mira), (tx) =>
+      tx.routine.updateMany({ where: { id: own }, data: { name: "Monthly" } }),
+    );
+    await expect(passagesOf(inForma(mira), { routineId: own })).resolves.toMatchObject([
+      { heading: "Monthly", text: "Look." },
+    ]);
+  });
+
+  it("in Trash is off, says so only to its own workspace, and is gone after 30 days", async () => {
+    const agentId = await publicAgent(inForma(mira));
+    const [{ id }, { id: recent }] = [
+      await routine(inForma(mira), agentId, null),
+      await routine(inForma(mira), agentId, null),
+    ];
+    const trash = (routineId: string, days: number, state: "on" | "paused" = "paused") =>
+      unrestricted((tx) =>
+        tx.routine.updateMany({
+          where: { id: routineId },
+          data: {
+            state,
+            ...(state === "paused" && { nextAt: null }),
+            trashedAt: new Date(Date.now() - days * 24 * 60 * 60 * 1000),
+          },
+        }),
+      );
+    const isTrashed = (scope: Parameters<typeof inScope>[1]) =>
+      inScope(
+        db,
+        scope,
+        (tx) => tx.$queryRaw`SELECT routine_is_trashed(${recent}::uuid) AS "isTrashed"`,
+      );
+    await expect(trash(id, 0, "on")).rejects.toThrow(/routine_in_trash_is_off/u);
+    await expect(isTrashed(inForma(mira))).resolves.toEqual([{ isTrashed: false }]);
+    await trash(recent, 29.99);
+    await trash(id, 30.01);
+    // An agent that does a part of its work may not see the routine, and it counts for it too.
+    const elsewhere = { workspaceId: forma, agentId: await publicAgent(inForma(mira)) };
+    for (const scope of [inForma(mira), { ...elsewhere, privateTo: null }]) {
+      await expect(isTrashed(scope)).resolves.toEqual([{ isTrashed: true }]);
+    }
+    await expect(isTrashed(inJuniper())).resolves.toEqual([{ isTrashed: false }]);
+    await expect(routineCounts(inForma(mira), recent)).resolves.toEqual([1, 1]);
+    await expect(routineCounts(inForma(mira), id)).resolves.toEqual([0, 0]);
+    await db.$queryRaw`SELECT purge_expired_routines()::text`;
+    const kept = await unrestricted((tx) =>
+      tx.routine.findMany({ where: { id: { in: [id, recent] } }, select: { id: true } }),
+    );
+    expect(kept).toEqual([{ id: recent }]);
   });
 
   it("cannot be written, changed or deleted by someone who cannot see it", async () => {

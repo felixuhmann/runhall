@@ -325,22 +325,6 @@ export async function startRoutine(
   });
 }
 
-/** Takes the workspace alone, because its runs end with it. Doing it twice changes nothing. */
-export function deleteRoutine(
-  { database }: Runtime,
-  actor: Actor,
-  { workspaceId, routineId }: Target,
-): Promise<null> {
-  return enter(database, { userId: actor.id, workspaceId, lock: true }, async ({ records }) => {
-    const routine = await records.routines.lock(routineId);
-    if (routine) {
-      await stopRuns(records, routine);
-      await records.routines.remove(routineId);
-    }
-    return null;
-  });
-}
-
 export function markRoutineRead(
   { database }: Runtime,
   actor: Actor,

@@ -3,13 +3,12 @@ import { useMemo } from "react";
 import type { ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import type { Components } from "react-markdown";
-import { Link } from "react-router";
 import remarkGfm from "remark-gfm";
 import { Boundary } from "@/components/common/boundary";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import type { Named } from "@/features/comments/model/comments";
-import { pathOf, targetOf } from "@/features/editor/model/live-links";
-import { LiveName } from "@/features/editor/parts/live-name";
+import { targetOf } from "@/features/editor/model/live-links";
+import { LiveLink } from "@/features/editor/parts/live-link";
 import { isOutside } from "@/features/pages/model/pages";
 import { remarkCallouts } from "@/lib/callouts";
 
@@ -28,9 +27,9 @@ const componentsFor = (workspaceId: string, people: Array<Named>): Components =>
     const target = targetOf(href);
     if (target) {
       return (
-        <Link to={pathOf(workspaceId, target)}>
-          {children === href ? <LiveName target={target} /> : children}
-        </Link>
+        <LiveLink workspaceId={workspaceId} target={target}>
+          {children === href ? undefined : children}
+        </LiveLink>
       );
     }
     const person = people.find(({ kind, id }) => href === `${kind}:${id}`);

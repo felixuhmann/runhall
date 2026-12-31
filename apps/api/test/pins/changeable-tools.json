@@ -5,7 +5,7 @@
       "rule": "on",
       "isRead": true,
       "title": "Search pages",
-      "about": "Finds pages, companies, contacts and deals by their words and by what they say."
+      "about": "Finds pages, companies, contacts, deals and routines by their words and by what they say."
     },
     {
       "key": "read_page",
@@ -243,7 +243,7 @@
       "rule": "on",
       "isRead": false,
       "title": "Control routines",
-      "about": "Pauses, resumes, starts, ends and deletes its routines."
+      "about": "Pauses, resumes, starts, ends, deletes and restores its routines."
     },
     {
       "key": "create_skill",
@@ -371,7 +371,7 @@
       "rule": "on",
       "isRead": true,
       "title": "Search pages",
-      "about": "Finds pages, companies, contacts and deals by their words and by what they say."
+      "about": "Finds pages, companies, contacts, deals and routines by their words and by what they say."
     },
     {
       "key": "read_page",
@@ -609,7 +609,7 @@
       "rule": "on",
       "isRead": false,
       "title": "Control routines",
-      "about": "Pauses, resumes, starts, ends and deletes its routines."
+      "about": "Pauses, resumes, starts, ends, deletes and restores its routines."
     },
     {
       "key": "create_skill",

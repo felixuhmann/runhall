@@ -375,7 +375,7 @@ function NewsOfRoutine({ inbox, routineId }: { inbox: Entries; routineId: string
         <EmptyState
           icon={Inbox}
           title="Nothing new here"
-          body="You have read it, the routine works again, or it was deleted."
+          body="You have read it, the routine works again, or it is in Trash."
         />
       )}
     </Screen>
