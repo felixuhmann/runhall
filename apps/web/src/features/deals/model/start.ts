@@ -1,4 +1,4 @@
-import type { CreateDealInput } from "@company/shared";
+import type { CreateDealInput, Deal } from "@company/shared";
 import type { DealAddress } from "./address.ts";
 
 type NewDeal = Omit<CreateDealInput, "id">;
@@ -34,3 +34,17 @@ export function dealStartIn(shown: DealAddress, userId: string) {
     labelIds: label === null ? [] : [label],
   };
 }
+
+export const isDealAsSent = (made: Deal, sent: CreateDealInput) =>
+  made.name === sent.name &&
+  made.description === sent.description &&
+  made.company.id === sent.companyId &&
+  made.stage.id === sent.stageId &&
+  (made.owner?.userId ?? null) === sent.ownerId &&
+  made.once === sent.once &&
+  made.monthly === sent.monthly &&
+  made.closesOn === sent.closesOn &&
+  made.source === sent.source &&
+  (made.mainContact?.id ?? null) === (sent.contactIds[0] ?? null) &&
+  made.labels.length === sent.labelIds.length &&
+  made.labels.every(({ id }) => sent.labelIds.includes(id));

@@ -17,7 +17,9 @@ import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/co
 import { useCustomer } from "@/features/customers/parts/company-picker";
 import { useClosing } from "@/features/deals/hooks/use-closing";
 import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
-import { NO_AMOUNT, readAmount, writeAmount } from "@/features/deals/model/amount";
+import { NO_AMOUNT, readAmount } from "@/features/deals/model/amount";
+import { wonTextOf, wonFieldOf, isWonAsSent } from "@/features/deals/model/closing";
+import type { WonProblems } from "@/features/deals/model/closing";
 import { projectPath } from "@/features/projects/model/address";
 import { LeadPicker } from "@/features/projects/parts/pickers";
 import { peopleQuery } from "@/features/workspace/api/queries";
@@ -58,34 +60,6 @@ const move = {
 } as const;
 const leave = { value: "leave", label: "Leave", icon: <Circle aria-hidden /> } as const;
 
-/** Whether an earlier try, whose answer got lost, already won it as it is asked for now. */
-const isAsSent = (made: Deal, sent: Winning) =>
-  made.closedOn === sent.on &&
-  made.once === sent.once &&
-  made.monthly === sent.monthly &&
-  made.startsOn === sent.startsOn &&
-  made.endsOn === sent.endsOn &&
-  (made.project?.id ?? null) === (sent.project.kind === "none" ? null : sent.project.id) &&
-  (sent.project.kind !== "new" || made.project?.name === sent.project.name);
-
-/** What the dialog shows of a deal before someone types. */
-const textOf = ({ once, monthly, startsOn, endsOn }: Winning["saw"], today: string) => ({
-  once: writeAmount(once),
-  monthly: writeAmount(monthly),
-  startsOn: startsOn ?? today,
-  endsOn: endsOn ?? "",
-});
-
-type Problems = Partial<Record<"on" | "once" | "monthly" | "endsOn" | "name" | "form", string>>;
-const fieldOf = (path: Array<PropertyKey>): keyof Problems => {
-  const [first, second] = path;
-  return first === "on" || first === "once" || first === "monthly" || first === "endsOn"
-    ? first
-    : second === "name"
-      ? "name"
-      : "form";
-};
-
 function WonForm({ deal, onClose }: Props) {
   const { me, workspace } = useShell();
   const navigate = useNavigate();
@@ -97,7 +71,7 @@ function WonForm({ deal, onClose }: Props) {
   const [ids] = useState(() => ({ request: crypto.randomUUID(), project: crypto.randomUUID() }));
   /** What this replaces. It stays when the deal behind the dialog changes, so that nobody misses that. */
   const [saw, setSaw] = useState(() => sawOf(deal));
-  const [text, setText] = useState({ ...textOf(saw, today), on: today, name: deal.name });
+  const [text, setText] = useState({ ...wonTextOf(saw, today), on: today, name: deal.name });
   const [kind, setKind] = useState<ProjectOf>(saw.projectId === null ? "new" : "known");
   const [knownId, setKnownId] = useState(saw.projectId);
   /** Undefined until someone chooses. Then it is the owner of the deal. */
@@ -107,14 +81,14 @@ function WonForm({ deal, onClose }: Props) {
   const [makeCustomer, setMakeCustomer] = useState(true);
   const [then, setThen] = useState<Record<number, Then>>({});
   const [isTouched, setIsTouched] = useState(false);
-  const [wrong, setWrong] = useState<Problems>({});
+  const [wrong, setWrong] = useState<WonProblems>({});
   /** Whatever nobody touched follows the deal, and the rest stays as it was typed. */
   const follow = (now: Deal) => {
     if (now.state !== "open") {
       return;
     }
     const next = sawOf(now);
-    setText({ ...text, ...rebase(text, textOf(saw, today), textOf(next, today)) });
+    setText({ ...text, ...rebase(text, wonTextOf(saw, today), wonTextOf(next, today)) });
     const isProjectTouched =
       kind !== (saw.projectId === null ? "new" : "known") ||
       knownId !== saw.projectId ||
@@ -184,7 +158,7 @@ function WonForm({ deal, onClose }: Props) {
     });
     if (error || data.to !== "won") {
       const issue = error?.issues[0];
-      setWrong({ [fieldOf(issue?.path ?? [])]: issue?.message });
+      setWrong({ [wonFieldOf(issue?.path ?? [])]: issue?.message });
       return;
     }
     setWrong({});
@@ -194,7 +168,7 @@ function WonForm({ deal, onClose }: Props) {
     }
     draft.set(false);
     onClose();
-    if (!isAsSent(made, data)) {
+    if (!isWonAsSent(made, data)) {
       toast.info(`An earlier try already won ${made.name}, before you changed this. Look at it.`);
       return;
     }

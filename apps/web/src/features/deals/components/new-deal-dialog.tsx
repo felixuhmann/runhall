@@ -19,7 +19,7 @@ import { CompanyPicker } from "@/features/customers/parts/company-picker";
 import { ContactPicker } from "@/features/customers/parts/contact-picker";
 import { useCreateDeal } from "@/features/deals/api/mutations";
 import { dealsQuery } from "@/features/deals/api/queries";
-import { newDeal } from "@/features/deals/model/start";
+import { newDeal, isDealAsSent } from "@/features/deals/model/start";
 import { StagePicker } from "@/features/deals/parts/stage-picker";
 import { labelsQuery } from "@/features/labels/api/queries";
 import { LabelPicker } from "@/features/labels/parts/label-picker";
@@ -56,20 +56,6 @@ export const NewDealDialog = (props: Props) => (
   </FormDialog>
 );
 
-const isAsSent = (made: Deal, sent: CreateDealInput) =>
-  made.name === sent.name &&
-  made.description === sent.description &&
-  made.company.id === sent.companyId &&
-  made.stage.id === sent.stageId &&
-  (made.owner?.userId ?? null) === sent.ownerId &&
-  made.once === sent.once &&
-  made.monthly === sent.monthly &&
-  made.closesOn === sent.closesOn &&
-  made.source === sent.source &&
-  (made.mainContact?.id ?? null) === (sent.contactIds[0] ?? null) &&
-  made.labels.length === sent.labelIds.length &&
-  made.labels.every(({ id }) => sent.labelIds.includes(id));
-
 function NewDealForm({ start, pathOf, onClose }: Props) {
   const { workspace } = useShell();
   const navigate = useNavigate();
@@ -90,7 +76,7 @@ function NewDealForm({ start, pathOf, onClose }: Props) {
     what: "deal",
     fieldOf: (key) => (key === "name" ? key : undefined),
     nameOf: ({ name }) => name,
-    isAsSent,
+    isAsSent: isDealAsSent,
     onMade: (made) => {
       draft.set(false);
       onClose();
