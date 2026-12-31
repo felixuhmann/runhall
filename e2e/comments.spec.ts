@@ -546,7 +546,7 @@ test("news of issues and threads stand in one list, and Next goes through both",
 }) => {
   const workspaceId = workspaceIn(workspace);
   await pickModel(mira, workspace, "teammate");
-  const { default: model } = await callApi(mira, endpoints.modelChoices, { workspaceId }, null);
+  const { default: model } = await callApi(mira, api.models.listChoices, { workspaceId }, null);
   const agent = await addAgent(ana, workspace, "Research", model);
   const { target, say } = await seed(mira, workspace);
   await callApi(ana, api.issues.follow, target, { following: true });

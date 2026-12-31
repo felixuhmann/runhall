@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Transaction } from "@company/db";
-import { DEVICE_CLOSED, DEVICE_MESSAGE_LIMIT, endpoints } from "@company/shared";
+import { api, DEVICE_CLOSED, DEVICE_MESSAGE_LIMIT, endpoints } from "@company/shared";
 import type { ThreadModel, TurnPart } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { bareDesk, bareDevice, listen, stepOf, untilWaits } from "./devices.ts";
@@ -260,7 +260,7 @@ async function forgotten(unread: TurnPart, { isOffered = true } = {}) {
       line.socket.terminate();
       const back = await device.dial([], isOffered ? undefined : []);
       await vi.waitFor(async () => {
-        const { devices } = await mira.ask(endpoints.modelChoices, { workspaceId }, null);
+        const { devices } = await mira.ask(api.models.listChoices, { workspaceId }, null);
         expect(devices).toHaveLength(isOffered ? 1 : 0);
       });
       if (isOffered) {
@@ -424,7 +424,7 @@ describe.concurrent("what ends a turn", () => {
     expect(await send(model)).toEqual(problem(409, "changed_elsewhere"));
     line.offer([]);
     await vi.waitFor(async () => {
-      const { devices } = await mira.ask(endpoints.modelChoices, { workspaceId }, null);
+      const { devices } = await mira.ask(api.models.listChoices, { workspaceId }, null);
       expect(devices).toEqual([]);
     });
     expect(await send()).toEqual(problem(409, "model_removed"));
@@ -438,7 +438,7 @@ describe.concurrent("what ends a turn", () => {
     const { say: tell } = await line.begin();
     line.offer(["newer"]);
     await vi.waitFor(async () => {
-      const { devices } = await mira.ask(endpoints.modelChoices, { workspaceId }, null);
+      const { devices } = await mira.ask(api.models.listChoices, { workspaceId }, null);
       expect(JSON.stringify(devices)).toContain("newer");
     });
     const model = { ...picked, model: "newer" };
@@ -508,7 +508,7 @@ describe.concurrent("what ends a turn", () => {
     const line = await device.dial();
     const { requestId: deviceId } = device;
     await vi.waitFor(async () => {
-      const { devices } = await sam.ask(endpoints.modelChoices, { workspaceId }, null);
+      const { devices } = await sam.ask(api.models.listChoices, { workspaceId }, null);
       expect(devices).toHaveLength(1);
     });
     await sam.ask(endpoints.ask, target, {

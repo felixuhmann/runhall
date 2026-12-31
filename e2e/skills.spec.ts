@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { devices, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import {
   addAgent,
   callApi,
@@ -437,7 +437,7 @@ test("one message picks an agent with @ and a skill with /", async ({
 }) => {
   await pickModel(page, workspace, "teammate");
   const target = { workspaceId: workspaceIn(workspace) };
-  const { default: model } = await callApi(page, endpoints.modelChoices, target, null);
+  const { default: model } = await callApi(page, api.models.listChoices, target, null);
   const lead = await addAgent(page, workspace, "Research", model);
   await addAgent(page, workspace, "Finance", model);
   const own = await addSkill(page, workspace, "weekly-report", "Use the figures.", "mine");
@@ -538,7 +538,7 @@ test("a public copy of an agent keeps the team skills and leaves out Mine", asyn
   const own = await addSkill(page, workspace, "my-notes", "Mine", "mine");
   const team = await addSkill(page, workspace, "weekly-report", "Ours");
   const target = { workspaceId: workspaceIn(workspace) };
-  const { default: model } = await callApi(page, endpoints.modelChoices, target, null);
+  const { default: model } = await callApi(page, api.models.listChoices, target, null);
   const skillIds = [own.target.skillId, team.target.skillId];
   await page.goto(await addAgent(page, workspace, "Helper", model, skillIds));
   await page.getByRole("button", { name: "Actions for Helper" }).click();

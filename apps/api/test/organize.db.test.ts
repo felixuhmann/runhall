@@ -489,7 +489,7 @@ describe("a thread that handed work over", () => {
         access,
       },
     );
-    await mira.ask(endpoints.removeModel, { workspaceId, connectionId }, { name: model });
+    await mira.ask(api.models.remove, { workspaceId, connectionId }, { name: model });
     const target = await ask(mira, at, [
       organizeCall({ action: "snooze", until: `${year}-01-04T09:00` }),
       handOver({ title: "Figures", task: "Wait 1", agentId: finance }),

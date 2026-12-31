@@ -474,7 +474,7 @@ test("a thread opens with words for a teammate, roles survive another editor, an
 }) => {
   const workspaceId = workspaceIn(workspace);
   await pickModel(mira, workspace, "obeys");
-  const { default: model } = await callApi(mira, endpoints.modelChoices, { workspaceId }, null);
+  const { default: model } = await callApi(mira, api.models.listChoices, { workspaceId }, null);
   const { user } = await callApi(ana, api.accounts.me, {}, null);
   const [finance, legal] = [crypto.randomUUID(), crypto.randomUUID()];
   for (const [roleId, name, memberIds] of [

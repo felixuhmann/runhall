@@ -448,7 +448,7 @@ describe.concurrent("the model of an agent", () => {
     const target = await create(mira, workspaceId, model);
     const next = await pickModel(owner, workspaceId, "researcher");
     const { connectionId, model: name } = model;
-    await owner.ask(endpoints.removeModel, { workspaceId, connectionId }, { name });
+    await owner.ask(api.models.remove, { workspaceId, connectionId }, { name });
 
     await expect(readAgent(mira, target)).resolves.toMatchObject({ newest: { model: null } });
     const thread = { workspaceId, conversationId: randomUUID() };

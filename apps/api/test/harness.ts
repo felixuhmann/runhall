@@ -371,12 +371,12 @@ export async function connectModels(
     models = ["works"],
     ...input
   }: { connectionId?: string; models?: Array<string> } & Partial<
-    z.input<typeof endpoints.saveConnection.input>
+    z.input<typeof api.models.saveConnection.json>
   > = {},
 ) {
   const target = { workspaceId, connectionId };
   const results = [
-    await owner.ask(endpoints.saveConnection, target, {
+    await owner.ask(api.models.saveConnection, target, {
       name: "Scripted",
       address: modelServer.address,
       key: null,
@@ -384,7 +384,7 @@ export async function connectModels(
     }),
   ];
   for (const name of models) {
-    results.push(await owner.ask(endpoints.addModel, target, { name }));
+    results.push(await owner.ask(api.models.add, target, { name }));
   }
   for (const result of results) {
     if (!result.saved) {
@@ -412,7 +412,7 @@ export async function pickModel(
     }),
   );
   const picked = { connectionId, model };
-  await owner.ask(endpoints.setDefaultModel, { workspaceId }, picked);
+  await owner.ask(api.models.setDefault, { workspaceId }, picked);
   return picked;
 }
 
@@ -432,7 +432,7 @@ export async function replaceModel(
   const picked = await pickModel(owner, workspaceId, model, options);
   if (old && "connectionId" in old) {
     const { connectionId, model: name } = old;
-    await owner.ask(endpoints.removeModel, { workspaceId, connectionId }, { name });
+    await owner.ask(api.models.remove, { workspaceId, connectionId }, { name });
   }
   return picked;
 }
@@ -475,7 +475,7 @@ export function helperOf(maker: Person, workspaceId: string) {
 /** A question to the helper of this person, on the default model that the workspace has now. */
 export async function askingHelper(asker: Person, workspaceId: string, question: string) {
   const agentId = await helperOf(asker, workspaceId);
-  const { default: model } = await asker.ask(endpoints.modelChoices, { workspaceId }, null);
+  const { default: model } = await asker.ask(api.models.listChoices, { workspaceId }, null);
   return { agentId, shared: false, question, files: [], skills: [], ...(model && { model }) };
 }
 
@@ -500,11 +500,11 @@ export async function askNew(
 export async function setBudget(
   owner: Person,
   workspaceId: string,
-  budget: z.input<typeof endpoints.setBudget.input>["budget"],
+  budget: z.input<typeof api.models.setBudget.json>["budget"],
 ) {
-  const { connections } = await owner.ask(endpoints.modelSettings, { workspaceId }, null);
+  const { connections } = await owner.ask(api.models.readSettings, { workspaceId }, null);
   for (const { id: connectionId } of connections) {
-    await owner.ask(endpoints.setBudget, { workspaceId, connectionId }, { budget });
+    await owner.ask(api.models.setBudget, { workspaceId, connectionId }, { budget });
   }
 }
 
@@ -513,8 +513,8 @@ export const setPersonBudget = (
   setter: Person,
   workspaceId: string,
   { id: userId }: Person,
-  budget: z.input<typeof endpoints.setPersonBudget.input>["budget"],
-) => setter.ask(endpoints.setPersonBudget, { workspaceId, userId }, { budget });
+  budget: z.input<typeof api.spending.setPersonBudget.json>["budget"],
+) => setter.ask(api.spending.setPersonBudget, { workspaceId, userId }, { budget });
 
 /** Why work pauses when a person has used their budget. */
 export const usedUpBy = ({ name }: Person) => ({

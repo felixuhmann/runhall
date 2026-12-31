@@ -28,7 +28,7 @@ async function thread(
 async function helpdesk(page: Page, workspace: string, modelId = "obeys", name = "Helpdesk") {
   await pickModel(page, workspace, modelId);
   const workspaceId = workspaceIn(workspace);
-  const { default: model } = await callApi(page, endpoints.modelChoices, { workspaceId }, null);
+  const { default: model } = await callApi(page, api.models.listChoices, { workspaceId }, null);
   const agentId = crypto.randomUUID();
   await callApi(
     page,

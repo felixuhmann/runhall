@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { beforeAll, expect, it, vi } from "vite-plus/test";
 import { giveComputer } from "./control-server.ts";
 import {
@@ -149,7 +149,7 @@ it("says why there is no draft when the model or the budget is gone", async () =
   });
   await setPersonBudget(owner, workspaceId, owner, null);
   const { connectionId, model: name } = await providerModel(owner, take);
-  await owner.ask(endpoints.removeModel, { workspaceId, connectionId }, { name });
+  await owner.ask(api.models.remove, { workspaceId, connectionId }, { name });
   await owner.ask(endpoints.retryDraft, take, null);
   await expect(untilDraft(owner, take, "failed")).resolves.toMatchObject({
     problem: "model_removed",

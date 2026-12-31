@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { SpendingInput, Usage } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import {
@@ -84,12 +84,12 @@ async function team() {
   };
   const asking = (who: Person, input: Partial<SpendingInput> = {}) =>
     outcome(
-      who.call(endpoints.spending, { workspaceId }, { month: null, whose: EVERYONE, ...input }),
+      who.call(api.spending.read, { workspaceId }, { month: null, whose: EVERYONE, ...input }),
     );
   const spending = (who: Person, input: Partial<SpendingInput> = {}) =>
-    who.ask(endpoints.spending, { workspaceId }, { month: null, whose: EVERYONE, ...input });
+    who.ask(api.spending.read, { workspaceId }, { month: null, whose: EVERYONE, ...input });
   const own = (who: Person, month: string | null = null) =>
-    who.ask(endpoints.ownUsage, { workspaceId }, { month });
+    who.ask(api.spending.readOwn, { workspaceId }, { month });
   return { workspaceId, hosted, add, agent, role, asking, spending, own };
 }
 
@@ -243,7 +243,7 @@ describe("spending", () => {
     const { workspaceId, hosted, add, spending } = await team();
     await setPersonBudget(ana, workspaceId, sam, { unit: "usd", amount: 20 });
     await mira.ask(
-      endpoints.setBudget,
+      api.models.setBudget,
       { workspaceId, connectionId: hosted },
       { budget: { unit: "usd", amount: 50 } },
     );
@@ -302,7 +302,7 @@ describe("your usage", () => {
 
       // What everyone used of the provider counts, so it stops Sam too.
       await mira.ask(
-        endpoints.setBudget,
+        api.models.setBudget,
         { workspaceId, connectionId: hosted },
         { budget: { unit: "usd", amount: 12 } },
       );

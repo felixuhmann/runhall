@@ -13,6 +13,7 @@ import type { RunnerFiles } from "../modules/devices/devices.service.ts";
 import { deviceSockets } from "../modules/devices/sockets.routes.ts";
 import { fileRoutes } from "../modules/files/files.routes.ts";
 import { issueRoutes } from "../modules/issues/issues.routes.ts";
+import { modelRoutes } from "../modules/models/models.routes.ts";
 import { pageRoutes } from "../modules/pages/pages.routes.ts";
 import { projectRoutes } from "../modules/projects/projects.routes.ts";
 import { salesActivityRoutes } from "../modules/sales-activity/sales-activity.routes.ts";
@@ -90,6 +91,7 @@ export function createApp({ clientIpHeader, runner, ...options }: AppOptions) {
     dealRoutes,
     fileRoutes,
     issueRoutes,
+    modelRoutes,
     pageRoutes,
     projectRoutes,
     salesActivityRoutes,

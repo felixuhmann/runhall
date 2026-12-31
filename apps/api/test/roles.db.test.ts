@@ -70,13 +70,13 @@ const actions = {
     actor.call(api.accounts.sendPasswordReset, { workspaceId, userId: other.id }, null),
   setBudget: (actor: Person, workspaceId: string) =>
     actor.call(
-      endpoints.setBudget,
+      api.models.setBudget,
       { workspaceId, connectionId },
       { budget: { unit: "usd", amount: 20 } },
     ),
   setPersonBudget: (actor: Person, workspaceId: string) =>
     actor.call(
-      endpoints.setPersonBudget,
+      api.spending.setPersonBudget,
       { workspaceId, userId: other.id },
       { budget: { unit: "usd", amount: 20 } },
     ),

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { serve } from "@hono/node-server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -44,7 +44,7 @@ async function pageWith(model: string | null) {
 type Place = Awaited<ReturnType<typeof pageWith>>;
 
 const usedIn = async ({ workspaceId }: Place) =>
-  (await owner.ask(endpoints.modelSettings, { workspaceId }, null)).connections[0]?.used;
+  (await owner.ask(api.models.readSettings, { workspaceId }, null)).connections[0]?.used;
 
 const complete = (place: Place, before: string) =>
   member.ask(api.pages.complete, place, { before, after: "" });

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints, nextTime } from "@company/shared";
+import { api, endpoints, nextTime } from "@company/shared";
 import type { RoutineChange, RoutineRunState, When } from "@company/shared";
 import { afterAll, expect, vi } from "vite-plus/test";
 import { createRuntime } from "../src/app/create-runtime.ts";
@@ -334,7 +334,7 @@ export const askFirst = (at: Office, tool: string) =>
 /** Takes the model of the agent away, so that each run fails before it asks one. */
 export const loseModel = (at: Office) =>
   at.mira.ask(
-    endpoints.removeModel,
+    api.models.remove,
     { workspaceId: at.workspaceId, connectionId: at.model.connectionId },
     { name: at.model.model },
   );

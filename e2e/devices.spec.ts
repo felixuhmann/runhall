@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 import { expect } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 import { z } from "zod";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import type { PlanPeriod, PlanUsage } from "../packages/shared/src/index.ts";
 import { databaseUrl, runSql } from "../scripts/fresh-database.mjs";
 import { linkFor } from "./mail.ts";
@@ -897,7 +897,7 @@ test("a thread of one's own thinks on one's own computer", async ({
   await expect(picked).toBeVisible();
 
   // As if this model were the only one, while the computer is away.
-  const choices = await callApi(page, endpoints.modelChoices, { workspaceId }, null);
+  const choices = await callApi(page, api.models.listChoices, { workspaceId }, null);
   const offer = (name: string | null, as?: "codex") =>
     page.route("**/model-choices", (route) =>
       route.fulfill({

@@ -7,7 +7,7 @@ import { allowError, callApi, heading, pickModel, test, workspaceIn } from "./pe
 async function research(mira: Page, workspace: string) {
   const workspaceId = workspaceIn(workspace);
   await pickModel(mira, workspace, "teammate");
-  const { default: model } = await callApi(mira, endpoints.modelChoices, { workspaceId }, null);
+  const { default: model } = await callApi(mira, api.models.listChoices, { workspaceId }, null);
   const agentId = crypto.randomUUID();
   const access = { kind: "public" as const, reads: [], edits: [] };
   const agent = {

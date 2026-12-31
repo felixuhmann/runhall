@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { expect } from "@playwright/test";
 import type { Locator, Page, WebSocket } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import { databaseUrl } from "../scripts/fresh-database.mts";
 import { computerOf } from "../scripts/stack/remove-computers.ts";
 import { callApi, pickModel, test, workspaceIn } from "./person.ts";
@@ -12,7 +12,7 @@ import { callApi, pickModel, test, workspaceIn } from "./person.ts";
 async function publicAgent(owner: Page, workspace: string, model = "works") {
   await pickModel(owner, workspace, model);
   const workspaceId = workspaceIn(workspace);
-  const { default: chosen } = await callApi(owner, endpoints.modelChoices, { workspaceId }, null);
+  const { default: chosen } = await callApi(owner, api.models.listChoices, { workspaceId }, null);
   const target = { workspaceId, agentId: crypto.randomUUID() };
   await callApi(owner, endpoints.createAgent, target, {
     name: "Payroll",

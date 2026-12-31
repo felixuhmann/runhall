@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { ToolOwner, AccountAction } from "@company/shared";
 import {
   describe,
@@ -783,7 +783,7 @@ it("returns a cancelled sign-in to private agent settings", async () => {
 async function askMail(person: Person, name: string, id: string = agentId) {
   const thread = { workspaceId, conversationId: randomUUID() };
   const model =
-    (await owner.ask(endpoints.modelChoices, { workspaceId }, null)).default ??
+    (await owner.ask(api.models.listChoices, { workspaceId }, null)).default ??
     (await pickModel(owner, workspaceId, "teammate"));
   await person.ask(endpoints.ask, thread, {
     agentId: id,

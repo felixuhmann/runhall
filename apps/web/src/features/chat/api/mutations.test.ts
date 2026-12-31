@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
@@ -25,7 +25,7 @@ it("asks for the models again after a refusal, also when nobody looks at them an
   let offered = before;
   vi.stubGlobal("fetch", (url: string) =>
     Promise.resolve(
-      url === fillPath(endpoints.modelChoices.path, { workspaceId })
+      url === fillPath(api.models.listChoices.path, { workspaceId })
         ? Response.json(offered)
         : Response.json({ error: "model_removed" }, { status: 409 }),
     ),

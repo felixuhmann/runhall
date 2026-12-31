@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { AgentRoles, ToolOwner } from "@company/shared";
 import { beforeAll, beforeEach, expect, it } from "vite-plus/test";
 import { aliasOf } from "../src/modules/connections/connected-tools.rules.ts";
@@ -73,7 +73,7 @@ const signIn = (by: Person, serverId: string, owner: ToolOwner, key: string) =>
     },
   );
 const makeAgent = async (by: Person, name: string, kind: "private" | "public" = "private") => {
-  const { default: model } = await by.ask(endpoints.modelChoices, { workspaceId }, null);
+  const { default: model } = await by.ask(api.models.listChoices, { workspaceId }, null);
   return addAgent(by, workspaceId, model, [], kind, name);
 };
 const accounts = () =>
@@ -96,7 +96,7 @@ async function choose(by: Person, agentId: string, serverId: string) {
 }
 async function ask(by: Person, agentId: string) {
   const thread = { workspaceId, conversationId: randomUUID() };
-  const { default: model } = await by.ask(endpoints.modelChoices, { workspaceId }, null);
+  const { default: model } = await by.ask(api.models.listChoices, { workspaceId }, null);
   await by.ask(endpoints.ask, thread, {
     agentId,
     model: model ?? { connectionId: "", model: "" },

@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import { databaseUrl, runSql } from "../scripts/fresh-database.mts";
 import { callApi, pickModel, test, workspaceIn } from "./person.ts";
 
@@ -14,7 +14,7 @@ const written = {
 async function taught(mira: Page, workspace: string) {
   await pickModel(mira, workspace, "works");
   const workspaceId = workspaceIn(workspace);
-  const { default: model } = await callApi(mira, endpoints.modelChoices, { workspaceId }, null);
+  const { default: model } = await callApi(mira, api.models.listChoices, { workspaceId }, null);
   const agentId = crypto.randomUUID();
   const agent = { name: "Desk", face: "🧮", instructions: "Order supplies.", model };
   await callApi(

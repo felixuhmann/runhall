@@ -20,7 +20,7 @@ async function withDesk(mira: Page, workspace: string, name = "works") {
   await pickModel(mira, workspace, name);
   const workspaceId = workspaceIn(workspace);
   const target = { workspaceId, agentId: randomUUID() };
-  const { default: model } = await callApi(mira, endpoints.modelChoices, { workspaceId }, null);
+  const { default: model } = await callApi(mira, api.models.listChoices, { workspaceId }, null);
   await callApi(mira, endpoints.createAgent, target, {
     skillIds: [],
     name: "Finance desk",
@@ -126,7 +126,7 @@ test("what an agent remembers is on the screen of its person, and others see onl
 
 test("a page of an agent says whom it was shared with", async ({ solo: { page, workspace } }) => {
   const { workspaceId } = await withDesk(page, workspace, "follows");
-  const { default: model } = await callApi(page, endpoints.modelChoices, { workspaceId }, null);
+  const { default: model } = await callApi(page, api.models.listChoices, { workspaceId }, null);
   const { user } = await callApi(page, api.accounts.me, {}, null);
   const finance = { workspaceId, roleId: randomUUID() };
   await callApi(page, endpoints.saveReadRole, finance, {

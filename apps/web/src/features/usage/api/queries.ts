@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { PlanPeriod, SpendingInput } from "@company/shared";
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { call } from "@/lib/api/call";
@@ -7,7 +7,8 @@ import { workspaceKey } from "@/lib/api/keys";
 export const personBudgetQuery = (workspaceId: string, userId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "budget", userId],
-    queryFn: ({ signal }) => call(endpoints.personBudget, { workspaceId, userId }, null, signal),
+    queryFn: ({ signal }) =>
+      call(api.spending.readPersonBudget, { param: { workspaceId, userId } }, { signal }),
     // A form begins with it, so every dialog asks again.
     gcTime: 0,
   });
@@ -15,14 +16,16 @@ export const personBudgetQuery = (workspaceId: string, userId: string) =>
 export const spendingQuery = (workspaceId: string, input: SpendingInput) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "spending", input],
-    queryFn: ({ signal }) => call(endpoints.spending, { workspaceId }, input, signal),
+    queryFn: ({ signal }) =>
+      call(api.spending.read, { param: { workspaceId }, json: input }, { signal }),
     placeholderData: keepPreviousData,
   });
 
 export const ownUsageQuery = (workspaceId: string, month: string | null) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "usage", month],
-    queryFn: ({ signal }) => call(endpoints.ownUsage, { workspaceId }, { month }, signal),
+    queryFn: ({ signal }) =>
+      call(api.spending.readOwn, { param: { workspaceId }, json: { month } }, { signal }),
     placeholderData: keepPreviousData,
   });
 

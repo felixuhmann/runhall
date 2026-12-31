@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page, Route } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import { addAgent, callApi, choose, pickModel, test, workspaceIn } from "./person.ts";
 
 /** What the scripted models report for a request. */
@@ -82,9 +82,9 @@ test("everyone finds their own usage behind their picture", async ({
   const { members } = await callApi(mira, endpoints.people, { workspaceId }, null);
   const userId = members.find(({ name }) => name === "Ana Rivera")?.userId ?? "";
   const budget = { unit: "tokens", amount: 100 } as const;
-  await callApi(mira, endpoints.setPersonBudget, { workspaceId, userId }, { budget });
+  await callApi(mira, api.spending.setPersonBudget, { workspaceId, userId }, { budget });
   const target = { workspaceId, connectionId: hosted.connectionId };
-  await callApi(mira, endpoints.setBudget, target, { budget: { unit: "tokens", amount: 1 } });
+  await callApi(mira, api.models.setBudget, target, { budget: { unit: "tokens", amount: 1 } });
 
   await choose(ana, "Ana Rivera", "Your usage");
   await expect(ana.getByRole("heading", { name: "Your usage" })).toBeVisible();

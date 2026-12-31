@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import {
   addPage,
@@ -45,7 +45,7 @@ it.runIf(QUESTIONS_ADDRESS)(
       models: [QUESTIONS_MODEL],
     });
     await owner.ask(
-      endpoints.setDefaultModel,
+      api.models.setDefault,
       { workspaceId },
       { connectionId, model: QUESTIONS_MODEL },
     );

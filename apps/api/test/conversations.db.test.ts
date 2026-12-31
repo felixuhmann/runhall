@@ -290,10 +290,10 @@ describe.concurrent("asking", () => {
     const held = holdAfter(question, "step 1");
     const target = await askNew(member, workspaceId, question);
     await held.entered;
-    const [connection] = (await owner.ask(endpoints.modelSettings, { workspaceId }, null))
+    const [connection] = (await owner.ask(api.models.readSettings, { workspaceId }, null))
       .connections;
     await owner.ask(
-      endpoints.removeConnection,
+      api.models.removeConnection,
       { workspaceId, connectionId: connection?.id ?? "" },
       null,
     );
@@ -705,9 +705,9 @@ describe.concurrent("a follow-up", () => {
     const workspaceId = await team("researcher");
     const target = await askNew(member, workspaceId, "Is there a model?");
     const complete = await untilRun(member, target, "complete");
-    const { connections } = await owner.ask(endpoints.modelSettings, { workspaceId }, null);
+    const { connections } = await owner.ask(api.models.readSettings, { workspaceId }, null);
     await owner.ask(
-      endpoints.removeConnection,
+      api.models.removeConnection,
       { workspaceId, connectionId: connections[0]?.id ?? "" },
       null,
     );

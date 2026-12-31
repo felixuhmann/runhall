@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { Budget, PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import {
@@ -598,7 +598,7 @@ describe("a look back under way", () => {
     await untilRun(team.mira, target, "complete");
     await settled(target);
     const { connections } = await team.mira.ask(
-      endpoints.modelSettings,
+      api.models.readSettings,
       { workspaceId: team.workspaceId },
       null,
     );

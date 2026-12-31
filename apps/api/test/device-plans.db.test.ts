@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { bareDesk, heardSecondsAgo, listen, stepOf } from "./devices.ts";
 import { read, say, stop, untilRun, work } from "./harness.ts";
@@ -62,7 +62,7 @@ it("names the coding tool that was signed out, not the one chosen since", async 
     ],
   });
   await vi.waitFor(async () => {
-    const { devices } = await mira.ask(endpoints.modelChoices, { workspaceId }, null);
+    const { devices } = await mira.ask(api.models.listChoices, { workspaceId }, null);
     expect(JSON.stringify(devices)).toContain("newer");
   });
   await say(mira, target, "Use this one", undefined, {

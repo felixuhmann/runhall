@@ -70,19 +70,6 @@ import {
   startRecording,
 } from "../modules/learning/recordings.service.ts";
 import { undoLesson } from "../modules/learning/undo.service.ts";
-import {
-  addModel,
-  listChoices,
-  listModels,
-  listOffered,
-  removeModel,
-  pickDefaultModel,
-  removeConnection,
-  saveConnection,
-  setBudget,
-} from "../modules/models/models.service.ts";
-import { readBudget, setPersonBudget } from "../modules/models/person-budgets.service.ts";
-import { readOwnUsage, readSpending } from "../modules/models/spending.service.ts";
 import { healthOf } from "../modules/routines/clock.service.ts";
 import {
   listAgentRoutines,
@@ -353,16 +340,6 @@ export function registerRoutes(
   );
 
   signedIn(endpoints.people, (actor, { params }) => listPeople(runtime, actor, params.workspaceId));
-  signedIn(endpoints.personBudget, (actor, { params }) => readBudget(runtime, actor, params));
-  signedIn(endpoints.setPersonBudget, (actor, { input, params }) =>
-    setPersonBudget(runtime, actor, params, input.budget),
-  );
-  signedIn(endpoints.spending, (actor, { input, params }) =>
-    readSpending(runtime, actor, params.workspaceId, input),
-  );
-  signedIn(endpoints.ownUsage, (actor, { input, params }) =>
-    readOwnUsage(runtime, actor, params.workspaceId, input.month),
-  );
   signedIn(endpoints.planUsage, (actor, { input, params }) =>
     readPlanUsage(runtime, actor, params.workspaceId, input.period),
   );
@@ -515,9 +492,6 @@ export function registerRoutes(
     markRead(runtime, actor, params, input),
   );
   signedIn(endpoints.request, (actor, { params }) => readRequest(runtime, actor, params));
-  signedIn(endpoints.modelChoices, (actor, { params }) =>
-    listChoices(runtime, actor, params.workspaceId),
-  );
   signedIn(endpoints.mentions, (actor, { params }) => listMentions(runtime, actor, params));
   signedIn(endpoints.ask, (actor, { input, params }) => ask(runtime, actor, params, input));
   signedIn(endpoints.conversation, (actor, { params }) => readConversation(runtime, actor, params));
@@ -628,29 +602,6 @@ export function registerRoutes(
       }
     });
   });
-
-  signedIn(endpoints.modelSettings, (actor, { params }) =>
-    listModels(runtime, actor, params.workspaceId),
-  );
-  signedIn(endpoints.saveConnection, (actor, { input, params }) =>
-    saveConnection(runtime, actor, params, input),
-  );
-  signedIn(endpoints.removeConnection, (actor, { params }) =>
-    removeConnection(runtime, actor, params),
-  );
-  signedIn(endpoints.offeredModels, (actor, { params }) => listOffered(runtime, actor, params));
-  signedIn(endpoints.addModel, (actor, { input, params }) =>
-    addModel(runtime, actor, params, input.name),
-  );
-  signedIn(endpoints.removeModel, (actor, { input, params }) =>
-    removeModel(runtime, actor, params, input.name),
-  );
-  signedIn(endpoints.setDefaultModel, (actor, { input, params }) =>
-    pickDefaultModel(runtime, actor, params.workspaceId, input),
-  );
-  signedIn(endpoints.setBudget, (actor, { input, params }) =>
-    setBudget(runtime, actor, params, input.budget),
-  );
 
   app.use(
     endpoints.requestDevice.path,

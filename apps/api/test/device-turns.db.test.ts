@@ -149,7 +149,7 @@ describe.concurrent("who can use a device", () => {
     expect([conversations, runs, await turnsOf({ workspaceId })]).toEqual([[], [], []]);
 
     const [mine, theirs] = await Promise.all(
-      [mira, sam].map((who) => who.ask(endpoints.modelChoices, { workspaceId }, null)),
+      [mira, sam].map((who) => who.ask(api.models.listChoices, { workspaceId }, null)),
     );
     expect(mine?.devices).toMatchObject([{ isOnline: true, harnesses: [{ pays: "plan" }] }]);
     expect(theirs?.devices).toEqual([]);
@@ -176,7 +176,7 @@ describe.concurrent("who can use a device", () => {
     await mira.ask(endpoints.ask, target, { agentId, shared: true, ...question });
     await untilRun(mira, target, "complete");
     const { connectionId } = model;
-    await mira.ask(endpoints.removeConnection, { workspaceId, connectionId }, null);
+    await mira.ask(api.models.removeConnection, { workspaceId, connectionId }, null);
     const next = mira.call(endpoints.say, target, {
       id: randomUUID(),
       text: "Go on",
@@ -215,7 +215,7 @@ describe.concurrent("who can use a device", () => {
     const visitor = browser(startApp({ harnesses: [] }));
     const { email } = mira;
     await visitor.send("POST", "/api/auth/sign-in/email", { email, password: PASSWORD });
-    const { devices } = await visitor.ask(endpoints.modelChoices, { workspaceId }, null);
+    const { devices } = await visitor.ask(api.models.listChoices, { workspaceId }, null);
     expect(devices).toEqual([]);
     const target = { workspaceId, conversationId: randomUUID() };
     const asked = visitor.call(endpoints.ask, target, {

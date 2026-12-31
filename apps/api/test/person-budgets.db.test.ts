@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { PauseReason, PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { calls, delegate } from "./cards.ts";
@@ -83,7 +83,7 @@ async function team({ hosted = ["steps-0"], local = ["steps-0"] } = {}) {
     setPersonBudget(ana, workspaceId, who, amount === null ? null : { unit, amount });
   const allowHosted = (amount: number | null) =>
     mira.ask(
-      endpoints.setBudget,
+      api.models.setBudget,
       { workspaceId, connectionId: hostedId },
       { budget: amount === null ? null : { unit: "usd", amount } },
     );
@@ -175,7 +175,7 @@ describe.concurrent("when one person has used their budget", () => {
     }
     await expect(asking(sam, "Four", onLocal, own).answer()).resolves.toEqual(refusedFor(sam));
     const target = { workspaceId, userId: sam.id };
-    const { used } = await sam.ask(endpoints.personBudget, target, null);
+    const { used } = await sam.ask(api.spending.readPersonBudget, target, null);
     expect(used.tokens).toBe(3 * TOKENS);
     expect(used.usd).toBeCloseTo(3 * COST, 9);
   });
@@ -297,7 +297,7 @@ describe.concurrent("what a budget counts", () => {
       await untilRun(sam, await ask(sam, question, onLocal), "complete");
     }
     await expect(
-      sam.ask(endpoints.personBudget, { workspaceId, userId: sam.id }, null),
+      sam.ask(api.spending.readPersonBudget, { workspaceId, userId: sam.id }, null),
     ).resolves.toEqual({ ...set, used: { usd: 0, tokens: 2 * TOKENS } });
     await allow(sam, 2 * TOKENS, "tokens");
     await expect(asking(sam, "Three", onLocal).answer()).resolves.toEqual(refusedFor(sam));
@@ -336,14 +336,14 @@ describe.concurrent("who sets and sees it", () => {
 
     // Sam sees their own and no other, and changes none.
     const about = ({ id: userId }: Person) => ({ workspaceId, userId });
-    await expect(sam.ask(endpoints.personBudget, about(sam), null)).resolves.toMatchObject({
+    await expect(sam.ask(api.spending.readPersonBudget, about(sam), null)).resolves.toMatchObject({
       budget,
     });
     const raised = { budget: { ...budget, amount: 9999 } };
     for (const answer of [
-      sam.call(endpoints.personBudget, about(ana), null),
-      sam.call(endpoints.setPersonBudget, about(sam), raised),
-      sam.call(endpoints.setPersonBudget, about(ana), raised),
+      sam.call(api.spending.readPersonBudget, about(ana), null),
+      sam.call(api.spending.setPersonBudget, about(sam), raised),
+      sam.call(api.spending.setPersonBudget, about(ana), raised),
     ]) {
       await expect(outcome(answer)).resolves.toEqual(problem(403, "forbidden"));
     }
@@ -365,8 +365,8 @@ describe.concurrent("who sets and sees it", () => {
     for (const userId of [sam.id, id]) {
       const target = { workspaceId, userId };
       for (const answer of [
-        mira.call(endpoints.personBudget, target, null),
-        mira.call(endpoints.setPersonBudget, target, { budget }),
+        mira.call(api.spending.readPersonBudget, target, null),
+        mira.call(api.spending.setPersonBudget, target, { budget }),
       ]) {
         await expect(outcome(answer)).resolves.toEqual(problem(404, "not_found"));
       }
@@ -402,7 +402,7 @@ describe("a new week", () => {
     }
     await on("2027-01-04T00:01:00Z", async () => {
       const about = { workspaceId, userId: sam.id };
-      await expect(sam.ask(endpoints.personBudget, about, null)).resolves.toMatchObject({
+      await expect(sam.ask(api.spending.readPersonBudget, about, null)).resolves.toMatchObject({
         budget: { amount: COST },
         used: { usd: 0, tokens: 0 },
       });

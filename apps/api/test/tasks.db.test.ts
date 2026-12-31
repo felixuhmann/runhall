@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { CreateAgentInput, PickedModel } from "@company/shared";
 import { afterAll, beforeAll, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -313,7 +313,7 @@ it.each(["budget_used_up", "model_removed"] as const)(
       await setBudget(owner, workspaceId, { unit: "usd", amount: 0.0001 });
     } else {
       const { connectionId } = await providerModel(owner, leaf);
-      await owner.ask(endpoints.removeConnection, { workspaceId, connectionId }, null);
+      await owner.ask(api.models.removeConnection, { workspaceId, connectionId }, null);
     }
     const before = await jobsOf(leaf);
     const inThread = await outcome(

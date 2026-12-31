@@ -258,12 +258,12 @@ export async function pickModel(
 ) {
   const target = { workspaceId: workspaceIn(workspace), connectionId: randomUUID() };
   const connection = { name: provider, address: MODELS + "/v1", key: null };
-  const connected = await callApi(page, endpoints.saveConnection, target, connection);
+  const connected = await callApi(page, api.models.saveConnection, target, connection);
   expect(connected.saved).toBe(true);
-  const added = await callApi(page, endpoints.addModel, target, { name: model });
+  const added = await callApi(page, api.models.add, target, { name: model });
   expect(added.saved).toBe(true);
   const choice = { connectionId: target.connectionId, model };
-  await callApi(page, endpoints.setDefaultModel, target, choice);
+  await callApi(page, api.models.setDefault, target, choice);
   return choice;
 }
 

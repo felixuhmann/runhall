@@ -141,7 +141,7 @@ describe.concurrent("Codex", { timeout: 120_000 }, () => {
     it.api.list.status = 503;
     await it.runner().back();
     await untilAnswer(it, waiting, "Two.");
-    const { devices } = await mira.ask(endpoints.modelChoices, { workspaceId }, null);
+    const { devices } = await mira.ask(api.models.listChoices, { workspaceId }, null);
     expect(devices).toMatchObject([{ harnesses: [{ harness: "codex", models: [] }] }]);
     // A new thread needs one that is offered now.
     const { target: next } = await it.newThread();

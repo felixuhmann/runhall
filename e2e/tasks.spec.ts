@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import type { PickedModel } from "../packages/shared/src/index.ts";
 import { callApi, holdAnswer, newMark, pickModel, test, workspaceIn } from "./person.ts";
 
@@ -145,7 +145,7 @@ test("a task paused two levels down is named and continued from its row, and the
   await expect(hers).toContainText("You cannot open it");
   await callApi(
     mira,
-    endpoints.setBudget,
+    api.models.setBudget,
     { workspaceId, connectionId },
     { budget: { unit: "usd", amount: 0.0001 } },
   );
@@ -153,7 +153,7 @@ test("a task paused two levels down is named and continued from its row, and the
   await expect(hers).toContainText("Scripted has used its budget");
   await expect(hers).toContainText("Ask someone who can open the thread with Legal");
   await expect(hers.getByRole("button", { name: /^Pick another model/u })).toHaveCount(0);
-  await callApi(mira, endpoints.setBudget, { workspaceId, connectionId }, { budget: null });
+  await callApi(mira, api.models.setBudget, { workspaceId, connectionId }, { budget: null });
   await hers.getByRole("button", { name: "Continue Ask Legal" }).press("Enter");
 
   const back = mira.getByRole("list", { name: "Results came back" });
@@ -220,7 +220,7 @@ test("a task whose provider has used its budget goes on with another model from 
   const legal = await create("Legal");
   await callApi(
     page,
-    endpoints.setBudget,
+    api.models.setBudget,
     { workspaceId, connectionId },
     { budget: { unit: "usd", amount: 0.0001 } },
   );
@@ -264,7 +264,7 @@ test("a task paused for the budget of a person says so on its row and offers no 
   const { members } = await callApi(page, endpoints.people, { workspaceId }, null);
   const mine = { workspaceId, userId: members[0]?.userId ?? "" };
   const allow = (amount: number) =>
-    callApi(page, endpoints.setPersonBudget, mine, { budget: { unit: "usd", amount } });
+    callApi(page, api.spending.setPersonBudget, mine, { budget: { unit: "usd", amount } });
   // Three requests use it up, and the task alone needs three.
   await allow(0.0003);
   await page.goto(`${workspace}/agents/${lead}`);
@@ -297,7 +297,7 @@ test("a refused Continue leads to the task it is about, also beside another paus
   await expect(mira.getByText("Continued.", { exact: true })).toBeVisible();
   await callApi(
     mira,
-    endpoints.setBudget,
+    api.models.setBudget,
     { workspaceId, connectionId },
     { budget: { unit: "usd", amount: 0.0001 } },
   );

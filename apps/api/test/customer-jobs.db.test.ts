@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { CreateIssueInput } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import {
@@ -57,11 +57,7 @@ it.runIf(TASKS_ADDRESS)(
       key: TASKS_KEY_FILE ? readFileSync(TASKS_KEY_FILE, "utf8").trim() : null,
       models: [TASKS_MODEL],
     });
-    await owner.ask(
-      endpoints.setDefaultModel,
-      { workspaceId },
-      { connectionId, model: TASKS_MODEL },
-    );
+    await owner.ask(api.models.setDefault, { workspaceId }, { connectionId, model: TASKS_MODEL });
     const company = async (name: string) => {
       const id = randomUUID();
       const none = { website: null, about: null, ownerId: null, labelIds: [] };

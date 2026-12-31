@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints, modelKey } from "@company/shared";
+import { api, endpoints, modelKey } from "@company/shared";
 import type { PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
@@ -38,7 +38,7 @@ async function team(model = "researcher") {
   const workspaceId = await found(owner);
   await join(owner, workspaceId, alex);
   await pickModel(owner, workspaceId, model);
-  const [first] = (await owner.ask(endpoints.modelSettings, { workspaceId }, null)).connections;
+  const [first] = (await owner.ask(api.models.readSettings, { workspaceId }, null)).connections;
   return { workspaceId, first: { connectionId: first?.id ?? "", model } };
 }
 
@@ -73,7 +73,7 @@ function lastSent(question: string, path = "/v1") {
 }
 
 const removeModel = (workspaceId: string, { connectionId, model }: PickedModel) =>
-  owner.ask(endpoints.removeModel, { workspaceId, connectionId }, { name: model });
+  owner.ask(api.models.remove, { workspaceId, connectionId }, { name: model });
 
 describe.concurrent("picking a model", () => {
   it("lets anyone start a thread on each endpoint, and each gets only its own", async () => {
@@ -82,7 +82,7 @@ describe.concurrent("picking a model", () => {
     const threads = [first, other].map(() => ({ workspaceId, conversationId: randomUUID() }));
     const input = await askingHelper(alex, workspaceId, "");
     const responses = [
-      await alex.call(endpoints.modelChoices, { workspaceId }, null),
+      await alex.call(api.models.listChoices, { workspaceId }, null),
       ...(await Promise.all(
         [first, other].map((model, index) =>
           alex.call(endpoints.ask, threads[index] ?? {}, {
@@ -127,7 +127,7 @@ describe.concurrent("picking a model", () => {
     const target = await start(alex, workspaceId, "Default first " + workspaceId);
     await untilRun(alex, target, "complete");
     const other = await second(workspaceId);
-    await owner.ask(endpoints.setDefaultModel, { workspaceId }, other);
+    await owner.ask(api.models.setDefault, { workspaceId }, other);
 
     await say(alex, target, "And again?");
     await expect(untilRun(alex, target, "complete")).resolves.toMatchObject({ model: first });
@@ -151,7 +151,7 @@ describe.concurrent("picking a model", () => {
       ).resolves.toEqual(problem(409, "model_removed"));
     }
     await expect(
-      outcome(owner.call(endpoints.modelChoices, { workspaceId: randomUUID() }, null)),
+      outcome(owner.call(api.models.listChoices, { workspaceId: randomUUID() }, null)),
     ).resolves.toEqual(problem(404, "not_found"));
     expect((await stored(workspaceId)).conversations).toEqual([]);
   });

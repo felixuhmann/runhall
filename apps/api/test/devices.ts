@@ -4,7 +4,13 @@ import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { DEVICE_MESSAGE_LIMIT, endpoints, RUNNER_VERSION_HEADER, toDevice } from "@company/shared";
+import {
+  api,
+  DEVICE_MESSAGE_LIMIT,
+  endpoints,
+  RUNNER_VERSION_HEADER,
+  toDevice,
+} from "@company/shared";
 import type {
   FromDevice,
   PickedModel,
@@ -308,7 +314,7 @@ export async function bareDevice(
 /** Waits until this person can pick a model of their computer. */
 export const untilOffered = (who: Person, workspaceId: string) =>
   vi.waitFor(async () => {
-    const { devices } = await who.ask(endpoints.modelChoices, { workspaceId }, null);
+    const { devices } = await who.ask(api.models.listChoices, { workspaceId }, null);
     expect(devices).toHaveLength(1);
   });
 

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { DeviceModel, TurnBegin } from "@company/shared";
 import { expect, vi } from "vite-plus/test";
 import { claude } from "../../runner/src/harnesses/claude/index.ts";
@@ -83,12 +83,12 @@ async function macDesk<Given extends Answer | OpenAiAnswer | Same, Api extends S
 ) {
   const home = await realpath(await mkdtemp(resolve(tmpdir(), "runhall-mac-")));
   const answers = [...script];
-  const { api, harness, model } = await open(
+  const { api: provider, harness, model } = await open(
     () => answers.shift() ?? { text: "Nothing is left in the script." },
     home,
   );
   cleanups.push(async () => {
-    api.stop();
+    provider.stop();
     await rm(home, { recursive: true, force: true, maxRetries: 5 });
   });
   const begun: Array<TurnBegin> = [];
@@ -110,7 +110,7 @@ async function macDesk<Given extends Answer | OpenAiAnswer | Same, Api extends S
   ];
   const connect = () => startDevice(mira, workspaceId, { origin, harnesses });
   const apart = isApart
-    ? await startDeviceProcess(mira, workspaceId, { origin, model: [api.url, home, model.harness] })
+    ? await startDeviceProcess(mira, workspaceId, { origin, model: [provider.url, home, model.harness] })
     : null;
   const device = apart ?? (await connect());
   /** The runner as a process, which a test can kill or freeze. */
@@ -118,7 +118,7 @@ async function macDesk<Given extends Answer | OpenAiAnswer | Same, Api extends S
   const untilOffered = (count: number) =>
     vi.waitFor(
       async () => {
-        const { devices } = await mira.ask(endpoints.modelChoices, { workspaceId }, null);
+        const { devices } = await mira.ask(api.models.listChoices, { workspaceId }, null);
         expect(devices.filter(({ harnesses }) => harnesses.length)).toHaveLength(count);
       },
       { timeout: 30_000, interval: 200 },
@@ -157,7 +157,7 @@ async function macDesk<Given extends Answer | OpenAiAnswer | Same, Api extends S
     home,
     workspaceId,
     agentId,
-    api,
+    api: provider,
     answers,
     begun,
     device,

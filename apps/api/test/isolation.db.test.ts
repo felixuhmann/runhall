@@ -259,15 +259,15 @@ const inputs = (
     ["pages.rewrite", { text: "Taken", instruction: "Make it shorter" }],
     ["search.find", { query: "salaries" }],
     [
-      "saveConnection",
+      "models.saveConnection",
       {
         name: "Taken",
         address: modelServer.address,
         key: null,
       },
     ],
-    ["addModel", { name: "needs-key" }],
-    ["removeModel", { name: "works" }],
+    ["models.add", { name: "needs-key" }],
+    ["models.remove", { name: "works" }],
     ["createAgent", { ...payroll, access: { kind: "private" } }],
     [
       "saveAgent",
@@ -320,11 +320,11 @@ const inputs = (
     ],
     ["conversations", { agentId: helperId, place: "active", after: null }],
     ["organize", { action: "rename", title: "Taken", base: null }],
-    ["setDefaultModel", { connectionId, model: "works" }],
-    ["setBudget", { budget: { unit: "usd", amount: 20 } }],
-    ["setPersonBudget", { budget: { unit: "usd", amount: 20 } }],
-    ["spending", { month: null, whose: { kind: "person", id: memberId } }],
-    ["ownUsage", { month: null }],
+    ["models.setDefault", { connectionId, model: "works" }],
+    ["models.setBudget", { budget: { unit: "usd", amount: 20 } }],
+    ["spending.setPersonBudget", { budget: { unit: "usd", amount: 20 } }],
+    ["spending.read", { month: null, whose: { kind: "person", id: memberId } }],
+    ["spending.readOwn", { month: null }],
     ["planUsage", { period: "7d" }],
     ["allowDevice", { ...asking, userId: owner.id }],
     ["answerDraft", { answer: "Ours" }],
@@ -421,7 +421,7 @@ async function world() {
     { name: "Finance", unrestricted: false, memberIds: [] },
   );
   const connectionId = await connectModels(owner, workspaceId);
-  await owner.ask(endpoints.setDefaultModel, { workspaceId }, { connectionId, model: "works" });
+  await owner.ask(api.models.setDefault, { workspaceId }, { connectionId, model: "works" });
   const { conversationId } = await askNew(owner, workspaceId, "Who?");
   const [agentId, publicAgentId] = [randomUUID(), randomUUID()];
   await owner.ask(

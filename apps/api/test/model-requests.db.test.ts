@@ -1,7 +1,7 @@
 // What a model really gets, put together by a run: the instructions with what connected servers add,
 // and every tool. pins.test.ts has the parts alone. These snapshots show how they are joined.
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { ThreadModel } from "@company/shared";
 import { beforeAll, expect, it } from "vite-plus/test";
 import { z } from "zod";
@@ -220,7 +220,7 @@ it("a turn of Codex on the computer of a person", { timeout: 120_000 }, async ()
   });
   const target = { workspaceId, conversationId: randomUUID() };
   await expect
-    .poll(async () => JSON.stringify(await mira.ask(endpoints.modelChoices, { workspaceId }, null)))
+    .poll(async () => JSON.stringify(await mira.ask(api.models.listChoices, { workspaceId }, null)))
     .toContain('"codex"');
   await mira.ask(endpoints.ask, target, {
     agentId,

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { PickedModel } from "@company/shared";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { calls, delegate, jay, owner, untilSaid } from "./cards.ts";
@@ -70,7 +70,7 @@ async function team({ hosted = ["steps-0"], local = ["steps-0"] } = {}) {
   };
   const allow = (connectionId: string, amount: number | null) =>
     owner.ask(
-      endpoints.setBudget,
+      api.models.setBudget,
       { workspaceId, connectionId },
       { budget: amount === null ? null : { unit: "usd", amount } },
     );
@@ -89,7 +89,7 @@ const continuing = (target: Target, model?: PickedModel, who = owner, text: stri
   );
 
 const inUse = async (workspaceId: string) =>
-  (await owner.ask(endpoints.modelSettings, { workspaceId }, null)).connections.map(
+  (await owner.ask(api.models.readSettings, { workspaceId }, null)).connections.map(
     ({ name, used }) => [name, used.tokens],
   );
 
@@ -151,7 +151,7 @@ describe.concurrent("when one provider has used its budget", () => {
 
     // The reason names the provider as it was called then.
     const input = { name: "Renamed", address: modelServer.address, key: null };
-    await owner.ask(endpoints.saveConnection, { workspaceId, connectionId: hostedId }, input);
+    await owner.ask(api.models.saveConnection, { workspaceId, connectionId: hostedId }, input);
     const { events } = await read(owner, target);
     expect(events.find(({ kind }) => kind === "continued")).toMatchObject({
       reason: usedUp("Hosted"),
@@ -286,11 +286,7 @@ describe.concurrent("a budget in dollars", () => {
     const { workspaceId, hostedId, ask, allow, onHosted } = place;
     await allow(hostedId, 2 * COST);
     const unpriced = "steps-1-unpriced";
-    await owner.ask(
-      endpoints.addModel,
-      { workspaceId, connectionId: hostedId },
-      { name: unpriced },
-    );
+    await owner.ask(api.models.add, { workspaceId, connectionId: hostedId }, { name: unpriced });
     const target = await ask("Free?", { model: onHosted(unpriced) });
     await untilRun(owner, target, "complete");
     await expect(inUse(workspaceId)).resolves.toEqual([
@@ -373,7 +369,7 @@ describe.concurrent("what was used", () => {
     const before = await used(workspaceId);
     await owner.ask(endpoints.deleteAgent, { workspaceId, agentId }, null);
     await owner.ask(endpoints.removeMember, { workspaceId, userId: jay.id }, null);
-    await owner.ask(endpoints.removeConnection, { workspaceId, connectionId: hostedId }, null);
+    await owner.ask(api.models.removeConnection, { workspaceId, connectionId: hostedId }, null);
     expect(before).toHaveLength(1);
     await expect(used(workspaceId)).resolves.toEqual(before);
     const { actors } = await stored(workspaceId);
@@ -410,7 +406,7 @@ describe.concurrent("what was used", () => {
     const { workspaceId, hostedId, ask } = await team();
     await untilRun(owner, await ask("Before"), "complete");
     const input = { name: "Renamed", address: modelServer.address, key: null };
-    await owner.ask(endpoints.saveConnection, { workspaceId, connectionId: hostedId }, input);
+    await owner.ask(api.models.saveConnection, { workspaceId, connectionId: hostedId }, input);
     await untilRun(owner, await ask("After"), "complete");
     await expect(used(workspaceId)).resolves.toMatchObject([
       { provider: "Renamed", tokens: [2 * TOKENS_IN, 2 * TOKENS_OUT, 0] },

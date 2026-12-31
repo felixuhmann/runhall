@@ -215,7 +215,7 @@ describe.concurrent("a plan or key that does not work", { timeout: 120_000 }, ()
     const withPlan = await desk([], plan);
     const payers = await Promise.all(
       [withKey, withPlan].map(async ({ mira, workspaceId }) => {
-        const { devices } = await mira.ask(endpoints.modelChoices, { workspaceId }, null);
+        const { devices } = await mira.ask(api.models.listChoices, { workspaceId }, null);
         return devices.flatMap(({ harnesses }) => harnesses.map((it) => [it.harness, it.pays]));
       }),
     );

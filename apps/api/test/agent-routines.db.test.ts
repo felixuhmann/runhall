@@ -433,7 +433,7 @@ describe.concurrent("a run of a routine", () => {
       instruction: `Do it.\nThen: ${JSON.stringify([more])}`,
     });
     const { connectionId, model: name } = at.model;
-    await at.mira.ask(endpoints.removeModel, { workspaceId, connectionId }, { name });
+    await at.mira.ask(api.models.remove, { workspaceId, connectionId }, { name });
     await comeDue(id);
     const run = await untilLast(at.mira, at, id, "failed");
     const { origin } = await listen();

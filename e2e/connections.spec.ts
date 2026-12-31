@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import { callApi, workspaceIn, confirm, loseReloads, MODELS, pickModel, test } from "./person.ts";
 
 async function signIn(page: Page, name: string) {
@@ -343,7 +343,7 @@ test("an MCP server for one agent stays with it, from its settings and from Conn
 }) => {
   const workspaceId = workspaceIn(workspace);
   await pickModel(mira, workspace, "teammate");
-  const { default: model } = await callApi(ana, endpoints.modelChoices, { workspaceId }, null);
+  const { default: model } = await callApi(ana, api.models.listChoices, { workspaceId }, null);
   const make = async (page: Page, name: string, kind: "private" | "public") => {
     const agentId = crypto.randomUUID();
     await callApi(

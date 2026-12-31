@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { PlanPeriod, TokenCounts } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { bareDesk, bareDevice, listen, stepOf, untilOffered } from "./devices.ts";
@@ -159,7 +159,7 @@ it("shows nothing of it to anyone else, and lets nobody add to it", async () => 
   expect(await inputs(mira, workspaceId)).toEqual([9]);
   // Not in what the owner sees, nor in the budget.
   const { report } = await mira.ask(
-    endpoints.spending,
+    api.spending.read,
     { workspaceId },
     { month: null, whose: { kind: "everyone" } },
   );

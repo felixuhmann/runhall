@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { ThreadModel } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { bareDevice, listen, stepOf, untilOffered } from "./devices.ts";
@@ -310,7 +310,7 @@ describe.concurrent("the thread to which a routine comes back", () => {
     const held = holdAnswer(words);
     await say(at.jay, target, `${words}\n${doing({ name: "find_routines", input: {} })}`);
     await held.entered;
-    await at.mira.ask(endpoints.removeModel, { workspaceId, connectionId }, { name });
+    await at.mira.ask(api.models.remove, { workspaceId, connectionId }, { name });
     held.release();
     await untilRun(at.jay, target, "paused");
     await bringForward(id);

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { bareDesk, listen, stepOf } from "./devices.ts";
 import { join, person, pickModel, read, say, stored, untilRun, work } from "./harness.ts";
@@ -62,7 +62,7 @@ async function desk() {
   };
   /** Goes on with a thread on the computer, once the model of its agent is gone. */
   const moveToDevice = async (target: Target, { connectionId }: typeof office, words: string) => {
-    await mira.ask(endpoints.removeConnection, { workspaceId, connectionId }, null);
+    await mira.ask(api.models.removeConnection, { workspaceId, connectionId }, null);
     await say(mira, target, words, undefined, it.picked);
     return it.line.begin();
   };

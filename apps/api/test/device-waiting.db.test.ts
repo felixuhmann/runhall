@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Transaction } from "@company/db";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { MacCall, PickedModel, ThreadModel, TurnPart } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import {
@@ -482,7 +482,7 @@ describe.concurrent("a device that is disconnected or out of reach", () => {
     await take();
     const back = await device.dial();
     await vi.waitFor(async () => {
-      const { devices } = await sam.ask(endpoints.modelChoices, { workspaceId }, null);
+      const { devices } = await sam.ask(api.models.listChoices, { workspaceId }, null);
       expect(devices).toMatchObject([{ isOnline: true }]);
     });
     back.offer(["bare"]);
@@ -687,7 +687,7 @@ async function interrupted(question = "Change the offer") {
 }
 const untilOffersNone = ({ mira, workspaceId }: Desk) =>
   vi.waitFor(async () => {
-    const { devices } = await mira.ask(endpoints.modelChoices, { workspaceId }, null);
+    const { devices } = await mira.ask(api.models.listChoices, { workspaceId }, null);
     expect(devices).toEqual([]);
   });
 const goOn = async (
@@ -769,7 +769,7 @@ describe.concurrent("going on with the company server", () => {
     const { mira, workspaceId, target, model } = it;
     const sam = await person("Sam");
     await join(mira, workspaceId, sam);
-    await mira.ask(endpoints.setDefaultModel, { workspaceId }, model);
+    await mira.ask(api.models.setDefault, { workspaceId }, model);
     const spent = await askNew(mira, workspaceId, "Hello");
     await untilRun(mira, spent, "complete");
     const before = await stored(workspaceId);
