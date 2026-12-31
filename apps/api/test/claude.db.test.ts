@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
-import { claude } from "../../runner/src/claude.ts";
+import { claude } from "../../runner/src/harnesses/claude/index.ts";
 import { startAnthropic } from "../../runner/test/anthropic.ts";
 import type { Answer } from "../../runner/test/anthropic.ts";
 import { claudeHost } from "../../runner/test/claude.ts";
@@ -264,7 +264,8 @@ it.concurrent(
         did: () => undefined,
         refused: () => undefined,
         usage: () => undefined,
-        ask: () => Promise.reject(new Error("It asks nothing")),
+        begins: () => undefined,
+        mayRun: () => Promise.reject(new Error("It asks nothing")),
         step: ({ text: said }) => steps.push(said),
         result: () =>
           sleep(65_000, { output: { type: "text", value: "After a while" }, picture: null }),

@@ -10,11 +10,12 @@ import type {
 } from "@ai-sdk/provider";
 import type { PlanLimits, ReadyHarness, TokenCounts, TurnPicture } from "@company/shared";
 import { z } from "zod";
-import { planFailure } from "@company/shared";
-import { closed, failed, HarnessFailure, whenAborted } from "../src/harness.ts";
-import { pictureParts } from "../src/render.ts";
-import type { Harness, TurnIO } from "../src/harness.ts";
-import { countingUsage } from "../src/usage.ts";
+import { macCall, planFailure } from "@company/shared";
+import { closed, failed, HarnessFailure } from "../src/harnesses/harness.ts";
+import { whenAborted } from "../src/harnesses/ending.ts";
+import { pictureParts } from "../src/harnesses/pictures.ts";
+import type { Harness, HarnessTurn } from "../src/harnesses/harness.ts";
+import { countingUsage } from "../src/harnesses/usage.ts";
 
 /** Runhall made these with the same package, so they are taken as they are. */
 const asked = z.custom<LanguageModelV4Prompt>();
@@ -87,7 +88,7 @@ export function scripted(
     name: string,
     prompt: LanguageModelV4Prompt,
     tools: Array<LanguageModelV4FunctionTool>,
-    { signal, draft, step }: TurnIO,
+    { signal, draft, step }: HarnessTurn,
     onUsage: (counts: TokenCounts) => void,
   ) {
     const { stream } = await provider(name).doStream({ prompt, tools, abortSignal: signal });
@@ -114,8 +115,9 @@ export function scripted(
       text,
       calls: calls.map(({ toolCallId, toolName, input }) => ({
         callId: toolCallId,
+        of: "runhall",
         tool: toolName,
-        input,
+        input: macCall.shape.input.parse(JSON.parse(input)),
       })),
       tokens,
       isLast: calls.length === 0,

@@ -1052,6 +1052,8 @@ This is the first step of the [plan for devices](devices.md). A person connects 
 
 **The runner removes itself only on the word of Runhall.** That is a close code, or a header on a refused connection. A sign-in page of a network or a broken proxy means that it tries again. It removes its key first and stops its service last, so a removal that was cut off continues at the next start.
 
+**The runner has layers.** `commands` start everything. `connection` pairs and stays connected, `turns` keeps the turns over a lost connection, and `harnesses` drives Claude Code and Codex. A harness says every word as it is. The turn masks it, cuts it and checks files before it leaves the computer. `chatgpt`, `device` and `system` are below. `.fallowrc.json` says which may use which.
+
 **An installation gives out its own runner.** `apps/runner` is built into one file without dependencies, and the API serves it as a package for `npx`. The address holds its version, because `npx` keeps what it once loaded from an address. A runner with another version is refused, loads the new file, checks its hash and starts again. The person agrees to that before **Allow**.
 
 **The computer starts it.** Each device has a folder below `~/.runhall/devices`, which only that person can read, and a job of its own in launchd or systemd. The runner says where that is with its request, with `~` for the home folder, so a card and the question before **Disconnect** can name the folder of a thread. `--foreground` runs it in the terminal instead. That is also what happens where neither of the two exists.
@@ -1241,7 +1243,7 @@ The gateway is a workspace interface in the API. The web client uses ordinary HT
 
 ### Claude Code on your own computer
 
-This is the third step of the [plan for devices](devices.md). `apps/runner/src/claude.ts` drives the installed, unmodified Claude Code through Anthropic’s Agent SDK, for **Only me** threads alone. It needs version 2.1.358 or newer.
+This is the third step of the [plan for devices](devices.md). `apps/runner/src/harnesses/claude` drives the installed, unmodified Claude Code through Anthropic’s Agent SDK, for **Only me** threads alone. It needs version 2.1.358 or newer.
 
 ```mermaid
 flowchart LR
@@ -1265,7 +1267,7 @@ flowchart LR
 - **Stop** ends the command that runs, and what earlier commands of this turn left in the background. The runner looks at the process groups of a command while it runs, and ends those. So a program that a very short command left in the background can go on after **Stop**, and so can one that leaves its group on purpose. A command whose runner was killed can go on too, and the thread says that nobody knows what came of it.
 - What is still waiting for an answer when a turn ends, by **Stop** or by a failure, gets none, because every answer would cost another request.
 
-**Little leaves the computer.** `mask.ts` replaces the key of the device, the login of Codex and what is a key by its form everywhere, also in answers and in the input of Runhall’s tools. It reads the login before each turn and again for each part that leaves, because Codex can renew it at any time, and forgets none that it knew. In calls on the Mac and their results it also replaces what a name such as `password=` gives away, and cuts after 8 KB. Elsewhere such a guess would break code that Claude writes. So a secret without a known form reaches Runhall if Claude copies it into an answer or a page. Claude itself still sees everything.
+**Little leaves the computer.** The turn masks what the coding tools say, so none of them can forget to. `masking/masker.ts` replaces the key of the device, the login of Codex and what is a key by its form everywhere, also in answers and in the input of Runhall’s tools. It reads the login before each turn and again for each part that leaves, because Codex can renew it at any time, and forgets none that it knew. In calls on the Mac and their results it also replaces what a name such as `password=` gives away, and cuts after 8 KB. Elsewhere such a guess would break code that Claude writes. So a secret without a known form reaches Runhall if Claude copies it into an answer or a page. Claude itself still sees everything.
 
 **A session goes on where it can.** The next turn continues it if nothing else happened in the thread and the note about the person is the same. Otherwise a new one begins with the history from Runhall, also after a wait, a pause, a lost worker or an answer of a company model. A summary, a look back and the last step before a pause leave no session behind. Each thread has a folder in the folder of the device. **Disconnect** removes the program and the key, and keeps the folder of a thread if there are files in it.
 
@@ -1275,7 +1277,7 @@ An independently opened Claude Code client can also [use the gateway](../researc
 
 ### Codex on your own computer
 
-This is the sixth step of the [plan for devices](devices.md). `apps/runner/src/codex.ts` drives the installed, unmodified Codex through `codex app-server`, for **Only me** threads alone. It needs version 0.180.0 or newer. **A person who changes from Claude Code to Codex notices no difference, except for what this section names.** Cards, masking, history, Stop, resuming, pauses, [waiting for the device](README.md#when-the-device-is-away), **Continue on company server**, [hand-offs](README.md#hand-offs-on-a-device) and [looking back](README.md#looking-back-on-a-device) are the same code. `harnesses.test.ts`, `harnesses.db.test.ts`, `device-bare-turns.db.test.ts`, `device-drafts.db.test.ts`, `mac-crashes.db.test.ts` and `device-waiting-crashes.db.test.ts` run the same cases with both.
+This is the sixth step of the [plan for devices](devices.md). `apps/runner/src/harnesses/codex` drives the installed, unmodified Codex through `codex app-server`, for **Only me** threads alone. It needs version 0.180.0 or newer. **A person who changes from Claude Code to Codex notices no difference, except for what this section names.** Cards, masking, history, Stop, resuming, pauses, [waiting for the device](README.md#when-the-device-is-away), **Continue on company server**, [hand-offs](README.md#hand-offs-on-a-device) and [looking back](README.md#looking-back-on-a-device) are the same code. `test/harnesses/both.test.ts`, `harnesses.db.test.ts`, `device-bare-turns.db.test.ts`, `device-drafts.db.test.ts`, `mac-crashes.db.test.ts` and `device-waiting-crashes.db.test.ts` run the same cases with both.
 
 ```mermaid
 flowchart LR

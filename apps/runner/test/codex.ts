@@ -5,10 +5,11 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setImmediate } from "node:timers/promises";
-import { accountIn, changeLogin, loginFilesIn, tokensOf } from "../src/chatgpt.ts";
-import { programIn } from "../src/folder.ts";
-import { thisHost } from "../src/host.ts";
-import type { Host } from "../src/host.ts";
+import { accountIn, changeLogin, loginFilesIn } from "../src/chatgpt/login.ts";
+import { tokensOf } from "../src/chatgpt/tokens.ts";
+import { programIn } from "../src/device/folder.ts";
+import { thisHost } from "../src/system/host.ts";
+import type { Host } from "../src/system/host.ts";
 import type { startOpenAi } from "./openai.ts";
 
 const triples: Record<string, string> = {
