@@ -258,7 +258,7 @@ export const lint: OxlintConfig = {
         "apps/web/src/features/chat/components/**/*.tsx",
         "apps/web/src/features/requests/parts/**/*.tsx",
         "apps/web/src/features/threads/components/**/*.tsx",
-        "apps/web/src/components/common/{detail-layout,panel-edge,panel-item,typed-menu}.tsx",
+        "apps/web/src/components/common/{detail-layout,panel-edge,panel-nav,typed-menu}.tsx",
         "apps/web/src/features/inbox/components/inbox-panel.tsx",
         "apps/web/src/features/issues/components/issues-panel.tsx",
         "apps/web/src/features/models/parts/model-picker.tsx",

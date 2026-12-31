@@ -26,13 +26,12 @@ import {
   Users,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { ReactNode } from "react";
-import { Link, matchPath, useLocation, useMatch, useNavigate, useParams } from "react-router";
+import { Link, matchPath, useLocation, useNavigate, useParams } from "react-router";
 import { SearchMenu } from "@/app/search-menu";
 import { AreaRail, railItemClass } from "@/app/shell/area-rail";
 import { SalesPanel } from "@/app/shell/sales-panel";
 import { PanelEdge } from "@/components/common/panel-edge";
-import { PanelItem } from "@/components/common/panel-item";
+import { NavItem, PanelGroup } from "@/components/common/panel-nav";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -48,9 +47,6 @@ import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -173,17 +169,15 @@ function BrainPanel({ workspace, onSearch }: { workspace: Workspace; onSearch: (
   return (
     <>
       <SidebarContent>
-        <SidebarGroup className="py-1">
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <SidebarMenuButton aria-label="Search" onClick={onSearch}>
-                <Search aria-hidden />
-                <span className="flex-1">Search</span>
-                <Kbd aria-hidden>⌘K</Kbd>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
-        </SidebarGroup>
+        <PanelGroup>
+          <SidebarMenuItem>
+            <SidebarMenuButton aria-label="Search" onClick={onSearch}>
+              <Search aria-hidden />
+              <span className="flex-1">Search</span>
+              <Kbd aria-hidden>⌘K</Kbd>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </PanelGroup>
         <PageTree workspaceId={workspace.id} />
       </SidebarContent>
       <SidebarFooter>
@@ -222,56 +216,52 @@ function AgentsPanel({ workspace }: { workspace: Workspace }) {
   const others = agents.filter(({ canUse }) => !canUse);
   return (
     <SidebarContent>
-      <SidebarGroup className="py-1">
-        <SidebarMenu>
-          <NavItem
-            to={agentsPath(workspace.id)}
-            isActive={agentId === undefined && !isInRoutines}
-            icon={<Bot aria-hidden />}
-            label="All agents"
-          />
-          <PanelItem
-            to={routinesPath(workspace.id)}
-            isActive={isInRoutines}
-            icon={Clock}
-            label="Routines"
-            count={troubled > 0 ? troubled : undefined}
-          />
-        </SidebarMenu>
-      </SidebarGroup>
+      <PanelGroup>
+        <NavItem
+          to={agentsPath(workspace.id)}
+          isActive={agentId === undefined && !isInRoutines}
+          icon={<Bot aria-hidden />}
+          label="All agents"
+        />
+        <NavItem
+          to={routinesPath(workspace.id)}
+          isActive={isInRoutines}
+          icon={<Clock aria-hidden />}
+          label="Routines"
+          count={troubled > 0 ? troubled : undefined}
+        />
+      </PanelGroup>
       {usable.length > 0 ? (
-        <SidebarGroup className="py-1">
-          <SidebarGroupLabel>Your agents</SidebarGroupLabel>
-          <SidebarMenu ref={showCurrent}>
-            {usable.map(({ id, name, face, isNewer }) => (
-              <NavItem
-                key={id}
-                to={agentPath(workspace.id, id)}
-                icon={<AgentFace face={face} />}
-                label={name}
-                note={isNewer ? "New version" : undefined}
-              />
-            ))}
-          </SidebarMenu>
-        </SidebarGroup>
+        <PanelGroup title="Your agents" ref={showCurrent}>
+          {usable.map(({ id, name, face, isNewer }) => (
+            <NavItem
+              key={id}
+              to={agentPath(workspace.id, id)}
+              icon={<AgentFace face={face} />}
+              label={name}
+              note={isNewer ? "New version" : undefined}
+            />
+          ))}
+        </PanelGroup>
       ) : null}
       {others.length > 0 ? (
-        <SidebarGroup className="py-1">
-          <SidebarGroupLabel>Agents you can only change</SidebarGroupLabel>
-          <SidebarMenu>
-            {others.map(({ id, name, face }) => (
-              <NavItem
-                key={id}
-                to={agentSettingsPath(workspace.id, id)}
-                icon={<AgentFace face={face} />}
-                label={name}
-              />
-            ))}
-          </SidebarMenu>
-          <p className="px-2 pt-1 text-xs text-muted-foreground">
-            They are private and not shared with you, or read with a role you are not in.
-          </p>
-        </SidebarGroup>
+        <PanelGroup
+          title="Agents you can only change"
+          below={
+            <p className="px-2 pt-1 text-xs text-muted-foreground">
+              They are private and not shared with you, or read with a role you are not in.
+            </p>
+          }
+        >
+          {others.map(({ id, name, face }) => (
+            <NavItem
+              key={id}
+              to={agentSettingsPath(workspace.id, id)}
+              icon={<AgentFace face={face} />}
+              label={name}
+            />
+          ))}
+        </PanelGroup>
       ) : null}
     </SidebarContent>
   );
@@ -283,17 +273,15 @@ const showCurrent = (list: HTMLElement | null) =>
 function ConnectionsPanel({ workspace }: { workspace: Workspace }) {
   return (
     <SidebarContent>
-      <SidebarGroup className="py-1">
-        <SidebarMenu>
-          <NavItem to={skillsPath(workspace.id)} icon={<Blocks aria-hidden />} label="Skills" />
-          <NavItem
-            to={`/w/${workspace.id}/connections/mcp-servers`}
-            icon={<Server aria-hidden />}
-            label="MCP servers"
-          />
-          <NavItem to={pluginsPath(workspace.id)} icon={<Package aria-hidden />} label="Plugins" />
-        </SidebarMenu>
-      </SidebarGroup>
+      <PanelGroup>
+        <NavItem to={skillsPath(workspace.id)} icon={<Blocks aria-hidden />} label="Skills" />
+        <NavItem
+          to={`/w/${workspace.id}/connections/mcp-servers`}
+          icon={<Server aria-hidden />}
+          label="MCP servers"
+        />
+        <NavItem to={pluginsPath(workspace.id)} icon={<Package aria-hidden />} label="Plugins" />
+      </PanelGroup>
     </SidebarContent>
   );
 }
@@ -302,7 +290,7 @@ function SettingsPanel({ me, workspace }: Props) {
   const base = `/w/${workspace.id}/settings`;
   return (
     <SidebarContent>
-      <NavGroup label="Workspace">
+      <PanelGroup title="Workspace">
         <NavItem to={base} end icon={<SlidersHorizontal aria-hidden />} label="General" />
         <NavItem to={`${base}/members`} icon={<Users aria-hidden />} label="Teammates" />
         <NavItem to={`${base}/roles`} icon={<Tag aria-hidden />} label="Roles" />
@@ -313,65 +301,13 @@ function SettingsPanel({ me, workspace }: Props) {
           <NavItem to={`${base}/spending`} icon={<ChartColumn aria-hidden />} label="Spending" />
         ) : null}
         <NavItem to={`${base}/sales`} icon={<Handshake aria-hidden />} label="Sales" />
-      </NavGroup>
+      </PanelGroup>
       {me.installation ? (
-        <NavGroup label="Server">
+        <PanelGroup title="Server">
           <NavItem to={`${base}/installation`} icon={<Server aria-hidden />} label="Installation" />
-        </NavGroup>
+        </PanelGroup>
       ) : null}
     </SidebarContent>
-  );
-}
-
-function NavGroup({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <SidebarGroup className="py-1">
-      <SidebarGroupLabel>{label}</SidebarGroupLabel>
-      <SidebarGroupContent>
-        <SidebarMenu>{children}</SidebarMenu>
-      </SidebarGroupContent>
-    </SidebarGroup>
-  );
-}
-
-function NavItem({
-  to,
-  end = false,
-  isActive: isHere,
-  icon,
-  label,
-  note,
-}: {
-  to: string;
-  /** Says so itself for more than one address. */
-  isActive?: boolean;
-  /** Whether only this very address counts, and not those below it. */
-  end?: boolean;
-  icon: ReactNode;
-  label: string;
-  /** Marks it with a dot, and says this to a screen reader. */
-  note?: string | undefined;
-}) {
-  const isMatch = useMatch({ path: to, end }) !== null;
-  const isActive = isHere ?? isMatch;
-  return (
-    <SidebarMenuItem>
-      <SidebarMenuButton
-        isActive={isActive}
-        render={<Link to={to} aria-current={isActive ? "page" : undefined} />}
-      >
-        {icon}
-        <span>{label}</span>
-        {note ? (
-          <span
-            role="img"
-            aria-label={note}
-            title={note}
-            className="ml-auto size-2 shrink-0 rounded-full bg-primary"
-          />
-        ) : null}
-      </SidebarMenuButton>
-    </SidebarMenuItem>
   );
 }
 
