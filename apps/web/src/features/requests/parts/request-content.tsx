@@ -105,7 +105,11 @@ export function CallContent({
               <Fields fields={fields} />
               {edits.length > 0 ? (
                 <Edits
-                  label={content.parts.length > 1 ? `Changes in ${fields[0]?.value}` : "Changes"}
+                  label={
+                    content.parts.length > 1 && fields[0]
+                      ? `Changes in ${fields[0].value}`
+                      : "Changes"
+                  }
                   edits={edits}
                 />
               ) : null}

@@ -100,7 +100,7 @@ function Needs({ names, agentId }: { names: Array<string>; agentId: string | nul
                     server,
                     owner,
                     account,
-                    title: publicId ? "Connect for " + agent?.name : "Connect your account",
+                    title: publicId && agent ? "Connect for " + agent.name : "Connect your account",
                   })
                 }
               >

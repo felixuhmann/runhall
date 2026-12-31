@@ -354,7 +354,7 @@ function failureOf(error: unknown): Outcome {
     return { kind: "failed", isCutOff: false };
   }
   const { message, code = 500 } = isRequest
-    ? { message: error.message + " " + error.responseBody, code: error.statusCode }
+    ? { message: error.message + " " + (error.responseBody ?? ""), code: error.statusCode }
     : (streamedError.safeParse(error).data ?? { message: "" });
   if ([400, 413, 422, 500].includes(code) && TOO_LONG.test(message)) {
     return { kind: "too_long" };

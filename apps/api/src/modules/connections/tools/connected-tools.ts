@@ -124,7 +124,7 @@ export function connectedTools(pinned: Array<Connected>, tools: Array<Connected>
     return {};
   }
   const counts = Object.entries(Object.groupBy(tools, (it) => it.server)).map(
-    ([name, group]) => name + " (" + group?.length + ")",
+    ([name, group]) => name + " (" + (group?.length ?? 0) + ")",
   );
   return {
     mcp_search: tool({

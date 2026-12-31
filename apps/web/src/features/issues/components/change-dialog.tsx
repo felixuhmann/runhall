@@ -133,7 +133,7 @@ export function ChangeDialog({
       ? issueKey(workspace.issuePrefix, first.number)
       : `${issues.length} issues`;
   const words = changes.find((each) => each.what === what)?.words.toLowerCase();
-  const title = `Change ${words} of ${whose}`;
+  const title = `Change ${words ?? "something"} of ${whose}`;
   const list = <Value extends string | null>(
     options: Array<Option<Value>>,
     valueOf: (issue: IssueSummary) => Value,

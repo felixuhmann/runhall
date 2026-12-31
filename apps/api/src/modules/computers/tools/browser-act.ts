@@ -120,7 +120,10 @@ async function actCard({ records, job }: Call, { action, ref, text }: z.infer<ty
   if (!found) {
     return "Read this page again before acting on it.";
   }
-  const line = found.text.split("\n").find((it) => it.includes("[ref=" + ref + "]"));
+  const line =
+    ref === undefined
+      ? undefined
+      : found.text.split("\n").find((it) => it.includes("[ref=" + ref + "]"));
   if (ref && !line) {
     return "Read this page again before acting on it.";
   }

@@ -8,7 +8,7 @@ import { PASSAGE_LENGTH } from "../../pages/tools/search-pages.ts";
 import { namedBy, writerOf } from "../../runs/history.rules.ts";
 import type { Reason } from "../../runs/history.rules.ts";
 import { HAND_OFFS } from "../../runs/limits.rules.ts";
-import { agentFor } from "../../runs/requests.text.ts";
+import { agentFor, nameIn } from "../../runs/requests.text.ts";
 import { OPEN } from "../../runs/runs.repository.ts";
 import { transition } from "../../runs/tasks.service.ts";
 import { wantedBy } from "../../search/passages.service.ts";
@@ -126,7 +126,7 @@ const readThread = reads({
           by: it.copied
             ? writerOf(it.copied, names)
             : it.for
-              ? agentFor(author, names.get(it.for))
+              ? agentFor(author, nameIn(names, it.for))
               : it.by === null
                 ? `Agent "${author}"`
                 : to.length > 0

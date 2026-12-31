@@ -27,6 +27,7 @@ import { todayAt } from "../deals/deals.service.ts";
 import { daysLeft } from "../pages/pages.rules.ts";
 import { planImport } from "./sales-import.rules.ts";
 import type { ImportChoice, ImportPlan, ImportWorld } from "./sales-import.rules.ts";
+import { inFull } from "./sales-import.text.ts";
 
 interface Target {
   workspaceId: string;
@@ -52,10 +53,9 @@ export async function tableIn({ files }: WorkspaceRecords, fileId: string): Prom
     throw unreadable(table);
   }
   if (table.rows.length > IMPORT_ROW_LIMIT) {
-    const [rows, limit] = [table.rows.length, IMPORT_ROW_LIMIT].map((it) =>
-      it.toLocaleString("en"),
+    throw unreadable(
+      `This file has ${inFull(table.rows.length)} rows. Import ${inFull(IMPORT_ROW_LIMIT)} at a time.`,
     );
-    throw unreadable(`This file has ${rows} rows. Import ${limit} at a time.`);
   }
   if (table.header.length > IMPORT_COLUMN_LIMIT) {
     throw unreadable(`This file has more than ${IMPORT_COLUMN_LIMIT} columns.`);

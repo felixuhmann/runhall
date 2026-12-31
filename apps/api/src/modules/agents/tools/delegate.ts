@@ -162,7 +162,9 @@ const delegate = writes({
         kind: "fields",
         fields: wanted.map(({ agentId, title, task, files }) => ({
           name: `${title} · ${
-            agentId === undefined || agentId === by ? "a copy of itself" : agents.get(agentId)
+            agentId === undefined || agentId === by
+              ? "a copy of itself"
+              : (agents.get(agentId) ?? agentId)
           }`,
           value:
             files.length === 0 ? task : `${task}\n\nFiles from its computer:\n${files.join("\n")}`,

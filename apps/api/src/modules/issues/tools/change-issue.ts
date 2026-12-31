@@ -197,7 +197,8 @@ async function customerCalled(
     return { companyId };
   }
   const { by, name } = given;
-  return `The ${by} “${name}” belongs to ${(await companies.find(given.companyId))?.name}, and so do all its issues. Change its customer with change_${by}, or take the issue out of the ${by}.`;
+  const customer = (await companies.find(given.companyId))?.name ?? "another company";
+  return `The ${by} “${name}” belongs to ${customer}, and so do all its issues. Change its customer with change_${by}, or take the issue out of the ${by}.`;
 }
 
 /** The deal that a call names by its ID, or why it is not there. */

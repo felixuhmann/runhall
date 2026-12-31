@@ -27,7 +27,7 @@ export const isSameAudience = (one: AudienceChoice, other: AudienceChoice) =>
 
 /** Where someone adds a skill or a plugin for `agentId`, or for the audience that has it already. */
 export const audienceSearch = (audience: AudienceChoice) =>
-  "?for=" + (audience.kind === "agent" ? audience.agentId : audience.kind);
+  "?for=" + (audience.kind === "agent" ? (audience.agentId ?? "") : audience.kind);
 
 export type SkillFileInput = SaveSkillInput["files"][number];
 
