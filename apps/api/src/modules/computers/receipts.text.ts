@@ -134,6 +134,13 @@ export const commandReceipt = (
   shown: { kind: "command", id, command, outcome: shownOf(report) },
 });
 
+/** What a tool answers. Null when the run was lost. */
+export const commandResult = (id: string, command: string, report: CommandReport | null) =>
+  report && {
+    output: commandReceipt({ id, command }, report),
+    isDone: report.kind === "known" || report.kind === "unknown",
+  };
+
 /** Stop ends the command that a run waits for, unless its computer was not even awake. */
 export const stoppedReceipt = ({ id, command, output, isWaiting }: AwaitedCommand): Receipt => ({
   said: isWaiting ? "The command did not run." : whyStopped.asked,

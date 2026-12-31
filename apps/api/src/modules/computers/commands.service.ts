@@ -1,11 +1,12 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { commandOutput, problemStatus } from "@company/computer";
 import type { Runtime } from "../../app/runtime.ts";
+import { enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import type { Ending } from "../../platform/queue.ts";
 import { skillFolder } from "../skills/loaded-skill.text.ts";
 import { zipOf } from "../skills/versions.service.ts";
-import type { Dispatch } from "../tools/tool.ts";
+import type { Dispatch, Outcome } from "../tools/tool.ts";
 import {
   isNobody,
   isRefused,
@@ -18,10 +19,11 @@ import type { CommandKey } from "./computer.client.ts";
 import type { Place } from "./computers.repository.ts";
 import { destination, readCommandId, runInput } from "./computers.schemas.ts";
 import { inputPath, threadFolder } from "./folders.rules.ts";
-import { inThread, placeOf } from "./host.service.ts";
+import { inThread, placeIn, placeOf } from "./host.service.ts";
 import type { AgentThread, Host } from "./host.service.ts";
 import { cutOutput, LATEST, plain, TAIL } from "./output.rules.ts";
 import { reach, tries, tryAt } from "./reach.service.ts";
+import { commandResult } from "./receipts.text.ts";
 import type { CommandReport } from "./receipts.text.ts";
 import { findLast, wake } from "./wake.service.ts";
 
@@ -72,7 +74,7 @@ type Watch = (output: string) => Promise<boolean>;
  * Waits up to this many seconds for the end of a command, and returns what it wrote until then. Null
  * when the run was stopped or has another worker by now.
  */
-export async function checkCommand(
+export async function followCommand(
   host: Host,
   thread: AgentThread,
   key: CommandKey,
@@ -188,7 +190,7 @@ async function bringInputs(
  * command is sent again while it is sure to remember it, and otherwise nobody knows what it did. Null
  * when the run was stopped or has another worker by now.
  */
-export async function runCommand(
+export async function sendCommand(
   host: Host,
   thread: AgentThread,
   { id, command, seconds }: { id: string; command: string; seconds: number },
@@ -232,7 +234,7 @@ export async function runCommand(
         return { kind: "refused", message: await refusalIn(answer) };
       }
       await answer.body?.cancel();
-      return checkCommand(host, thread, key, seconds, signal, watch);
+      return followCommand(host, thread, key, seconds, signal, watch);
     }
     isUnclear ||= answer === "unclear";
   }
@@ -240,7 +242,7 @@ export async function runCommand(
 }
 
 /** Ends a command with everything it started, and returns what it wrote. */
-export async function stopCommand(
+export async function endCommand(
   host: Host,
   thread: AgentThread,
   key: CommandKey,
@@ -248,7 +250,37 @@ export async function stopCommand(
   watch: Watch,
 ): Promise<CommandReport | null> {
   const answer = await askAbout(host, thread, key, "DELETE", "", signal);
-  return "kind" in answer ? answer : checkCommand(host, thread, key, 0, signal, watch);
+  return "kind" in answer ? answer : followCommand(host, thread, key, 0, signal, watch);
+}
+
+/** Shows people a command under way. */
+export const watching = (context: Dispatch, id: string, command: string) => (output: string) =>
+  context.show({ id, command, output, isWaiting: false });
+
+/** Works on a command that this thread sent earlier. */
+export async function withCommand(
+  context: Dispatch,
+  id: string,
+  work: (
+    place: ReturnType<typeof placeIn>,
+    key: CommandKey,
+    watch: ReturnType<typeof watching>,
+  ) => Promise<CommandReport | null>,
+): Promise<Outcome | null> {
+  const { runtime, reader, job } = context;
+  const found = await enterAs(runtime.database, job.workspaceId, reader, ({ records }) =>
+    findCommand(records, job.conversationId, id),
+  );
+  if (!found) {
+    return { output: "This thread has sent no command with this ID.", isDone: false };
+  }
+  const { runId, command } = found;
+  const key = { runId, id };
+  return commandResult(
+    id,
+    command,
+    await work(placeIn(context), key, watching(context, id, command)),
+  );
 }
 
 /** Milliseconds for a computer to end the commands of a run. */
