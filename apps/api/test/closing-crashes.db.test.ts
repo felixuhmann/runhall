@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import {
   addIssue,
@@ -23,7 +23,7 @@ it(
     const workspaceId = await found(owner);
     const agentId = randomUUID();
     await owner.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         skillIds: [],
@@ -35,13 +35,13 @@ it(
       },
     );
     await owner.ask(
-      endpoints.setAgentTool,
+      api.agentTools.set,
       { workspaceId, agentId, tool: "close_deal" },
       { rule: "on", base: "ask" },
     );
     const [companyId, dealId] = [randomUUID(), randomUUID()];
     await owner.ask(
-      endpoints.createCompany,
+      api.companies.create,
       { workspaceId },
       {
         id: companyId,
@@ -53,9 +53,9 @@ it(
         labelIds: [],
       },
     );
-    const { stages } = await owner.ask(endpoints.deals, { workspaceId }, null);
+    const { stages } = await owner.ask(api.deals.list, { workspaceId }, null);
     await owner.ask(
-      endpoints.createDeal,
+      api.deals.create,
       { workspaceId },
       {
         id: dealId,
@@ -95,7 +95,7 @@ it(
       },
     };
     const target = { workspaceId, conversationId: randomUUID() };
-    await owner.ask(endpoints.ask, target, {
+    await owner.ask(api.conversations.ask, target, {
       skills: [],
       agentId,
       shared: true,
@@ -103,12 +103,12 @@ it(
       question: `Work. Calls: ${JSON.stringify([[call]])}`,
     });
     const state = async () => {
-      const deal = await owner.ask(endpoints.deal, { workspaceId, dealId }, null);
-      const { assignment } = await owner.ask(endpoints.issue, { workspaceId, number: "1" }, null);
+      const deal = await owner.ask(api.deals.read, { workspaceId, dealId }, null);
+      const { assignment } = await owner.ask(api.issues.read, { workspaceId, number: "1" }, null);
       return {
         state: deal.state,
         project: deal.project?.name,
-        projects: (await owner.ask(endpoints.projects, { workspaceId }, null)).map(
+        projects: (await owner.ask(api.projects.list, { workspaceId }, null)).map(
           ({ name }) => name,
         ),
         isMoved: assignment !== null && assignment.projectId === deal.project?.id,

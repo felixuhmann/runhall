@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import { newAgent } from "./desk.ts";
 import { addIssue, callApi, confirm, heading, test, workspaceIn } from "./person.ts";
 import { act, add, row } from "./routines.ts";
@@ -23,7 +23,7 @@ async function idOf(page: Page, workspace: string, name: string) {
 const addPage = async (page: Page, workspace: string, body: string) => {
   const { id } = await callApi(
     page,
-    endpoints.createPage,
+    api.pages.create,
     { workspaceId: workspaceIn(workspace) },
     { title: "Handbook", body, parentId: null, access: { kind: "everyone" } },
   );
@@ -97,7 +97,7 @@ for (const width of [1440, 390]) {
     const issue = await addIssue(mira, workspace, { title: "Check", body: text });
     await callApi(
       mira,
-      endpoints.createComment,
+      api.issues.comment,
       { workspaceId: workspaceIn(workspace), number: issue.split("/").at(-1) ?? "" },
       { id: randomUUID(), parentId: null, body: text },
     );

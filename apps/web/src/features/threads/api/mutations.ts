@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Conversation, OrganizeInput, ShareInput, Thread } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { conversationQuery } from "@/features/chat/api/queries";
@@ -23,7 +23,7 @@ export function useShareThread(
   const client = useQueryClient();
   return useMutation({
     mutationFn: (input: ShareInput) =>
-      call(endpoints.share, { workspaceId, conversationId }, input),
+      call(api.threads.share, { param: { workspaceId, conversationId }, json: input }),
     onSuccess: (copy) => {
       client.setQueryData(conversationQuery(workspaceId, copy.id).queryKey, copy);
       void client.invalidateQueries({ queryKey: threadsKey(workspaceId) });
@@ -55,7 +55,10 @@ export function useOrganizeThread(
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ thread, change }: Organized) =>
-      call(endpoints.organize, { workspaceId, conversationId: thread.id }, change),
+      call(api.threads.organize, {
+        param: { workspaceId, conversationId: thread.id },
+        json: change,
+      }),
     onSuccess: (thread, before) => onOrganized?.(thread, before),
     onError,
     onSettled: async (thread) => {

@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { ApplySkillUpdateInput } from "@company/shared";
 import { queryOptions } from "@tanstack/react-query";
 import { call } from "@/lib/api/call";
@@ -8,19 +8,20 @@ import { workspaceKey } from "@/lib/api/keys";
 export const skillsQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "skills"],
-    queryFn: ({ signal }) => call(endpoints.skills, { workspaceId }, null, signal),
+    queryFn: ({ signal }) => call(api.skills.list, { param: { workspaceId } }, { signal }),
   });
 
 export const skillQuery = (workspaceId: string, skillId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "skill", skillId],
-    queryFn: ({ signal }) => call(endpoints.skill, { workspaceId, skillId }, null, signal),
+    queryFn: ({ signal }) => call(api.skills.read, { param: { workspaceId, skillId } }, { signal }),
   });
 
 export const skillVersionsQuery = (workspaceId: string, skillId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "skill-versions", skillId],
-    queryFn: ({ signal }) => call(endpoints.skillVersions, { workspaceId, skillId }, null, signal),
+    queryFn: ({ signal }) =>
+      call(api.skills.listVersions, { param: { workspaceId, skillId } }, { signal }),
   });
 
 /** A version of a skill never changes, and neither do its files. */
@@ -28,7 +29,11 @@ export const skillVersionQuery = (workspaceId: string, skillId: string, number: 
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "skill-version", skillId, number],
     queryFn: ({ signal }) =>
-      call(endpoints.skillVersion, { workspaceId, skillId, number: String(number) }, null, signal),
+      call(
+        api.skills.readVersion,
+        { param: { workspaceId, skillId, number: String(number) } },
+        { signal },
+      ),
     staleTime: Infinity,
   });
 
@@ -41,7 +46,11 @@ export const skillFileQuery = (
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "skill-file", skillId, number, path],
     queryFn: ({ signal }) =>
-      call(endpoints.skillFile, { workspaceId, skillId, number: String(number) }, { path }, signal),
+      call(
+        api.skills.readFile,
+        { param: { workspaceId, skillId, number: String(number) }, json: { path } },
+        { signal },
+      ),
     staleTime: Infinity,
   });
 
@@ -53,7 +62,8 @@ export const skillUpdateQuery = (
 ) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "skill-update", skillId, update],
-    queryFn: ({ signal }) => call(endpoints.skillUpdate, { workspaceId, skillId }, update, signal),
+    queryFn: ({ signal }) =>
+      call(api.skills.readUpdate, { param: { workspaceId, skillId }, json: update }, { signal }),
     staleTime: Infinity,
   });
 
@@ -66,10 +76,9 @@ export const skillCheckQuery = (workspaceId: string, skillId: string) =>
     queryKey: ["skill-check", workspaceId, skillId],
     queryFn: async ({ client, signal }) => {
       const checked = await call(
-        endpoints.checkSkill,
-        { workspaceId, skillId },
-        { isAsked: false },
-        signal,
+        api.skills.check,
+        { param: { workspaceId, skillId }, json: { isAsked: false } },
+        { signal },
       );
       client.setQueryData(skillQuery(workspaceId, skillId).queryKey, checked);
       return null;
@@ -81,7 +90,8 @@ export const skillCheckQuery = (workspaceId: string, skillId: string) =>
 export const recordingQuery = (workspaceId: string, recordingId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "recording", recordingId],
-    queryFn: ({ signal }) => call(endpoints.recording, { workspaceId, recordingId }, null, signal),
+    queryFn: ({ signal }) =>
+      call(api.recordings.read, { param: { workspaceId, recordingId } }, { signal }),
     // Nothing of a draft stays in the browser once its screen is closed.
     gcTime: 0,
   });

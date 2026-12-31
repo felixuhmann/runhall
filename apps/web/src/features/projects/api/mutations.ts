@@ -1,4 +1,4 @@
-import { createObjectiveInput, endpoints } from "@company/shared";
+import { api, createObjectiveInput } from "@company/shared";
 import type {
   ChangeObjectiveInput,
   ChangeProjectInput,
@@ -13,33 +13,36 @@ import { call } from "@/lib/api/call";
 import { useChange } from "@/lib/api/use-change";
 
 export const changeProject = (workspaceId: string, projectId: string, input: ChangeProjectInput) =>
-  call(endpoints.changeProject, { workspaceId, projectId }, input);
+  call(api.projects.change, { param: { workspaceId, projectId }, json: input });
 
 export const changeObjective = (
   workspaceId: string,
   objectiveId: string,
   input: ChangeObjectiveInput,
-) => call(endpoints.changeObjective, { workspaceId, objectiveId }, input);
+) => call(api.objectives.change, { param: { workspaceId, objectiveId }, json: input });
 
 export const useCreateProject = (workspaceId: string, kind: ProjectKind) =>
   useChange(workspaceId, (input: CreateProjectInput): Promise<Project | Objective> =>
     kind === "project"
-      ? call(endpoints.createProject, { workspaceId }, input)
-      : call(endpoints.createObjective, { workspaceId }, createObjectiveInput.parse(input)),
+      ? call(api.projects.create, { param: { workspaceId }, json: input })
+      : call(api.objectives.create, {
+          param: { workspaceId },
+          json: createObjectiveInput.parse(input),
+        }),
   );
 
 export const useTrashProject = (workspaceId: string, kind: ProjectKind, id: string) =>
   useChange(workspaceId, () =>
     kind === "project"
-      ? call(endpoints.trashProject, { workspaceId, projectId: id }, null)
-      : call(endpoints.trashObjective, { workspaceId, objectiveId: id }, null),
+      ? call(api.projects.trash, { param: { workspaceId, projectId: id } })
+      : call(api.objectives.trash, { param: { workspaceId, objectiveId: id } }),
   );
 
 export const useRestoreProject = (workspaceId: string, kind: ProjectKind, id: string) =>
   useChange(workspaceId, async () => {
     await (kind === "project"
-      ? call(endpoints.restoreProject, { workspaceId, projectId: id }, null)
-      : call(endpoints.restoreObjective, { workspaceId, objectiveId: id }, null));
+      ? call(api.projects.restore, { param: { workspaceId, projectId: id } })
+      : call(api.objectives.restore, { param: { workspaceId, objectiveId: id } }));
   });
 
 /** `seen` is how the milestone stood for whoever deletes it. */
@@ -65,6 +68,6 @@ export const useRemoveFromObjective = (
 export const usePostUpdate = (workspaceId: string, kind: ProjectKind, id: string) =>
   useChange(workspaceId, (input: PostUpdateInput) =>
     kind === "project"
-      ? call(endpoints.postProjectUpdate, { workspaceId, projectId: id }, input)
-      : call(endpoints.postObjectiveUpdate, { workspaceId, objectiveId: id }, input),
+      ? call(api.projects.postUpdate, { param: { workspaceId, projectId: id }, json: input })
+      : call(api.objectives.postUpdate, { param: { workspaceId, objectiveId: id }, json: input }),
   );

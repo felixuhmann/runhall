@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { PlanPeriod, TokenCounts } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { bareDesk, bareDevice, listen, stepOf, untilOffered } from "./devices.ts";
@@ -30,7 +30,7 @@ beforeAll(async () => {
 const none = { input: 0, cacheRead: 0, cacheWrite: 0, cacheWriteHour: 0, output: 0 };
 const used = (tokens: Partial<TokenCounts>, model = "priced") => [{ ...none, ...tokens, model }];
 const usageOf = (who: Person, workspaceId: string, period: PlanPeriod = "7d") =>
-  who.ask(endpoints.planUsage, { workspaceId }, { period });
+  who.ask(api.devices.readPlanUsage, { workspaceId }, { period });
 const inputs = async (who: Person, workspaceId: string) =>
   (await usageOf(who, workspaceId)).rows.map(({ input }) => input);
 const turnsIn = (workspaceId: string) =>
@@ -94,7 +94,7 @@ it("keeps the most that a turn said, in whatever order it comes, also once the t
   line.send({ type: "usage", turnId: randomUUID(), models: used({ input: 50 }) });
   line.offer(["bare", "new"]);
   await vi.waitFor(async () => {
-    const { devices } = await mira.ask(endpoints.devices, { workspaceId }, null);
+    const { devices } = await mira.ask(api.devices.list, { workspaceId }, null);
     expect(JSON.stringify(devices)).toContain("new");
   });
   expect(await inputs(mira, workspaceId)).toEqual([12]);
@@ -106,7 +106,7 @@ it("counts what comes after Stop, and each new attempt on its own", async () => 
   const first = await line.begin();
   line.send({ type: "usage", turnId: first.turnId, models: [] });
   const { run } = await read(mira, target);
-  await mira.ask(endpoints.stopRun, target, { runId: run.id });
+  await mira.ask(api.runs.stop, target, { runId: run.id });
   await line.next("stop");
   line.send({ type: "usage", turnId: first.turnId, models: used({ input: 3 }) });
   await vi.waitFor(async () => expect(await inputs(mira, workspaceId)).toEqual([3]));
@@ -135,7 +135,7 @@ it("shows nothing of it to anyone else, and lets nobody add to it", async () => 
     expect(await usageOf(other, workspaceId)).toMatchObject({ rows: [], plans: [] });
   }
   for (const nobody of [outsider, browser()]) {
-    const answer = await nobody.call(endpoints.planUsage, { workspaceId }, { period: "7d" });
+    const answer = await nobody.call(api.devices.readPlanUsage, { workspaceId }, { period: "7d" });
     expect(answer.status).toBe(nobody === outsider ? 404 : 401);
   }
 
@@ -145,7 +145,7 @@ it("shows nothing of it to anyone else, and lets nobody add to it", async () => 
   wire.send({ type: "usage", turnId, models: used({ input: 500 }) });
   // Its own turn comes after that on the same connection.
   const target = { workspaceId, conversationId: randomUUID() };
-  await sam.ask(endpoints.ask, target, {
+  await sam.ask(api.conversations.ask, target, {
     agentId: await helperOf(sam, workspaceId),
     shared: false,
     question: "Mine",
@@ -159,13 +159,13 @@ it("shows nothing of it to anyone else, and lets nobody add to it", async () => 
   expect(await inputs(mira, workspaceId)).toEqual([9]);
   // Not in what the owner sees, nor in the budget.
   const { report } = await mira.ask(
-    endpoints.spending,
+    api.spending.read,
     { workspaceId },
     { month: null, whose: { kind: "everyone" } },
   );
   expect(report.months.at(-1)?.usage).toMatchObject({ cost: 0, tokensIn: 0 });
 
-  await mira.ask(endpoints.removeMember, { workspaceId, userId: sam.id }, null);
+  await mira.ask(api.people.remove, { workspaceId, userId: sam.id }, null);
   const left = await unrestricted((tx) =>
     tx.planUsage.findMany({ where: { workspaceId }, select: { userId: true } }),
   );
@@ -233,7 +233,7 @@ it("shows bars of hours or days, with the cost where a price is known", async ()
     { period: "24h" },
     { cookie: mira.cookie() },
   );
-  expect(endpoints.planUsage.output.parse(await again.json())).toMatchObject({
+  expect(api.devices.readPlanUsage.response.parse(await again.json())).toMatchObject({
     hasPrices: false,
     rows: [{ model: "priced", input: 200, cost: null }, { model: "unknown" }],
   });
@@ -246,12 +246,12 @@ it("has the computer read again once, when its person asks another process for i
   expect(await isReading()).toEqual([false]);
   const ana = await person("Ana");
   await join(mira, workspaceId, ana);
-  expect(await ana.call(endpoints.refreshDevice, { workspaceId, deviceId }, null)).toMatchObject({
+  expect(await ana.call(api.devices.refresh, { workspaceId, deviceId }, null)).toMatchObject({
     status: 404,
   });
   expect(await isReading()).toEqual([false]);
 
-  await mira.ask(endpoints.refreshDevice, { workspaceId, deviceId }, null);
+  await mira.ask(api.devices.refresh, { workspaceId, deviceId }, null);
   expect(await isReading()).toEqual([true]);
   await line.next("report");
   await line.next("ping");
@@ -262,7 +262,7 @@ it("has the computer read again once, when its person asks another process for i
 
 it("can be asked again when the computer went offline or never answered", async () => {
   const { mira, workspaceId, deviceId, device, line } = await bareDesk(origin);
-  const refresh = () => mira.ask(endpoints.refreshDevice, { workspaceId, deviceId }, null);
+  const refresh = () => mira.ask(api.devices.refresh, { workspaceId, deviceId }, null);
   const isReading = async () =>
     (await usageOf(mira, workspaceId)).plans.map(({ device: { isReading: it } }) => it);
   await refresh();

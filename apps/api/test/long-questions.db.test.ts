@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Conversation } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -98,7 +98,9 @@ describe.concurrent("a message during a run", () => {
     const id = randomUUID();
     await Promise.all([1, 2].map(() => say(member, target, "Only look at 2026", id)));
     await expect(
-      outcome(member.call(endpoints.say, target, { files: [], skills: [], id, text: "Another" })),
+      outcome(
+        member.call(api.conversations.say, target, { files: [], skills: [], id, text: "Another" }),
+      ),
     ).resolves.toEqual(problem(409, "already_created"));
     held.release();
 
@@ -148,7 +150,7 @@ describe.concurrent("a message during a run", () => {
     // Continue in a window that has not heard of the answer yet.
     await expect(say(member, target, null)).resolves.toEqual(complete);
     const late = { files: [], skills: [], id: randomUUID(), text: "Late" };
-    await expect(outcome(owner.call(endpoints.say, target, late))).resolves.toEqual(
+    await expect(outcome(owner.call(api.conversations.say, target, late))).resolves.toEqual(
       problem(404, "not_found"),
     );
     await expect(read(member, target)).resolves.toEqual(complete);
@@ -172,10 +174,14 @@ describe.concurrent("Continue", () => {
     const refused = refusedBy();
     const other = { workspaceId, conversationId: randomUUID() };
     await expect(
-      outcome(member.call(endpoints.ask, other, await askingHelper(member, workspaceId, "Why?"))),
+      outcome(
+        member.call(api.conversations.ask, other, await askingHelper(member, workspaceId, "Why?")),
+      ),
     ).resolves.toEqual(refused);
     const input = { files: [], skills: [], id: randomUUID(), text: "Keep it short" };
-    await expect(outcome(member.call(endpoints.say, target, input))).resolves.toEqual(refused);
+    await expect(outcome(member.call(api.conversations.say, target, input))).resolves.toEqual(
+      refused,
+    );
     await expect(read(member, target)).resolves.toEqual(paused);
 
     await setBudget(owner, workspaceId, { unit: "usd", amount: 1 });
@@ -409,12 +415,16 @@ describe("a long run", () => {
     const target = await askNew(member, workspaceId, "Which launch?");
     await untilRun(member, target, "complete");
     await owner.ask(
-      endpoints.savePage,
+      api.pages.save,
       { workspaceId, pageId: page.id },
       { title: "Renamed", body: "Nothing.", baseRevision: 1 },
     );
     const resultsOf = (position: number) =>
-      member.ask(endpoints.stepResults, { ...target, position: String(position) }, null);
+      member.ask(
+        api.conversations.readStepResults,
+        { ...target, position: String(position) },
+        null,
+      );
     await expect(Promise.all([1, 2, 3, 4].map(resultsOf))).resolves.toEqual([
       { results: [] },
       { results: [`- [Launch \\[plan\\]](page:${page.id}) The launch moved.`] },
@@ -426,7 +436,7 @@ describe("a long run", () => {
       [member, "9"],
     ] as const) {
       await expect(
-        outcome(asker.call(endpoints.stepResults, { ...target, position }, null)),
+        outcome(asker.call(api.conversations.readStepResults, { ...target, position }, null)),
       ).resolves.toEqual(problem(404, "not_found"));
     }
   });

@@ -1,10 +1,10 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import {
+  api,
   DEVICE_CLOSED,
   DEVICE_HEADER,
   DEVICE_MESSAGE_LIMIT,
   DEVICE_PING_SECONDS,
-  endpoints,
   RUNNER_VERSION_HEADER,
   toDevice,
 } from "@company/shared";
@@ -43,7 +43,7 @@ function once(
   onOnline: () => void,
 ): Promise<End | null> {
   return new Promise((resolve) => {
-    const socket = new WebSocket(origin.replace(/^http/u, "ws") + endpoints.deviceConnection.path, {
+    const socket = new WebSocket(origin.replace(/^http/u, "ws") + api.devices.connect.path, {
       headers: { authorization: "Bearer " + key, [RUNNER_VERSION_HEADER]: version },
       handshakeTimeout: 15_000,
       maxPayload: DEVICE_MESSAGE_LIMIT,

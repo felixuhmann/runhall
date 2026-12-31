@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { BEATS, beatsIn } from "../../runner/test/desk.ts";
 import type { Act, Same } from "../../runner/test/desk.ts";
@@ -70,7 +70,7 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 240_000 }, (
       { allowance: "thread" as const, conversationId },
       { allowance: "always" as const },
     ]) {
-      const longer = it.mira.call(endpoints.decide, params, { decision: "allow", ...more });
+      const longer = it.mira.call(api.requests.decide, params, { decision: "allow", ...more });
       expect(await outcome(longer)).toEqual(problem(400, "invalid"));
     }
     await it.decide(target, "decline");
@@ -169,7 +169,7 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 240_000 }, (
     ]);
     for (const { id: requestId } of cards) {
       const { workspaceId } = it;
-      const content = await it.mira.ask(endpoints.requestContent, { workspaceId, requestId }, null);
+      const content = await it.mira.ask(api.requests.readContent, { workspaceId, requestId }, null);
       expect(content).toMatchObject({ kind: "mac", isCut: true });
     }
     expect(existsSync(resolve(folder, "long.txt"))).toBe(false);
@@ -369,7 +369,7 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 240_000 }, (
     const { mira, workspaceId, agentId } = it;
     // The other agent has a model that the workspace pays, which nobody chose here.
     await mira.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId: financeId },
       {
         name: "Finance",
@@ -381,12 +381,12 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 240_000 }, (
       },
     );
     const tool = { workspaceId, agentId, tool: "start_thread" };
-    await mira.ask(endpoints.setAgentTool, tool, { rule: "ask", base: "on" });
+    await mira.ask(api.agentTools.set, tool, { rule: "ask", base: "on" });
     const { target } = await it.newThread();
     await it.ask(target);
     await untilAnswer(it, target, "It waits.");
     const { requestId: deviceId } = it.device;
-    await mira.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    await mira.ask(api.devices.disconnect, { workspaceId, deviceId }, null);
     await it.decide(target, "allow");
     await vi.waitFor(async () => expect((await it.cards(target))[0]?.isDone).toBe(true), 20_000);
     const { conversations, usage } = await stored(workspaceId);
@@ -514,7 +514,7 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 240_000 }, (
     const it = await open([text("One."), text("Two."), text("Three."), text("Four.")]);
     const { mira, workspaceId, agentId } = it;
     const save = (words: string, baseRevision: number) =>
-      mira.ask(endpoints.saveNote, { workspaceId, agentId }, { text: words, baseRevision });
+      mira.ask(api.agents.saveNote, { workspaceId, agentId }, { text: words, baseRevision });
     const { revision } = await save("Likes a quokka", 0);
     const { target } = await it.newThread();
     await it.ask(target);

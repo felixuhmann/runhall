@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import {
   holdAnswer,
@@ -40,7 +40,7 @@ async function team() {
     const agentId = randomUUID();
     const access = { kind: "public" as const, reads: [], edits: [] };
     const input = { skillIds: [], name, face: "🛟", instructions: "Help.", model, access };
-    await mira.ask(endpoints.createAgent, { workspaceId, agentId }, input);
+    await mira.ask(api.agents.create, { workspaceId, agentId }, input);
     return agentId;
   };
   return { workspaceId, agentId: await create("Helpdesk"), create };
@@ -70,7 +70,13 @@ async function ask(
   // Without calls, the scripted model answers at once.
   const question =
     calls.length > 0 ? `${words}\nCalls: ${JSON.stringify(calls)}` : `${words} Continue.`;
-  await who.ask(endpoints.ask, target, { files: [], skills: [], agentId, shared, question });
+  await who.ask(api.conversations.ask, target, {
+    files: [],
+    skills: [],
+    agentId,
+    shared,
+    question,
+  });
   return target;
 }
 
@@ -257,7 +263,7 @@ describe.concurrent("the clock of a person", () => {
     // The workspace is in UTC, and nobody heard from the browser of Tara yet.
     const unknown = await ask(traveller, at, [], { words: "Clock one?" });
     await untilRun(traveller, unknown, "complete");
-    await traveller.ask(endpoints.setTimeZone, {}, { timeZone: "Pacific/Kiritimati" });
+    await traveller.ask(api.accounts.setTimeZone, {}, { timeZone: "Pacific/Kiritimati" });
     const until = `${year}-01-04T09:00`;
     const target = await ask(traveller, at, [organizeCall({ action: "snooze", until })], {
       words: "Clock two?",
@@ -434,7 +440,7 @@ describe("a thread that handed work over", () => {
     // Whoever continues it from here works in this thread again.
     await organize(jay, waiting, { action: "settle" });
     const place = { ...waiting, taskId: task?.id ?? "" };
-    await jay.ask(endpoints.continueTask, place, null);
+    await jay.ask(api.tasks.continue, place, null);
     await expect(placeOf(mira, at, waiting)).resolves.toEqual({ kind: "active" });
     await untilResults(mira, waiting);
   });
@@ -478,7 +484,7 @@ describe("a thread that handed work over", () => {
     const finance = randomUUID();
     const access = { kind: "public" as const, reads: [], edits: [] };
     await mira.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId: finance },
       {
         skillIds: [],
@@ -489,7 +495,7 @@ describe("a thread that handed work over", () => {
         access,
       },
     );
-    await mira.ask(endpoints.removeModel, { workspaceId, connectionId }, { name: model });
+    await mira.ask(api.models.remove, { workspaceId, connectionId }, { name: model });
     const target = await ask(mira, at, [
       organizeCall({ action: "snooze", until: `${year}-01-04T09:00` }),
       handOver({ title: "Figures", task: "Wait 1", agentId: finance }),
@@ -517,7 +523,7 @@ describe("a thread that handed work over", () => {
     const words = randomUUID();
     const held = holdAnswer(words);
     const target = await ask(jay, at, [handOver({ title: "Part", task: "Wait 1" })], { words });
-    await mira.ask(endpoints.removeMember, { ...target, userId: jay.id }, null);
+    await mira.ask(api.people.remove, { ...target, userId: jay.id }, null);
     held.release();
     await untilResults(mira, target);
     const [task] = (await read(mira, target)).tasks;
@@ -530,7 +536,7 @@ describe("a thread that handed work over", () => {
     const stranger = await person("Alex");
     const target = await finished(mira, at);
     await expect(
-      outcome(stranger.call(endpoints.organize, target, { action: "settle", base: 1 })),
+      outcome(stranger.call(api.threads.organize, target, { action: "settle", base: 1 })),
     ).resolves.toEqual(problem(404, "not_found"));
   });
 });

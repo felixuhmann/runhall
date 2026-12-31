@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { DAY, outcome, problem, read, unrestricted, untilBlocked, work } from "./harness.ts";
 import type { Person } from "./harness.ts";
@@ -246,11 +246,11 @@ describe.concurrent("moving a routine to Trash", () => {
       await remove(at.jay, at, routineId);
     }
     const jay = { workspaceId: at.workspaceId, userId: at.jay.id };
-    await at.mira.ask(endpoints.removeMember, jay, null);
+    await at.mira.ask(api.people.remove, jay, null);
     await expect(Promise.all([rowOf(id), rowOf(own)])).resolves.toEqual([null, null]);
     // One for everyone stays, and someone else can bring it back.
     await expect(inTrash(at.mira, at)).resolves.toEqual([everyones]);
-    await at.mira.ask(endpoints.deleteAgent, at.agentOf(), null);
+    await at.mira.ask(api.agents.delete, at.agentOf(), null);
     await expect(rowOf(everyones)).resolves.toBeNull();
   });
 });
@@ -265,7 +265,7 @@ describe.concurrent("Allow in this routine and Trash", () => {
     await allow(at.mira, at, (await cardOf(at.mira, run)).id, "routine");
     await untilLast(at.mira, at, id, "done");
     const grants = async () =>
-      (await at.mira.ask(endpoints.agentTools, at.agentOf(), null)).flatMap((tool) => tool.grants);
+      (await at.mira.ask(api.agentTools.list, at.agentOf(), null)).flatMap((tool) => tool.grants);
     await expect(grants()).resolves.toMatchObject([{ scope: "routine" }]);
     await remove(at.mira, at, id);
     await expect(grants()).resolves.toEqual([]);
@@ -287,7 +287,7 @@ describe.concurrent("Allow in this routine and Trash", () => {
     const { id: requestId } = await cardOf(at.jay, run);
     await remove(at.jay, at, id);
     const target = { workspaceId: at.workspaceId, requestId };
-    await expect(outcome(at.jay.call(endpoints.allowInRoutine, target, null))).resolves.toEqual(
+    await expect(outcome(at.jay.call(api.requests.allowInRoutine, target, null))).resolves.toEqual(
       problem(400, "invalid"),
     );
     await expect(

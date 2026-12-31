@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import type { IssueViewSettings } from "../packages/shared/src/index.ts";
 import {
   addIssue,
@@ -58,7 +58,7 @@ const addView = (
 ) =>
   callApi(
     page,
-    endpoints.createView,
+    api.views.create,
     { workspaceId: workspaceIn(workspace) },
     {
       id: randomUUID(),
@@ -89,7 +89,7 @@ async function addFive(page: Page, workspace: string) {
     ["Bug", "Design"].map((name) =>
       callApi(
         page,
-        endpoints.createLabel,
+        api.labels.create,
         { workspaceId: workspaceIn(workspace) },
         { id: randomUUID(), name },
       ),
@@ -260,7 +260,7 @@ test("a view is renamed and deleted for everyone", async ({ team: { mira, ana, w
   await dialog(ana).getByLabel("Title").fill("Kept words");
   await callApi(
     mira,
-    endpoints.deleteView,
+    api.views.delete,
     { workspaceId: workspaceIn(workspace), viewId: other.id },
     null,
   );
@@ -299,7 +299,7 @@ test("an issue added in a view belongs there, and what is gone can be removed", 
   ];
   const bug = await callApi(
     mira,
-    endpoints.createLabel,
+    api.labels.create,
     { workspaceId },
     { id: randomUUID(), name: "Bug" },
   );
@@ -328,16 +328,16 @@ test("an issue added in a view belongs there, and what is gone can be removed", 
   }
 
   const target = { workspaceId, projectId: project.id };
-  await callApi(mira, endpoints.trashProject, target, null);
+  await callApi(mira, api.projects.trash, target, null);
   await expect(numbers(mira)).toHaveCount(0);
   await expect(mira.getByText("Project: Unavailable project")).toBeVisible();
-  await callApi(mira, endpoints.restoreProject, target, null);
+  await callApi(mira, api.projects.restore, target, null);
   await expect(numbers(mira)).toHaveCount(1);
 
   // A deleted label leaves the view, and stays in an address that is no view.
   await ana.goto(`${workspace}/issues?view=all&label=${bug.id}`);
   await expect(numbers(ana)).toHaveCount(2);
-  await callApi(mira, endpoints.deleteLabel, { workspaceId, labelId: bug.id }, null);
+  await callApi(mira, api.labels.delete, { workspaceId, labelId: bug.id }, null);
   await expect(button(mira, "Remove filter Label")).toHaveCount(0);
   await expect(button(mira, "Remove filter Project")).toBeVisible();
   await expect(button(mira, "Update view")).toHaveCount(0);
@@ -372,7 +372,7 @@ test("a new issue keeps its words when someone changes or deletes the view behin
 
 test("a new issue is for nobody who has left", async ({ team: { mira, ana, workspace } }) => {
   const workspaceId = workspaceIn(workspace);
-  const { user } = await callApi(ana, endpoints.me, {}, null);
+  const { user } = await callApi(ana, api.accounts.me, {}, null);
   await addFive(mira, workspace);
   const { id } = await addView(mira, workspace, "Of Ana", {
     view: "all",
@@ -394,12 +394,12 @@ test("a new issue is for nobody who has left", async ({ team: { mira, ana, works
     await expect(dialog(mira).getByRole("button", { name: "Assignee: Ana Rivera" })).toBeVisible();
   }
   await dialog(mira).getByLabel("Title").fill("Incoming invoices");
-  await callApi(mira, endpoints.removeMember, { workspaceId, userId: user.id }, null);
+  await callApi(mira, api.people.remove, { workspaceId, userId: user.id }, null);
   await expect(dialog(mira).getByRole("alert")).toContainText("The assignee has left");
   await expect(dialog(mira).getByRole("button", { name: "Assignee: No assignee" })).toBeVisible();
   await button(mira, "Create issue").click();
   await expect(dialog(mira)).toHaveCount(0);
-  const { issues } = await callApi(mira, endpoints.issues, { workspaceId }, { since: null });
+  const { issues } = await callApi(mira, api.issues.list, { workspaceId }, { since: null });
   expect(issues.find(({ title }) => title === "Incoming invoices")?.assignee).toBeNull();
 });
 

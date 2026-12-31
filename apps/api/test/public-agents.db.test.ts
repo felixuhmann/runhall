@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { conversation as conversationContract, endpoints } from "@company/shared";
+import { api, conversation as conversationContract } from "@company/shared";
 import type { AgentRoles, CreateAgentInput, PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -59,7 +59,7 @@ const saveRole = (
   unrestricted = false,
 ) =>
   owner.ask(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId },
     { name, unrestricted, memberIds: members.map(({ id }) => id) },
   );
@@ -83,7 +83,14 @@ const noteFor = (
   to: Person,
   text: string,
   id: string = randomUUID(),
-) => from.ask(endpoints.say, thread, { id, text, files: [], skills: [], mention: recipient(to) });
+) =>
+  from.ask(api.conversations.say, thread, {
+    id,
+    text,
+    files: [],
+    skills: [],
+    mention: recipient(to),
+  });
 
 const byNumber = (one: unknown, other: unknown) => Number(one) - Number(other);
 
@@ -108,7 +115,7 @@ async function create(
   name?: string,
 ) {
   const target = { workspaceId, agentId: randomUUID() };
-  await maker.ask(endpoints.createAgent, target, helpdesk(model, roles, name));
+  await maker.ask(api.agents.create, target, helpdesk(model, roles, name));
   return target;
 }
 type Target = Awaited<ReturnType<typeof create>>;
@@ -120,7 +127,13 @@ async function start(
   shared: boolean,
 ) {
   const thread = { workspaceId, conversationId: randomUUID() };
-  await asker.ask(endpoints.ask, thread, { files: [], skills: [], agentId, shared, question });
+  await asker.ask(api.conversations.ask, thread, {
+    files: [],
+    skills: [],
+    agentId,
+    shared,
+    question,
+  });
   return thread;
 }
 type Thread = Awaited<ReturnType<typeof start>>;
@@ -136,16 +149,11 @@ const sentAbout = (question: string) =>
   );
 
 const threadsWith = async (asker: Person, { workspaceId, agentId }: Target) =>
-  (
-    await asker.ask(
-      endpoints.conversations,
-      { workspaceId },
-      { agentId, place: "active", after: null },
-    )
-  ).conversations;
+  (await asker.ask(api.threads.list, { workspaceId }, { agentId, place: "active", after: null }))
+    .conversations;
 
 const usable = async (asker: Person, workspaceId: string) =>
-  (await asker.ask(endpoints.agents, { workspaceId }, null))
+  (await asker.ask(api.agents.list, { workspaceId }, null))
     .filter(({ canUse }) => canUse)
     .map(({ name }) => name)
     .toSorted();
@@ -170,17 +178,22 @@ async function* follow(asker: Person, { workspaceId, conversationId }: Thread) {
 
 /** Everything a person can try on an agent and one of its threads. */
 const attempts = (asker: Person, target: Target, thread: Thread) => [
-  asker.call(endpoints.agent, target, null),
-  asker.call(endpoints.agentVersions, target, null),
+  asker.call(api.agents.read, target, null),
+  asker.call(api.agents.listVersions, target, null),
   asker.call(
-    endpoints.ask,
+    api.conversations.ask,
     { ...thread, conversationId: randomUUID() },
     { files: [], skills: [], agentId: target.agentId, shared: true, question: "May I?" },
   ),
-  asker.call(endpoints.conversation, thread, null),
-  asker.call(endpoints.say, thread, { files: [], skills: [], id: randomUUID(), text: "More" }),
-  asker.call(endpoints.stopRun, thread, { runId: randomUUID() }),
-  asker.call(endpoints.stepResults, { ...thread, position: "2" }, null),
+  asker.call(api.conversations.read, thread, null),
+  asker.call(api.conversations.say, thread, {
+    files: [],
+    skills: [],
+    id: randomUUID(),
+    text: "More",
+  }),
+  asker.call(api.runs.stop, thread, { runId: randomUUID() }),
+  asker.call(api.conversations.readStepResults, { ...thread, position: "2" }, null),
   asker.send(
     "GET",
     `/api/workspaces/${thread.workspaceId}/conversations/${thread.conversationId}/stream`,
@@ -252,7 +265,7 @@ describe.concurrent("a public agent", () => {
     for (const target of [withFinance, withEverything]) {
       for (const asker of [alex, kim]) {
         const refused = asker.call(
-          endpoints.ask,
+          api.conversations.ask,
           { workspaceId, conversationId: randomUUID() },
           {
             files: [],
@@ -299,15 +312,15 @@ describe.concurrent("a public agent", () => {
     for (const other of [alex, kim, owner]) {
       const tried = await Promise.all(
         [
-          other.call(endpoints.conversation, mine, null),
-          other.call(endpoints.say, mine, {
+          other.call(api.conversations.read, mine, null),
+          other.call(api.conversations.say, mine, {
             files: [],
             skills: [],
             id: randomUUID(),
             text: "More",
           }),
-          other.call(endpoints.stopRun, mine, { runId: randomUUID() }),
-          other.call(endpoints.stepResults, { ...mine, position: "2" }, null),
+          other.call(api.runs.stop, mine, { runId: randomUUID() }),
+          other.call(api.conversations.readStepResults, { ...mine, position: "2" }, null),
           other.send(
             "GET",
             `/api/workspaces/${workspaceId}/conversations/${mine.conversationId}/stream`,
@@ -422,7 +435,9 @@ describe.concurrent("a public agent", () => {
     expect(result.events.at(-1)).toMatchObject({ kind: "note", to: [other.id] });
     for (const mention of [recipient(jay), undefined]) {
       await expect(
-        outcome(owner.call(endpoints.say, thread, { id, text, files: [], skills: [], mention })),
+        outcome(
+          owner.call(api.conversations.say, thread, { id, text, files: [], skills: [], mention }),
+        ),
       ).resolves.toEqual(problem(409, "already_created"));
     }
     await expect(jobsOf(thread)).resolves.toHaveLength(1);
@@ -443,7 +458,7 @@ describe.concurrent("a public agent", () => {
       mention: recipient(jay),
     };
     for (const _ of [1, 2]) {
-      await expect(owner.ask(endpoints.ask, thread, input)).resolves.toMatchObject({
+      await expect(owner.ask(api.conversations.ask, thread, input)).resolves.toMatchObject({
         shared: true,
         run: { status: "complete", used: { usd: null, tokens: 0 } },
         earlier: [],
@@ -452,7 +467,7 @@ describe.concurrent("a public agent", () => {
     }
     await expect(
       outcome(
-        owner.call(endpoints.ask, thread, {
+        owner.call(api.conversations.ask, thread, {
           ...input,
           mention: undefined,
           question: `Bonuses ${tag}?`,
@@ -485,7 +500,7 @@ describe.concurrent("a public agent", () => {
 
     // Alone, nobody else reads it, so it is a question.
     const alone = { workspaceId, conversationId: randomUUID() };
-    await jay.ask(endpoints.ask, alone, { ...input, shared: false, mention: undefined });
+    await jay.ask(api.conversations.ask, alone, { ...input, shared: false, mention: undefined });
     await expect(untilRun(jay, alone, "complete")).resolves.toMatchObject({
       events: expect.arrayContaining([expect.objectContaining({ kind: "question", text: note })]),
     });
@@ -508,7 +523,9 @@ describe.concurrent("a public agent", () => {
       [`@ana berg about ${tag}`, outside],
     ] as const) {
       await expect(
-        outcome(jay.call(endpoints.ask, opening, { ...input, question, mention: recipient(who) })),
+        outcome(
+          jay.call(api.conversations.ask, opening, { ...input, question, mention: recipient(who) }),
+        ),
       ).resolves.toEqual(refused([who === alex ? "Alex" : "Ana Berg"]));
     }
     await expect(threadsWith(jay, target)).resolves.toEqual([]);
@@ -519,7 +536,7 @@ describe.concurrent("a public agent", () => {
     const id = randomUUID();
     await expect(
       outcome(
-        jay.call(endpoints.say, thread, {
+        jay.call(api.conversations.say, thread, {
           id,
           files: [],
           skills: [],
@@ -551,7 +568,7 @@ describe.concurrent("a public agent", () => {
     await expect(
       outcome(
         jay.call(
-          endpoints.ask,
+          api.conversations.ask,
           { workspaceId, conversationId: randomUUID() },
           {
             agentId: target.agentId,
@@ -565,7 +582,7 @@ describe.concurrent("a public agent", () => {
     ).resolves.toEqual(refusedBy());
     const thread = { workspaceId, conversationId: randomUUID() };
     await expect(
-      jay.ask(endpoints.ask, thread, {
+      jay.ask(api.conversations.ask, thread, {
         files: [],
         agentId: target.agentId,
         shared: true,
@@ -576,7 +593,7 @@ describe.concurrent("a public agent", () => {
     ).resolves.toMatchObject({ model, run: { status: "complete" }, events: [{ kind: "note" }] });
     await expect(
       outcome(
-        jay.call(endpoints.say, thread, {
+        jay.call(api.conversations.say, thread, {
           id: randomUUID(),
           text: `And ${tag}?`,
           files: [],
@@ -600,18 +617,20 @@ describe.concurrent("a public agent", () => {
       shared: true,
       question: "Shared?",
     };
-    await jay.ask(endpoints.ask, thread, input);
-    await expect(jay.ask(endpoints.ask, thread, input)).resolves.toMatchObject({ shared: true });
+    await jay.ask(api.conversations.ask, thread, input);
+    await expect(jay.ask(api.conversations.ask, thread, input)).resolves.toMatchObject({
+      shared: true,
+    });
     for (const again of [
-      jay.call(endpoints.ask, thread, { ...input, shared: false }),
-      alex.call(endpoints.ask, thread, input),
+      jay.call(api.conversations.ask, thread, { ...input, shared: false }),
+      alex.call(api.conversations.ask, thread, input),
     ]) {
       await expect(outcome(again)).resolves.toEqual(problem(409, "already_created"));
     }
     const withPrivate = { workspaceId, conversationId: randomUUID() };
     await expect(
       outcome(
-        jay.call(endpoints.ask, withPrivate, {
+        jay.call(api.conversations.ask, withPrivate, {
           ...(await askingHelper(jay, workspaceId, "Private?")),
           shared: true,
         }),
@@ -641,7 +660,7 @@ describe.concurrent("a run of a public agent", () => {
     expect(seen.at(-1)).toBe("running");
     const tried = await Promise.all(attempts(jay, target, shared).map(outcome));
     expect(tried).toEqual(tried.map(() => problem(404, "not_found")));
-    await expect(outcome(jay.call(endpoints.conversation, alone, null))).resolves.toEqual(
+    await expect(outcome(jay.call(api.conversations.read, alone, null))).resolves.toEqual(
       problem(404, "not_found"),
     );
     second?.release();
@@ -666,7 +685,7 @@ describe.concurrent("a run of a public agent", () => {
     for await (const { events, run } of follow(jay, shared)) {
       if (events.some((event) => event.position > 1)) {
         running = run.status === "running";
-        await owner.ask(endpoints.removeMember, { workspaceId, userId: jay.id }, null);
+        await owner.ask(api.people.remove, { workspaceId, userId: jay.id }, null);
         break;
       }
     }
@@ -702,7 +721,7 @@ describe.concurrent("a run of a public agent", () => {
     const thread = await start(jay, target, question, true);
     await held.entered;
     // Kim is an admin without Finance, and gives the agent no role at all.
-    await kim.ask(endpoints.setAgentRoles, target, {
+    await kim.ask(api.agents.setRoles, target, {
       ...NO_ROLES,
       base: { reads: [finance], edits: [] },
     });
@@ -763,7 +782,7 @@ describe.concurrent("a run of a public agent", () => {
     }
     expect(signedOut).toBeGreaterThan(0);
     expect(Date.now() - signedOut).toBeLessThan(3000);
-    await jay.ask(endpoints.stopRun, thread, { runId: (await read(jay, thread)).run.id });
+    await jay.ask(api.runs.stop, thread, { runId: (await read(jay, thread)).run.id });
   });
 
   it("follows a quiet thread, and sends only what is new after some looks at nothing", async () => {
@@ -790,7 +809,7 @@ describe.concurrent("the roles of a public agent", () => {
     const { workspaceId, owner, finance, model } = await team();
     const editors = await addRole(owner, workspaceId, "Editors", [jay]);
     const target = await create(alex, workspaceId, model, { edits: [editors] });
-    const agent = (reader: Person) => reader.ask(endpoints.agent, target, null);
+    const agent = (reader: Person) => reader.ask(api.agents.read, target, null);
     await expect(agent(alex)).resolves.toMatchObject({
       access: { kind: "public", reads: [], edits: [editors] },
       creator: { name: "Alex" },
@@ -800,7 +819,7 @@ describe.concurrent("the roles of a public agent", () => {
     });
     const { newest } = await agent(alex);
     const saved = (editor: Person, instructions: string) =>
-      editor.call(endpoints.saveAgent, target, {
+      editor.call(api.agents.save, target, {
         skillIds: [],
         name: "Helpdesk",
         face: "🛟",
@@ -810,10 +829,10 @@ describe.concurrent("the roles of a public agent", () => {
       });
     for (const refused of [
       saved(alex, "Mine."),
-      alex.call(endpoints.setAgentRoles, target, { ...NO_ROLES, base: NO_ROLES }),
-      alex.call(endpoints.restoreAgent, { ...target, number: "1" }, { base: newest.number }),
-      alex.call(endpoints.deleteAgent, target, null),
-      alex.call(endpoints.shareAgent, target, { userIds: [kim.id] }),
+      alex.call(api.agents.setRoles, target, { ...NO_ROLES, base: NO_ROLES }),
+      alex.call(api.agents.restore, { ...target, number: "1" }, { base: newest.number }),
+      alex.call(api.agents.delete, target, null),
+      alex.call(api.agents.share, target, { userIds: [kim.id] }),
     ]) {
       await expect(outcome(refused)).resolves.toEqual(problem(403, "forbidden"));
     }
@@ -821,28 +840,28 @@ describe.concurrent("the roles of a public agent", () => {
     // Editors give any role, also one they are not in. Jay edits it afterwards and cannot ask it.
     const legal = await addRole(owner, workspaceId, "Legal", []);
     await expect(
-      jay.ask(endpoints.setAgentRoles, target, {
+      jay.ask(api.agents.setRoles, target, {
         reads: [legal, finance],
         edits: [editors],
         base: { reads: [], edits: [editors] },
       }),
     ).resolves.toMatchObject({ canEdit: true, canUse: false, yours: null });
     await expect(usable(alex, workspaceId)).resolves.toEqual([]);
-    await expect(outcome(alex.call(endpoints.agent, target, null))).resolves.toEqual(
+    await expect(outcome(alex.call(api.agents.read, target, null))).resolves.toEqual(
       problem(404, "not_found"),
     );
     await expect(
-      kim.ask(endpoints.setAgentRoles, target, {
+      kim.ask(api.agents.setRoles, target, {
         ...NO_ROLES,
         base: { reads: [legal, finance], edits: [editors] },
       }),
     ).resolves.toMatchObject({ canEdit: true, canUse: true });
     await expect(outcome(saved(jay, "Version three."))).resolves.toEqual(problem(403, "forbidden"));
     await expect(
-      outcome(jay.call(endpoints.shareAgent, target, { userIds: [alex.id] })),
+      outcome(jay.call(api.agents.share, target, { userIds: [alex.id] })),
     ).resolves.toEqual(problem(403, "forbidden"));
     await expect(
-      outcome(kim.call(endpoints.shareAgent, target, { userIds: [alex.id] })),
+      outcome(kim.call(api.agents.share, target, { userIds: [alex.id] })),
     ).resolves.toEqual(problem(400, "invalid"));
 
     const { events } = await stored(workspaceId);
@@ -857,11 +876,11 @@ describe.concurrent("the roles of a public agent", () => {
     const legal = await addRole(owner, workspaceId, "Legal", []);
     const target = await create(owner, workspaceId, model);
     const save = (editor: Person, reads: Array<string>, base = NO_ROLES) =>
-      outcome(editor.call(endpoints.setAgentRoles, target, { reads, edits: [], base }));
+      outcome(editor.call(api.agents.setRoles, target, { reads, edits: [], base }));
     const answers = await Promise.all([save(owner, [finance]), save(kim, [legal])]);
     expect(answers.map(([status]) => status).toSorted(byNumber)).toEqual([200, 409]);
     expect(answers.find(([status]) => status === 409)).toEqual(problem(409, "changed_elsewhere"));
-    const { access } = await owner.ask(endpoints.agent, target, null);
+    const { access } = await owner.ask(api.agents.read, target, null);
     expect(access).toMatchObject({ edits: [] });
     const [kept] = access.kind === "public" ? access.reads : [];
     // Saving the same again is no conflict, and naming what is there now saves over it.
@@ -875,14 +894,14 @@ describe.concurrent("the roles of a public agent", () => {
     const { workspaceId, owner, finance, model } = await team();
     const desk = await create(owner, workspaceId, model, { reads: [finance] });
     const mine = { workspaceId, agentId: randomUUID() };
-    await owner.ask(endpoints.createAgent, mine, {
+    await owner.ask(api.agents.create, mine, {
       ...helpdesk(model, {}),
       access: { kind: "private" },
     });
     const kindOf = async (target: typeof mine) =>
-      (await owner.ask(endpoints.agent, target, null)).access.kind;
+      (await owner.ask(api.agents.read, target, null)).access.kind;
     const roles = { reads: [finance], edits: [], base: NO_ROLES };
-    await expect(outcome(owner.call(endpoints.setAgentRoles, mine, roles))).resolves.toEqual(
+    await expect(outcome(owner.call(api.agents.setRoles, mine, roles))).resolves.toEqual(
       problem(400, "invalid"),
     );
     // Editing takes the rest of what creating does, so someone could send the access too.
@@ -890,14 +909,14 @@ describe.concurrent("the roles of a public agent", () => {
       [desk, "private"],
       [mine, "public"],
     ] as const) {
-      const { name, face, newest } = await owner.ask(endpoints.agent, target, null);
+      const { name, face, newest } = await owner.ask(api.agents.read, target, null);
       const edit = {
         ...helpdesk(model, {}),
         instructions: "Version two.",
         access: { kind, reads: [], edits: [] },
         base: { version: newest.number, name, face },
       };
-      await owner.ask(endpoints.saveAgent, target, edit);
+      await owner.ask(api.agents.save, target, edit);
       await expect(
         unrestricted(async (tx) => {
           await tx.$executeRaw`SET LOCAL ROLE company_app`;
@@ -912,8 +931,7 @@ describe.concurrent("the roles of a public agent", () => {
     const { workspaceId, owner, finance, model } = await team();
     const target = { workspaceId, agentId: randomUUID() };
     const said = helpdesk(model, { reads: [finance, finance] });
-    const make = (input: CreateAgentInput) =>
-      outcome(owner.call(endpoints.createAgent, target, input));
+    const make = (input: CreateAgentInput) => outcome(owner.call(api.agents.create, target, input));
     expect((await make(said))[0]).toBe(200);
     expect((await make(said))[0]).toBe(200);
     for (const other of [
@@ -923,7 +941,7 @@ describe.concurrent("the roles of a public agent", () => {
     ]) {
       await expect(make(other)).resolves.toEqual(problem(409, "already_created"));
     }
-    await expect(owner.ask(endpoints.agent, target, null)).resolves.toMatchObject({
+    await expect(owner.ask(api.agents.read, target, null)).resolves.toMatchObject({
       access: { kind: "public", reads: [finance], edits: [] },
     });
   });
@@ -932,12 +950,12 @@ describe.concurrent("the roles of a public agent", () => {
     const { workspaceId, owner, finance } = await team();
     const model = await pickModel(owner, workspaceId, "obeys");
     const target = await create(jay, workspaceId, model, { reads: [finance] });
-    await expect(kim.ask(endpoints.agent, target, null)).resolves.toMatchObject({
+    await expect(kim.ask(api.agents.read, target, null)).resolves.toMatchObject({
       canEdit: true,
       canUse: false,
       yours: null,
     });
-    await kim.ask(endpoints.saveAgent, target, {
+    await kim.ask(api.agents.save, target, {
       skillIds: [],
       name: "Helpdesk",
       face: "🛟",
@@ -948,7 +966,7 @@ describe.concurrent("the roles of a public agent", () => {
     await expect(
       outcome(
         kim.call(
-          endpoints.ask,
+          api.conversations.ask,
           { workspaceId, conversationId: randomUUID() },
           { files: [], skills: [], agentId: target.agentId, shared: true, question: "Kim?" },
         ),
@@ -971,7 +989,7 @@ describe.concurrent("the roles of a public agent", () => {
       { edits: [elsewhere] },
     ]) {
       const refused = alex.call(
-        endpoints.createAgent,
+        api.agents.create,
         { workspaceId, agentId: randomUUID() },
         helpdesk(model, roles),
       );
@@ -980,7 +998,7 @@ describe.concurrent("the roles of a public agent", () => {
     await expect(stored(workspaceId)).resolves.toMatchObject({ agents: [] });
     // With a role that edits it, Alex keeps an agent that he cannot ask.
     const target = await create(alex, workspaceId, model, { reads: [finance], edits: [editors] });
-    await expect(alex.ask(endpoints.agent, target, null)).resolves.toMatchObject({
+    await expect(alex.ask(api.agents.read, target, null)).resolves.toMatchObject({
       canEdit: true,
       canUse: false,
     });
@@ -991,19 +1009,19 @@ describe.concurrent("the roles of a public agent", () => {
     ]) {
       const base = { reads: [finance], edits: [editors] };
       await expect(
-        outcome(alex.call(endpoints.setAgentRoles, target, { ...roles, base })),
+        outcome(alex.call(api.agents.setRoles, target, { ...roles, base })),
       ).resolves.toEqual(problem(400, "invalid"));
     }
-    await expect(alex.ask(endpoints.agent, target, null)).resolves.toMatchObject({
+    await expect(alex.ask(api.agents.read, target, null)).resolves.toMatchObject({
       access: { reads: [finance], edits: [editors] },
     });
     const mine = { workspaceId, agentId: randomUUID() };
-    await alex.ask(endpoints.createAgent, mine, {
+    await alex.ask(api.agents.create, mine, {
       ...helpdesk(model, {}),
       access: { kind: "private" },
     });
     await expect(
-      outcome(alex.call(endpoints.setAgentRoles, mine, { ...NO_ROLES, base: NO_ROLES })),
+      outcome(alex.call(api.agents.setRoles, mine, { ...NO_ROLES, base: NO_ROLES })),
     ).resolves.toEqual(problem(400, "invalid"));
   });
 
@@ -1015,7 +1033,7 @@ describe.concurrent("the roles of a public agent", () => {
       await create(jay, workspaceId, model, { edits: [editors, finance] }, "Front desk"),
     ];
     const remove = (roleId: string) =>
-      owner.call(endpoints.deleteReadRole, { workspaceId, roleId }, null);
+      owner.call(api.people.deleteReadRole, { workspaceId, roleId }, null);
     await expect(outcome(remove(finance))).resolves.toEqual([
       409,
       JSON.stringify({ error: "role_held", agents: ["Front desk", "Payroll desk"] }),
@@ -1024,11 +1042,11 @@ describe.concurrent("the roles of a public agent", () => {
       409,
       JSON.stringify({ error: "role_held", agents: ["Front desk"] }),
     ]);
-    await owner.ask(endpoints.setAgentRoles, edited, {
+    await owner.ask(api.agents.setRoles, edited, {
       ...NO_ROLES,
       base: { reads: [], edits: [editors, finance] },
     });
-    await owner.ask(endpoints.deleteAgent, reading, null);
+    await owner.ask(api.agents.delete, reading, null);
     expect((await remove(finance)).status).toBe(200);
     expect((await remove(editors)).status).toBe(200);
     await expect(stored(workspaceId)).resolves.toMatchObject({ roles: [] });
@@ -1044,10 +1062,10 @@ describe.concurrent("the roles of a public agent", () => {
     });
     // The role opens every page to Alex too, like to the owner.
     await expect(
-      alex.ask(endpoints.page, { workspaceId, pageId: page.id }, null),
+      alex.ask(api.pages.read, { workspaceId, pageId: page.id }, null),
     ).resolves.toMatchObject({ title: "Board" });
     await expect(
-      outcome(jay.call(endpoints.page, { workspaceId, pageId: page.id }, null)),
+      outcome(jay.call(api.pages.read, { workspaceId, pageId: page.id }, null)),
     ).resolves.toEqual(problem(404, "not_found"));
     const target = await create(alex, workspaceId, model, { reads: [everything] });
     const thread = await start(alex, target, `Minutes ${workspaceId.slice(0, 4)}?`, true);
@@ -1056,7 +1074,7 @@ describe.concurrent("the roles of a public agent", () => {
 
     await saveRole(owner, workspaceId, everything, "Everything", [alex], false);
     await expect(
-      outcome(alex.call(endpoints.page, { workspaceId, pageId: page.id }, null)),
+      outcome(alex.call(api.pages.read, { workspaceId, pageId: page.id }, null)),
     ).resolves.toEqual(problem(404, "not_found"));
     await say(alex, thread, `Minutes again ${workspaceId.slice(0, 4)}?`);
     const { events } = await untilRun(alex, thread, "complete");

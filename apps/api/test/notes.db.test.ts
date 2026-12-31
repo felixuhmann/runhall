@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { NOTE_LENGTH, endpoints } from "@company/shared";
+import { api, NOTE_LENGTH } from "@company/shared";
 import type { AgentAccess } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
@@ -42,7 +42,7 @@ async function team(
   await join(owner, workspaceId, mira);
   await join(owner, workspaceId, jay);
   const agent = { workspaceId, agentId: randomUUID() };
-  await owner.ask(endpoints.createAgent, agent, {
+  await owner.ask(api.agents.create, agent, {
     skillIds: [],
     name: "Desk",
     face: "🧾",
@@ -51,7 +51,7 @@ async function team(
     access,
   });
   if (access.kind === "private") {
-    await owner.ask(endpoints.shareAgent, agent, { userIds: [mira.id, jay.id] });
+    await owner.ask(api.agents.share, agent, { userIds: [mira.id, jay.id] });
   }
   return { owner, agent };
 }
@@ -64,13 +64,19 @@ async function start(
   shared = false,
 ) {
   const target = { workspaceId, conversationId: randomUUID() };
-  await asker.ask(endpoints.ask, target, { files: [], skills: [], agentId, shared, question });
+  await asker.ask(api.conversations.ask, target, {
+    files: [],
+    skills: [],
+    agentId,
+    shared,
+    question,
+  });
   return target;
 }
 
-const noteOf = (reader: Person, agent: AgentTarget) => reader.ask(endpoints.note, agent, null);
+const noteOf = (reader: Person, agent: AgentTarget) => reader.ask(api.agents.readNote, agent, null);
 const saveNote = (writer: Person, agent: AgentTarget, text: string, baseRevision: number) =>
-  writer.call(endpoints.saveNote, agent, { text, baseRevision });
+  writer.call(api.agents.saveNote, agent, { text, baseRevision });
 
 const sent = z.object({ messages: z.array(z.looseObject({ content: z.unknown() })) });
 /** The texts of every request that contains these words. */
@@ -131,8 +137,8 @@ describe.concurrent("the note about a person", () => {
   it("stays with them in a shared thread", async () => {
     const { owner, agent } = await team();
     const [his, hers] = [`Quokka ${randomUUID()}`, `Wombat ${randomUUID()}`];
-    await jay.ask(endpoints.saveNote, agent, { text: his, baseRevision: 0 });
-    await mira.ask(endpoints.saveNote, agent, { text: hers, baseRevision: 0 });
+    await jay.ask(api.agents.saveNote, agent, { text: his, baseRevision: 0 });
+    await mira.ask(api.agents.saveNote, agent, { text: hers, baseRevision: 0 });
     const [first, second] = [`First ${randomUUID()}`, `Second ${randomUUID()}`];
     const thread = await start(jay, agent, first, true);
     await untilRun(jay, thread, "complete");
@@ -150,15 +156,15 @@ describe.concurrent("the note about a person", () => {
       const { workspaceId, agentId } = agent;
       const seen = JSON.stringify([
         await read(reader, thread),
-        await reader.ask(endpoints.agent, agent, null),
+        await reader.ask(api.agents.read, agent, null),
         await noteOf(reader, agent),
         await reader.ask(
-          endpoints.conversations,
+          api.threads.list,
           { workspaceId },
           { agentId, place: "active", after: null },
         ),
-        await reader.ask(endpoints.search, { workspaceId }, { query: "quokka" }),
-        await reader.ask(endpoints.stepResults, { ...thread, position: "2" }, null),
+        await reader.ask(api.search.find, { workspaceId }, { query: "quokka" }),
+        await reader.ask(api.conversations.readStepResults, { ...thread, position: "2" }, null),
       ]);
       expect(seen).not.toContain("Quokka");
     }
@@ -171,7 +177,7 @@ describe.concurrent("the note about a person", () => {
   it("is in every request of a long run, and in no summary", async () => {
     const { agent } = await team(PUBLIC, { model: "notes-28-within-1900", contextWindow: 1900 });
     const wish = `Quokka ${randomUUID()}`;
-    await jay.ask(endpoints.saveNote, agent, { text: wish, baseRevision: 0 });
+    await jay.ask(api.agents.saveNote, agent, { text: wish, baseRevision: 0 });
     const question = `List them ${randomUUID()}`;
     const { events } = await untilRun(jay, await start(jay, agent, question), "complete");
     expect(events.filter(({ kind }) => kind === "summary").length).toBeGreaterThan(0);
@@ -187,12 +193,12 @@ describe.concurrent("the note about a person", () => {
 
   it("stays the same for a whole run, unless they clear it", async () => {
     const { agent } = await team(PUBLIC, { model: "steps-6" });
-    const first = await jay.ask(endpoints.saveNote, agent, { text: "Quokka", baseRevision: 0 });
+    const first = await jay.ask(api.agents.saveNote, agent, { text: "Quokka", baseRevision: 0 });
     const question = `Long ${randomUUID()}`;
     const [firstStep, thirdStep] = ["step 1", "step 3"].map((step) => holdAfter(question, step));
     const target = await start(jay, agent, question);
     await firstStep?.entered;
-    const second = await jay.ask(endpoints.saveNote, agent, {
+    const second = await jay.ask(api.agents.saveNote, agent, {
       text: "Wombat",
       baseRevision: first.revision,
     });
@@ -200,7 +206,7 @@ describe.concurrent("the note about a person", () => {
     await thirdStep?.entered;
     expect(JSON.stringify(sentAbout(question).slice(0, 3))).not.toContain("Wombat");
     expect(sentAbout(question)[2]?.join(" ")).toContain("Quokka");
-    await jay.ask(endpoints.saveNote, agent, { text: "", baseRevision: second.revision });
+    await jay.ask(api.agents.saveNote, agent, { text: "", baseRevision: second.revision });
     thirdStep?.release();
     await untilRun(jay, target, "complete");
     const after = sentAbout(question).slice(3);
@@ -212,14 +218,14 @@ describe.concurrent("the note about a person", () => {
 describe.concurrent("a run that pauses", () => {
   it("goes on with the note it began with", async () => {
     const { owner, agent } = await team(PUBLIC, { model: "quotes-and-fails" });
-    const { revision } = await jay.ask(endpoints.saveNote, agent, {
+    const { revision } = await jay.ask(api.agents.saveNote, agent, {
       text: "Quokka",
       baseRevision: 0,
     });
     const question = `Pause ${randomUUID()}`;
     const target = await start(jay, agent, question);
     await untilRun(jay, target, "paused");
-    await jay.ask(endpoints.saveNote, agent, { text: "Wombat", baseRevision: revision });
+    await jay.ask(api.agents.saveNote, agent, { text: "Wombat", baseRevision: revision });
     const before = requestsAbout(question).length;
     const model = await replaceModel(owner, jay, target, "researcher");
     await say(jay, target, null, randomUUID(), model);
@@ -232,14 +238,14 @@ describe.concurrent("a run that pauses", () => {
 
   it("gets back what the model thought after they cleared the note", async () => {
     const { owner, agent } = await team(PUBLIC, { model: "quotes-and-fails" });
-    const { revision } = await jay.ask(endpoints.saveNote, agent, {
+    const { revision } = await jay.ask(api.agents.saveNote, agent, {
       text: "Quokka",
       baseRevision: 0,
     });
     const question = `Think ${randomUUID()}`;
     const target = await start(jay, agent, question);
     await untilRun(jay, target, "paused");
-    await jay.ask(endpoints.saveNote, agent, { text: "", baseRevision: revision });
+    await jay.ask(api.agents.saveNote, agent, { text: "", baseRevision: revision });
     const model = await replaceModel(owner, jay, target, "thinks");
     await say(jay, target, null, randomUUID(), model);
     await untilRun(jay, target, "complete");
@@ -251,14 +257,14 @@ describe.concurrent("a run that pauses", () => {
 
   it("never gets a note of someone who left and came back", async () => {
     const { owner, agent } = await team(PUBLIC, { model: "quotes-and-fails" });
-    const old = await jay.ask(endpoints.saveNote, agent, { text: "Quokka", baseRevision: 0 });
+    const old = await jay.ask(api.agents.saveNote, agent, { text: "Quokka", baseRevision: 0 });
     const question = `Leave ${randomUUID()}`;
     const target = await start(jay, agent, question, true);
     await untilRun(jay, target, "paused");
     const { workspaceId } = agent;
-    await owner.ask(endpoints.removeMember, { workspaceId, userId: jay.id }, null);
+    await owner.ask(api.people.remove, { workspaceId, userId: jay.id }, null);
     await join(owner, workspaceId, jay);
-    await jay.ask(endpoints.saveNote, agent, { text: "Wombat", baseRevision: 0 });
+    await jay.ask(api.agents.saveNote, agent, { text: "Wombat", baseRevision: 0 });
 
     const before = requestsAbout(question).length;
     const model = await replaceModel(owner, mira, target, "researcher");
@@ -280,9 +286,9 @@ describe.concurrent("saving a note", () => {
     const empty = { revision: 0, text: "", lastEdit: null };
     await expect(noteOf(jay, agent)).resolves.toEqual(empty);
     await expect(
-      jay.ask(endpoints.saveNote, agent, { text: "", baseRevision: 0 }),
+      jay.ask(api.agents.saveNote, agent, { text: "", baseRevision: 0 }),
     ).resolves.toEqual(empty);
-    const saved = await jay.ask(endpoints.saveNote, agent, {
+    const saved = await jay.ask(api.agents.saveNote, agent, {
       text: " Short answers\r\nIn German ",
       baseRevision: 0,
     });
@@ -292,7 +298,7 @@ describe.concurrent("saving a note", () => {
       lastEdit: { by: { name: "Jay", face: null } },
     });
     await expect(
-      jay.ask(endpoints.saveNote, agent, { text: saved.text, baseRevision: 0 }),
+      jay.ask(api.agents.saveNote, agent, { text: saved.text, baseRevision: 0 }),
     ).resolves.toEqual(saved);
     const refused = problem(409, "changed_elsewhere");
     await expect(outcome(saveNote(jay, agent, "Long answers", 0))).resolves.toEqual(refused);
@@ -302,7 +308,7 @@ describe.concurrent("saving a note", () => {
         problem(400, "invalid"),
       );
     }
-    const cleared = await jay.ask(endpoints.saveNote, agent, {
+    const cleared = await jay.ask(api.agents.saveNote, agent, {
       text: "",
       baseRevision: saved.revision,
     });
@@ -319,17 +325,13 @@ describe.concurrent("saving a note", () => {
 
   it("needs an agent they can use, and ends with their membership", async () => {
     const { owner, agent } = await team({ kind: "private" });
-    await jay.ask(endpoints.saveNote, agent, { text: "Short answers", baseRevision: 0 });
-    await owner.ask(endpoints.stopSharingAgent, { ...agent, userId: jay.id }, null);
+    await jay.ask(api.agents.saveNote, agent, { text: "Short answers", baseRevision: 0 });
+    await owner.ask(api.agents.stopSharing, { ...agent, userId: jay.id }, null);
     const missing = problem(404, "not_found");
-    await expect(outcome(jay.call(endpoints.note, agent, null))).resolves.toEqual(missing);
+    await expect(outcome(jay.call(api.agents.readNote, agent, null))).resolves.toEqual(missing);
     await expect(outcome(saveNote(jay, agent, "More", 1))).resolves.toEqual(missing);
     expect(await rowsOf(agent)).toHaveLength(1);
-    await owner.ask(
-      endpoints.removeMember,
-      { workspaceId: agent.workspaceId, userId: jay.id },
-      null,
-    );
+    await owner.ask(api.people.remove, { workspaceId: agent.workspaceId, userId: jay.id }, null);
     await expect(rowsOf(agent)).resolves.toEqual([]);
   });
 });
@@ -371,7 +373,7 @@ describe.concurrent("an agent that changes its note", () => {
       text: "The old text of edit 1 is not in the note, which may have changed since you read it. An old text has to be exact, with its quotes, dashes and spaces. Nothing was saved. Your note about Jay has 0 of 2,000 characters.",
     });
     const text = `Tables. ${"x".repeat(1990)}`;
-    const { revision } = await jay.ask(endpoints.saveNote, agent, { text, baseRevision: 0 });
+    const { revision } = await jay.ask(api.agents.saveNote, agent, { text, baseRevision: 0 });
     await expect(desk.remember({ old: "", new: "Works in Finance" })).resolves.toEqual({
       isSaved: false,
       revision,
@@ -402,11 +404,7 @@ describe.concurrent("an agent that changes its note", () => {
     const target = await start(jay, agent, "Remember this", true);
     await untilRun(jay, target, "complete");
     const desk = await agentIn(target);
-    await owner.ask(
-      endpoints.removeMember,
-      { workspaceId: agent.workspaceId, userId: jay.id },
-      null,
-    );
+    await owner.ask(api.people.remove, { workspaceId: agent.workspaceId, userId: jay.id }, null);
     await expect(desk.remember({ old: "", new: "Likes tables" })).resolves.toEqual({
       isSaved: false,
       revision: 0,

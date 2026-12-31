@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { LogActivityInput, SalesMatch } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { calls, owner, team } from "./cards.ts";
@@ -25,7 +25,7 @@ async function sales(who = ana, at?: string) {
   const address = { workspaceId };
   const addCompany = async (name: string, about: string | null) => {
     const id = randomUUID();
-    await who.ask(endpoints.createCompany, address, {
+    await who.ask(api.companies.create, address, {
       id,
       name,
       website: `https://${name.toLowerCase()}.example`,
@@ -39,7 +39,7 @@ async function sales(who = ana, at?: string) {
   const companyId = await addCompany("Brightwater", ABOUT);
   await addCompany("Kiesel", null);
   const contactId = randomUUID();
-  await who.ask(endpoints.createContact, address, {
+  await who.ask(api.contacts.create, address, {
     id: contactId,
     name: "Ren Ito",
     role: "Head of operations",
@@ -50,9 +50,9 @@ async function sales(who = ana, at?: string) {
     ownerId: null,
     doNotContact: false,
   });
-  const { stages } = await who.ask(endpoints.deals, address, null);
+  const { stages } = await who.ask(api.deals.list, address, null);
   const dealId = randomUUID();
-  await who.ask(endpoints.createDeal, address, {
+  await who.ask(api.deals.create, address, {
     id: dealId,
     name: "Customer portal",
     description: OFFER,
@@ -77,11 +77,11 @@ async function sales(who = ana, at?: string) {
       contactIds: [],
       body,
     };
-    await who.ask(endpoints.logActivity, address, call);
+    await who.ask(api.salesActivity.log, address, call);
     return id;
   };
   const search = async (query: string) => {
-    const all = await who.ask(endpoints.search, address, { query });
+    const all = await who.ask(api.search.find, address, { query });
     return [...all.companies, ...all.contacts, ...all.deals];
   };
   const names = async (query: string) => (await search(query)).map(({ name }) => name);
@@ -117,7 +117,7 @@ describe.concurrent("search in Sales", () => {
     const { workspaceId, companyId, dealId, log, search, names } = await sales();
     await log(HESITATES);
     await ana.ask(
-      endpoints.logActivity,
+      api.salesActivity.log,
       { workspaceId },
       {
         kind: "comment",
@@ -144,7 +144,7 @@ describe.concurrent("search in Sales", () => {
     const activityId = await log(HESITATES);
     await untilRead();
     await ana.ask(
-      endpoints.changeCompany,
+      api.companies.change,
       { workspaceId, companyId },
       { property: "name", from: "Brightwater", to: "Okapi" },
     );
@@ -152,7 +152,7 @@ describe.concurrent("search in Sales", () => {
       expect.arrayContaining(["Okapi", "Ren Ito", "Customer portal"]),
     );
     await ana.ask(
-      endpoints.changeActivity,
+      api.salesActivity.change,
       { workspaceId, activityId },
       { kind: "logged", day: "2026-12-03", contactIds: [], body: "Wants a pilot." },
     );
@@ -160,7 +160,7 @@ describe.concurrent("search in Sales", () => {
       await expect(names(query)).resolves.not.toContain("Customer portal");
     }
     await expect(names("pilot")).resolves.toContain("Customer portal");
-    await ana.ask(endpoints.deleteActivity, { workspaceId, activityId }, null);
+    await ana.ask(api.salesActivity.delete, { workspaceId, activityId }, null);
     await expect(names("pilot")).resolves.not.toContain("Customer portal");
     await expect(names("phoning")).resolves.toContain("Customer portal");
   });
@@ -171,18 +171,18 @@ describe.concurrent("search in Sales", () => {
     await untilRead();
     const deal = { workspaceId, dealId };
     const queries = ["phoning", "yearly fee", OFFER_ASKED];
-    await ana.ask(endpoints.trashDeal, deal, null);
+    await ana.ask(api.deals.trash, deal, null);
     for (const query of queries) {
       await expect(names(query)).resolves.not.toContain("Customer portal");
     }
-    await ana.ask(endpoints.restoreDeal, deal, null);
+    await ana.ask(api.deals.restore, deal, null);
     for (const query of queries) {
       await expect(names(query)).resolves.toContain("Customer portal");
     }
     // A company in Trash is no company of a contact.
-    await ana.ask(endpoints.trashDeal, deal, null);
-    await ana.ask(endpoints.trashContact, { workspaceId, contactId }, null);
-    await ana.ask(endpoints.trashCompany, { workspaceId, companyId }, null);
+    await ana.ask(api.deals.trash, deal, null);
+    await ana.ask(api.contacts.trash, { workspaceId, contactId }, null);
+    await ana.ask(api.companies.trash, { workspaceId, companyId }, null);
     await expect(names("brightwater")).resolves.not.toContain("Brightwater");
     const left = () =>
       unrestricted(async (tx) => {
@@ -223,7 +223,7 @@ it("gives an agent companies, contacts and deals with the pages, and shows where
   const { events } = await untilRun(owner, target, "complete");
   const step = events.find(({ kind }) => kind === "step");
   const { results } = await owner.ask(
-    endpoints.stepResults,
+    api.conversations.readStepResults,
     { ...target, position: String(step?.position) },
     null,
   );

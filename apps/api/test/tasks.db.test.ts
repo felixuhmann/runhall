@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { CreateAgentInput, PickedModel } from "@company/shared";
 import { afterAll, beforeAll, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -56,7 +56,7 @@ async function team() {
   ) => {
     const agentId = randomUUID();
     await owner.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         name,
@@ -72,7 +72,7 @@ async function team() {
   const agentId = await create("Research");
   const ask = async (question: string, shared = true, agent = agentId, who = owner) => {
     const target = { workspaceId, conversationId: randomUUID() };
-    await who.ask(endpoints.ask, target, {
+    await who.ask(api.conversations.ask, target, {
       question,
       agentId: agent,
       shared,
@@ -126,7 +126,7 @@ it("hands over to two agents and wakes once with both answers", async () => {
   expect(
     (
       await owner.ask(
-        endpoints.conversations,
+        api.threads.list,
         { workspaceId },
         { agentId: writer, place: "active", after: null },
       )
@@ -234,7 +234,7 @@ it("queues whoever comes later behind Stop while a shared workspace lock is held
   const { run } = await untilRun(owner, target, "complete");
   const [stopping, later] = await unrestricted(async (tx) => {
     await tx.$queryRaw`SELECT id FROM workspace WHERE id = ${workspaceId}::uuid FOR SHARE`;
-    const stopping = owner.ask(endpoints.stopRun, target, { runId: run.id });
+    const stopping = owner.ask(api.runs.stop, target, { runId: run.id });
     await untilBlocked(tx);
     // Without a queue, these words can join the existing holder ahead of Stop.
     const later = say(jay, target, "Go on");
@@ -267,8 +267,8 @@ it("stops a thread and a row and deletes an agent while circles hand work on", a
   );
   await Promise.all([
     stop(owner, root),
-    owner.ask(endpoints.stopTask, { ...branch, taskId }, null),
-    owner.ask(endpoints.deleteAgent, { workspaceId, agentId: third }, null),
+    owner.ask(api.tasks.stop, { ...branch, taskId }, null),
+    owner.ask(api.agents.delete, { workspaceId, agentId: third }, null),
   ]);
   expect((await read(owner, root)).tasks).toMatchObject([{ state: "stopped", open: false }]);
   expect((await received(branch)).tasks).toMatchObject([{ state: "stopped", open: false }]);
@@ -298,7 +298,7 @@ async function pausedTask() {
 
 it("continues once when two people press Continue on a row together", async () => {
   const { key, leaf } = await pausedTask();
-  await Promise.all([owner, jay].map((actor) => actor.ask(endpoints.continueTask, key, null)));
+  await Promise.all([owner, jay].map((actor) => actor.ask(api.tasks.continue, key, null)));
   await untilRun(owner, leaf, "complete");
   const { log } = await stored(key.workspaceId);
   expect(log.filter((it) => it.kind === "continued")).toHaveLength(1);
@@ -313,15 +313,20 @@ it.each(["budget_used_up", "model_removed"] as const)(
       await setBudget(owner, workspaceId, { unit: "usd", amount: 0.0001 });
     } else {
       const { connectionId } = await providerModel(owner, leaf);
-      await owner.ask(endpoints.removeConnection, { workspaceId, connectionId }, null);
+      await owner.ask(api.models.removeConnection, { workspaceId, connectionId }, null);
     }
     const before = await jobsOf(leaf);
     const inThread = await outcome(
-      jay.call(endpoints.say, leaf, { files: [], skills: [], id: randomUUID(), text: null }),
+      jay.call(api.conversations.say, leaf, {
+        files: [],
+        skills: [],
+        id: randomUUID(),
+        text: null,
+      }),
     );
     const named = reason === "budget_used_up" ? { provider: "Scripted" } : {};
     expect(inThread).toEqual(problem(409, reason, named));
-    const onRow = () => outcome(jay.call(endpoints.continueTask, key, null));
+    const onRow = () => outcome(jay.call(api.tasks.continue, key, null));
     const { agent } = await read(owner, leaf);
     const blocked = { conversationId: leaf.conversationId, agent: agent.name };
     expect(await onRow()).toEqual(problem(409, reason, { ...named, blocked }));
@@ -360,7 +365,7 @@ it("continues what is paused two levels down from the row in the thread that han
     { timeout: 15_000, interval: 100 },
   );
   const row = { ...target, taskId: paused?.id ?? "" };
-  await expect(jay.ask(endpoints.continueTask, row, null)).resolves.toMatchObject({
+  await expect(jay.ask(api.tasks.continue, row, null)).resolves.toMatchObject({
     id: target.conversationId,
   });
   const done = await received(target);
@@ -445,7 +450,7 @@ it("gives the work after a decision five places of its own", async () => {
   await vi.waitFor(async () => expect(await active()).toBe(5), { timeout: 15_000 });
   const [card] = (await untilRun(owner, target, "complete")).requests;
   await owner.ask(
-    endpoints.decide,
+    api.requests.decide,
     { workspaceId, requestId: card?.id ?? "" },
     { decision: "answer", answers: ["May"] },
   );
@@ -463,8 +468,8 @@ it("stops a row and its nested work, then reports it with the other row", async 
   });
   const nested = (await read(owner, target)).tasks.find((it) => it.title === "Nested");
   const row = { ...target, taskId: nested?.id ?? "" };
-  await owner.ask(endpoints.stopTask, row, null);
-  await owner.ask(endpoints.stopTask, row, null);
+  await owner.ask(api.tasks.stop, row, null);
+  await owner.ask(api.tasks.stop, row, null);
   const done = await received(target);
   expect(done.events.at(-1)).toMatchObject({ text: expect.stringContaining("Nested · stopped") });
   expect((await stored(workspaceId)).tasks.filter((it) => it.state === "stopped")).toHaveLength(2);
@@ -520,7 +525,7 @@ it("deleting an agent tells the caller, deleting the caller ends its work", asyn
   const agent = await create("Writer");
   const target = await ask(calls(delegate(task("Wait forever", agent))));
   await untilRun(owner, target, "complete");
-  await owner.ask(endpoints.deleteAgent, { workspaceId, agentId: agent }, null);
+  await owner.ask(api.agents.delete, { workspaceId, agentId: agent }, null);
   const done = await received(target);
   expect(done.events.at(-1)).toMatchObject({
     text: expect.stringContaining("The agent was deleted."),
@@ -528,14 +533,14 @@ it("deleting an agent tells the caller, deleting the caller ends its work", asyn
   const other = await create("Other");
   const second = await ask(calls(delegate(task("Wait forever", other))));
   await untilRun(owner, second, "complete");
-  await owner.ask(endpoints.deleteAgent, { workspaceId, agentId }, null);
+  await owner.ask(api.agents.delete, { workspaceId, agentId }, null);
   expect((await stored(workspaceId)).runs).toMatchObject([{ status: "stopped" }]);
 });
 
 it("signs a private hand-off as the agent and keeps both threads Only me", async () => {
   const { ask, workspaceId, create } = await team();
   const mine = await create("Mine", { kind: "private" });
-  await owner.ask(endpoints.shareAgent, { workspaceId, agentId: mine }, { userIds: [jay.id] });
+  await owner.ask(api.agents.share, { workspaceId, agentId: mine }, { userIds: [jay.id] });
   const target = await ask(calls(delegate(task())), false, mine, jay);
   const done = await received(target, 1, jay);
   const child = { workspaceId, conversationId: done.tasks[0]?.conversationId ?? "" };
@@ -544,7 +549,7 @@ it("signs a private hand-off as the agent and keeps both threads Only me", async
     (await stored(workspaceId)).conversations.find((it) => it.id === child.conversationId),
   ).toMatchObject({ startedBy: mine, privateTo: jay.id });
   for (const thread of [target, child]) {
-    expect((await owner.call(endpoints.conversation, thread, null)).status).toBe(404);
+    expect((await owner.call(api.conversations.read, thread, null)).status).toBe(404);
   }
 });
 
@@ -552,7 +557,7 @@ it("checks both readers for @ and runs the task as the agent asked", async () =>
   const { workspaceId, create, ask, agentId } = await team();
   const roleId = randomUUID();
   await owner.ask(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId },
     { name: "Finance", memberIds: [], unrestricted: false },
   );
@@ -569,7 +574,7 @@ it("checks both readers for @ and runs the task as the agent asked", async () =>
   const own = await page("Owner alone", []);
   const target = { workspaceId, agentId };
   const choices = async (who: Person) =>
-    (await who.ask(endpoints.mentions, target, null)).map((it) => it.id);
+    (await who.ask(api.agents.listMentions, target, null)).map((it) => it.id);
   expect(await choices(owner)).not.toContain(finance);
   const script = calls(
     { name: "list_agents", input: {} },
@@ -586,13 +591,13 @@ it("checks both readers for @ and runs the task as the agent asked", async () =>
     text: expect.stringContaining("You cannot use that agent"),
   });
   expect(denied.events.at(-1)).toMatchObject({ text: expect.not.stringContaining("Finance") });
-  await owner.ask(endpoints.setAgentRoles, target, {
+  await owner.ask(api.agents.setRoles, target, {
     reads: [roleId],
     edits: [],
     base: { reads: [], edits: [] },
   });
   expect(await choices(owner)).toContain(finance);
-  expect((await jay.call(endpoints.mentions, target, null)).status).toBe(404);
+  expect((await jay.call(api.agents.listMentions, target, null)).status).toBe(404);
   const mention = { kind: "agent" as const, id: finance };
   const input = {
     agentId,
@@ -603,8 +608,8 @@ it("checks both readers for @ and runs the task as the agent asked", async () =>
     skills: [],
   };
   const thread = { workspaceId, conversationId: randomUUID() };
-  expect((await jay.call(endpoints.ask, thread, input)).status).toBe(404);
-  await owner.ask(endpoints.ask, thread, input);
+  expect((await jay.call(api.conversations.ask, thread, input)).status).toBe(404);
+  await owner.ask(api.conversations.ask, thread, input);
   const done = await received(thread);
   expect(done.events.at(-1)).toMatchObject({ text: expect.stringContaining("Zebra bonuses") });
   expect(JSON.stringify(done.events)).not.toContain("Owner alone");
@@ -612,7 +617,7 @@ it("checks both readers for @ and runs the task as the agent asked", async () =>
   expect(done.tasks[0]?.agent.name).toBe("Finance");
   const child = { workspaceId, conversationId: done.tasks[0]?.conversationId ?? "" };
   expect((await read(owner, child)).shared).toBe(false);
-  expect((await jay.call(endpoints.conversation, child, null)).status).toBe(404);
+  expect((await jay.call(api.conversations.read, child, null)).status).toBe(404);
 });
 
 it("lists, stops and reads only this thread's tasks, including from a later run", async () => {
@@ -638,19 +643,19 @@ it("withholds a result when the caller lost the role while the task ran", async 
   const { workspaceId, agentId, ask, create } = await team();
   const roleId = randomUUID();
   await owner.ask(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId },
     { name: "Finance", memberIds: [], unrestricted: false },
   );
   const finance = await create("Finance", { kind: "public", reads: [roleId], edits: [] });
   const none = { reads: [], edits: [] };
   const role = { reads: [roleId], edits: [] };
-  await owner.ask(endpoints.setAgentRoles, { workspaceId, agentId }, { ...role, base: none });
+  await owner.ask(api.agents.setRoles, { workspaceId, agentId }, { ...role, base: none });
   const words = randomUUID();
   const held = holdAnswer(words, "task");
   const target = await ask(calls(delegate(task(words, finance))));
   await untilRun(owner, target, "complete");
-  await owner.ask(endpoints.setAgentRoles, { workspaceId, agentId }, { ...none, base: role });
+  await owner.ask(api.agents.setRoles, { workspaceId, agentId }, { ...none, base: role });
   held.release();
   expect((await received(target)).events.at(-1)).toMatchObject({
     text: expect.stringContaining("no longer read"),
@@ -707,17 +712,13 @@ it.each(["first", "last"])(
 it("stops a private agent's task before taking away its share", async () => {
   const { ask, workspaceId, create } = await team();
   const privateAgent = await create("Planner", { kind: "private" });
-  await owner.ask(
-    endpoints.shareAgent,
-    { workspaceId, agentId: privateAgent },
-    { userIds: [jay.id] },
-  );
+  await owner.ask(api.agents.share, { workspaceId, agentId: privateAgent }, { userIds: [jay.id] });
   const lead = await create("Lead", { kind: "private" });
-  await owner.ask(endpoints.shareAgent, { workspaceId, agentId: lead }, { userIds: [jay.id] });
+  await owner.ask(api.agents.share, { workspaceId, agentId: lead }, { userIds: [jay.id] });
   const target = await ask(calls(delegate(task("Wait forever", privateAgent))), false, lead, jay);
   await untilRun(jay, target, "complete");
   await owner.ask(
-    endpoints.stopSharingAgent,
+    api.agents.stopSharing,
     { workspaceId, agentId: privateAgent, userId: jay.id },
     null,
   );
@@ -752,7 +753,7 @@ it.each(["call", "delivery"])(
           (other) =>
             other.$queryRaw`SELECT id FROM workspace WHERE id = ${workspaceId}::uuid FOR SHARE NOWAIT`,
         );
-        const stopping = owner.ask(endpoints.stopRun, target, { runId: run.id });
+        const stopping = owner.ask(api.runs.stop, target, { runId: run.id });
         await untilBlocked(tx, 2);
         return [target, stopping] as const;
       });
@@ -1108,18 +1109,18 @@ it("offers only people who can read the agent's shared threads", async () => {
   const { workspaceId, create } = await team();
   const roleId = randomUUID();
   await owner.ask(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId },
     { name: "Finance", memberIds: [], unrestricted: false },
   );
   const agentId = await create("Finance", { kind: "public", reads: [roleId], edits: [] });
   const people = async (id: string) =>
-    (await owner.ask(endpoints.mentions, { workspaceId, agentId: id }, null))
+    (await owner.ask(api.agents.listMentions, { workspaceId, agentId: id }, null))
       .filter((it) => it.kind === "person")
       .map((it) => it.id);
   expect(await people(agentId)).not.toContain(jay.id);
   await owner.ask(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId },
     { name: "Finance", memberIds: [jay.id], unrestricted: false },
   );

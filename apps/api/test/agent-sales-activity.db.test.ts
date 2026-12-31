@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints, todayIn } from "@company/shared";
+import { api, endpoints, todayIn } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { allow, calls, jay, onlyCard, owner, team } from "./cards.ts";
 import { read, untilRun } from "./harness.ts";
@@ -18,7 +18,7 @@ async function results(target: Target, who: Person) {
     events
       .filter(({ kind }) => kind === "step" || kind === "result")
       .map(({ position }) =>
-        who.ask(endpoints.stepResults, { ...target, position: String(position) }, null),
+        who.ask(api.conversations.readStepResults, { ...target, position: String(position) }, null),
       ),
   );
   return all.flatMap((it) => it.results);
@@ -30,7 +30,7 @@ async function desk() {
   const { workspaceId } = rest;
   const [companyId, contactId, dealId] = [randomUUID(), randomUUID(), randomUUID()];
   await owner.ask(
-    endpoints.createCompany,
+    api.companies.create,
     { workspaceId },
     {
       id: companyId,
@@ -43,7 +43,7 @@ async function desk() {
     },
   );
   await owner.ask(
-    endpoints.createContact,
+    api.contacts.create,
     { workspaceId },
     {
       id: contactId,
@@ -57,9 +57,9 @@ async function desk() {
       doNotContact: true,
     },
   );
-  const { stages } = await owner.ask(endpoints.deals, { workspaceId }, null);
+  const { stages } = await owner.ask(api.deals.list, { workspaceId }, null);
   await owner.ask(
-    endpoints.createDeal,
+    api.deals.create,
     { workspaceId },
     {
       id: dealId,
@@ -91,7 +91,7 @@ async function desk() {
     agent = rest.agentId,
     who = owner,
   ) => results(await start(tools, agent, who), who);
-  const dealNow = () => owner.ask(endpoints.deal, { workspaceId, dealId }, null);
+  const dealNow = () => owner.ask(api.deals.read, { workspaceId, dealId }, null);
   const logged = async () =>
     (await dealNow()).activity.flatMap((line) => (line.kind === "logged" ? [line] : []));
   return { ...rest, companyId, contactId, dealId, start, run, dealNow, logged };
@@ -132,7 +132,7 @@ describe.concurrent("the tool for activity", () => {
     expect(contact).toContain(`2026-12-03 Research: Customer portal: ${line}`);
     expect(contact).toContain("Do not contact");
     await expect(
-      owner.ask(endpoints.company, { workspaceId, companyId }, null),
+      owner.ask(api.companies.read, { workspaceId, companyId }, null),
     ).resolves.toMatchObject({ lastContact: { kind: "call", day: "2026-12-03" } });
   });
 
@@ -249,7 +249,7 @@ describe.concurrent("the tool for activity", () => {
     const card = await onlyCard(target);
     expect(card.title).toBe("Log a meeting on the deal “Customer portal”");
     await expect(
-      owner.ask(endpoints.requestContent, { workspaceId, requestId: card.id }, null),
+      owner.ask(api.requests.readContent, { workspaceId, requestId: card.id }, null),
     ).resolves.toEqual({
       kind: "fields",
       fields: [
@@ -268,7 +268,7 @@ describe.concurrent("the tool for activity", () => {
     const { workspaceId, dealId, run } = await desk();
     for (let at = 1; at <= 32; at += 1) {
       await owner.ask(
-        endpoints.logActivity,
+        api.salesActivity.log,
         { workspaceId },
         {
           kind: "comment",

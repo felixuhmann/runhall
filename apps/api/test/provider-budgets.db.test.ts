@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { PickedModel } from "@company/shared";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { calls, delegate, jay, owner, untilSaid } from "./cards.ts";
@@ -45,7 +45,7 @@ async function team({ hosted = ["steps-0"], local = ["steps-0"] } = {}) {
   const create = async (name: string, model: PickedModel) => {
     const agentId = randomUUID();
     await owner.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         name,
@@ -65,12 +65,12 @@ async function team({ hosted = ["steps-0"], local = ["steps-0"] } = {}) {
   ) => {
     const target = { workspaceId, conversationId: randomUUID() };
     const input = { agentId: agent, shared: true, question, model, files: [], skills: [] };
-    await who.ask(endpoints.ask, target, input);
+    await who.ask(api.conversations.ask, target, input);
     return target;
   };
   const allow = (connectionId: string, amount: number | null) =>
     owner.ask(
-      endpoints.setBudget,
+      api.models.setBudget,
       { workspaceId, connectionId },
       { budget: amount === null ? null : { unit: "usd", amount } },
     );
@@ -79,7 +79,7 @@ async function team({ hosted = ["steps-0"], local = ["steps-0"] } = {}) {
 
 const continuing = (target: Target, model?: PickedModel, who = owner, text: string | null = null) =>
   outcome(
-    who.call(endpoints.say, target, {
+    who.call(api.conversations.say, target, {
       files: [],
       skills: [],
       id: randomUUID(),
@@ -89,7 +89,7 @@ const continuing = (target: Target, model?: PickedModel, who = owner, text: stri
   );
 
 const inUse = async (workspaceId: string) =>
-  (await owner.ask(endpoints.modelSettings, { workspaceId }, null)).connections.map(
+  (await owner.ask(api.models.readSettings, { workspaceId }, null)).connections.map(
     ({ name, used }) => [name, used.tokens],
   );
 
@@ -151,7 +151,7 @@ describe.concurrent("when one provider has used its budget", () => {
 
     // The reason names the provider as it was called then.
     const input = { name: "Renamed", address: modelServer.address, key: null };
-    await owner.ask(endpoints.saveConnection, { workspaceId, connectionId: hostedId }, input);
+    await owner.ask(api.models.saveConnection, { workspaceId, connectionId: hostedId }, input);
     const { events } = await read(owner, target);
     expect(events.find(({ kind }) => kind === "continued")).toMatchObject({
       reason: usedUp("Hosted"),
@@ -230,7 +230,7 @@ describe.concurrent("when one provider has used its budget", () => {
     );
     const key = { ...target, taskId: row?.id ?? "" };
     const leaf = { workspaceId, conversationId: row?.conversationId ?? "" };
-    await expect(outcome(owner.call(endpoints.continueTask, key, null))).resolves.toEqual(
+    await expect(outcome(owner.call(api.tasks.continue, key, null))).resolves.toEqual(
       problem(409, "budget_used_up", {
         provider: "Hosted",
         blocked: { conversationId: leaf.conversationId, agent: "Helper" },
@@ -252,7 +252,8 @@ describe.concurrent("a thread keeps its model", () => {
     const place = await team({ hosted: ["steps-2-every-300"], local: ["steps-0"] });
     const target = await place.ask("Work " + place.workspaceId);
     const other = { files: [], skills: [], text: "Go on", model: place.onLocal() };
-    const saying = () => outcome(owner.call(endpoints.say, target, { ...other, id: randomUUID() }));
+    const saying = () =>
+      outcome(owner.call(api.conversations.say, target, { ...other, id: randomUUID() }));
     await expect(saying()).resolves.toEqual(problem(409, "changed_elsewhere"));
     await untilRun(owner, target, "complete");
     await expect(saying()).resolves.toEqual(problem(409, "changed_elsewhere"));
@@ -286,11 +287,7 @@ describe.concurrent("a budget in dollars", () => {
     const { workspaceId, hostedId, ask, allow, onHosted } = place;
     await allow(hostedId, 2 * COST);
     const unpriced = "steps-1-unpriced";
-    await owner.ask(
-      endpoints.addModel,
-      { workspaceId, connectionId: hostedId },
-      { name: unpriced },
-    );
+    await owner.ask(api.models.add, { workspaceId, connectionId: hostedId }, { name: unpriced });
     const target = await ask("Free?", { model: onHosted(unpriced) });
     await untilRun(owner, target, "complete");
     await expect(inUse(workspaceId)).resolves.toEqual([
@@ -303,7 +300,7 @@ describe.concurrent("a budget in dollars", () => {
     // Now nothing of this provider answers, also what costs nothing.
     await expect(
       outcome(
-        owner.call(endpoints.say, target, {
+        owner.call(api.conversations.say, target, {
           files: [],
           skills: [],
           id: randomUUID(),
@@ -371,9 +368,9 @@ describe.concurrent("what was used", () => {
     const { workspaceId, agentId, hostedId, ask } = await team();
     await untilRun(jay, await ask("Before", { who: jay }), "complete");
     const before = await used(workspaceId);
-    await owner.ask(endpoints.deleteAgent, { workspaceId, agentId }, null);
-    await owner.ask(endpoints.removeMember, { workspaceId, userId: jay.id }, null);
-    await owner.ask(endpoints.removeConnection, { workspaceId, connectionId: hostedId }, null);
+    await owner.ask(api.agents.delete, { workspaceId, agentId }, null);
+    await owner.ask(api.people.remove, { workspaceId, userId: jay.id }, null);
+    await owner.ask(api.models.removeConnection, { workspaceId, connectionId: hostedId }, null);
     expect(before).toHaveLength(1);
     await expect(used(workspaceId)).resolves.toEqual(before);
     const { actors } = await stored(workspaceId);
@@ -410,7 +407,7 @@ describe.concurrent("what was used", () => {
     const { workspaceId, hostedId, ask } = await team();
     await untilRun(owner, await ask("Before"), "complete");
     const input = { name: "Renamed", address: modelServer.address, key: null };
-    await owner.ask(endpoints.saveConnection, { workspaceId, connectionId: hostedId }, input);
+    await owner.ask(api.models.saveConnection, { workspaceId, connectionId: hostedId }, input);
     await untilRun(owner, await ask("After"), "complete");
     await expect(used(workspaceId)).resolves.toMatchObject([
       { provider: "Renamed", tokens: [2 * TOKENS_IN, 2 * TOKENS_OUT, 0] },

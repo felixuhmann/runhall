@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 import { expect } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 import { z } from "zod";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import type { PlanPeriod, PlanUsage } from "../packages/shared/src/index.ts";
 import { databaseUrl, runSql } from "../scripts/fresh-database.mjs";
 import { linkFor } from "./mail.ts";
@@ -163,7 +163,7 @@ async function publicAgent(page: Page, workspace: string) {
   const agentId = randomUUID();
   await callApi(
     page,
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     {
       name: "Support",
@@ -206,7 +206,7 @@ test("a computer becomes a device of the person who allowed it, until they disco
   await invite(mira, workspace, sam.email);
   await joinAsNewAccount(sam, await linkFor(sam.email));
   const own = { workspaceId: randomUUID() };
-  await callApi(page, endpoints.createWorkspace, own, { name: "Sam alone", timeZone: "UTC" });
+  await callApi(page, api.workspaces.create, own, { name: "Sam alone", timeZone: "UTC" });
   await choose(page, "Sam Ortiz", "Your devices");
   const computer = await connect(await commandIn(page, workspace), "Studio");
 
@@ -290,7 +290,7 @@ async function withComputer(
   const agentId = randomUUID();
   await callApi(
     page,
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId: workspaceIn(workspace), agentId },
     {
       name: "Support",
@@ -512,7 +512,7 @@ test("one's own plan shows what its work would cost, its tokens and what is left
   await fits(page);
   const workspaceId = workspaceIn(workspace);
   const usage = (period: PlanPeriod) =>
-    callApi(page, endpoints.planUsage, { workspaceId }, { period });
+    callApi(page, api.devices.readPlanUsage, { workspaceId }, { period });
   const readAt = async () => (await usage("7d")).plans[0]?.limits?.readAt;
   const before = await readAt();
   await main.getByRole("button", { name: "Refresh" }).click();
@@ -549,9 +549,9 @@ test("one's own plan shows what its work would cost, its tokens and what is left
   const ana = await newPerson(browser, "Ana Rivera");
   await invite(page, workspace, ana.email);
   await joinAsNewAccount(ana, await linkFor(ana.email));
-  const { members } = await callApi(page, endpoints.people, { workspaceId }, null);
+  const { members } = await callApi(page, api.people.list, { workspaceId }, null);
   const userId = members.find(({ name }) => name === "Ana Rivera")?.userId ?? "";
-  await callApi(page, endpoints.changeRole, { workspaceId, userId }, { role: "admin" });
+  await callApi(page, api.people.changeRole, { workspaceId, userId }, { role: "admin" });
   await ana.page.goto(workspace + "/settings/usage?tab=plans&view=tokens");
   await expect(ana.page.getByText("No plan is connected")).toBeVisible();
   await ana.page.getByRole("main").getByRole("link", { name: "Your devices" }).click();
@@ -660,7 +660,7 @@ test("what someone allows while the computer is away says when it happens", asyn
   );
   await callApi(
     page,
-    endpoints.setAgentTool,
+    api.agentTools.set,
     { workspaceId: workspaceIn(workspace), agentId, tool: "write_page" },
     { rule: "ask", base: "on" },
   );
@@ -897,7 +897,7 @@ test("a thread of one's own thinks on one's own computer", async ({
   await expect(picked).toBeVisible();
 
   // As if this model were the only one, while the computer is away.
-  const choices = await callApi(page, endpoints.modelChoices, { workspaceId }, null);
+  const choices = await callApi(page, api.models.listChoices, { workspaceId }, null);
   const offer = (name: string | null, as?: "codex") =>
     page.route("**/model-choices", (route) =>
       route.fulfill({

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type {
   ChangeFieldInput,
   ChangeFieldSettings,
@@ -25,7 +25,7 @@ async function team() {
   await join(ana, workspaceId, sam);
   const [companyId, contactId, dealId] = [randomUUID(), randomUUID(), randomUUID()];
   await ana.ask(
-    endpoints.createCompany,
+    api.companies.create,
     { workspaceId },
     {
       id: companyId,
@@ -38,7 +38,7 @@ async function team() {
     },
   );
   await ana.ask(
-    endpoints.createContact,
+    api.contacts.create,
     { workspaceId },
     {
       id: contactId,
@@ -52,10 +52,10 @@ async function team() {
       doNotContact: false,
     },
   );
-  const { stages } = await ana.ask(endpoints.deals, { workspaceId }, null);
+  const { stages } = await ana.ask(api.deals.list, { workspaceId }, null);
   const addDeal = async (id = randomUUID()) => {
     await ana.ask(
-      endpoints.createDeal,
+      api.deals.create,
       { workspaceId },
       {
         id,
@@ -77,7 +77,7 @@ async function team() {
   };
   await addDeal(dealId);
   const settings = (input: ChangeFieldSettings, editor = ana) =>
-    outcome(editor.call(endpoints.changeSalesSettings, { workspaceId }, input));
+    outcome(editor.call(api.salesFields.changeSettings, { workspaceId }, input));
   const addField = async (
     name: string,
     type: FieldType,
@@ -91,15 +91,15 @@ async function team() {
     return { id, choices: named.map((choice) => choice.id) };
   };
   const change = (input: ChangeFieldInput, id = dealId, editor = ana) =>
-    editor.call(endpoints.changeDeal, { workspaceId, dealId: id }, input);
+    editor.call(api.deals.change, { workspaceId, dealId: id }, input);
   const set = async (fieldId: string, to: FieldValue | null, id = dealId) => {
     const { fields } = await deal(id);
     const input = { property: "field", fieldId, from: fields[fieldId] ?? null, to } as const;
     const [status, body] = await outcome(change(input, id));
     return status === 200 ? "saved" : [status, body];
   };
-  const deal = (id = dealId) => ana.ask(endpoints.deal, { workspaceId, dealId: id }, null);
-  const fields = (reader = ana) => reader.ask(endpoints.salesFields, { workspaceId }, null);
+  const deal = (id = dealId) => ana.ask(api.deals.read, { workspaceId, dealId: id }, null);
+  const fields = (reader = ana) => reader.ask(api.salesFields.list, { workspaceId }, null);
   return {
     workspaceId,
     companyId,
@@ -245,7 +245,7 @@ describe("the values of fields", () => {
       [work.id]: app,
     };
     await expect(deal()).resolves.toMatchObject({ fields: all });
-    const { deals } = await ana.ask(endpoints.deals, { workspaceId }, null);
+    const { deals } = await ana.ask(api.deals.list, { workspaceId }, null);
     expect(deals[0]?.fields).toEqual(all);
     await set(hours.id, null);
     const { fields, activity } = await deal();
@@ -271,7 +271,7 @@ describe("the values of fields", () => {
     const met = await addField("Met at", "text", { kind: "contact" });
     const first = { property: "field", from: null } as const;
     const company = await ana.ask(
-      endpoints.changeCompany,
+      api.companies.change,
       { workspaceId, companyId },
       { ...first, fieldId: size.id, to: 0 },
     );
@@ -285,7 +285,7 @@ describe("the values of fields", () => {
       { kind: "field", to: 0 },
     ]);
     const contact = await ana.ask(
-      endpoints.changeContact,
+      api.contacts.change,
       { workspaceId, contactId },
       { ...first, fieldId: met.id, to: "A fair" },
     );
@@ -342,17 +342,17 @@ describe("the values of fields", () => {
     await set(work.id, app, third);
     await set(hours.id, 4, second);
     for (const id of [second, third]) {
-      await ana.ask(endpoints.trashDeal, { workspaceId, dealId: id }, null);
+      await ana.ask(api.deals.trash, { workspaceId, dealId: id }, null);
     }
     const uses = (fieldId: string, who = sam) =>
-      who.ask(endpoints.fieldUses, { workspaceId, fieldId }, null);
+      who.ask(api.salesFields.countUses, { workspaceId, fieldId }, null);
     const ofWork = await uses(work.id);
     expect(ofWork).toHaveLength(2);
     expect(ofWork).toContainEqual({ choiceId: website, count: 1, inTrash: 0 });
     expect(ofWork).toContainEqual({ choiceId: app, count: 0, inTrash: 2 });
     await expect(uses(hours.id)).resolves.toEqual([{ choiceId: null, count: 0, inTrash: 1 }]);
     await expect(
-      outcome(sam.call(endpoints.fieldUses, { workspaceId, fieldId: dealId }, null)),
+      outcome(sam.call(api.salesFields.countUses, { workspaceId, fieldId: dealId }, null)),
     ).resolves.toEqual(problem(404, "not_found"));
     await expect(fields()).resolves.toHaveLength(2);
   });

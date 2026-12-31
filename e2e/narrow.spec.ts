@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import {
   addCompany,
   addContact,
@@ -42,7 +42,7 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
     ["# " + LONG, "`" + LONG + "`", "| " + LONG + " | " + LONG + " |\n| - | - |"].join("\n\n"),
   );
   const agent = { workspaceId: workspaceIn(workspace), agentId: crypto.randomUUID() };
-  await callApi(page, endpoints.createAgent, agent, {
+  await callApi(page, api.agents.create, agent, {
     name: LONG.slice(40),
     face: "🧮",
     instructions: LONG,
@@ -53,7 +53,7 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
   const skills = workspace + "/connections/skills";
   const { id: skillId } = await callApi(
     page,
-    endpoints.createSkill,
+    api.skills.create,
     { workspaceId: workspaceIn(workspace), skillId: crypto.randomUUID() },
     {
       name: "w".repeat(64),
@@ -65,7 +65,7 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
   );
   await callApi(
     page,
-    endpoints.createIssue,
+    api.issues.create,
     { workspaceId: workspaceIn(workspace) },
     {
       id: crypto.randomUUID(),
@@ -88,13 +88,13 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
     targetOn: "2031-03-05",
   });
   const target = { workspaceId: workspaceIn(workspace), projectId: project.id };
-  await callApi(page, endpoints.changeProject, target, {
+  await callApi(page, api.projects.change, target, {
     property: "milestone",
     id: crypto.randomUUID(),
     from: null,
     to: { name: LONG, dueOn: "2031-03-05" },
   });
-  await callApi(page, endpoints.changeProject, target, {
+  await callApi(page, api.projects.change, target, {
     property: "link",
     to: { kind: "web", url: "https://example.com/" + LONG, title: LONG },
   });
@@ -125,13 +125,13 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
   const { id: goneId } = await addContact(page, workspace, { name: LONG });
   await callApi(
     page,
-    endpoints.trashContact,
+    api.contacts.trash,
     { workspaceId: workspaceIn(workspace), contactId: goneId },
     null,
   );
   const { id: requestId } = await callApi(
     page,
-    endpoints.requestDevice,
+    api.devices.request,
     {},
     {
       name: LONG.slice(0, 60),

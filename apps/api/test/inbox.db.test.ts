@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { afterAll, describe, expect, it, vi } from "vite-plus/test";
 import { createRuntime } from "../src/app/create-runtime.ts";
 import { readInbox } from "../src/modules/inbox/inbox.service.ts";
@@ -42,7 +42,7 @@ const newsFor = async (who: Person, at: { workspaceId: string }) =>
 async function see(who: Person, target: Target) {
   const { news } = await inboxOf(who, target);
   const through = news.find(({ thread }) => thread.id === target.conversationId)?.items[0]?.at;
-  await who.ask(endpoints.readThread, target, { through: through ?? "" });
+  await who.ask(api.threads.markRead, target, { through: through ?? "" });
 }
 const flag = (line: string) => ({ name: "flag_result", input: { line } });
 /** Whoever assigns themself joins the owners. */
@@ -106,7 +106,7 @@ describe("what waits", () => {
     for (const who of [owner, jay]) {
       await expect(waitingFor(who, target)).resolves.toEqual([]);
       const { workspaceId } = target;
-      const shown = await who.ask(endpoints.request, { workspaceId, requestId: card.id }, null);
+      const shown = await who.ask(api.requests.readCard, { workspaceId, requestId: card.id }, null);
       expect(shown.card).toMatchObject({ state: "answered", by: answers[0].by });
     }
   });
@@ -151,7 +151,7 @@ describe("what waits", () => {
     const hidden = await onlyCard(mine, jay);
     await expect(waitingFor(owner, first)).resolves.toEqual([named.id]);
     await expect(
-      outcome(owner.call(endpoints.request, { workspaceId, requestId: hidden.id }, null)),
+      outcome(owner.call(api.requests.readCard, { workspaceId, requestId: hidden.id }, null)),
     ).resolves.toEqual(problem(404, "not_found"));
   });
 
@@ -176,7 +176,7 @@ describe("what waits", () => {
       async () => expect((await read(jay, target)).tasks).toMatchObject([{ state: "complete" }]),
       { timeout: 15_000, interval: 100 },
     );
-    const shown = await jay.ask(endpoints.request, { workspaceId, requestId }, null);
+    const shown = await jay.ask(api.requests.readCard, { workspaceId, requestId }, null);
     expect(shown.thread.id).toBe(target.conversationId);
   });
 
@@ -184,7 +184,7 @@ describe("what waits", () => {
     const { ask, create, workspaceId } = await team();
     const roleId = randomUUID();
     await owner.ask(
-      endpoints.saveReadRole,
+      api.people.saveReadRole,
       { workspaceId, roleId },
       { name: "Legal", unrestricted: false, memberIds: [] },
     );
@@ -199,7 +199,7 @@ describe("what waits", () => {
     await untilWaiting(other, "request");
     await expect(waitingFor(jay, target)).resolves.toHaveLength(2);
     await owner.ask(
-      endpoints.setAgentRoles,
+      api.agents.setRoles,
       { workspaceId, agentId: boss },
       { reads: [roleId], edits: [], base: { reads: [], edits: [] } },
     );
@@ -211,7 +211,7 @@ describe("what waits", () => {
     const { ask, create, workspaceId } = await team();
     const roleId = randomUUID();
     await owner.ask(
-      endpoints.saveReadRole,
+      api.people.saveReadRole,
       { workspaceId, roleId },
       { name: "Legal", unrestricted: false, memberIds: [] },
     );
@@ -290,11 +290,11 @@ describe("news", () => {
     const through = first?.items[0]?.at ?? "";
     await say(jay, target, calls(flag("Second")));
     await untilRun(owner, target, "complete");
-    await owner.ask(endpoints.readThread, target, { through });
+    await owner.ask(api.threads.markRead, target, { through });
     await expect(newsFor(owner, target)).resolves.toEqual([[target.conversationId, "Second"]]);
     await see(owner, target);
     // A window that saw less comes too late.
-    await owner.ask(endpoints.readThread, target, { through });
+    await owner.ask(api.threads.markRead, target, { through });
     await expect(newsFor(owner, target)).resolves.toEqual([]);
   });
 
@@ -448,7 +448,7 @@ describe("news", () => {
     const target = await ask(calls(flag("Ready")), undefined, owner, false);
     await untilRun(owner, target, "complete");
     await expect(
-      outcome(jay.call(endpoints.readThread, target, { through: inTime(0) })),
+      outcome(jay.call(api.threads.markRead, target, { through: inTime(0) })),
     ).resolves.toEqual(problem(404, "not_found"));
     await expect(newsFor(owner, target)).resolves.toHaveLength(1);
   });

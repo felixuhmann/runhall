@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type {
   ChangeDealInput,
   ChangeSalesSettingsInput,
@@ -17,22 +17,22 @@ beforeAll(async () => {
   [ana, sam] = await Promise.all([person("Ana"), person("Sam")]);
 });
 
-const listDeals = (workspaceId: string) => ana.ask(endpoints.deals, { workspaceId }, null);
+const listDeals = (workspaceId: string) => ana.ask(api.deals.list, { workspaceId }, null);
 const stageNames = async (workspaceId: string) =>
   (await listDeals(workspaceId)).stages.map(({ name }) => name);
 const readDeal = (workspaceId: string, dealId: string, reader = ana) =>
-  reader.ask(endpoints.deal, { workspaceId, dealId }, null);
+  reader.ask(api.deals.read, { workspaceId, dealId }, null);
 const changeDeal = (editor: Person, workspaceId: string, dealId: string, input: ChangeDealInput) =>
-  editor.call(endpoints.changeDeal, { workspaceId, dealId }, input);
+  editor.call(api.deals.change, { workspaceId, dealId }, input);
 const changeSettings = (editor: Person, workspaceId: string, input: ChangeSalesSettingsInput) =>
-  outcome(editor.call(endpoints.changeSalesSettings, { workspaceId }, input));
+  outcome(editor.call(api.salesFields.changeSettings, { workspaceId }, input));
 const trashDeal = (workspaceId: string, dealId: string) =>
-  ana.ask(endpoints.trashDeal, { workspaceId, dealId }, null);
+  ana.ask(api.deals.trash, { workspaceId, dealId }, null);
 const trashCompany = (workspaceId: string, companyId: string) =>
-  ana.ask(endpoints.trashCompany, { workspaceId, companyId }, null);
+  ana.ask(api.companies.trash, { workspaceId, companyId }, null);
 const addCompany = (workspaceId: string, name = "Northstar") =>
   ana.ask(
-    endpoints.createCompany,
+    api.companies.create,
     { workspaceId },
     {
       id: randomUUID(),
@@ -46,7 +46,7 @@ const addCompany = (workspaceId: string, name = "Northstar") =>
   );
 const addContact = (workspaceId: string, name = "Ren Ito", companyId: string | null = null) =>
   ana.ask(
-    endpoints.createContact,
+    api.contacts.create,
     { workspaceId },
     {
       id: randomUUID(),
@@ -85,7 +85,7 @@ async function team() {
     ...input,
   });
   const addDeal = (input: Partial<CreateDealInput> = {}) =>
-    ana.ask(endpoints.createDeal, { workspaceId }, newDeal(input));
+    ana.ask(api.deals.create, { workspaceId }, newDeal(input));
   return { workspaceId, company: { id: company.id, name: company.name }, stage, newDeal, addDeal };
 }
 
@@ -105,7 +105,7 @@ describe("a new deal", () => {
       await addContact(workspaceId, "Kai Brandt"),
     ];
     const label = { id: randomUUID(), name: "App" };
-    await ana.ask(endpoints.createLabel, { workspaceId }, label);
+    await ana.ask(api.labels.create, { workspaceId }, label);
     const input = newDeal({
       description: "They need it in spring.",
       stageId: stage("Proposal").id,
@@ -118,7 +118,7 @@ describe("a new deal", () => {
       contactIds: [ren.id, kai.id],
       labelIds: [label.id],
     });
-    const send = () => ana.call(endpoints.createDeal, { workspaceId }, input);
+    const send = () => ana.call(api.deals.create, { workspaceId }, input);
     expect((await Promise.all([send(), send()])).map(({ status }) => status)).toEqual([200, 200]);
     const { stages, deals } = await listDeals(workspaceId);
     expect(stages.map(({ name }) => name)).toEqual([
@@ -162,7 +162,7 @@ describe("a new deal", () => {
       { kind: "created", by: "Ana" },
       { kind: "owner", by: "Ana", from: null, to: { userId: sam.id, name: "Sam" } },
     ]);
-    await expect(ana.ask(endpoints.companies, { workspaceId }, null)).resolves.toMatchObject([
+    await expect(ana.ask(api.companies.list, { workspaceId }, null)).resolves.toMatchObject([
       { dealCount: 1 },
     ]);
   });
@@ -182,7 +182,7 @@ describe("a new deal", () => {
       { labelIds: [randomUUID()] },
     ]) {
       await expect(
-        outcome(ana.call(endpoints.createDeal, { workspaceId }, newDeal(input))),
+        outcome(ana.call(api.deals.create, { workspaceId }, newDeal(input))),
       ).resolves.toEqual(invalid);
     }
     expect((await listDeals(workspaceId)).deals).toEqual([]);
@@ -196,7 +196,7 @@ describe("changes of a deal", () => {
     const harbor = await addCompany(workspaceId, "Harbor");
     const [ren, kai] = [await addContact(workspaceId), await addContact(workspaceId, "Kai")];
     const label = { id: randomUUID(), name: "App" };
-    await ana.ask(endpoints.createLabel, { workspaceId }, label);
+    await ana.ask(api.labels.create, { workspaceId }, label);
     const [lead, proposal] = [stage("Lead"), stage("Proposal")];
     const changes: Array<ChangeDealInput> = [
       { property: "name", from: "Customer portal", to: "Portal" },
@@ -267,7 +267,7 @@ describe("changes of a deal", () => {
       mainContact: null,
       sentBy: { id: ren.id, name: "Ren Ito" },
     });
-    await ana.ask(endpoints.deleteContact, { workspaceId, contactId: ren.id }, null);
+    await ana.ask(api.contacts.delete, { workspaceId, contactId: ren.id }, null);
     await expect(readDeal(workspaceId, id)).resolves.toMatchObject({ sentBy: null });
   });
 
@@ -290,7 +290,7 @@ describe("changes of a deal", () => {
     await expect(titles(ana)).resolves.toEqual(["Offer", "Prices"]);
     await expect(titles(sam)).resolves.toEqual(["Offer"]);
     await expect(
-      sam.ask(endpoints.page, { workspaceId, pageId: open.id }, null),
+      sam.ask(api.pages.read, { workspaceId, pageId: open.id }, null),
     ).resolves.toMatchObject({ deals: [{ id, name: "Customer portal" }] });
   });
 });
@@ -302,7 +302,7 @@ describe("Trash", () => {
     await trashDeal(workspaceId, website.id);
     await trashCompany(workspaceId, company.id);
     expect((await listDeals(workspaceId)).deals).toEqual([]);
-    const inTrash = await ana.ask(endpoints.trashedCustomers, { workspaceId }, null);
+    const inTrash = await ana.ask(api.customers.listTrash, { workspaceId }, null);
     expect(inTrash).toEqual(
       expect.arrayContaining([
         { kind: "company", ...company, withCompany: null, daysLeft: 30 },
@@ -319,12 +319,12 @@ describe("Trash", () => {
     // A deal is always one with a company, so its company comes back first.
     for (const { id } of [portal, website]) {
       await expect(
-        outcome(ana.call(endpoints.restoreDeal, { workspaceId, dealId: id }, null)),
+        outcome(ana.call(api.deals.restore, { workspaceId, dealId: id }, null)),
       ).resolves.toEqual(problem(409, "company_in_trash"));
     }
-    await sam.ask(endpoints.restoreCompany, { workspaceId, companyId: company.id }, null);
+    await sam.ask(api.companies.restore, { workspaceId, companyId: company.id }, null);
     expect((await listDeals(workspaceId)).deals.map(({ id }) => id)).toEqual([portal.id]);
-    await sam.ask(endpoints.restoreDeal, { workspaceId, dealId: website.id }, null);
+    await sam.ask(api.deals.restore, { workspaceId, dealId: website.id }, null);
     const { activity } = await readDeal(workspaceId, website.id);
     expect(said(activity)).toEqual([
       { kind: "created", by: "Ana" },
@@ -336,9 +336,9 @@ describe("Trash", () => {
   it("refuses to use the ID of a deal again that is there", async () => {
     const { workspaceId, newDeal } = await team();
     const input = newDeal();
-    await ana.ask(endpoints.createDeal, { workspaceId }, input);
+    await ana.ask(api.deals.create, { workspaceId }, input);
     await trashDeal(workspaceId, input.id);
-    await expect(outcome(ana.call(endpoints.createDeal, { workspaceId }, input))).resolves.toEqual(
+    await expect(outcome(ana.call(api.deals.create, { workspaceId }, input))).resolves.toEqual(
       problem(409, "already_created"),
     );
   });
@@ -408,7 +408,7 @@ describe("the settings of Sales", () => {
       ]);
     }
     await expect(
-      ana.ask(endpoints.restoreDeal, { workspaceId, dealId: trashed.id }, null),
+      ana.ask(api.deals.restore, { workspaceId, dealId: trashed.id }, null),
     ).resolves.toMatchObject({ stage: { name: "Proposal" } });
 
     await expect(remove(stage("Lead").id, null)).resolves.toEqual(done);
@@ -428,7 +428,7 @@ describe("the settings of Sales", () => {
     await expect(changeSettings(ana, workspaceId, { ...change, to: "GBP" })).resolves.toEqual(
       refused,
     );
-    await expect(ana.ask(endpoints.workspace, { workspaceId }, null)).resolves.toMatchObject({
+    await expect(ana.ask(api.workspaces.read, { workspaceId }, null)).resolves.toMatchObject({
       currency: "USD",
     });
     expect((await listDeals(workspaceId)).deals).toMatchObject([{ once: 100_000 }]);
@@ -438,7 +438,7 @@ describe("the settings of Sales", () => {
     const { workspaceId, stage } = await team();
     const change = { change: "deleteStage", id: stage("Lead").id, to: null } as const;
     await expect(changeSettings(sam, workspaceId, change)).resolves.toEqual(forbidden);
-    await ana.ask(endpoints.changeRole, { workspaceId, userId: sam.id }, { role: "admin" });
+    await ana.ask(api.people.changeRole, { workspaceId, userId: sam.id }, { role: "admin" });
     await expect(changeSettings(sam, workspaceId, change)).resolves.toEqual(done);
   });
 });
@@ -450,8 +450,8 @@ describe("the team", () => {
     const [first, trashed] = [await addDeal(mine), await addDeal(mine)];
     const kept = await addDeal({ ownerId: ana.id });
     await trashDeal(workspaceId, trashed.id);
-    await ana.ask(endpoints.removeMember, { workspaceId, userId: sam.id }, null);
-    await ana.ask(endpoints.restoreDeal, { workspaceId, dealId: trashed.id }, null);
+    await ana.ask(api.people.remove, { workspaceId, userId: sam.id }, null);
+    await ana.ask(api.deals.restore, { workspaceId, dealId: trashed.id }, null);
     for (const { id } of [first, trashed]) {
       const { owner, activity } = await readDeal(workspaceId, id);
       expect(owner).toBeNull();
@@ -467,9 +467,9 @@ describe("the team", () => {
   it("takes a deleted label off deals, which say so", async () => {
     const { workspaceId, addDeal } = await team();
     const label = { id: randomUUID(), name: "App" };
-    await ana.ask(endpoints.createLabel, { workspaceId }, label);
+    await ana.ask(api.labels.create, { workspaceId }, label);
     const { id } = await addDeal({ labelIds: [label.id, label.id] });
-    await sam.ask(endpoints.deleteLabel, { workspaceId, labelId: label.id }, null);
+    await sam.ask(api.labels.delete, { workspaceId, labelId: label.id }, null);
     const { labels, activity } = await readDeal(workspaceId, id);
     expect(labels).toEqual([]);
     expect(said(activity).at(-1)).toEqual({ kind: "label", by: "Sam", label, added: false });
@@ -482,18 +482,18 @@ describe("the team", () => {
     const elsewhere = { workspaceId: other, dealId: id };
     const stranger = await person("Stranger");
     for (const answer of [
-      sam.call(endpoints.deal, elsewhere, null),
-      sam.call(endpoints.changeDeal, elsewhere, {
+      sam.call(api.deals.read, elsewhere, null),
+      sam.call(api.deals.change, elsewhere, {
         property: "name",
         from: "Customer portal",
         to: "Taken",
       }),
-      sam.call(endpoints.trashDeal, elsewhere, null),
-      sam.call(endpoints.restoreDeal, elsewhere, null),
-      stranger.call(endpoints.deals, { workspaceId }, null),
+      sam.call(api.deals.trash, elsewhere, null),
+      sam.call(api.deals.restore, elsewhere, null),
+      stranger.call(api.deals.list, { workspaceId }, null),
     ]) {
       await expect(outcome(answer)).resolves.toEqual(missing);
     }
-    expect((await sam.ask(endpoints.deals, { workspaceId: other }, null)).stages).toHaveLength(4);
+    expect((await sam.ask(api.deals.list, { workspaceId: other }, null)).stages).toHaveLength(4);
   });
 });

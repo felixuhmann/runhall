@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { connect } from "@company/db";
 import type { Transaction } from "@company/db";
-import { endpoints, FILE_NAME_HEADER, isUnderWay, noFilter } from "@company/shared";
+import { api, FILE_NAME_HEADER, isUnderWay, noFilter } from "@company/shared";
 import type {
   Blocked,
   Conversation,
@@ -25,6 +25,8 @@ import { computerOptions } from "../src/modules/computers/host.service.ts";
 import type { Docker } from "../src/platform/docker.ts";
 import { readEnv } from "../src/platform/env.ts";
 import { hashToken } from "../src/platform/token.ts";
+import { answerIn } from "./contracts.ts";
+import type { AnswerOf, AnyEndpoint, BodyOf } from "./contracts.ts";
 import { checkAnswer } from "./extra-fields.ts";
 import { startGitHub } from "./github-server.ts";
 import { startModelServer } from "./model-server.ts";
@@ -89,12 +91,6 @@ afterAll(() => db.$disconnect());
 
 const app = startApp();
 
-interface Endpoint<Input extends z.ZodType, Output extends z.ZodType> {
-  method: string;
-  path: string;
-  input: Input;
-  output: Output;
-}
 type Params = Record<string, string>;
 
 function fill(path: string, params: Params) {
@@ -157,18 +153,15 @@ export function browser(target = app, address = newAddress()) {
     return checkAnswer(method, path, response);
   }
 
-  const call = <Input extends z.ZodType, Output extends z.ZodType>(
-    endpoint: Endpoint<Input, Output>,
-    params: Params,
-    input: z.input<Input>,
-  ) => send(endpoint.method, fill(endpoint.path, params), input);
+  const call = <E extends AnyEndpoint>(endpoint: E, params: Params, input: BodyOf<E>) =>
+    send(endpoint.method, fill(endpoint.path, params), input);
 
   const upload = (
     params: { workspaceId: string; fileId: string },
     name: string,
     content: string | Uint8Array<ArrayBuffer>,
   ) =>
-    deliver(endpoints.uploadFile.method, fill(endpoints.uploadFile.path, params), content, {
+    deliver(api.files.upload.method, fill(api.files.upload.path, params), content, {
       [FILE_NAME_HEADER]: encodeURIComponent(name),
     });
 
@@ -185,19 +178,19 @@ export function browser(target = app, address = newAddress()) {
     ) => {
       const response = await upload({ workspaceId, fileId: randomUUID() }, name, content);
       expect(response.status).toBe(200);
-      return endpoints.uploadFile.output.parse(await response.json());
+      return api.files.upload.response.parse(await response.json());
     },
     /** Expects success and returns the parsed answer. */
-    ask: async <Input extends z.ZodType, Output extends z.ZodType>(
-      endpoint: Endpoint<Input, Output>,
+    ask: async <E extends AnyEndpoint>(
+      endpoint: E,
       params: Params,
-      input: z.input<Input>,
-    ): Promise<z.output<Output>> => {
+      input: BodyOf<E>,
+    ): Promise<AnswerOf<E>> => {
       const response = await call(endpoint, params, input);
       if (response.status !== 200) {
         throw new Error(endpoint.path + " " + response.status + " " + (await response.text()));
       }
-      return endpoint.output.parse(await response.json());
+      return answerIn(endpoint, await response.json());
     },
   };
 }
@@ -238,14 +231,14 @@ export async function person(name = "Person", target = app) {
   if (statuses.some((status) => status !== 200)) {
     throw new Error("Signing up, confirming and signing in answered " + statuses.join(", "));
   }
-  const { user } = await visitor.ask(endpoints.me, {}, null);
+  const { user } = await visitor.ask(api.accounts.me, {}, null);
   return { ...visitor, ...user };
 }
 export type Person = Awaited<ReturnType<typeof person>>;
 
 export async function found(owner: Person, name = "Forma") {
   const { id } = await owner.ask(
-    endpoints.createWorkspace,
+    api.workspaces.create,
     { workspaceId: randomUUID() },
     { name, timeZone: "UTC" },
   );
@@ -280,7 +273,7 @@ export const invite = (
   workspaceId: string,
   email: string,
   role: MemberRole = "member",
-) => inviter.ask(endpoints.invite, { workspaceId }, { email, role });
+) => inviter.ask(api.people.invite, { workspaceId }, { email, role });
 
 export async function inviteToken(
   inviter: Person,
@@ -300,7 +293,7 @@ export async function join(
   role: MemberRole = "member",
 ) {
   const token = await inviteToken(inviter, workspaceId, newcomer.email, role);
-  await newcomer.ask(endpoints.acceptInvitation, {}, { workspaceId, token });
+  await newcomer.ask(api.accounts.acceptInvitation, {}, { workspaceId, token });
 }
 
 /** Waits until a worker has given every passage its meaning. */
@@ -327,7 +320,7 @@ export const addPage = (
   } = {},
 ) =>
   author.ask(
-    endpoints.createPage,
+    api.pages.create,
     { workspaceId },
     { title: "Pay", body: "Salaries", parentId: null, access: { kind: "everyone" }, ...input },
   );
@@ -338,7 +331,7 @@ export const addIssue = (
   input: Partial<CreateIssueInput> = {},
 ) =>
   author.ask(
-    endpoints.createIssue,
+    api.issues.create,
     { workspaceId },
     {
       id: randomUUID(),
@@ -366,7 +359,7 @@ export async function addComment(
 ) {
   const id = randomUUID();
   const place = { ...target, number: String(target.number) };
-  await author.ask(endpoints.createComment, place, { id, parentId, body });
+  await author.ask(api.issues.comment, place, { id, parentId, body });
   return id;
 }
 
@@ -378,12 +371,12 @@ export async function connectModels(
     models = ["works"],
     ...input
   }: { connectionId?: string; models?: Array<string> } & Partial<
-    z.input<typeof endpoints.saveConnection.input>
+    z.input<typeof api.models.saveConnection.json>
   > = {},
 ) {
   const target = { workspaceId, connectionId };
   const results = [
-    await owner.ask(endpoints.saveConnection, target, {
+    await owner.ask(api.models.saveConnection, target, {
       name: "Scripted",
       address: modelServer.address,
       key: null,
@@ -391,7 +384,7 @@ export async function connectModels(
     }),
   ];
   for (const name of models) {
-    results.push(await owner.ask(endpoints.addModel, target, { name }));
+    results.push(await owner.ask(api.models.add, target, { name }));
   }
   for (const result of results) {
     if (!result.saved) {
@@ -419,7 +412,7 @@ export async function pickModel(
     }),
   );
   const picked = { connectionId, model };
-  await owner.ask(endpoints.setDefaultModel, { workspaceId }, picked);
+  await owner.ask(api.models.setDefault, { workspaceId }, picked);
   return picked;
 }
 
@@ -439,7 +432,7 @@ export async function replaceModel(
   const picked = await pickModel(owner, workspaceId, model, options);
   if (old && "connectionId" in old) {
     const { connectionId, model: name } = old;
-    await owner.ask(endpoints.removeModel, { workspaceId, connectionId }, { name });
+    await owner.ask(api.models.remove, { workspaceId, connectionId }, { name });
   }
   return picked;
 }
@@ -463,7 +456,7 @@ export function helperOf(maker: Person, workspaceId: string) {
     helpers.get(key) ??
     maker
       .ask(
-        endpoints.createAgent,
+        api.agents.create,
         { workspaceId, agentId },
         {
           name: "Helper",
@@ -482,7 +475,7 @@ export function helperOf(maker: Person, workspaceId: string) {
 /** A question to the helper of this person, on the default model that the workspace has now. */
 export async function askingHelper(asker: Person, workspaceId: string, question: string) {
   const agentId = await helperOf(asker, workspaceId);
-  const { default: model } = await asker.ask(endpoints.modelChoices, { workspaceId }, null);
+  const { default: model } = await asker.ask(api.models.listChoices, { workspaceId }, null);
   return { agentId, shared: false, question, files: [], skills: [], ...(model && { model }) };
 }
 
@@ -499,7 +492,7 @@ export async function askNew(
   const input = agentId
     ? { agentId, shared: false, question }
     : await askingHelper(asker, workspaceId, question);
-  await asker.ask(endpoints.ask, target, { ...input, files, skills });
+  await asker.ask(api.conversations.ask, target, { ...input, files, skills });
   return target;
 }
 
@@ -507,11 +500,11 @@ export async function askNew(
 export async function setBudget(
   owner: Person,
   workspaceId: string,
-  budget: z.input<typeof endpoints.setBudget.input>["budget"],
+  budget: z.input<typeof api.models.setBudget.json>["budget"],
 ) {
-  const { connections } = await owner.ask(endpoints.modelSettings, { workspaceId }, null);
+  const { connections } = await owner.ask(api.models.readSettings, { workspaceId }, null);
   for (const { id: connectionId } of connections) {
-    await owner.ask(endpoints.setBudget, { workspaceId, connectionId }, { budget });
+    await owner.ask(api.models.setBudget, { workspaceId, connectionId }, { budget });
   }
 }
 
@@ -520,8 +513,8 @@ export const setPersonBudget = (
   setter: Person,
   workspaceId: string,
   { id: userId }: Person,
-  budget: z.input<typeof endpoints.setPersonBudget.input>["budget"],
-) => setter.ask(endpoints.setPersonBudget, { workspaceId, userId }, { budget });
+  budget: z.input<typeof api.spending.setPersonBudget.json>["budget"],
+) => setter.ask(api.spending.setPersonBudget, { workspaceId, userId }, { budget });
 
 /** Why work pauses when a person has used their budget. */
 export const usedUpBy = ({ name }: Person) => ({
@@ -539,11 +532,18 @@ export const say = (
   text: string | null,
   id: string = randomUUID(),
   model?: ThreadModel,
-) => asker.ask(endpoints.say, target, { files: [], skills: [], id, text, ...(model && { model }) });
+) =>
+  asker.ask(api.conversations.say, target, {
+    files: [],
+    skills: [],
+    id,
+    text,
+    ...(model && { model }),
+  });
 
 /** Stops the latest run. */
 export const stop = async (asker: Person, target: Target) =>
-  asker.ask(endpoints.stopRun, target, { runId: (await read(asker, target)).run.id });
+  asker.ask(api.runs.stop, target, { runId: (await read(asker, target)).run.id });
 
 export type Target = { workspaceId: string; conversationId: string };
 
@@ -551,7 +551,7 @@ export const requestsAbout = (question: string) =>
   modelServer.requests.filter(({ body }) => (JSON.stringify(body) ?? "").includes(question));
 
 export const read = (asker: Person, target: Target) =>
-  asker.ask(endpoints.conversation, target, null);
+  asker.ask(api.conversations.read, target, null);
 
 /** The jobs of one conversation in the queue. */
 export const jobsOf = ({ conversationId }: Target) =>
@@ -602,7 +602,7 @@ export async function accessOf(
   workspaceId: string,
   pageId: string,
 ): Promise<PageAccessInput> {
-  const { access } = await owner.ask(endpoints.page, { workspaceId, pageId }, null);
+  const { access } = await owner.ask(api.pages.read, { workspaceId, pageId }, null);
   return access.kind === "selected"
     ? {
         kind: "selected",
@@ -869,7 +869,7 @@ export const releaseDeliveries = () =>
 /** A computer that waits for someone to allow it. */
 export async function askingComputer() {
   const { id: requestId, code } = await browser().ask(
-    endpoints.requestDevice,
+    api.devices.request,
     {},
     {
       name: "MacBook",

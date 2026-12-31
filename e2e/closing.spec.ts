@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import type { Winning } from "../packages/shared/src/index.ts";
 import {
   addCompany,
@@ -30,7 +30,7 @@ const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOStri
 const win = (page: Page, workspace: string, dealId: string, input: Partial<Winning> = {}) =>
   callApi(
     page,
-    endpoints.closeDeal,
+    api.deals.close,
     { workspaceId: workspaceIn(workspace), dealId },
     {
       to: "won",
@@ -94,7 +94,7 @@ test("two people win a deal at once, and there is one project with all that goes
   await expect(main(mira)).not.toContainText("Ask Ren about the board");
   const projects = await callApi(
     mira,
-    endpoints.projects,
+    api.projects.list,
     { workspaceId: workspaceIn(workspace) },
     null,
   );
@@ -128,7 +128,7 @@ test("whoever wins a deal hears of a change meanwhile, and keeps what they typed
     { property: "endsOn", from: null, to: "2040-01-31" },
     { property: "project", from: null, to: projectId },
   ] as const) {
-    await callApi(ana, endpoints.changeDeal, target, input);
+    await callApi(ana, api.deals.change, target, input);
   }
   // The deal behind the dialog has the new amount before she sends hers.
   await expect(mira.locator("main")).toContainText("€15,000");
@@ -144,7 +144,7 @@ test("whoever wins a deal hears of a change meanwhile, and keeps what they typed
   await expect(button(mira, "Project: Portal").last()).toBeVisible();
   await button(mira, "Mark as won").click();
   await expect(form).toHaveCount(0);
-  await expect(callApi(ana, endpoints.deal, target, null)).resolves.toMatchObject({
+  await expect(callApi(ana, api.deals.read, target, null)).resolves.toMatchObject({
     state: "won",
     once: 900_000,
     monthly: 70_000,
@@ -184,7 +184,7 @@ test("a lost deal has a reason, and comes back with one click", async ({
   await addIssue(mira, workspace, { title: "Call them", dealId: portal.id });
   await callApi(
     ana,
-    endpoints.followSales,
+    api.salesActivity.follow,
     { workspaceId: workspaceIn(workspace) },
     { about: { kind: "deal", id: portal.id }, following: true },
   );
@@ -238,7 +238,7 @@ for (const width of [1280, 390]) {
     await expect(renewal.filter({ visible: true })).toBeVisible();
     const { deals } = await callApi(
       mira,
-      endpoints.deals,
+      api.deals.list,
       { workspaceId: workspaceIn(workspace) },
       null,
     );

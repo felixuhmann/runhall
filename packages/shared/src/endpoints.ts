@@ -1,70 +1,80 @@
-import { z } from "zod";
-import { accountsEndpoints } from "./accounts/endpoints.ts";
-import { agentsEndpoints } from "./agents/endpoints.ts";
-import { computersEndpoints } from "./computers/endpoints.ts";
-import { connectionsEndpoints } from "./connections/endpoints.ts";
-import { customersEndpoints } from "./customers/endpoints.ts";
-import { dealsEndpoints } from "./deals/endpoints.ts";
-import { devicesEndpoints } from "./devices/endpoints.ts";
-import { nothing } from "./endpoint.ts";
+import { accounts } from "./accounts/endpoints.ts";
+import { agents } from "./agents/endpoints.ts";
+import { computers, desktops } from "./computers/endpoints.ts";
+import { toolServers } from "./connections/endpoints.ts";
+import { companies, contacts, customers } from "./customers/endpoints.ts";
+import { deals } from "./deals/endpoints.ts";
+import { devices } from "./devices/endpoints.ts";
 import type { Endpoints } from "./endpoint.ts";
-import { filesEndpoints } from "./files/endpoints.ts";
+import { files } from "./files/endpoints.ts";
+import { health } from "./health.ts";
 import { inboxEndpoints } from "./inbox/endpoints.ts";
-import { issuesEndpoints } from "./issues/endpoints.ts";
-import { learningEndpoints } from "./learning/endpoints.ts";
-import { modelsEndpoints } from "./models/endpoints.ts";
-import { pagesEndpoints } from "./pages/endpoints.ts";
-import { instant } from "./primitives.ts";
-import { projectsEndpoints } from "./projects/endpoints.ts";
+import { issues, labels } from "./issues/endpoints.ts";
+import { learning, recordings } from "./learning/endpoints.ts";
+import { models, spending } from "./models/endpoints.ts";
+import { pages } from "./pages/endpoints.ts";
+import { projects, objectives } from "./projects/endpoints.ts";
 import { routinesEndpoints } from "./routines/endpoints.ts";
-import { runsEndpoints } from "./runs/endpoints.ts";
-import { salesActivityEndpoints } from "./sales-activity/endpoints.ts";
-import { salesFieldsEndpoints } from "./sales-fields/endpoints.ts";
-import { salesImportEndpoints } from "./sales-import/endpoints.ts";
-import { searchEndpoints } from "./search/endpoints.ts";
-import { skillsEndpoints } from "./skills/endpoints.ts";
-import { threadsEndpoints } from "./threads/endpoints.ts";
-import { toolsEndpoints } from "./tools/endpoints.ts";
-import { viewsEndpoints } from "./views/endpoints.ts";
-import { workspacesEndpoints } from "./workspaces/endpoints.ts";
+import { requests, runs, tasks, commands } from "./runs/endpoints.ts";
+import { salesActivity } from "./sales-activity/endpoints.ts";
+import { salesFields } from "./sales-fields/endpoints.ts";
+import { salesImports } from "./sales-import/endpoints.ts";
+import { search } from "./search/endpoints.ts";
+import { plugins, skills } from "./skills/endpoints.ts";
+import { threads, conversations } from "./threads/endpoints.ts";
+import { agentTools } from "./tools/endpoints.ts";
+import { views } from "./views/endpoints.ts";
+import { workspaces, people } from "./workspaces/endpoints.ts";
 
-export type { PathParam } from "./endpoint.ts";
+export { countingNumber } from "./endpoint.ts";
+export type { Contract, PathParam } from "./endpoint.ts";
+
+/** What the server registers and the browser calls, by what it is about. */
+export const api = {
+  accounts,
+  agentTools,
+  agents,
+  commands,
+  companies,
+  computers,
+  contacts,
+  conversations,
+  customers,
+  deals,
+  desktops,
+  devices,
+  files,
+  health,
+  issues,
+  labels,
+  learning,
+  models,
+  objectives,
+  pages,
+  people,
+  plugins,
+  projects,
+  recordings,
+  requests,
+  runs,
+  salesActivity,
+  salesFields,
+  salesImports,
+  search,
+  skills,
+  spending,
+  tasks,
+  threads,
+  toolServers,
+  views,
+  workspaces,
+} as const;
 
 /**
  * The browser API. The server registers these and the client calls them, so neither spells a path or
  * a payload twice. Every workspace request names its workspace in the path.
  */
 export const endpoints = {
-  ...accountsEndpoints,
-  ...agentsEndpoints,
-  ...computersEndpoints,
-  ...connectionsEndpoints,
-  ...customersEndpoints,
-  ...dealsEndpoints,
-  ...devicesEndpoints,
-  ...filesEndpoints,
   ...inboxEndpoints,
-  ...issuesEndpoints,
-  ...learningEndpoints,
-  ...modelsEndpoints,
-  ...pagesEndpoints,
-  ...projectsEndpoints,
   ...routinesEndpoints,
-  ...runsEndpoints,
-  ...salesActivityEndpoints,
-  ...salesFieldsEndpoints,
-  ...salesImportEndpoints,
-  ...searchEndpoints,
-  ...skillsEndpoints,
-  ...threadsEndpoints,
-  ...toolsEndpoints,
-  ...viewsEndpoints,
-  ...workspacesEndpoints,
-  /** For whoever watches the installation. A worker looks at the clock every ten seconds. */
-  health: {
-    method: "GET",
-    path: "/api/health",
-    input: nothing,
-    output: z.object({ clockAt: instant.nullable() }),
-  },
 } as const satisfies Endpoints;

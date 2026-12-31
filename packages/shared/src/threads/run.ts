@@ -29,7 +29,7 @@ export const pauseReason = z.union([
 /**
  * A thread keeps its model. Only when it pauses because of that model or its provider, whoever goes
  * on may pick another one. The budget of a person covers every model, so another one does not help.
- * From a device it then goes only to another one of the same person. `continueOnCompany` does the rest.
+ * From a device it then goes only to another one of the same person. `threads.continueOnCompany` does the rest.
  */
 export const mayChangeModel = (reason: z.infer<typeof pauseReason> | null) =>
   reason !== null &&

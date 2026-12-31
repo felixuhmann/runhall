@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { IssueMatch } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { addComment, addIssue, addPage, found, join, person, untilRead, work } from "./harness.ts";
@@ -20,7 +20,7 @@ const LATE = {
 const PARAPHRASE = "Why do customers wait so long when they buy something?";
 
 const search = (workspaceId: string, query: string) =>
-  ana.ask(endpoints.search, { workspaceId }, { query });
+  ana.ask(api.search.find, { workspaceId }, { query });
 const issuesFor = async (workspaceId: string, query: string) =>
   (await search(workspaceId, query)).issues.map(({ title }) => title);
 const words = ({ snippet }: Pick<IssueMatch, "snippet">) =>
@@ -38,7 +38,7 @@ describe.concurrent("search", () => {
     for (const query of [PARAPHRASE, "chekout", "check"]) {
       await expect(issuesFor(workspaceId, query)).resolves.toEqual([LATE.title]);
     }
-    await ana.ask(endpoints.saveIssueText, at(workspaceId, number), {
+    await ana.ask(api.issues.saveText, at(workspaceId, number), {
       title: "Bakery",
       body: "It bakes rye bread.",
       baseRevision: 1,
@@ -78,7 +78,7 @@ describe.concurrent("search", () => {
       const projectId = randomUUID();
       const days = { startOn: null, targetOn: null, companyId: null };
       await ana.ask(
-        endpoints.createProject,
+        api.projects.create,
         { workspaceId },
         { id: projectId, name, summary, leadId: null, status: "backlog", ...days },
       );
@@ -97,7 +97,7 @@ describe.concurrent("search", () => {
     for (const query of ["biling", "customers", "purchases and money"]) {
       expect((await projectsFor(query))[0]).toBe("Billing v2");
     }
-    await ana.ask(endpoints.changeProject, billing, {
+    await ana.ask(api.projects.change, billing, {
       property: "name",
       from: "Billing v2",
       to: "Invoices",
@@ -106,22 +106,22 @@ describe.concurrent("search", () => {
     await expect(projectsFor('"billing"')).resolves.toEqual([]);
     await expect(projectsFor('"invoices"')).resolves.toEqual(["Invoices"]);
     await expect(
-      ana.ask(endpoints.search, { workspaceId: await found(ana) }, { query: "invoices" }),
+      ana.ask(api.search.find, { workspaceId: await found(ana) }, { query: "invoices" }),
     ).resolves.toMatchObject({ projects: [] });
-    await ana.ask(endpoints.trashProject, billing, null);
+    await ana.ask(api.projects.trash, billing, null);
     await expect(projectsFor('"invoices"')).resolves.toEqual([]);
-    await ana.ask(endpoints.restoreProject, billing, null);
+    await ana.ask(api.projects.restore, billing, null);
     await expect(projectsFor('"invoices"')).resolves.toEqual(["Invoices"]);
   });
 
   it("follows a new prefix, and leaves the old one to the words", async () => {
     const workspaceId = await found(ana);
     await addIssue(ana, workspaceId, LATE);
-    const list = (since: string | null) => ana.ask(endpoints.issues, { workspaceId }, { since });
+    const list = (since: string | null) => ana.ask(api.issues.list, { workspaceId }, { since });
     const { cursor, issuePrefix: before } = await list(null);
     expect(before).toBe("FOR");
-    const { name, timeZone } = await ana.ask(endpoints.workspace, { workspaceId }, null);
-    await ana.ask(endpoints.editWorkspace, { workspaceId }, { name, timeZone, issuePrefix: "FRM" });
+    const { name, timeZone } = await ana.ask(api.workspaces.read, { workspaceId }, null);
+    await ana.ask(api.workspaces.edit, { workspaceId }, { name, timeZone, issuePrefix: "FRM" });
     await expect(list(cursor)).resolves.toMatchObject({ issuePrefix: "FRM" });
     const { issues, issuePrefix } = await search(workspaceId, "FRM-1");
     expect(issues).toMatchObject([{ number: 1, isExact: true }]);
@@ -163,23 +163,23 @@ describe.concurrent("search", () => {
 
     // Saving the issue leaves what the comments say, and each comment has its own passages.
     const saved = { title: "Silent", body: LATE.body, baseRevision: 1 };
-    const { revision } = await ana.ask(endpoints.saveIssueText, at(workspaceId, number), saved);
+    const { revision } = await ana.ask(api.issues.saveText, at(workspaceId, number), saved);
     await expect(issuesFor(workspaceId, "call")).resolves.toEqual(["Silent"]);
     const emptied = { title: "Silent", body: "", baseRevision: revision };
-    await ana.ask(endpoints.saveIssueText, at(workspaceId, number), emptied);
+    await ana.ask(api.issues.saveText, at(workspaceId, number), emptied);
     const comment = (commentId: string) => ({ ...at(workspaceId, number), commentId });
-    await ana.ask(endpoints.deleteComment, comment(other), null);
+    await ana.ask(api.issues.deleteComment, comment(other), null);
     await expect(issuesFor(workspaceId, "seconds")).resolves.toEqual(["Silent"]);
-    await ana.ask(endpoints.editComment, comment(reason), { body: "It bakes rye bread." });
+    await ana.ask(api.issues.editComment, comment(reason), { body: "It bakes rye bread." });
     // What is left can still be the closest in meaning, but the words of before are gone.
     await untilRead();
     for (const query of ["seconds", PARAPHRASE]) {
       expect((await search(workspaceId, query)).issues.map(words)).not.toContain(LATE.body);
     }
     await expect(issuesFor(workspaceId, "rye")).resolves.toEqual(["Silent"]);
-    await ana.ask(endpoints.trashIssue, at(workspaceId, number), null);
+    await ana.ask(api.issues.trash, at(workspaceId, number), null);
     await expect(issuesFor(workspaceId, "rye")).resolves.toEqual([]);
-    await ana.ask(endpoints.restoreIssue, at(workspaceId, number), null);
+    await ana.ask(api.issues.restore, at(workspaceId, number), null);
     await expect(issuesFor(workspaceId, "rye")).resolves.toEqual(["Silent"]);
   });
 
@@ -198,11 +198,11 @@ describe.concurrent("search", () => {
     const { number } = await addIssue(ana, workspaceId, LATE);
     await untilRead();
     const queries = ["provider", "FOR-1", PARAPHRASE];
-    await ana.ask(endpoints.trashIssue, at(workspaceId, number), null);
+    await ana.ask(api.issues.trash, at(workspaceId, number), null);
     for (const query of queries) {
       await expect(issuesFor(workspaceId, query)).resolves.toEqual([]);
     }
-    await ana.ask(endpoints.restoreIssue, at(workspaceId, number), null);
+    await ana.ask(api.issues.restore, at(workspaceId, number), null);
     for (const query of queries) {
       await expect(issuesFor(workspaceId, query)).resolves.toEqual([LATE.title]);
     }

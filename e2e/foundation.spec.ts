@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import { linkFor } from "./mail.ts";
 import {
   actOn,
@@ -77,7 +77,7 @@ test("settings show what another tab saved while the answer to an earlier save w
   await page.getByRole("button", { name: "Save changes" }).click();
   await arrived;
   const other = { name: "Renamed elsewhere", timeZone: "UTC", issuePrefix: "NEW" };
-  await callApi(page, endpoints.editWorkspace, { workspaceId }, other);
+  await callApi(page, api.workspaces.edit, { workspaceId }, other);
   release();
   await expect(page.getByText("Changes saved.")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue("Renamed elsewhere");

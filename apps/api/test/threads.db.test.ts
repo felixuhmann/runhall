@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { ThreadPlace } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import type { z } from "zod";
@@ -65,7 +65,7 @@ async function team(model = "steps-0") {
 }
 type Team = Awaited<ReturnType<typeof team>>;
 
-type AgentInput = z.input<typeof endpoints.createAgent.input>;
+type AgentInput = z.input<typeof api.agents.create.json>;
 
 async function addAgent(
   workspaceId: string,
@@ -75,7 +75,7 @@ async function addAgent(
   const agentId = randomUUID();
   const access = { kind: "public" as const, reads, edits: [] };
   const input = { skillIds: [], name, face: "🛟", instructions: "Help.", model, access };
-  await (reads.length > 0 ? kim : alex).ask(endpoints.createAgent, { workspaceId, agentId }, input);
+  await (reads.length > 0 ? kim : alex).ask(api.agents.create, { workspaceId, agentId }, input);
   return agentId;
 }
 
@@ -85,7 +85,13 @@ async function start(
   { shared = true, question = "Who gets paid?" } = {},
 ): Promise<Target> {
   const target = { workspaceId, conversationId: randomUUID() };
-  await asker.ask(endpoints.ask, target, { files: [], skills: [], agentId, shared, question });
+  await asker.ask(api.conversations.ask, target, {
+    files: [],
+    skills: [],
+    agentId,
+    shared,
+    question,
+  });
   return target;
 }
 
@@ -103,7 +109,7 @@ const noBudget = ({ workspaceId }: Team) =>
 const ownersOf = async (target: Target, who = kim) =>
   (await threadOf(who, target)).owners.map(({ name }) => name);
 const leave = (who: Person, { workspaceId }: Target) =>
-  kim.ask(endpoints.removeMember, { workspaceId, userId: who.id }, null);
+  kim.ask(api.people.remove, { workspaceId, userId: who.id }, null);
 
 const byNumber = (one: unknown, other: unknown) => Number(one) - Number(other);
 
@@ -581,8 +587,8 @@ describe.concurrent("two people at the same moment", () => {
     const { revision: base } = await threadOf(mira, target);
     const until = inTime(DAY);
     const answers = await together(target, [
-      () => mira.call(endpoints.organize, target, { action: "settle", base }),
-      () => jay.call(endpoints.organize, target, { action: "snooze", until, base }),
+      () => mira.call(api.threads.organize, target, { action: "settle", base }),
+      () => jay.call(api.threads.organize, target, { action: "snooze", until, base }),
     ]);
     const statuses = answers.map(([status]) => status);
     expect(statuses.toSorted(byNumber)).toEqual([200, 409]);
@@ -600,7 +606,7 @@ describe.concurrent("two people at the same moment", () => {
     const target = await finished(mira, at);
     const { revision: base } = await threadOf(mira, target);
     const settle = (who: Person) => () =>
-      who.call(endpoints.organize, target, { action: "settle", base });
+      who.call(api.threads.organize, target, { action: "settle", base });
     const answers = await together(target, [settle(mira), settle(jay)]);
     expect(answers.map(([status]) => status)).toEqual([200, 200]);
     expect((await threadOf(alex, target)).revision).toBe(base + 1);
@@ -611,9 +617,9 @@ describe.concurrent("two people at the same moment", () => {
     const target = await finished(mira, at);
     const { revision: base } = await threadOf(mira, target);
     const answers = await together(target, [
-      () => mira.call(endpoints.organize, target, { action: "settle", base }),
+      () => mira.call(api.threads.organize, target, { action: "settle", base }),
       () =>
-        jay.call(endpoints.say, target, {
+        jay.call(api.conversations.say, target, {
           files: [],
           skills: [],
           id: randomUUID(),
@@ -628,7 +634,7 @@ describe.concurrent("two people at the same moment", () => {
     const at = await team();
     const target = await finished(mira, at);
     const rename = (who: Person, title: string) => () =>
-      who.call(endpoints.organize, target, { action: "rename", title, base: null });
+      who.call(api.threads.organize, target, { action: "rename", title, base: null });
     const answers = await together(target, [rename(mira, "May"), rename(jay, "Payroll")]);
     expect(answers.map(([status]) => status).toSorted(byNumber)).toEqual([200, 409]);
     expect((await threadOf(alex, target)).title).toBe(answers[0]?.[0] === 200 ? "May" : "Payroll");
@@ -688,7 +694,7 @@ describe.concurrent("the owners of a thread", () => {
     const finance = randomUUID();
     const setFinance = (people: Array<Person>) =>
       kim.ask(
-        endpoints.saveReadRole,
+        api.people.saveReadRole,
         { workspaceId: at.workspaceId, roleId: finance },
         { name: "Finance", unrestricted: false, memberIds: people.map(({ id }) => id) },
       );
@@ -698,7 +704,7 @@ describe.concurrent("the owners of a thread", () => {
       reads: [finance],
     });
     const target = await finished(mira, { ...at, agentId });
-    const people = await mira.ask(endpoints.threadPeople, target, null);
+    const people = await mira.ask(api.threads.listPeople, target, null);
     expect(people.map(({ name }) => name)).toEqual(["Jay", "Kim", "Mira"]);
     await expect(
       outcome(organizing(mira, target, { action: "assign", userId: alex.id })),
@@ -728,11 +734,11 @@ describe.concurrent("who can organize a thread", () => {
       await untilRun(mira, target, "complete");
       for (const other of [jay, kim]) {
         for (const answer of [
-          outcome(other.call(endpoints.thread, target, null)),
-          outcome(other.call(endpoints.threadPeople, target, null)),
-          outcome(other.call(endpoints.organize, target, { action: "settle", base: 2 })),
+          outcome(other.call(api.threads.read, target, null)),
+          outcome(other.call(api.threads.listPeople, target, null)),
+          outcome(other.call(api.threads.organize, target, { action: "settle", base: 2 })),
           outcome(
-            other.call(endpoints.organize, target, { action: "rename", title: "X", base: null }),
+            other.call(api.threads.organize, target, { action: "rename", title: "X", base: null }),
           ),
         ]) {
           await expect(answer).resolves.toEqual(problem(404, "not_found"));
@@ -764,7 +770,7 @@ describe.concurrent("who can organize a thread", () => {
     await expect(outcome(late)).resolves.toEqual(problem(409, "changed_elsewhere"));
     await expect(rename(mira, " ", "May payroll")).resolves.toEqual(before);
     for (const title of ["x".repeat(121), "a\0b"]) {
-      const refused = mira.call(endpoints.organize, target, {
+      const refused = mira.call(api.threads.organize, target, {
         action: "rename",
         title,
         base: null,

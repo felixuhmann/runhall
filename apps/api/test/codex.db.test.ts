@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { asCodex, command, forever, script } from "../../runner/test/desk.ts";
 import type { OpenAiAnswer } from "../../runner/test/openai.ts";
@@ -47,7 +47,7 @@ describe.concurrent("Codex", { timeout: 120_000 }, () => {
     const { workspaceId } = it;
     const contents = await Promise.all(
       (await it.cards(target)).map(({ id: requestId }) =>
-        it.mira.ask(endpoints.requestContent, { workspaceId, requestId }, null),
+        it.mira.ask(api.requests.readContent, { workspaceId, requestId }, null),
       ),
     );
     // The harness of this test works somewhere else than the runner says.
@@ -141,7 +141,7 @@ describe.concurrent("Codex", { timeout: 120_000 }, () => {
     it.api.list.status = 503;
     await it.runner().back();
     await untilAnswer(it, waiting, "Two.");
-    const { devices } = await mira.ask(endpoints.modelChoices, { workspaceId }, null);
+    const { devices } = await mira.ask(api.models.listChoices, { workspaceId }, null);
     expect(devices).toMatchObject([{ harnesses: [{ harness: "codex", models: [] }] }]);
     // A new thread needs one that is offered now.
     const { target: next } = await it.newThread();
@@ -166,13 +166,9 @@ describe.concurrent("Codex", { timeout: 120_000 }, () => {
       targetOn: null,
     };
     const [id, projectId] = [randomUUID(), randomUUID()];
+    await mira.ask(api.objectives.create, { workspaceId }, { id, name: "Ten teams", ...values });
     await mira.ask(
-      endpoints.createObjective,
-      { workspaceId },
-      { id, name: "Ten teams", ...values },
-    );
-    await mira.ask(
-      endpoints.createProject,
+      api.projects.create,
       { workspaceId },
       { id: projectId, name: "App", companyId: null, ...values },
     );

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type {
   ChangeObjectiveInput,
   CreateProjectInput,
@@ -62,26 +62,26 @@ async function team() {
     inProject,
     inObjective,
     addProject: (input: Partial<CreateProjectInput> = {}) =>
-      ana.ask(endpoints.createProject, { workspaceId }, draft(input)),
+      ana.ask(api.projects.create, { workspaceId }, draft(input)),
     addObjective: (input: Partial<CreateProjectInput> = {}) =>
-      ana.ask(endpoints.createObjective, { workspaceId }, draft({ name: "Ten teams", ...input })),
-    project: (id: string, reader = ana) => reader.ask(endpoints.project, inProject(id), null),
-    objective: (id: string, reader = ana) => reader.ask(endpoints.objective, inObjective(id), null),
-    projects: () => ana.ask(endpoints.projects, { workspaceId }, null),
-    objectives: () => ana.ask(endpoints.objectives, { workspaceId }, null),
+      ana.ask(api.objectives.create, { workspaceId }, draft({ name: "Ten teams", ...input })),
+    project: (id: string, reader = ana) => reader.ask(api.projects.read, inProject(id), null),
+    objective: (id: string, reader = ana) => reader.ask(api.objectives.read, inObjective(id), null),
+    projects: () => ana.ask(api.projects.list, { workspaceId }, null),
+    objectives: () => ana.ask(api.objectives.list, { workspaceId }, null),
     move: (id: string, from: ProjectStatus, to: ProjectStatus) =>
-      ana.ask(endpoints.changeProject, inProject(id), { property: "status", from, to }),
+      ana.ask(api.projects.change, inProject(id), { property: "status", from, to }),
     change: (id: string, input: ChangeObjectiveInput, editor = ana) =>
-      editor.call(endpoints.changeObjective, inObjective(id), input),
+      editor.call(api.objectives.change, inObjective(id), input),
     serve: (id: string, projectId: string, isServed = true) =>
-      ana.ask(endpoints.changeObjective, inObjective(id), {
+      ana.ask(api.objectives.change, inObjective(id), {
         property: "project",
         projectId,
         isServed,
       }),
     post: (projectId: string, input: PostUpdateInput, author = ana) =>
-      author.ask(endpoints.postProjectUpdate, inProject(projectId), input),
-    updates: (projectId: string) => ana.ask(endpoints.projectUpdates, inProject(projectId), null),
+      author.ask(api.projects.postUpdate, inProject(projectId), input),
+    updates: (projectId: string) => ana.ask(api.projects.listUpdates, inProject(projectId), null),
   };
 }
 
@@ -114,9 +114,9 @@ describe("an objective", () => {
     ]);
     expect((await objectives()).map((each) => each.id)).toEqual([id]);
     expect((await projects()).map((each) => each.id)).toEqual([app.id]);
-    const page = await sam.ask(endpoints.page, { workspaceId, pageId: home!.id }, null);
+    const page = await sam.ask(api.pages.read, { workspaceId, pageId: home!.id }, null);
     expect(page.projects).toEqual([{ id, name: "Ten teams", kind: "objective" }]);
-    const { projects: choices } = await ana.ask(endpoints.issues, { workspaceId }, { since: null });
+    const { projects: choices } = await ana.ask(api.issues.list, { workspaceId }, { since: null });
     expect(choices.map((each) => each.id)).toEqual([app.id]);
   });
 
@@ -171,7 +171,7 @@ describe("an objective", () => {
     const [{ id }, app] = [await on.addObjective(), await on.addProject()];
     await on.serve(id, app.id);
     await on.post(app.id, update());
-    await ana.ask(endpoints.trashProject, inProject(app.id), null);
+    await ana.ask(api.projects.trash, inProject(app.id), null);
     await expect(on.objective(id)).resolves.toMatchObject({
       projects: [],
       progress: { done: 0, of: 0 },
@@ -179,20 +179,20 @@ describe("an objective", () => {
     await expect(
       outcome(on.change(id, { property: "project", projectId: app.id, isServed: false })),
     ).resolves.toEqual(invalid);
-    await ana.ask(endpoints.restoreProject, inProject(app.id), null);
+    await ana.ask(api.projects.restore, inProject(app.id), null);
     await expect(on.objective(id)).resolves.toMatchObject({
       projects: [{ id: app.id, latest: { health: "at_risk", by: { name: "Ana" } } }],
     });
 
-    await ana.ask(endpoints.trashObjective, inObjective(id), null);
+    await ana.ask(api.objectives.trash, inObjective(id), null);
     expect((await on.project(app.id)).objectives).toEqual([]);
-    await expect(ana.ask(endpoints.trashedProjects, { workspaceId }, null)).resolves.toEqual([
+    await expect(ana.ask(api.projects.listTrash, { workspaceId }, null)).resolves.toEqual([
       { id, name: "Ten teams", kind: "objective", daysLeft: 30 },
     ]);
-    await expect(outcome(ana.call(endpoints.objective, inObjective(id), null))).resolves.toEqual(
+    await expect(outcome(ana.call(api.objectives.read, inObjective(id), null))).resolves.toEqual(
       missing,
     );
-    const back = await ana.ask(endpoints.restoreObjective, inObjective(id), null);
+    const back = await ana.ask(api.objectives.restore, inObjective(id), null);
     expect(back.projects.map((each) => each.id)).toEqual([app.id]);
     expect((await on.project(app.id)).objectives).toEqual([{ id, name: "Ten teams" }]);
   });
@@ -217,15 +217,15 @@ describe("an objective", () => {
     const before = await stored(workspaceId);
     // The path for projects does not find an objective, and the other way round.
     for (const answer of [
-      ana.call(endpoints.project, inProject(id), null),
-      ana.call(endpoints.changeProject, inProject(id), milestone),
-      ana.call(endpoints.changeProject, inProject(id), link),
-      ana.call(endpoints.trashProject, inProject(id), null),
-      ana.call(endpoints.postProjectUpdate, inProject(id), update()),
-      ana.call(endpoints.projectUpdates, inProject(id), null),
-      ana.call(endpoints.objective, inObjective(app.id), null),
-      ana.call(endpoints.trashObjective, inObjective(app.id), null),
-      ana.call(endpoints.postObjectiveUpdate, inObjective(app.id), update()),
+      ana.call(api.projects.read, inProject(id), null),
+      ana.call(api.projects.change, inProject(id), milestone),
+      ana.call(api.projects.change, inProject(id), link),
+      ana.call(api.projects.trash, inProject(id), null),
+      ana.call(api.projects.postUpdate, inProject(id), update()),
+      ana.call(api.projects.listUpdates, inProject(id), null),
+      ana.call(api.objectives.read, inObjective(app.id), null),
+      ana.call(api.objectives.trash, inObjective(app.id), null),
+      ana.call(api.objectives.postUpdate, inObjective(app.id), update()),
     ]) {
       await expect(outcome(answer)).resolves.toEqual(missing);
     }
@@ -242,7 +242,7 @@ describe("an objective", () => {
     await expect(
       outcome(
         ana.call(
-          endpoints.changeIssue,
+          api.issues.change,
           { workspaceId, number: String(number) },
           { property: "project", from: null, to: into },
         ),
@@ -258,7 +258,7 @@ describe("an objective", () => {
     const { workspaceId, addObjective, objective } = await team();
     const { id, home } = await addObjective();
     await ana.ask(
-      endpoints.setPageAccess,
+      api.pages.setAccess,
       { workspaceId, pageId: home!.id },
       {
         access: { kind: "selected", readerIds: [], roleIds: [] },
@@ -277,9 +277,9 @@ describe("an objective", () => {
       await addObjective(mine),
       await addObjective({ ...mine, status: "completed" }),
     ];
-    await ana.ask(endpoints.trashObjective, inObjective(trashed.id), null);
-    await ana.ask(endpoints.removeMember, { workspaceId, userId: sam.id }, null);
-    await ana.ask(endpoints.restoreObjective, inObjective(trashed.id), null);
+    await ana.ask(api.objectives.trash, inObjective(trashed.id), null);
+    await ana.ask(api.people.remove, { workspaceId, userId: sam.id }, null);
+    await ana.ask(api.objectives.restore, inObjective(trashed.id), null);
     for (const { id } of [open, trashed]) {
       const { lead, activity } = await objective(id);
       expect(lead).toBeNull();
@@ -294,9 +294,9 @@ describe("an objective", () => {
     const { workspaceId, addObjective, addProject, inObjective } = await team();
     const { id } = await addObjective({ summary: "Customers who pay" });
     const app = await addProject({ summary: "Customers order here" });
-    await ana.ask(endpoints.postObjectiveUpdate, inObjective(id), update("at_risk", "Zebra"));
+    await ana.ask(api.objectives.postUpdate, inObjective(id), update("at_risk", "Zebra"));
     const search = async (query: string) => {
-      const { projects, objectives } = await ana.ask(endpoints.search, { workspaceId }, { query });
+      const { projects, objectives } = await ana.ask(api.search.find, { workspaceId }, { query });
       return { projects: projects.map((it) => it.id), objectives: objectives.map((it) => it.id) };
     };
     await expect(search('"customers"')).resolves.toEqual({ projects: [app.id], objectives: [id] });
@@ -326,10 +326,10 @@ describe("an update", () => {
     // It is about the project. The objective has none of its own.
     expect((await on.objective(id)).latest).toBeNull();
     const own = update("off_track", "Two teams left.");
-    await ana.ask(endpoints.postObjectiveUpdate, inObjective(id), own);
+    await ana.ask(api.objectives.postUpdate, inObjective(id), own);
     await expect(on.objective(id)).resolves.toMatchObject({ latest: own });
     await expect(on.objectives()).resolves.toMatchObject([{ latest: { health: "off_track" } }]);
-    await expect(ana.ask(endpoints.objectiveUpdates, inObjective(id), null)).resolves.toMatchObject(
+    await expect(ana.ask(api.objectives.listUpdates, inObjective(id), null)).resolves.toMatchObject(
       [own],
     );
   });
@@ -355,9 +355,9 @@ describe("an update", () => {
     ]);
     expect((await project(id)).latest?.id).toBe(newer.id);
     // Nobody can post under the ID of somebody else.
-    await expect(
-      outcome(sam.call(endpoints.postProjectUpdate, inProject(id), first)),
-    ).resolves.toEqual(problem(409, "already_created"));
+    await expect(outcome(sam.call(api.projects.postUpdate, inProject(id), first))).resolves.toEqual(
+      problem(409, "already_created"),
+    );
   });
 
   it("is the newest everywhere that was posted last, whoever asked at the same time", async () => {
@@ -385,10 +385,10 @@ describe("an update", () => {
     const path = `/api/workspaces/${workspaceId}/projects/${id}/updates`;
     expect((await ana.send("POST", path, { ...update(), body: "  " })).status).toBe(400);
     expect((await ana.send("POST", path, { ...update(), health: "fine" })).status).toBe(400);
-    await ana.ask(endpoints.trashProject, inProject(id), null);
+    await ana.ask(api.projects.trash, inProject(id), null);
     for (const answer of [
-      ana.call(endpoints.postProjectUpdate, inProject(id), update()),
-      ana.call(endpoints.projectUpdates, inProject(id), null),
+      ana.call(api.projects.postUpdate, inProject(id), update()),
+      ana.call(api.projects.listUpdates, inProject(id), null),
     ]) {
       await expect(outcome(answer)).resolves.toEqual(missing);
     }
@@ -410,8 +410,8 @@ describe("an update", () => {
     const [{ id }, app] = [await on.addObjective(), await on.addProject()];
     await on.serve(id, app.id);
     await on.post(app.id, update());
-    await ana.ask(endpoints.postObjectiveUpdate, inObjective(id), update());
-    await ana.ask(endpoints.trashProject, inProject(app.id), null);
+    await ana.ask(api.objectives.postUpdate, inObjective(id), update());
+    await ana.ask(api.projects.trash, inProject(app.id), null);
     await unrestricted((tx) =>
       tx.project.updateMany({
         where: { id: app.id },
@@ -422,7 +422,7 @@ describe("an update", () => {
     const left = await stored(workspaceId);
     expect(left.updates).toMatchObject([{ projectId: id }]);
     expect(left.projects).toMatchObject([{ id, served: [] }]);
-    await ana.ask(endpoints.deleteWorkspace, { workspaceId }, null);
+    await ana.ask(api.workspaces.delete, { workspaceId }, null);
     expect(await unrestricted((tx) => tx.workUpdate.count({ where: { workspaceId } }))).toBe(0);
   });
 });

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints, nextTime, todayIn } from "@company/shared";
+import { api, endpoints, nextTime, todayIn } from "@company/shared";
 import type { CreateDealInput, EventStart, Routine } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import {
@@ -60,7 +60,7 @@ async function sales() {
   const { workspaceId } = at;
   const companyId = randomUUID();
   await at.mira.ask(
-    endpoints.createCompany,
+    api.companies.create,
     { workspaceId },
     {
       id: companyId,
@@ -72,14 +72,14 @@ async function sales() {
       labelIds: [],
     },
   );
-  const { stages } = await at.mira.ask(endpoints.deals, { workspaceId }, null);
+  const { stages } = await at.mira.ask(api.deals.list, { workspaceId }, null);
   const [first, second] = stages;
   if (!first || !second) {
     throw new Error("No stages");
   }
   const addDeal = (by: Person, input: Partial<CreateDealInput> = {}) =>
     by.ask(
-      endpoints.createDeal,
+      api.deals.create,
       { workspaceId },
       {
         id: randomUUID(),
@@ -100,7 +100,7 @@ async function sales() {
     );
   const win = (by: Person, dealId: string) =>
     by.ask(
-      endpoints.closeDeal,
+      api.deals.close,
       { workspaceId, dealId },
       {
         to: "won",
@@ -117,12 +117,12 @@ async function sales() {
       },
     );
   const move = (by: Person, dealId: string, from: string, to: string) =>
-    by.ask(endpoints.changeDeal, { workspaceId, dealId }, { property: "stage", from, to });
+    by.ask(api.deals.change, { workspaceId, dealId }, { property: "stage", from, to });
   const addLabel = (name: string) =>
-    at.mira.ask(endpoints.createLabel, { workspaceId }, { id: randomUUID(), name });
+    at.mira.ask(api.labels.create, { workspaceId }, { id: randomUUID(), name });
   const addContact = (by: Person, name: string, ownerId: string | null = null) =>
     by.ask(
-      endpoints.createContact,
+      api.contacts.create,
       { workspaceId },
       {
         id: randomUUID(),
@@ -138,7 +138,7 @@ async function sales() {
     );
   const comment = (by: Person, about: { kind: "deal" | "company"; id: string }, body: string) =>
     by.ask(
-      endpoints.logActivity,
+      api.salesActivity.log,
       { workspaceId },
       { id: randomUUID(), kind: "comment", about, parentId: null, body },
     );
@@ -191,7 +191,7 @@ describe.concurrent("RUN-3.2: what a routine changes starts no routine", () => {
     await allow(at.jay, at, (await cardOf(at.jay, run)).id);
     const after = await settled(at.jay, at, id, 1);
     const won = await at.jay.ask(
-      endpoints.deal,
+      api.deals.read,
       { workspaceId: at.workspaceId, dealId: other.id },
       null,
     );
@@ -216,7 +216,7 @@ describe.concurrent("RUN-3.2: what a routine changes starts no routine", () => {
     await vi.waitFor(
       async () => {
         const { issues } = await at.mira.ask(
-          endpoints.issues,
+          api.issues.list,
           { workspaceId: at.workspaceId },
           { since: null },
         );
@@ -334,9 +334,9 @@ describe.concurrent("runs that events started", () => {
 async function giveModelBack(at: Office) {
   const { connectionId, model } = at.model;
   const { workspaceId } = at;
-  await at.mira.ask(endpoints.addModel, { workspaceId, connectionId }, { name: model });
-  const { name, face, newest } = await at.mira.ask(endpoints.agent, at.agentOf(), null);
-  await at.mira.ask(endpoints.saveAgent, at.agentOf(), {
+  await at.mira.ask(api.models.add, { workspaceId, connectionId }, { name: model });
+  const { name, face, newest } = await at.mira.ask(api.agents.read, at.agentOf(), null);
+  await at.mira.ask(api.agents.save, at.agentOf(), {
     name,
     face,
     instructions: newest.instructions,
@@ -386,7 +386,7 @@ describe.concurrent("what starts a routine", () => {
     await at.win(at.jay, deal.id);
     const lost = await at.addDeal(at.jay);
     await at.jay.ask(
-      endpoints.closeDeal,
+      api.deals.close,
       { workspaceId, dealId: lost.id },
       {
         to: "lost",
@@ -400,11 +400,11 @@ describe.concurrent("what starts a routine", () => {
     const { number } = await addIssue(at.jay, workspaceId);
     const target = { workspaceId, number: String(number) };
     const move = { property: "status", from: "todo", to: "done" } as const;
-    await at.jay.ask(endpoints.changeIssue, target, move);
+    await at.jay.ask(api.issues.change, target, move);
     // Saying it again changes nothing.
-    await outcome(at.jay.call(endpoints.changeIssue, target, move));
-    await at.jay.ask(endpoints.changeIssue, target, { property: "label", from: null, to: bug.id });
-    await at.jay.ask(endpoints.changeIssue, target, { property: "label", from: bug.id, to: null });
+    await outcome(at.jay.call(api.issues.change, target, move));
+    await at.jay.ask(api.issues.change, target, { property: "label", from: null, to: bug.id });
+    await at.jay.ask(api.issues.change, target, { property: "label", from: bug.id, to: null });
     await addComment(at.jay, { workspaceId, number }, "Done.");
     await at.comment(at.jay, { kind: "company", id: at.companyId }, "Called them.");
     await at.addContact(at.jay, "Ren");
@@ -451,7 +451,7 @@ describe.concurrent("what starts a routine", () => {
     const [bug, big] = [await at.addLabel("Bug"), await at.addLabel("Big")];
     const projectId = randomUUID();
     await at.mira.ask(
-      endpoints.createProject,
+      api.projects.create,
       { workspaceId },
       {
         id: projectId,
@@ -483,7 +483,7 @@ describe.concurrent("what starts a routine", () => {
         ["in_progress", "done"],
       ] as const) {
         await at.jay.ask(
-          endpoints.changeIssue,
+          api.issues.change,
           { workspaceId, number: String(number) },
           { property: "status", from, to },
         );
@@ -512,7 +512,7 @@ describe.concurrent("what starts a routine", () => {
     await at.move(at.jay, id, first.id, second.id);
     await at.move(at.jay, id, second.id, first.id);
     await at.mira.ask(
-      endpoints.changeSalesSettings,
+      api.salesFields.changeSettings,
       { workspaceId },
       { change: "renameStage", id: second.id, from: second.name, to: "Talks" },
     );
@@ -542,7 +542,7 @@ describe.concurrent("what starts a routine", () => {
       [null, bug.id],
       [bug.id, null],
     ] as const) {
-      await at.jay.ask(endpoints.changeIssue, target, { property: "label", from, to });
+      await at.jay.ask(api.issues.change, target, { property: "label", from, to });
     }
     const [labeled, added, never] = [
       await addFor(at.jay, at, [on("issue_labeled", { label: "Bug" })]),
@@ -575,7 +575,7 @@ describe.concurrent("what starts a routine", () => {
     );
     const website = { id: randomUUID(), name: "Website", summary: null, leadId: null };
     await at.mira.ask(
-      endpoints.createProject,
+      api.projects.create,
       { workspaceId: at.workspaceId },
       { ...website, status: "planned", startOn: null, targetOn: null, companyId: null },
     );
@@ -664,10 +664,10 @@ describe.concurrent("many events at once", () => {
       ["Name,Email", ...rows].join("\r\n"),
     );
     const input = { kind: "contact" as const, fileId, columns: null, stages: {} };
-    const seen = await at.jay.ask(endpoints.previewImport, { workspaceId: at.workspaceId }, input);
+    const seen = await at.jay.ask(api.salesImports.preview, { workspaceId: at.workspaceId }, input);
     const columns = seen.columns.map(({ to }) => to);
     await at.jay.ask(
-      endpoints.importSales,
+      api.salesImports.start,
       { workspaceId: at.workspaceId },
       { ...input, columns, id: randomUUID() },
     );
@@ -733,10 +733,10 @@ describe.concurrent("many events at once", () => {
       "Name,Email,Role\r\nRen,ren@forma.test,Owner\r\nKim,kim@forma.test,Owner",
     );
     const input = { kind: "contact" as const, fileId, columns: null, stages: {} };
-    const seen = await at.jay.ask(endpoints.previewImport, { workspaceId: at.workspaceId }, input);
+    const seen = await at.jay.ask(api.salesImports.preview, { workspaceId: at.workspaceId }, input);
     const columns = seen.columns.map(({ to }) => to);
     await at.jay.ask(
-      endpoints.importSales,
+      api.salesImports.start,
       { workspaceId: at.workspaceId },
       { ...input, columns, id: randomUUID() },
     );
@@ -802,7 +802,7 @@ describe.concurrent("a routine that waits for an event", () => {
       const label = await at.addLabel("Bug");
       const projectId = randomUUID();
       await at.mira.ask(
-        endpoints.createProject,
+        api.projects.create,
         { workspaceId },
         {
           id: projectId,
@@ -823,17 +823,17 @@ describe.concurrent("a routine that waits for an event", () => {
       }[what];
       const id = await addFor(at.mira, at, [start]);
       if (what === "label") {
-        await at.mira.ask(endpoints.deleteLabel, { workspaceId, labelId: label.id }, null);
+        await at.mira.ask(api.labels.delete, { workspaceId, labelId: label.id }, null);
       } else if (what === "stage") {
         await at.mira.ask(
-          endpoints.changeSalesSettings,
+          api.salesFields.changeSettings,
           { workspaceId },
           { change: "deleteStage", id: at.second.id, to: null },
         );
       } else if (what === "project") {
         await unrestricted((tx) => tx.project.deleteMany({ where: { id: projectId } }));
       } else {
-        await at.mira.ask(endpoints.removeMember, { workspaceId, userId: at.jay.id }, null);
+        await at.mira.ask(api.people.remove, { workspaceId, userId: at.jay.id }, null);
       }
       const reason = { kind: "start_gone", what, name };
       await expect(routineOf(at.mira, at, id)).resolves.toMatchObject({
@@ -1081,7 +1081,7 @@ describe.concurrent("a routine that waits for an event", () => {
     const id = await addFor(at.jay, at, [on("issue_labeled", { label: "Bug" })], { runs: 1 });
     await addIssue(at.jay, workspaceId, { labelIds: [bug.id] });
     expect((await settled(at.jay, at, id, 1)).state).toBe("finished");
-    await at.mira.ask(endpoints.deleteLabel, { workspaceId, labelId: bug.id }, null);
+    await at.mira.ask(api.labels.delete, { workspaceId, labelId: bug.id }, null);
     const [change] = await tell(at.jay, at, [save({ routineId: id, runs: 2 })]);
     expect(change?.text).toMatch(/was deleted.*Nothing was saved/u);
     const target = { workspaceId, routineId: id };

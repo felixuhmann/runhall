@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Transaction } from "@company/db";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { MacCall, PickedModel, ThreadModel, TurnPart } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import {
@@ -40,7 +40,7 @@ import {
 } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
 
-const api = await listen({ limits: { report: 60_000 } });
+const server = await listen({ limits: { report: 60_000 } });
 
 beforeAll(async () => {
   await work({ limits: { retries: [100, 100] } });
@@ -48,7 +48,7 @@ beforeAll(async () => {
 
 type Desk = Awaited<ReturnType<typeof bareDesk>>;
 type Line = Desk["line"];
-const desk = () => bareDesk(api.origin);
+const desk = () => bareDesk(server.origin);
 
 /** On an API of its own, because that looks at one device after the other. */
 const lockable = async () => bareDesk((await listen()).origin);
@@ -122,7 +122,7 @@ describe.concurrent("work without its device", () => {
     const waiting = await untilWaits(mira, target);
     expect(waiting).toMatchObject({ device: "Sam’s MacBook", run: { reason: null, draft: null } });
     expect(waiting.events.map(({ kind }) => kind)).toEqual(["question"]);
-    expect(await mira.ask(endpoints.thread, target, null)).toMatchObject({
+    expect(await mira.ask(api.threads.read, target, null)).toMatchObject({
       waitsForDevice: true,
       isWaiting: false,
     });
@@ -417,7 +417,7 @@ async function outOfReach() {
   const [agentId, roleId] = [randomUUID(), randomUUID()];
   const keep = (memberIds: Array<string>) =>
     mira.ask(
-      endpoints.saveReadRole,
+      api.people.saveReadRole,
       { workspaceId, roleId },
       { name: "Finance", memberIds, unrestricted: false },
     );
@@ -426,11 +426,11 @@ async function outOfReach() {
   await give();
   const agent = { name: "Support", face: "🤖", instructions: "Help.", model: null };
   await mira.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     { ...agent, skillIds: [], access: { kind: "public", reads: [roleId], edits: [] } },
   );
-  const device = await bareDevice(sam, workspaceId, { origin: api.origin, model: "bare" });
+  const device = await bareDevice(sam, workspaceId, { origin: server.origin, model: "bare" });
   const line = await device.dial();
   const { requestId: deviceId } = device;
   await untilOffered(sam, workspaceId);
@@ -438,7 +438,7 @@ async function outOfReach() {
   const target = { workspaceId, conversationId: randomUUID() };
   const model: ThreadModel = { deviceId, harness: "scripted", model: "bare" };
   const words = { question: "Hello", files: [], skills: [] };
-  await sam.ask(endpoints.ask, target, { ...words, agentId, shared: false, model });
+  await sam.ask(api.conversations.ask, target, { ...words, agentId, shared: false, model });
   await untilWaits(sam, target);
   return { sam, workspaceId, deviceId, target, device, give, take };
 }
@@ -450,7 +450,7 @@ describe.concurrent("a device that is disconnected or out of reach", () => {
     await it.line.hangUp();
     const target = await it.ask("Hello");
     await untilWaits(mira, target);
-    await mira.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    await mira.ask(api.devices.disconnect, { workspaceId, deviceId }, null);
     const { run, model, device } = await read(mira, target);
     expect([run.status, run.reason, run.waitsForDevice, model, device]).toEqual([
       "paused",
@@ -468,8 +468,8 @@ describe.concurrent("a device that is disconnected or out of reach", () => {
   it("pauses also where its person cannot open the thread now", async () => {
     const { sam, workspaceId, deviceId, target, take, give } = await outOfReach();
     await take();
-    expect((await sam.call(endpoints.conversation, target, null)).status).toBe(404);
-    await sam.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    expect((await sam.call(api.conversations.read, target, null)).status).toBe(404);
+    await sam.ask(api.devices.disconnect, { workspaceId, deviceId }, null);
     expect(await runsOf(target)).toMatchObject([
       { status: "paused", reason: "model_removed", jobId: null },
     ]);
@@ -482,7 +482,7 @@ describe.concurrent("a device that is disconnected or out of reach", () => {
     await take();
     const back = await device.dial();
     await vi.waitFor(async () => {
-      const { devices } = await sam.ask(endpoints.modelChoices, { workspaceId }, null);
+      const { devices } = await sam.ask(api.models.listChoices, { workspaceId }, null);
       expect(devices).toMatchObject([{ isOnline: true }]);
     });
     back.offer(["bare"]);
@@ -687,7 +687,7 @@ async function interrupted(question = "Change the offer") {
 }
 const untilOffersNone = ({ mira, workspaceId }: Desk) =>
   vi.waitFor(async () => {
-    const { devices } = await mira.ask(endpoints.modelChoices, { workspaceId }, null);
+    const { devices } = await mira.ask(api.models.listChoices, { workspaceId }, null);
     expect(devices).toEqual([]);
   });
 const goOn = async (
@@ -699,7 +699,7 @@ const goOn = async (
 ) => {
   const { run } = await read(seen, target);
   const input = { id: randomUUID(), runId: run.id, claim: run.claim, model, ...change };
-  return outcome(who.call(endpoints.continueOnCompany, target, input));
+  return outcome(who.call(api.threads.continueOnCompany, target, input));
 };
 
 describe.concurrent("going on with the company server", () => {
@@ -747,7 +747,7 @@ describe.concurrent("going on with the company server", () => {
     const other = { connectionId: model.connectionId, model: "follows" };
     const next = (picked: ThreadModel) =>
       outcome(
-        mira.call(endpoints.say, target, {
+        mira.call(api.conversations.say, target, {
           id: randomUUID(),
           text: "Back home",
           files: [],
@@ -769,7 +769,7 @@ describe.concurrent("going on with the company server", () => {
     const { mira, workspaceId, target, model } = it;
     const sam = await person("Sam");
     await join(mira, workspaceId, sam);
-    await mira.ask(endpoints.setDefaultModel, { workspaceId }, model);
+    await mira.ask(api.models.setDefault, { workspaceId }, model);
     const spent = await askNew(mira, workspaceId, "Hello");
     await untilRun(mira, spent, "complete");
     const before = await stored(workspaceId);
@@ -799,7 +799,7 @@ describe.concurrent("going on with the company server", () => {
     await untilRun(mira, target, "paused");
     const model = await companyModel(it);
     const words = { id: randomUUID(), text: "Go on", files: [], skills: [] };
-    expect(await outcome(mira.call(endpoints.say, target, { ...words, model }))).toEqual(
+    expect(await outcome(mira.call(api.conversations.say, target, { ...words, model }))).toEqual(
       problem(409, "changed_elsewhere"),
     );
     await goOnCompany(mira, target, model);
@@ -821,7 +821,7 @@ describe.concurrent("going on with the company server", () => {
     await untilOffersNone(it);
     const model = await companyModel(it);
     const words = { id: randomUUID(), text: "Go on", files: [], skills: [] };
-    expect(await outcome(mira.call(endpoints.say, target, { ...words, model }))).toEqual(
+    expect(await outcome(mira.call(api.conversations.say, target, { ...words, model }))).toEqual(
       problem(409, "changed_elsewhere"),
     );
     await goOnCompany(mira, target, model);
@@ -870,7 +870,7 @@ describe.concurrent("going on with the company server", () => {
     const { mira, workspaceId, target, model } = it;
     const requestId = (await read(mira, target)).requests[0]?.id ?? "";
     await mira.ask(
-      endpoints.decide,
+      api.requests.decide,
       { workspaceId, requestId },
       { decision: "allow", allowance: "once" },
     );
@@ -892,11 +892,11 @@ describe.concurrent("going on with the company server", () => {
       const meanwhile = {
         Allow: () =>
           mira.call(
-            endpoints.decide,
+            api.requests.decide,
             { workspaceId, requestId },
             { decision: "allow", allowance: "once" },
           ),
-        Stop: () => mira.call(endpoints.stopRun, target, { runId: seen.run.id }),
+        Stop: () => mira.call(api.runs.stop, target, { runId: seen.run.id }),
         "the report": () => Promise.resolve(back.offer(["bare"])),
       }[other];
       const [went] = await Promise.all([goOn(mira, target, model), meanwhile?.()]);

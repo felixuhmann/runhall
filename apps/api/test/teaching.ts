@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { RecordedAction } from "@company/computer";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Recording } from "@company/shared";
 import { agentWithComputer, controlServer, giveComputer } from "./control-server.ts";
 import { askNew, modelServer, person, pickModel, unrestricted } from "./harness.ts";
@@ -56,15 +56,15 @@ export async function teach(
   customer?: string,
 ) {
   computer.show(ordering(customer), "Order sent");
-  await owner.ask(endpoints.startRecording, take, null);
-  return owner.ask(endpoints.finishRecording, take, null);
+  await owner.ask(api.recordings.start, take, null);
+  return owner.ask(api.recordings.finish, take, null);
 }
 
 /** A shared thread of an agent that everyone uses, with its computer. */
 export const publicThread = async (owner: Person, workspaceId: string, port: number) => {
   const agentId = randomUUID();
   await owner.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     {
       name: "Helpdesk",
@@ -78,7 +78,7 @@ export const publicThread = async (owner: Person, workspaceId: string, port: num
   await giveComputer({ workspaceId, agentId, userId: null }, port);
   const conversationId = randomUUID();
   await owner.ask(
-    endpoints.ask,
+    api.conversations.ask,
     { workspaceId, conversationId },
     { agentId, shared: true, question: "Start", files: [], skills: [] },
   );
@@ -110,7 +110,7 @@ export async function untilDraft<State extends Draft["state"]>(
 ) {
   const deadline = Date.now() + 30_000;
   for (;;) {
-    const { draft } = await who.ask(endpoints.recording, take, null);
+    const { draft } = await who.ask(api.recordings.read, take, null);
     if (isIn(draft, state)) {
       return draft;
     }

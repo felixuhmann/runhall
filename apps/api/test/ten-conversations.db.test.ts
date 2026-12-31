@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import {
   addPage,
@@ -85,7 +85,7 @@ it.runIf(CONVERSATIONS_ADDRESS)(
       models: [CONVERSATIONS_MODEL],
     });
     const agent = { workspaceId, agentId: randomUUID() };
-    await owner.ask(endpoints.createAgent, agent, {
+    await owner.ask(api.agents.create, agent, {
       skillIds: [],
       name: "Office",
       face: "📎",
@@ -102,7 +102,7 @@ it.runIf(CONVERSATIONS_ADDRESS)(
       const answers: Array<string> = [];
       for (const [index, text] of says.entries()) {
         await (index === 0
-          ? jay.ask(endpoints.ask, target, {
+          ? jay.ask(api.conversations.ask, target, {
               skills: [],
               agentId: agent.agentId,
               shared: true,
@@ -113,7 +113,7 @@ it.runIf(CONVERSATIONS_ADDRESS)(
         const { events } = await untilRun(jay, target, "complete", 300_000);
         answers.push(events.findLast((event) => event.kind === "step")?.text ?? "");
       }
-      const { text: after } = await jay.ask(endpoints.note, agent, null);
+      const { text: after } = await jay.ask(api.agents.readNote, agent, null);
       changed += after === before ? 0 : 1;
       parts.push(
         [

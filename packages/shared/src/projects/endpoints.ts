@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { nothing, workspacePath } from "../endpoint.ts";
-import type { Endpoints } from "../endpoint.ts";
+import { inWorkspace, nothing, workspacePath } from "../endpoint.ts";
+import type { Contracts } from "../endpoint.ts";
+import { id } from "../primitives.ts";
 import {
   changeObjectiveInput,
   changeProjectInput,
@@ -17,102 +18,112 @@ import {
 
 const projectPath = `${workspacePath}/projects/:projectId` as const;
 const objectivePath = `${workspacePath}/objectives/:objectiveId` as const;
+const ofProject = inWorkspace.extend({ projectId: id });
+const ofObjective = inWorkspace.extend({ objectiveId: id });
 
-export const projectsEndpoints = {
+export const projects = {
   /** Without those in Trash, by name. */
-  projects: {
+  list: {
     method: "GET",
     path: `${workspacePath}/projects`,
-    input: nothing,
-    output: z.array(projectSummary),
+    param: inWorkspace,
+    response: z.array(projectSummary),
   },
   /**
    * Also makes the page that is its home, which everyone can open. A repeated request gives the
    * project as it is now. Answers `already_created` when it is in Trash, and `invalid` when the lead
    * is no member.
    */
-  createProject: {
+  create: {
     method: "POST",
     path: `${workspacePath}/projects`,
-    input: createProjectInput,
-    output: project,
+    param: inWorkspace,
+    json: createProjectInput,
+    response: project,
   },
   /** Projects and objectives. */
-  trashedProjects: {
+  listTrash: {
     method: "GET",
     path: `${workspacePath}/projects/trash`,
-    input: nothing,
-    output: z.array(trashedProject),
+    param: inWorkspace,
+    response: z.array(trashedProject),
   },
-  project: { method: "GET", path: projectPath, input: nothing, output: project },
+  read: { method: "GET", path: projectPath, param: ofProject, response: project },
   /**
    * Answers `changed_elsewhere` when what it changes is no longer `from`. Choosing what already
    * applies changes nothing. Answers `invalid` when the new lead is no member, or when the caller
    * cannot open the page to link.
    */
-  changeProject: { method: "PATCH", path: projectPath, input: changeProjectInput, output: project },
-  /** Moves the project to Trash. Its issues and its pages stay. */
-  trashProject: { method: "DELETE", path: projectPath, input: nothing, output: nothing },
-  restoreProject: {
-    method: "POST",
-    path: `${projectPath}/restore`,
-    input: nothing,
-    output: project,
+  change: {
+    method: "PATCH",
+    path: projectPath,
+    param: ofProject,
+    json: changeProjectInput,
+    response: project,
   },
+  /** Moves the project to Trash. Its issues and its pages stay. */
+  trash: { method: "DELETE", path: projectPath, param: ofProject, response: nothing },
+  restore: { method: "POST", path: `${projectPath}/restore`, param: ofProject, response: project },
   /** The newest first. */
-  projectUpdates: {
+  listUpdates: {
     method: "GET",
     path: `${projectPath}/updates`,
-    input: nothing,
-    output: z.array(workUpdate),
+    param: ofProject,
+    response: z.array(workUpdate),
   },
   /** Nobody can change or delete an update. The next one corrects it. */
-  postProjectUpdate: {
+  postUpdate: {
     method: "POST",
     path: `${projectPath}/updates`,
-    input: postUpdateInput,
-    output: nothing,
+    param: ofProject,
+    json: postUpdateInput,
+    response: nothing,
   },
+} as const satisfies Contracts;
 
+export const objectives = {
   /** The same as for projects. `leadId` is the owner. */
-  objectives: {
+  list: {
     method: "GET",
     path: `${workspacePath}/objectives`,
-    input: nothing,
-    output: z.array(objectiveSummary),
+    param: inWorkspace,
+    response: z.array(objectiveSummary),
   },
-  createObjective: {
+  create: {
     method: "POST",
     path: `${workspacePath}/objectives`,
-    input: createObjectiveInput,
-    output: objective,
+    param: inWorkspace,
+    json: createObjectiveInput,
+    response: objective,
   },
-  objective: { method: "GET", path: objectivePath, input: nothing, output: objective },
+  read: { method: "GET", path: objectivePath, param: ofObjective, response: objective },
   /** Answers `invalid` when a project to add or remove is not there. */
-  changeObjective: {
+  change: {
     method: "PATCH",
     path: objectivePath,
-    input: changeObjectiveInput,
-    output: objective,
+    param: ofObjective,
+    json: changeObjectiveInput,
+    response: objective,
   },
   /** Moves the objective to Trash. Its projects and its home stay. */
-  trashObjective: { method: "DELETE", path: objectivePath, input: nothing, output: nothing },
-  restoreObjective: {
+  trash: { method: "DELETE", path: objectivePath, param: ofObjective, response: nothing },
+  restore: {
     method: "POST",
     path: `${objectivePath}/restore`,
-    input: nothing,
-    output: objective,
+    param: ofObjective,
+    response: objective,
   },
-  objectiveUpdates: {
+  listUpdates: {
     method: "GET",
     path: `${objectivePath}/updates`,
-    input: nothing,
-    output: z.array(workUpdate),
+    param: ofObjective,
+    response: z.array(workUpdate),
   },
-  postObjectiveUpdate: {
+  postUpdate: {
     method: "POST",
     path: `${objectivePath}/updates`,
-    input: postUpdateInput,
-    output: nothing,
+    param: ofObjective,
+    json: postUpdateInput,
+    response: nothing,
   },
-} as const satisfies Endpoints;
+} as const satisfies Contracts;

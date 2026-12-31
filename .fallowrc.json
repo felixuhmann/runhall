@@ -246,6 +246,11 @@
         "name": "runtime-creation",
         "patterns": ["apps/api/src/app/create-runtime.ts"]
       },
+      // What every route is made with.
+      {
+        "name": "handlers",
+        "patterns": ["apps/api/src/app/{email-limits,handler,live}.ts"]
+      },
       {
         "name": "app",
         "patterns": ["apps/api/src/app/*.ts"]
@@ -261,6 +266,10 @@
       {
         "name": "scripted-models",
         "patterns": ["apps/api/test/model-server.ts", "apps/api/test/github-server.ts"]
+      },
+      {
+        "name": "test-contracts",
+        "patterns": ["apps/api/test/contracts.ts"]
       },
       {
         "name": "api-tests",
@@ -457,6 +466,7 @@
         "from": "app",
         "allow": [
           "app",
+          "handlers",
           "runtime-creation",
           "runtime",
           "routes",
@@ -503,8 +513,13 @@
         ]
       },
       {
+        "from": "handlers",
+        "allow": ["handlers", "platform", "shared"],
+        "allowTypeOnly": ["runtime"]
+      },
+      {
         "from": "routes",
-        "allow": ["runtime-services", "company-services", "pure", "platform", "shared"],
+        "allow": ["handlers", "runtime-services", "company-services", "pure", "platform", "shared"],
         "allowTypeOnly": ["runtime"]
       },
       {
@@ -680,6 +695,7 @@
           "runner-connection",
           "runner-commands",
           "scripted-models",
+          "test-contracts",
           "shared",
           "db",
           "routes",
@@ -693,14 +709,19 @@
           "tool-kernel",
           "database-services",
           "runtime",
+          "handlers",
           "runtime-creation",
           "app",
           "platform"
         ]
       },
       {
+        "from": "test-contracts",
+        "allow": ["shared"]
+      },
+      {
         "from": "verification",
-        "allow": ["verification", "scripted-models", "shared"]
+        "allow": ["verification", "scripted-models", "test-contracts", "shared"]
       }
     ]
   }

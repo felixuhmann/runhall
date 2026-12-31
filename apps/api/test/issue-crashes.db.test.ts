@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import {
   addIssue,
@@ -25,7 +25,7 @@ it(
     const workspaceId = await found(owner);
     const agentId = randomUUID();
     await owner.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         skillIds: [],
@@ -56,7 +56,7 @@ it(
       { name: "comment_on_issue", input: { issue: "1", text: "The bank has paid." } },
     ];
     const { threads } = await owner.ask(
-      endpoints.createComment,
+      api.issues.comment,
       { workspaceId, number: "1" },
       {
         id: randomUUID(),
@@ -68,9 +68,9 @@ it(
     const target = { workspaceId, conversationId: threads[0]?.id ?? "" };
 
     const state = async () => {
-      const { issues } = await owner.ask(endpoints.issues, { workspaceId }, { since: null });
+      const { issues } = await owner.ask(api.issues.list, { workspaceId }, { since: null });
       const { activity, threads: now } = await owner.ask(
-        endpoints.issue,
+        api.issues.read,
         { workspaceId, number: "1" },
         null,
       );

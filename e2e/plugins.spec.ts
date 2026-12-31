@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import { addAgent, callApi, MODELS, pickModel, test, workspaceIn } from "./person.ts";
 
 const schema = "https://agent-plugins.org/schemas/1.1.0/";
@@ -190,7 +190,7 @@ test("a long name wraps in a question on a phone", async ({ solo: { page, worksp
   const name = "w".repeat(64);
   await callApi(
     page,
-    endpoints.createSkill,
+    api.skills.create,
     { workspaceId: workspaceIn(workspace), skillId: crypto.randomUUID() },
     { name, description: "Write", body: "Begin.", audience: { kind: "team" }, files: [] },
   );

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import type { ChangeIssueInput } from "../packages/shared/src/index.ts";
 import {
   addAgent,
@@ -56,12 +56,12 @@ async function answer(page: Page, value: string) {
   await expect(dialog(page)).toHaveCount(0);
 }
 
-const idOf = async (page: Page) => (await callApi(page, endpoints.me, {}, null)).user.id;
+const idOf = async (page: Page) => (await callApi(page, api.accounts.me, {}, null)).user.id;
 const addLabel = async (page: Page, workspace: string, name: string) =>
   (
     await callApi(
       page,
-      endpoints.createLabel,
+      api.labels.create,
       { workspaceId: workspaceIn(workspace) },
       { id: randomUUID(), name },
     )
@@ -69,7 +69,7 @@ const addLabel = async (page: Page, workspace: string, name: string) =>
 const change = (page: Page, workspace: string, number: number, input: ChangeIssueInput) =>
   callApi(
     page,
-    endpoints.changeIssue,
+    api.issues.change,
     { workspaceId: workspaceIn(workspace), number: String(number) },
     input,
   );
@@ -648,7 +648,7 @@ test("a label that is removed or deleted is let go of", async ({
   await expect(chosen).toHaveAccessibleName("Labels: Bug");
   await callApi(
     mira,
-    endpoints.deleteLabel,
+    api.labels.delete,
     { workspaceId: workspaceIn(workspace), labelId: bug },
     null,
   );

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints, nextTime } from "@company/shared";
+import { api, endpoints, nextTime } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import {
   browser,
@@ -223,7 +223,7 @@ describe("the last look", () => {
   it("is read once for many who ask", async () => {
     const visitor = browser(startApp());
     const asked = async () =>
-      Date.parse((await visitor.ask(endpoints.health, {}, null)).clockAt ?? "");
+      Date.parse((await visitor.ask(api.health.read, {}, null)).clockAt ?? "");
     const [one, two] = [ahead(3).getTime(), ahead(4).getTime()];
     await look(new Date(one));
     const first = await asked();
@@ -382,7 +382,7 @@ describe.concurrent("a person", () => {
     const answered = holdAnswer(month);
     const requestId = (await read(at.mira, asked)).requests[0]?.id ?? "";
     await at.mira.ask(
-      endpoints.decide,
+      api.requests.decide,
       { workspaceId: at.workspaceId, requestId },
       { decision: "answer", answers: [month] },
     );
@@ -412,7 +412,7 @@ describe.concurrent("a person", () => {
     const answered = holdAnswer(month);
     const requestId = (await read(at.mira, run)).requests[0]?.id ?? "";
     await at.mira.ask(
-      endpoints.decide,
+      api.requests.decide,
       { workspaceId: at.workspaceId, requestId },
       { decision: "answer", answers: [month] },
     );
@@ -477,7 +477,7 @@ describe.concurrent("who sees a routine", () => {
       at.mira.call(endpoints.changeRoutine, target, { change: "pause" }),
       at.mira.call(endpoints.startRoutine, target, { runId: randomUUID() }),
       at.mira.call(
-        endpoints.conversation,
+        api.conversations.read,
         { workspaceId: at.workspaceId, conversationId: run.conversationId },
         null,
       ),
@@ -523,7 +523,7 @@ describe.concurrent("a routine goes with", () => {
     const id = await addRoutine(at.jay, at, { who: "everyone" });
     await comeDue(id);
     await untilLast(at.jay, at, id, "done");
-    await at.mira.ask(endpoints.deleteAgent, at.agentOf(), null);
+    await at.mira.ask(api.agents.delete, at.agentOf(), null);
     await expect(left(id)).resolves.toEqual({ routines: 0, runs: 0 });
   });
 
@@ -532,7 +532,7 @@ describe.concurrent("a routine goes with", () => {
     const own = await addRoutine(at.jay, at);
     const everyones = await addRoutine(at.jay, at, { name: "Shared", who: "everyone" });
     const target = { workspaceId: at.workspaceId, userId: at.jay.id };
-    await at.mira.ask(endpoints.removeMember, target, null);
+    await at.mira.ask(api.people.remove, target, null);
     await expect(left(own)).resolves.toEqual({ routines: 0, runs: 0 });
 
     await comeDue(everyones);
@@ -547,9 +547,9 @@ describe.concurrent("a routine goes with", () => {
     const at = await office();
     const agentId = await at.hire("Alfred", "private");
     const place = { workspaceId: at.workspaceId, agentId };
-    await at.mira.ask(endpoints.shareAgent, place, { userIds: [at.jay.id] });
+    await at.mira.ask(api.agents.share, place, { userIds: [at.jay.id] });
     const [mine, theirs] = [await addRoutine(at.mira, place), await addRoutine(at.jay, place)];
-    await at.mira.ask(endpoints.stopSharingAgent, { ...place, userId: at.jay.id }, null);
+    await at.mira.ask(api.agents.stopSharing, { ...place, userId: at.jay.id }, null);
     await expect(left(theirs)).resolves.toEqual({ routines: 0, runs: 0 });
     await expect(left(mine)).resolves.toEqual({ routines: 1, runs: 0 });
   });
@@ -559,16 +559,16 @@ describe.concurrent("a routine goes with", () => {
     const id = await addRoutine(at.jay, at);
     const roleId = randomUUID();
     const role = { name: "Sales", unrestricted: false, memberIds: [] };
-    await at.mira.ask(endpoints.saveReadRole, { workspaceId: at.workspaceId, roleId }, role);
+    await at.mira.ask(api.people.saveReadRole, { workspaceId: at.workspaceId, roleId }, role);
     const none = { reads: [], edits: [] };
-    await at.mira.ask(endpoints.setAgentRoles, at.agentOf(), {
+    await at.mira.ask(api.agents.setRoles, at.agentOf(), {
       base: none,
       reads: [roleId],
       edits: [],
     });
     await comeDue(id);
     await expect(left(id)).resolves.toEqual({ routines: 1, runs: 0 });
-    await at.mira.ask(endpoints.setAgentRoles, at.agentOf(), {
+    await at.mira.ask(api.agents.setRoles, at.agentOf(), {
       base: { reads: [roleId], edits: [] },
       ...none,
     });

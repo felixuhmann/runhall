@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { endpoints, sawOf } from "@company/shared";
+import { api, sawOf } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
-import type { z } from "zod";
+import { bodySchemaOf, contracts } from "./contracts.ts";
+import type { AnyEndpoint } from "./contracts.ts";
 import {
   addPage,
   askingComputer,
@@ -26,23 +27,15 @@ import {
 import type { Person } from "./harness.ts";
 import { FRIDAY } from "./routines.ts";
 
-interface Endpoint {
-  method: string;
-  path: string;
-  input: z.ZodType;
-  output: z.ZodType;
-}
-const registry: Array<[string, Endpoint]> = Object.entries(endpoints);
-
 const OPEN = new Set([
-  "health",
-  "signUpPolicy",
-  "previewInvitation",
-  "signUpInvited",
-  "requestDevice",
+  "health.read",
+  "accounts.signUpPolicy",
+  "accounts.previewInvitation",
+  "accounts.signUpInvited",
+  "devices.request",
 ]);
-const FOUNDING = "createWorkspace";
-const inWorkspace = registry.filter(
+const FOUNDING = "workspaces.create";
+const inWorkspace = contracts.filter(
   ([name, { path }]) => path.includes(":workspaceId") && name !== FOUNDING,
 );
 
@@ -178,11 +171,11 @@ const inputs = (
   [customersId, companyState, contactState]: [string, string, string],
 ) =>
   new Map<string, unknown>([
-    ["readThread", { through: "2026-12-27T09:00:00.000Z" }],
-    ["addServer", mail],
-    ["removePlugin", { parts: [pluginPart] }],
+    ["threads.markRead", { through: "2026-12-27T09:00:00.000Z" }],
+    ["toolServers.add", mail],
+    ["plugins.remove", { parts: [pluginPart] }],
     [
-      "connectAccount",
+      "toolServers.connect",
       {
         owner: { kind: "me" },
         revision: grantRevision,
@@ -193,43 +186,43 @@ const inputs = (
       },
     ],
     [
-      "changeAccount",
+      "toolServers.changeAccount",
       {
         owner: { kind: "me" },
         revision: grantRevision,
         action: { kind: "revoke" },
       },
     ],
-    ["setAgentTools", { base: 1, tools: [] }],
-    ["editWorkspace", { name: "Taken", timeZone: "Europe/Vienna", issuePrefix: "TAK" }],
-    ["transferOwnership", { userId: memberId }],
-    ["changeRole", { role: "admin" }],
-    ["invite", { email: newEmail(), role: "member" }],
-    ["createPage", { title: "New", body: "", parentId: null, access: { kind: "everyone" } }],
-    ["saveReadRole", { name: "Taken", unrestricted: true, memberIds: [memberId] }],
-    ["issues", { since: null }],
-    ["createIssue", newIssue()],
-    ["saveIssueText", { title: "Taken", body: "Taken", baseRevision: 1 }],
-    ["createLabel", { id: randomUUID(), name: "Taken" }],
-    ["renameLabel", { name: "Taken" }],
-    ["createView", newView()],
-    ["renameView", { name: "Taken" }],
-    ["updateView", { kind: "issue", revision: 1, settings: viewOf({ layout: "board" }) }],
-    ["changeIssue", { property: "priority", from: "none", to: "high" }],
-    ["createProject", newProject()],
-    ["changeProject", { property: "name", from: "Salaries", to: "Taken" }],
-    ["postProjectUpdate", newUpdate()],
-    ["createObjective", newProject()],
-    ["changeObjective", { property: "name", from: "Salaries", to: "Taken" }],
-    ["postObjectiveUpdate", newUpdate()],
-    ["createCompany", newCompany()],
-    ["changeCompany", { property: "name", from: "Salaries", to: "Taken" }],
-    ["createContact", newContact()],
-    ["changeContact", { property: "name", from: "Salaries", to: "Taken" }],
-    ["createDeal", newDeal(companyId, stageId)],
-    ["changeDeal", { property: "name", from: "Salaries", to: "Taken" }],
+    ["toolServers.setToolsOfAgent", { base: 1, tools: [] }],
+    ["workspaces.edit", { name: "Taken", timeZone: "Europe/Vienna", issuePrefix: "TAK" }],
+    ["workspaces.transferOwnership", { userId: memberId }],
+    ["people.changeRole", { role: "admin" }],
+    ["people.invite", { email: newEmail(), role: "member" }],
+    ["pages.create", { title: "New", body: "", parentId: null, access: { kind: "everyone" } }],
+    ["people.saveReadRole", { name: "Taken", unrestricted: true, memberIds: [memberId] }],
+    ["issues.list", { since: null }],
+    ["issues.create", newIssue()],
+    ["issues.saveText", { title: "Taken", body: "Taken", baseRevision: 1 }],
+    ["labels.create", { id: randomUUID(), name: "Taken" }],
+    ["labels.rename", { name: "Taken" }],
+    ["views.create", newView()],
+    ["views.rename", { name: "Taken" }],
+    ["views.update", { kind: "issue", revision: 1, settings: viewOf({ layout: "board" }) }],
+    ["issues.change", { property: "priority", from: "none", to: "high" }],
+    ["projects.create", newProject()],
+    ["projects.change", { property: "name", from: "Salaries", to: "Taken" }],
+    ["projects.postUpdate", newUpdate()],
+    ["objectives.create", newProject()],
+    ["objectives.change", { property: "name", from: "Salaries", to: "Taken" }],
+    ["objectives.postUpdate", newUpdate()],
+    ["companies.create", newCompany()],
+    ["companies.change", { property: "name", from: "Salaries", to: "Taken" }],
+    ["contacts.create", newContact()],
+    ["contacts.change", { property: "name", from: "Salaries", to: "Taken" }],
+    ["deals.create", newDeal(companyId, stageId)],
+    ["deals.change", { property: "name", from: "Salaries", to: "Taken" }],
     [
-      "closeDeal",
+      "deals.close",
       {
         to: "lost",
         id: randomUUID(),
@@ -239,45 +232,45 @@ const inputs = (
         followUps: [],
       },
     ],
-    ["startRenewal", { id: randomUUID() }],
-    ["logActivity", newCall(companyId)],
-    ["changeActivity", { kind: "logged", body: "Taken", day: "2026-12-19", contactIds: [] }],
-    ["followSales", { about: { kind: "company", id: companyId }, following: false }],
-    ["readSalesNews", { about: { kind: "company", id: companyId }, through: 1 }],
-    ["previewImport", { ...newImport(customersId), columns: null }],
-    ["importSales", { ...newImport(customersId), id: randomUUID() }],
-    ["mergeCompanies", { take: [], state: companyState }],
-    ["mergeContacts", { take: [], state: contactState }],
-    ["changeSalesSettings", { change: "currency", from: "EUR", to: "USD" }],
-    ["createComment", { id: randomUUID(), parentId: null, body: "Taken" }],
-    ["editComment", { body: "Taken" }],
-    ["followIssue", { following: false }],
-    ["readIssueNews", { through: 1 }],
-    ["movePage", { parentId: null, afterId: null }],
-    ["savePage", { title: "Taken", body: "Taken", baseRevision: 1 }],
+    ["deals.startRenewal", { id: randomUUID() }],
+    ["salesActivity.log", newCall(companyId)],
+    ["salesActivity.change", { kind: "logged", body: "Taken", day: "2026-12-19", contactIds: [] }],
+    ["salesActivity.follow", { about: { kind: "company", id: companyId }, following: false }],
+    ["salesActivity.markRead", { about: { kind: "company", id: companyId }, through: 1 }],
+    ["salesImports.preview", { ...newImport(customersId), columns: null }],
+    ["salesImports.start", { ...newImport(customersId), id: randomUUID() }],
+    ["companies.merge", { take: [], state: companyState }],
+    ["contacts.merge", { take: [], state: contactState }],
+    ["salesFields.changeSettings", { change: "currency", from: "EUR", to: "USD" }],
+    ["issues.comment", { id: randomUUID(), parentId: null, body: "Taken" }],
+    ["issues.editComment", { body: "Taken" }],
+    ["issues.follow", { following: false }],
+    ["issues.markRead", { through: 1 }],
+    ["pages.move", { parentId: null, afterId: null }],
+    ["pages.save", { title: "Taken", body: "Taken", baseRevision: 1 }],
     [
-      "setPageAccess",
+      "pages.setAccess",
       {
         access: { kind: "selected", readerIds: [memberId], roleIds: [] },
         base: { kind: "everyone" },
       },
     ],
-    ["completeText", { before: "Salaries are", after: "" }],
-    ["rewriteText", { text: "Taken", instruction: "Make it shorter" }],
-    ["search", { query: "salaries" }],
+    ["pages.complete", { before: "Salaries are", after: "" }],
+    ["pages.rewrite", { text: "Taken", instruction: "Make it shorter" }],
+    ["search.find", { query: "salaries" }],
     [
-      "saveConnection",
+      "models.saveConnection",
       {
         name: "Taken",
         address: modelServer.address,
         key: null,
       },
     ],
-    ["addModel", { name: "needs-key" }],
-    ["removeModel", { name: "works" }],
-    ["createAgent", { ...payroll, access: { kind: "private" } }],
+    ["models.add", { name: "needs-key" }],
+    ["models.remove", { name: "works" }],
+    ["agents.create", { ...payroll, access: { kind: "private" } }],
     [
-      "saveAgent",
+      "agents.save",
       {
         name: "Taken",
         face: "🧮",
@@ -287,30 +280,33 @@ const inputs = (
         base: { version: 1, name: "Payroll", face: "🧮" },
       },
     ],
-    ["restoreAgent", { base: 1 }],
-    ["shareAgent", { userIds: [memberId] }],
-    ["setAgentRoles", { reads: [], edits: [], base: { reads: [], edits: [] } }],
-    ["setLearns", { learns: false }],
-    ["updateAgent", { version: 1 }],
-    ["saveNote", { text: "Taken", baseRevision: 0 }],
-    ["restoreRevision", { baseRevision: 1 }],
-    ["setAgentTool", { rule: "off", base: "ask" }],
-    ["decide", { decision: "decline", reason: null }],
-    ["ask", { agentId: helperId, shared: false, question: "Who?", files: [], skills: [] }],
-    ["say", { id: randomUUID(), text: "Only 2026", files: [], skills: [] }],
-    ["createSkill", teamReport],
-    ["saveSkill", { ...report, base: 1, reason: "", body: "Taken" }],
-    ["restoreSkill", { base: 1 }],
-    ["copySkill", { id: randomUUID(), version: 1, name: "copied", audience: team }],
-    ["setSkillForAll", { forAll: true }],
-    ["switchSkill", { isOn: true }],
-    ["checkSkill", { isAsked: true }],
-    ["skillUpdate", { base: 1, commit: secondCommit }],
-    ["applySkillUpdate", { base: 1, commit: secondCommit }],
-    ["skillFile", { path: "notes.md" }],
-    ["previewSkills", { kind: "github", link: `https://github.com/${repository}` }],
+    ["agents.restore", { base: 1 }],
+    ["agents.share", { userIds: [memberId] }],
+    ["agents.setRoles", { reads: [], edits: [], base: { reads: [], edits: [] } }],
+    ["learning.setLearns", { learns: false }],
+    ["agents.update", { version: 1 }],
+    ["agents.saveNote", { text: "Taken", baseRevision: 0 }],
+    ["pages.restoreRevision", { baseRevision: 1 }],
+    ["agentTools.set", { rule: "off", base: "ask" }],
+    ["requests.decide", { decision: "decline", reason: null }],
     [
-      "installSkills",
+      "conversations.ask",
+      { agentId: helperId, shared: false, question: "Who?", files: [], skills: [] },
+    ],
+    ["conversations.say", { id: randomUUID(), text: "Only 2026", files: [], skills: [] }],
+    ["skills.create", teamReport],
+    ["skills.save", { ...report, base: 1, reason: "", body: "Taken" }],
+    ["skills.restore", { base: 1 }],
+    ["skills.copy", { id: randomUUID(), version: 1, name: "copied", audience: team }],
+    ["skills.setForAll", { forAll: true }],
+    ["skills.setForAgent", { isOn: true }],
+    ["skills.check", { isAsked: true }],
+    ["skills.readUpdate", { base: 1, commit: secondCommit }],
+    ["skills.applyUpdate", { base: 1, commit: secondCommit }],
+    ["skills.readFile", { path: "notes.md" }],
+    ["skills.preview", { kind: "github", link: `https://github.com/${repository}` }],
+    [
+      "skills.install",
       {
         from: { kind: "github", source: { ...place, repo: "other" }, commit: otherCommit },
         audience: team,
@@ -318,29 +314,29 @@ const inputs = (
         skills: [{ id: randomUUID(), base: null, path: "" }],
       },
     ],
-    ["sharePreview", { agentId: publicAgentId }],
-    ["share", { id: randomUUID(), agentId: publicAgentId, review, leftOut: [], files: [] }],
-    ["stopRun", { runId: randomUUID() }],
+    ["threads.previewShare", { agentId: publicAgentId }],
+    ["threads.share", { id: randomUUID(), agentId: publicAgentId, review, leftOut: [], files: [] }],
+    ["runs.stop", { runId: randomUUID() }],
     [
-      "continueOnCompany",
+      "threads.continueOnCompany",
       { id: randomUUID(), ...waitingRun, model: { connectionId, model: "works" } },
     ],
-    ["conversations", { agentId: helperId, place: "active", after: null }],
-    ["organize", { action: "rename", title: "Taken", base: null }],
-    ["setDefaultModel", { connectionId, model: "works" }],
-    ["setBudget", { budget: { unit: "usd", amount: 20 } }],
-    ["setPersonBudget", { budget: { unit: "usd", amount: 20 } }],
-    ["spending", { month: null, whose: { kind: "person", id: memberId } }],
-    ["ownUsage", { month: null }],
-    ["planUsage", { period: "7d" }],
-    ["allowDevice", { ...asking, userId: owner.id }],
-    ["answerDraft", { answer: "Ours" }],
+    ["threads.list", { agentId: helperId, place: "active", after: null }],
+    ["threads.organize", { action: "rename", title: "Taken", base: null }],
+    ["models.setDefault", { connectionId, model: "works" }],
+    ["models.setBudget", { budget: { unit: "usd", amount: 20 } }],
+    ["spending.setPersonBudget", { budget: { unit: "usd", amount: 20 } }],
+    ["spending.read", { month: null, whose: { kind: "person", id: memberId } }],
+    ["spending.readOwn", { month: null }],
+    ["devices.readPlanUsage", { period: "7d" }],
+    ["devices.allow", { ...asking, userId: owner.id }],
+    ["recordings.answerDraft", { answer: "Ours" }],
     ["changeRoutine", { change: "pause" }],
     ["startRoutine", { runId: randomUUID() }],
     ["routineHistory", { before: null }],
     ["readRoutineNews", { through: "2026-12-27T09:00:00.000Z" }],
     [
-      "saveDraft",
+      "recordings.saveDraft",
       {
         skillId: randomUUID(),
         name: "send-order",
@@ -352,7 +348,7 @@ const inputs = (
     ],
   ]);
 
-const FROM_GITHUB = new Set(["skillUpdate", "applySkillUpdate"]);
+const FROM_GITHUB = new Set(["skills.readUpdate", "skills.applyUpdate"]);
 
 let owner: Person;
 let bystander: Person;
@@ -364,44 +360,40 @@ async function world() {
   const workspaceId = await found(owner);
   await join(owner, workspaceId, bystander);
   await join(owner, workspaceId, removed);
-  await owner.ask(endpoints.removeMember, { workspaceId, userId: removed.id }, null);
+  await owner.ask(api.people.remove, { workspaceId, userId: removed.id }, null);
   const { id: invitationId } = await invite(owner, workspaceId, newEmail());
   const page = await addPage(owner, workspaceId);
   const label = { id: randomUUID(), name: "Salaries" };
-  await owner.ask(endpoints.createLabel, { workspaceId }, label);
-  await owner.ask(endpoints.createIssue, { workspaceId }, { ...newIssue(), labelIds: [label.id] });
+  await owner.ask(api.labels.create, { workspaceId }, label);
+  await owner.ask(api.issues.create, { workspaceId }, { ...newIssue(), labelIds: [label.id] });
   const view = newView();
-  await owner.ask(endpoints.createView, { workspaceId }, view);
+  await owner.ask(api.views.create, { workspaceId }, view);
   const project = newProject();
-  await owner.ask(endpoints.createProject, { workspaceId }, project);
-  const { id: objectiveId } = await owner.ask(
-    endpoints.createObjective,
-    { workspaceId },
-    newProject(),
-  );
+  await owner.ask(api.projects.create, { workspaceId }, project);
+  const { id: objectiveId } = await owner.ask(api.objectives.create, { workspaceId }, newProject());
   const [company, contact] = [newCompany(), newContact()];
-  await owner.ask(endpoints.createCompany, { workspaceId }, company);
-  await owner.ask(endpoints.createContact, { workspaceId }, contact);
+  await owner.ask(api.companies.create, { workspaceId }, company);
+  await owner.ask(api.contacts.create, { workspaceId }, contact);
   // One of each kind to merge, with the same ID.
   const otherId = randomUUID();
-  await owner.ask(endpoints.createCompany, { workspaceId }, { ...newCompany(), id: otherId });
-  await owner.ask(endpoints.createContact, { workspaceId }, { ...newContact(), id: otherId });
+  await owner.ask(api.companies.create, { workspaceId }, { ...newCompany(), id: otherId });
+  await owner.ask(api.contacts.create, { workspaceId }, { ...newContact(), id: otherId });
   const both = { workspaceId, companyId: company.id, contactId: contact.id, otherId };
-  const { state: companyState } = await owner.ask(endpoints.previewCompanyMerge, both, null);
-  const { state: contactState } = await owner.ask(endpoints.previewContactMerge, both, null);
+  const { state: companyState } = await owner.ask(api.companies.previewMerge, both, null);
+  const { state: contactState } = await owner.ask(api.contacts.previewMerge, both, null);
   const { id: customersId } = await owner.upload(workspaceId, "customers.csv", "Name\nNorthstar");
   const { id: importId } = await owner.ask(
-    endpoints.importSales,
+    api.salesImports.start,
     { workspaceId },
     { ...newImport(customersId), id: randomUUID() },
   );
-  const { stages } = await owner.ask(endpoints.deals, { workspaceId }, null);
+  const { stages } = await owner.ask(api.deals.list, { workspaceId }, null);
   const deal = newDeal(company.id, stages[0]!.id);
-  await owner.ask(endpoints.createDeal, { workspaceId }, deal);
+  await owner.ask(api.deals.create, { workspaceId }, deal);
   const wonDeal = newDeal(company.id, stages[0]!.id);
-  await owner.ask(endpoints.createDeal, { workspaceId }, wonDeal);
+  await owner.ask(api.deals.create, { workspaceId }, wonDeal);
   await owner.ask(
-    endpoints.closeDeal,
+    api.deals.close,
     { workspaceId, dealId: wonDeal.id },
     {
       to: "won",
@@ -418,36 +410,36 @@ async function world() {
     },
   );
   const { id: activityId } = await owner.ask(
-    endpoints.logActivity,
+    api.salesActivity.log,
     { workspaceId },
     newCall(company.id),
   );
   const commentId = randomUUID();
   const comment = { id: commentId, parentId: null, body: "Paid?" };
-  await owner.ask(endpoints.createComment, { workspaceId, number: "1" }, comment);
+  await owner.ask(api.issues.comment, { workspaceId, number: "1" }, comment);
   const roleId = randomUUID();
   await owner.ask(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId },
     { name: "Finance", unrestricted: false, memberIds: [] },
   );
   const connectionId = await connectModels(owner, workspaceId);
-  await owner.ask(endpoints.setDefaultModel, { workspaceId }, { connectionId, model: "works" });
+  await owner.ask(api.models.setDefault, { workspaceId }, { connectionId, model: "works" });
   const { conversationId } = await askNew(owner, workspaceId, "Who?");
   const [agentId, publicAgentId] = [randomUUID(), randomUUID()];
   await owner.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     { ...payroll, access: { kind: "private" } },
   );
   await owner.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId: publicAgentId },
     { ...payroll, access: { kind: "public", reads: [], edits: [] } },
   );
   const asked = randomUUID();
   await owner.ask(
-    endpoints.ask,
+    api.conversations.ask,
     { workspaceId, conversationId: asked },
     {
       agentId,
@@ -459,7 +451,7 @@ async function world() {
     },
   );
   const itsTool = { workspaceId, agentId, tool: "delegate" };
-  await owner.ask(endpoints.setAgentTool, itsTool, { rule: "ask", base: "on" });
+  await owner.ask(api.agentTools.set, itsTool, { rule: "ask", base: "on" });
   const [requestId, expiredId] = [randomUUID(), randomUUID()];
   // No worker runs here, and only an agent opens a card.
   const card = await unrestricted(async (tx) => {
@@ -481,7 +473,7 @@ async function world() {
   });
   const sharedThreadId = randomUUID();
   await owner.ask(
-    endpoints.ask,
+    api.conversations.ask,
     { workspaceId, conversationId: sharedThreadId },
     {
       agentId: publicAgentId,
@@ -494,7 +486,7 @@ async function world() {
   );
   const finishedId = randomUUID();
   const finished = { workspaceId, conversationId: finishedId };
-  await owner.ask(endpoints.ask, finished, {
+  await owner.ask(api.conversations.ask, finished, {
     agentId: publicAgentId,
     shared: false,
     question: "Pay them",
@@ -505,11 +497,11 @@ async function world() {
   // No worker runs here.
   await unrestricted((tx) => tx.run.updateMany({ where: finished, data: { status: "complete" } }));
   const [skillId, learnedId, installedId] = [randomUUID(), randomUUID(), randomUUID()];
-  await owner.ask(endpoints.createSkill, { workspaceId, skillId }, teamReport);
+  await owner.ask(api.skills.create, { workspaceId, skillId }, teamReport);
   const learned = { ...report, name: "learned", audience: { kind: "mine" as const } };
-  await owner.ask(endpoints.createSkill, { workspaceId, skillId: learnedId }, learned);
+  await owner.ask(api.skills.create, { workspaceId, skillId: learnedId }, learned);
   // As if an agent had saved the version that is there.
-  const { run } = await owner.ask(endpoints.conversation, { workspaceId, conversationId }, null);
+  const { run } = await owner.ask(api.conversations.read, { workspaceId, conversationId }, null);
   await unrestricted((tx) =>
     tx.event.createMany({
       data: {
@@ -528,7 +520,7 @@ async function world() {
     }),
   );
   await owner.ask(
-    endpoints.installSkills,
+    api.skills.install,
     { workspaceId },
     {
       from: { kind: "github", source: place, commit: firstCommit },
@@ -537,9 +529,9 @@ async function world() {
       skills: [{ id: installedId, base: null, path: "" }],
     },
   );
-  await owner.ask(endpoints.checkSkill, { workspaceId, skillId: installedId }, { isAsked: true });
+  await owner.ask(api.skills.check, { workspaceId, skillId: installedId }, { isAsked: true });
   await owner.ask(
-    endpoints.installSkills,
+    api.skills.install,
     { workspaceId },
     {
       from: { kind: "github", source: { ...place, repo: "plugin" }, commit: pluginCommit },
@@ -548,7 +540,7 @@ async function world() {
       skills: [{ id: randomUUID(), base: null, path: "skills/stamps" }],
     },
   );
-  const [plugin] = await owner.ask(endpoints.plugins, { workspaceId }, null);
+  const [plugin] = await owner.ask(api.plugins.list, { workspaceId }, null);
   const pluginPart = plugin?.skills[0]?.id;
   if (!plugin || !pluginPart) {
     throw new Error("Missing plugin");
@@ -581,14 +573,14 @@ async function world() {
   });
   const fieldId = randomUUID();
   await owner.ask(
-    endpoints.changeSalesSettings,
+    api.salesFields.changeSettings,
     { workspaceId },
     { change: "addField", id: fieldId, kind: "deal", name: "Pay", type: "number", choices: [] },
   );
   const serverId = randomUUID();
-  await owner.ask(endpoints.addServer, { workspaceId, serverId }, mail);
+  await owner.ask(api.toolServers.add, { workspaceId, serverId }, mail);
   await owner.ask(
-    endpoints.connectAccount,
+    api.toolServers.connect,
     { workspaceId, serverId },
     {
       owner: { kind: "me" },
@@ -599,13 +591,13 @@ async function world() {
       method: { kind: "discover", clientId: null },
     },
   );
-  const [connected] = await owner.ask(endpoints.mcpServers, { workspaceId }, null);
+  const [connected] = await owner.ask(api.toolServers.list, { workspaceId }, null);
   const grantRevision = connected?.accounts[0]?.revision;
   if (!grantRevision) {
     throw new Error("Missing grant");
   }
   const { id: fileId } = await owner.upload(workspaceId, "salaries.csv", "Jay,1");
-  await owner.ask(endpoints.wakeComputer, { workspaceId, agentId }, null);
+  await owner.ask(api.computers.wake, { workspaceId, agentId }, null);
   const recordingId = randomUUID();
   await unrestricted((tx) =>
     tx.recording.create({
@@ -656,9 +648,11 @@ async function world() {
       data: { ...card, ...expired, id: expiredId, call: 2, toolCallId: "expired" },
     });
   });
-  const { review } = await owner.ask(endpoints.sharePreview, finished, { agentId: publicAgentId });
+  const { review } = await owner.ask(api.threads.previewShare, finished, {
+    agentId: publicAgentId,
+  });
   const [allowed, asking] = [await askingComputer(), await askingComputer()];
-  await owner.ask(endpoints.allowDevice, { workspaceId }, { ...allowed, userId: owner.id });
+  await owner.ask(api.devices.allow, { workspaceId }, { ...allowed, userId: owner.id });
   const waiting = await askNew(owner, workspaceId, "Pay them");
   // As a worker leaves it while its device is away.
   const waitingRun = await unrestricted(async (tx) => {
@@ -729,11 +723,11 @@ async function world() {
 }
 type World = Awaited<ReturnType<typeof world>>;
 
-function inputFor(name: string, endpoint: Endpoint, made: World) {
+function inputFor(name: string, endpoint: AnyEndpoint, made: World) {
   const { workspaceId, userId, connectionId, grantRevision, helperId, pluginPart } = made;
   const { publicAgentId, review, askingId, askingCode, waitingRunId, waitingClaim } = made;
   const input =
-    endpoint.input.type === "null"
+    bodySchemaOf(endpoint) === null
       ? null
       : inputs(
           workspaceId,
@@ -758,8 +752,8 @@ function inputFor(name: string, endpoint: Endpoint, made: World) {
 let shared: World;
 
 /** An upload is the file itself. Every other request is JSON. */
-const request = (visitor: Person, name: string, endpoint: Endpoint, params: World) =>
-  name === "uploadFile"
+const request = (visitor: Person, name: string, endpoint: AnyEndpoint, params: World) =>
+  name === "files.upload"
     ? visitor.tryUpload(params, "salaries.csv", "Jay,1")
     : visitor.call(endpoint, params, inputFor(name, endpoint, params));
 
@@ -811,7 +805,7 @@ describe("from outside", () => {
 // Proves that the refusals above came from the gate and not from what the request says.
 describe.concurrent("from inside", () => {
   // The screen is no JSON, and it needs a computer that is awake. desktop.db.test.ts opens it.
-  it.each(inWorkspace.filter(([name]) => name !== "screen"))(
+  it.each(inWorkspace.filter(([name]) => name !== "desktops.watch"))(
     "%s succeeds",
     async (name, endpoint) => {
       // A change can take away what the next request needs.
@@ -819,21 +813,23 @@ describe.concurrent("from inside", () => {
       const params = {
         ...made,
         // Only a public agent has roles, and only a private one is shared with people.
-        ...(name === "setAgentRoles" && { agentId: made.publicAgentId }),
+        ...(name === "agents.setRoles" && { agentId: made.publicAgentId }),
         // Only a shared thread has people who could own it.
-        ...(name === "threadPeople" && { conversationId: made.sharedThreadId }),
+        ...(name === "threads.listPeople" && { conversationId: made.sharedThreadId }),
         // Only a finished Only me thread can be shared.
-        ...((name === "share" || name === "sharePreview") && { conversationId: made.finishedId }),
-        ...(name === "continueOnCompany" && { conversationId: made.waitingId }),
+        ...((name === "threads.share" || name === "threads.previewShare") && {
+          conversationId: made.finishedId,
+        }),
+        ...(name === "threads.continueOnCompany" && { conversationId: made.waitingId }),
         // Only a card that expired leaves this open.
-        ...(name === "allowInRoutine" && { requestId: made.expiredId }),
-        ...(name === "undoLesson" && { position: "2" }),
+        ...(name === "requests.allowInRoutine" && { requestId: made.expiredId }),
+        ...(name === "learning.undoLesson" && { position: "2" }),
         // The computer that is awake belongs to this agent.
         ...(endpoint.path.includes(":conversationId/computer") && {
           conversationId: made.agentThreadId,
         }),
         // Only a won deal can be renewed.
-        ...(name === "startRenewal" && { dealId: made.wonDealId }),
+        ...(name === "deals.startRenewal" && { dealId: made.wonDealId }),
         // Only a skill from GitHub has updates.
         ...(FROM_GITHUB.has(name) && { skillId: made.installedId }),
       };
@@ -885,7 +881,7 @@ const anyParams = {
 };
 
 describe("signed out", () => {
-  it.each(registry.filter(([name]) => !OPEN.has(name)))(
+  it.each(contracts.filter(([name]) => !OPEN.has(name)))(
     "%s asks to sign in",
     async (_, endpoint) => {
       const response = await browser().call(endpoint, anyParams, null);
@@ -894,11 +890,11 @@ describe("signed out", () => {
   );
 });
 
-const pathOf = (endpoint: Endpoint) =>
+const pathOf = (endpoint: AnyEndpoint) =>
   endpoint.path.replaceAll(/:(\w+)/gu, (_, name: keyof typeof anyParams) => anyParams[name]);
 
 describe("another site", () => {
-  it.each(registry.filter(([name, { method }]) => method !== "GET" && !OPEN.has(name)))(
+  it.each(contracts.filter(([name, { method }]) => method !== "GET" && !OPEN.has(name)))(
     "cannot use a visitor's session for %s",
     async (_, endpoint) => {
       const response = await owner.send(endpoint.method, pathOf(endpoint), null, {
@@ -916,18 +912,18 @@ describe("two workspaces", () => {
     await invite(owner, first, email, "admin");
     const other = await invite(outsider, second, email, "member");
     await owner.ask(
-      endpoints.revokeInvitation,
+      api.people.revokeInvitation,
       {
         workspaceId: first,
-        invitationId: (await owner.ask(endpoints.people, { workspaceId: first }, null))
+        invitationId: (await owner.ask(api.people.list, { workspaceId: first }, null))
           .invitations[0]!.id,
       },
       null,
     );
-    const people = await outsider.ask(endpoints.people, { workspaceId: second }, null);
+    const people = await outsider.ask(api.people.list, { workspaceId: second }, null);
     expect(people.invitations).toEqual([other]);
     const crossed = await owner.call(
-      endpoints.revokeInvitation,
+      api.people.revokeInvitation,
       { workspaceId: first, invitationId: other.id },
       null,
     );
@@ -938,13 +934,13 @@ describe("two workspaces", () => {
     const [shared, elsewhere] = [await found(owner, "Forma"), await found(bystander, "Juniper")];
     await join(owner, shared, bystander, "admin");
     const seen = JSON.stringify([
-      await owner.ask(endpoints.people, { workspaceId: shared }, null),
-      await owner.ask(endpoints.workspace, { workspaceId: shared }, null),
-      await owner.ask(endpoints.me, {}, null),
+      await owner.ask(api.people.list, { workspaceId: shared }, null),
+      await owner.ask(api.workspaces.read, { workspaceId: shared }, null),
+      await owner.ask(api.accounts.me, {}, null),
     ]);
     expect(seen).not.toContain(elsewhere);
     expect(seen).not.toContain("Juniper");
-    const { workspaces } = await bystander.ask(endpoints.me, {}, null);
+    const { workspaces } = await bystander.ask(api.accounts.me, {}, null);
     expect(workspaces).toContainEqual({
       id: shared,
       name: "Forma",

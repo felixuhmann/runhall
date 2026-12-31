@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { CreateAgentInput, ShareInput, SharePreview } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -51,7 +51,7 @@ async function team(model = "teammate", contextWindow = 32_000) {
   ) => {
     const agentId = randomUUID();
     const about = { name, access, face: "📊", instructions: "Help.", model: its, skillIds: [] };
-    await mira.ask(endpoints.createAgent, { workspaceId, agentId }, about);
+    await mira.ask(api.agents.create, { workspaceId, agentId }, about);
     return agentId;
   };
   const [desk, research] = [await create("Desk", { kind: "private" }), await create("Research")];
@@ -60,7 +60,7 @@ async function team(model = "teammate", contextWindow = 32_000) {
     { agentId = desk, shared = false, files = [] as Array<string>, who = mira } = {},
   ): Promise<Target> => {
     const target = { workspaceId, conversationId: randomUUID() };
-    await who.ask(endpoints.ask, target, { files, skills: [], question, agentId, shared });
+    await who.ask(api.conversations.ask, target, { files, skills: [], question, agentId, shared });
     return target;
   };
   /** An Only me thread that was asked something and is done. */
@@ -73,7 +73,7 @@ async function team(model = "teammate", contextWindow = 32_000) {
 }
 
 const preview = (source: Target, agentId: string, who = mira) =>
-  who.ask(endpoints.sharePreview, source, { agentId });
+  who.ask(api.threads.previewShare, source, { agentId });
 const inputFor = ({ review, agent }: SharePreview, more: Partial<ShareInput> = {}): ShareInput => ({
   id: randomUUID(),
   agentId: agent.id,
@@ -83,10 +83,10 @@ const inputFor = ({ review, agent }: SharePreview, more: Partial<ShareInput> = {
   ...more,
 });
 const sharing = (source: Target, input: ShareInput, who = mira) =>
-  who.call(endpoints.share, source, input);
+  who.call(api.threads.share, source, input);
 async function share(source: Target, agentId: string, more: Partial<ShareInput> = {}) {
   const { id } = await mira.ask(
-    endpoints.share,
+    api.threads.share,
     source,
     inputFor(await preview(source, agentId), more),
   );
@@ -129,7 +129,7 @@ const threadsOf = async ({ workspaceId }: { workspaceId: string }) =>
   (await stored(workspaceId)).conversations.length;
 
 const find = (who: Person, workspaceId: string, query: string) =>
-  who.ask(endpoints.search, { workspaceId }, { query });
+  who.ask(api.search.find, { workspaceId }, { query });
 
 describe.concurrent("sharing an Only me thread", () => {
   it("leaves the work on an issue where it is, and the copy is an ordinary thread", async () => {
@@ -137,7 +137,7 @@ describe.concurrent("sharing an Only me thread", () => {
     const { number } = await addIssue(mira, workspaceId, { title: "Offer" });
     const place = { workspaceId, number: String(number) };
     const comment = (agentId: string) =>
-      mira.ask(endpoints.createComment, place, {
+      mira.ask(api.issues.comment, place, {
         id: randomUUID(),
         parentId: null,
         body: `<agent:${agentId}> Continue.`,
@@ -147,7 +147,7 @@ describe.concurrent("sharing an Only me thread", () => {
     await untilRun(mira, own, "complete");
     const copy = await share(own, research);
     const linkOf = async (target: Target) =>
-      (await mira.ask(endpoints.thread, target, null)).issueNumber;
+      (await mira.ask(api.threads.read, target, null)).issueNumber;
     expect([await linkOf(own), await linkOf(copy)]).toEqual([number, null]);
 
     // It is told nothing about reporting there, and can flag what it finds.
@@ -180,7 +180,7 @@ describe.concurrent("sharing an Only me thread", () => {
     await say(mira, source, "One more thing");
     await say(jay, copy, "Thanks");
     await Promise.all([untilRun(mira, source, "complete"), untilRun(jay, copy, "complete")]);
-    const again = await mira.ask(endpoints.share, source, input);
+    const again = await mira.ask(api.threads.share, source, input);
     expect(again).toMatchObject({ id: input.id });
     expect(again.events.length).toBeGreaterThan(2);
     await expect(threadsOf(source)).resolves.toBe(count + 1);
@@ -210,7 +210,7 @@ describe.concurrent("sharing an Only me thread", () => {
     const input = inputFor(await preview(ready, research));
     const isRefused = async (source: Target) => {
       expect(
-        await outcome(mira.call(endpoints.sharePreview, source, { agentId: research })),
+        await outcome(mira.call(api.threads.previewShare, source, { agentId: research })),
       ).toEqual(refused);
       expect(await outcome(sharing(source, { ...input, id: randomUUID() }))).toEqual(refused);
     };
@@ -255,12 +255,12 @@ describe.concurrent("sharing an Only me thread", () => {
     const slow = await create("Slow", { kind: "private" }, model);
     const source = { workspaceId, conversationId: randomUUID() };
     const asked = { question: "When?", agentId: slow, shared: false, files: [], skills: [] };
-    await mira.ask(endpoints.ask, source, asked);
+    await mira.ask(api.conversations.ask, source, asked);
     await vi.waitFor(async () => {
       expect((await read(mira, source)).run.draft?.text).toContain("Let me see");
     }, WAIT);
     const { run } = await read(mira, source);
-    await mira.ask(endpoints.stopRun, source, { runId: run.id });
+    await mira.ask(api.runs.stop, source, { runId: run.id });
     await untilRun(mira, source, "stopped");
     const copy = await share(source, research);
     expect((await read(jay, copy)).events).toMatchObject([
@@ -275,7 +275,7 @@ describe.concurrent("sharing an Only me thread", () => {
     const input = inputFor(await preview(source, research));
     const roleId = randomUUID();
     await mira.ask(
-      endpoints.saveReadRole,
+      api.people.saveReadRole,
       { workspaceId, roleId },
       { name: "Legal", unrestricted: false, memberIds: [mira.id] },
     );
@@ -293,7 +293,7 @@ describe.concurrent("sharing an Only me thread", () => {
       [mira, await done("Task", { agentId: research, shared: true }), research, 400, "invalid"],
       [mira, { workspaceId, conversationId: task!.conversationId! }, research, 400, "invalid"],
     ] as const) {
-      expect(await outcome(who.call(endpoints.sharePreview, from, { agentId }))).toEqual(
+      expect(await outcome(who.call(api.threads.previewShare, from, { agentId }))).toEqual(
         problem(status, code),
       );
       expect(await outcome(sharing(from, { ...input, id: randomUUID(), agentId }, who))).toEqual(
@@ -331,7 +331,7 @@ describe.concurrent("sharing an Only me thread", () => {
     const access = { kind: "selected" as const, readerIds: [], roleIds: [] };
     const { id: pageId } = await addPage(mira, workspaceId, { title: "Pay bands", access });
     const { id: projectId, home } = await mira.ask(
-      endpoints.createProject,
+      api.projects.create,
       { workspaceId },
       {
         id: randomUUID(),
@@ -412,7 +412,7 @@ describe.concurrent("sharing an Only me thread", () => {
     const refused = problem(409, "changed_elsewhere");
     const setAccess = async (readerIds: Array<string> | null) =>
       mira.ask(
-        endpoints.setPageAccess,
+        api.pages.setAccess,
         { workspaceId, pageId },
         {
           access: readerIds ? { kind: "selected", readerIds, roleIds: [] } : { kind: "everyone" },
@@ -428,7 +428,7 @@ describe.concurrent("sharing an Only me thread", () => {
     expect(closed.messages[0]).toMatchObject({ linksRemoved: 1, text: "Task with (link removed)" });
     await setAccess(null);
     expect(await outcome(sharing(source, inputFor(closed)))).toEqual(refused);
-    await mira.ask(endpoints.trashPage, { workspaceId, pageId }, null);
+    await mira.ask(api.pages.trash, { workspaceId, pageId }, null);
     expect(await outcome(sharing(source, inputFor(open)))).toEqual(refused);
 
     const before = await preview(source, research);
@@ -481,8 +481,7 @@ describe.concurrent("sharing an Only me thread", () => {
     const files = first?.kind === "copied" ? first.files : [];
     expect(files).toMatchObject([{ name: "plan.csv", size: 3 }]);
     expect(files[0]?.id).not.toBe(plan.id);
-    const download = (fileId = "") =>
-      jay.call(endpoints.downloadFile, { workspaceId, fileId }, null);
+    const download = (fileId = "") => jay.call(api.files.download, { workspaceId, fileId }, null);
     expect(await outcome(download(files[0]?.id))).toEqual([200, "a,1"]);
     expect((await download(plan.id)).status).toBe(404);
     expect((await download(wages.id)).status).toBe(404);
@@ -556,7 +555,7 @@ describe.concurrent("a long copy", () => {
     );
     const copy = await share(source, research);
     await mira.ask(
-      endpoints.setAgentTool,
+      api.agentTools.set,
       { workspaceId, agentId: research, tool: "read_thread" },
       { rule: "off", base: "on" },
     );
@@ -610,7 +609,7 @@ describe("a copy", () => {
       events: kept(seen),
     });
     expect(opened.events[0]).not.toHaveProperty("request");
-    expect(await outcome(jay.call(endpoints.conversation, source, null))).toEqual(
+    expect(await outcome(jay.call(api.conversations.read, source, null))).toEqual(
       problem(404, "not_found"),
     );
     const { conversations } = await listOf(jay, { workspaceId, agentId: null }, "active");
@@ -649,7 +648,12 @@ describe("a copy", () => {
     await setPersonBudget(mira, workspaceId, jay, { unit: "tokens", amount: 1 });
     expect(
       await outcome(
-        jay.call(endpoints.say, copy, { id: randomUUID(), text: "More?", files: [], skills: [] }),
+        jay.call(api.conversations.say, copy, {
+          id: randomUUID(),
+          text: "More?",
+          files: [],
+          skills: [],
+        }),
       ),
     ).toEqual(problem(409, "weekly_budget_used_up", { people: [usedUpBy(jay).person] }));
   });
@@ -670,14 +674,14 @@ describe("a copy", () => {
       access: { kind: "selected", readerIds: [], roleIds: [] },
     });
     await mira.ask(
-      endpoints.saveNote,
+      api.agents.saveNote,
       { workspaceId, agentId: desk },
       { text: secrets.note, baseRevision: 0 },
     );
     const lookUp = [[{ name: "read_page", input: { pageId } }]];
     const file = await mira.upload(workspaceId, `${secrets.file}.csv`, "1");
     const source = { workspaceId, conversationId: randomUUID() };
-    await mira.ask(endpoints.ask, source, {
+    await mira.ask(api.conversations.ask, source, {
       question: `${secrets.leftOut} Calls: ${JSON.stringify(lookUp)}`,
       agentId: desk,
       shared: false,
@@ -686,7 +690,7 @@ describe("a copy", () => {
     });
     await untilRun(mira, source, "complete");
     const opened = `See [${secrets.page}](page:${pageId}) and ${env.BASE_URL}/w/${workspaceId}/brain/${pageId}`;
-    await mira.ask(endpoints.say, source, {
+    await mira.ask(api.conversations.say, source, {
       id: randomUUID(),
       text: `${opened} for the harbour`,
       files: [file.id],
@@ -713,7 +717,7 @@ describe("a copy", () => {
     const reader = await create("Reader");
     const reads = [[{ name: "read_thread", input: { threadId: copy.conversationId } }]];
     const other = { workspaceId, conversationId: randomUUID() };
-    await jay.ask(endpoints.ask, other, {
+    await jay.ask(api.conversations.ask, other, {
       question: `Calls: ${JSON.stringify(reads)}`,
       agentId: reader,
       shared: true,

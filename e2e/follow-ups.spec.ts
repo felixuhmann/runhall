@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import {
   addCompany,
   addContact,
@@ -30,7 +30,7 @@ const WITHOUT = "Open deals without a follow-up";
 /** So many days from today, where the workspace is. */
 const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 
-const meOf = async (page: Page) => (await callApi(page, endpoints.me, {}, null)).user.id;
+const meOf = async (page: Page) => (await callApi(page, api.accounts.me, {}, null)).user.id;
 
 async function pick(page: Page, menu: string, name: string) {
   await button(page, menu).click();
@@ -183,14 +183,14 @@ for (const width of [1280, 390]) {
     await expect(main(ana)).toContainText("No follow-ups");
     await callApi(
       ana,
-      endpoints.changeIssue,
+      api.issues.change,
       { workspaceId: workspaceIn(workspace), number: late.split("/").at(-1) ?? "" },
       { property: "assignee", from: null, to: await meOf(ana) },
     );
     await expect(region(ana, "Overdue")).toContainText("Send the offer");
     await callApi(
       mira,
-      endpoints.trashDeal,
+      api.deals.trash,
       { workspaceId: workspaceIn(workspace), dealId: portal.id },
       null,
     );
@@ -274,7 +274,7 @@ test("the deal of an issue is chosen, filtered and saved, and goes to Trash and 
   const ren = await addContact(mira, workspace, { company: { kind: "known", id: halden.id } });
   await callApi(
     mira,
-    endpoints.changeDeal,
+    api.deals.change,
     { workspaceId: workspaceIn(workspace), dealId: spring.id },
     { property: "contact", contactId: ren.id, isOn: true },
   );
@@ -320,7 +320,7 @@ test("the deal of an issue is chosen, filtered and saved, and goes to Trash and 
   await expect(button(ana, "Customer: No customer")).toBeVisible();
   await callApi(
     mira,
-    endpoints.restoreDeal,
+    api.deals.restore,
     { workspaceId: workspaceIn(workspace), dealId: spring.id },
     null,
   );

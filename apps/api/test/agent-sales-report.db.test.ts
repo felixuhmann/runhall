@@ -1,12 +1,5 @@
 import { inScope } from "@company/db";
-import {
-  closesInWords,
-  daysOfMonth,
-  endpoints,
-  monthAfter,
-  todayIn,
-  writeDays,
-} from "@company/shared";
+import { api, closesInWords, daysOfMonth, monthAfter, todayIn, writeDays } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import { COUNTED, YEAR_2026 } from "../../../packages/shared/test/forty-deals.ts";
@@ -139,7 +132,7 @@ describe.concurrent("the sales report of an agent", () => {
     expect(mine).toMatchObject({ won: COUNTED.jay.won, openNow: COUNTED.jay.open });
     expect(nobody).toMatchObject({ won: { deals: 1, once: 9800 }, lost: 2 });
 
-    await owner.ask(endpoints.removeMember, { workspaceId, userId: jay.id }, null);
+    await owner.ask(api.people.remove, { workspaceId, userId: jay.id }, null);
     const [gone] = await reports([{ ...YEAR, owner: "Jay" }]);
     // What he had open belongs to nobody now, and what he won stays his.
     expect(gone).toMatchObject({
@@ -159,7 +152,7 @@ describe.concurrent("the sales report of an agent", () => {
       lookups: [{ kind: "report", filter: ["1 Jan 2026 to 31 Dec 2026", "Jay"], isDone: true }],
     });
     const { results } = await owner.ask(
-      endpoints.stepResults,
+      api.conversations.readStepResults,
       { ...target, position: String(step?.position) },
       null,
     );

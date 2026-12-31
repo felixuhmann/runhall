@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { PAGE_BODY_LENGTH, endpoints } from "@company/shared";
+import { api, PAGE_BODY_LENGTH } from "@company/shared";
 import type { AgentAccess, PageAccessInput, PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import type { Selected } from "../src/modules/pages/pages.rules.ts";
@@ -43,12 +43,12 @@ async function team() {
   const finance = randomUUID();
   const legal = randomUUID();
   await owner.ask(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId: finance },
     { name: "Finance", unrestricted: false, memberIds: [mira.id] },
   );
   await owner.ask(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId: legal },
     { name: "Legal", unrestricted: false, memberIds: [] },
   );
@@ -76,7 +76,7 @@ async function create(
   [name, face]: [string, string] = ["Desk", "🧾"],
 ) {
   const target = { workspaceId, agentId: randomUUID() };
-  await maker.ask(endpoints.createAgent, target, {
+  await maker.ask(api.agents.create, target, {
     skillIds: [],
     name,
     face,
@@ -94,7 +94,7 @@ async function threadWith(
   shared = false,
 ) {
   const target = { workspaceId, conversationId: randomUUID() };
-  await asker.ask(endpoints.ask, target, {
+  await asker.ask(api.conversations.ask, target, {
     files: [],
     skills: [],
     agentId,
@@ -106,9 +106,9 @@ async function threadWith(
 }
 
 const readPage = (reader: Person, workspaceId: string, pageId: string) =>
-  reader.ask(endpoints.page, { workspaceId, pageId }, null);
+  reader.ask(api.pages.read, { workspaceId, pageId }, null);
 const history = (reader: Person, workspaceId: string, pageId: string) =>
-  reader.ask(endpoints.pageRevisions, { workspaceId, pageId }, null);
+  reader.ask(api.pages.listRevisions, { workspaceId, pageId }, null);
 const only = (roleIds: Array<string>, ...people: Array<Person>): PageAccessInput => ({
   kind: "selected",
   readerIds: people.map(({ id }) => id),
@@ -156,7 +156,7 @@ describe.concurrent("a page that agents wrote", () => {
       thread: null,
     });
     const second = { workspaceId, pageId, revision: "2" };
-    await expect(mira.ask(endpoints.pageRevision, second, null)).resolves.toMatchObject({
+    await expect(mira.ask(api.pages.readRevision, second, null)).resolves.toMatchObject({
       by: fox,
       thread: toHers,
       body: "Wages",
@@ -168,14 +168,14 @@ describe.concurrent("a page that agents wrote", () => {
     const desk = await create(mira, workspaceId, model, reads());
     const id = idOf(await (await agentIn(await threadWith(mira, desk))).write({}));
     await expect(
-      jay.ask(endpoints.search, { workspaceId }, { query: "zebra" }),
+      jay.ask(api.search.find, { workspaceId }, { query: "zebra" }),
     ).resolves.toMatchObject({ pages: [{ id, title: "Report" }] });
   });
 
   it("is opened to others by whoever may edit the agent, by admins and by nobody else", async () => {
     const { owner, workspaceId, finance, model } = await team();
     const assistant = await create(mira, workspaceId, model, PRIVATE);
-    await mira.ask(endpoints.shareAgent, assistant, { userIds: [jay.id] });
+    await mira.ask(api.agents.share, assistant, { userIds: [jay.id] });
     const byAssistant = await agentIn(await threadWith(jay, assistant));
     const pageId = idOf(await byAssistant.write({}));
     const canManage = async (reader: Person) =>
@@ -186,21 +186,21 @@ describe.concurrent("a page that agents wrote", () => {
     await expect(
       outcome(
         jay.call(
-          endpoints.setPageAccess,
+          api.pages.setAccess,
           { workspaceId, pageId },
           { access: only([], jay), base: { kind: "everyone" } },
         ),
       ),
     ).resolves.toEqual(problem(403, "forbidden"));
     await mira.ask(
-      endpoints.setPageAccess,
+      api.pages.setAccess,
       { workspaceId, pageId },
       { access: only([finance]), base: { kind: "everyone" } },
     );
 
     // Whoever made the agent has no say in its pages once it is gone.
     const open = idOf(await byAssistant.write({}));
-    await mira.ask(endpoints.deleteAgent, assistant, null);
+    await mira.ask(api.agents.delete, assistant, null);
     await expect(readPage(mira, workspaceId, open)).resolves.toMatchObject({
       canManageAccess: false,
       lastEdit: { by: { name: "Desk", face: "🧾" }, thread: null },
@@ -237,7 +237,7 @@ describe.concurrent("an agent that writes", () => {
 
     // The assistant of Mira works with her access, and that of Jay with his.
     const assistant = await create(mira, workspaceId, model, PRIVATE);
-    await mira.ask(endpoints.shareAgent, assistant, { userIds: [jay.id] });
+    await mira.ask(api.agents.share, assistant, { userIds: [jay.id] });
     await expect(
       (await agentIn(await threadWith(jay, assistant))).edit(pageId, edit),
     ).resolves.toEqual(missing);
@@ -256,7 +256,7 @@ describe.concurrent("an agent that writes", () => {
     const toHer = idOf(await hers.write({ readers: { roles: ["Legal"] }, parentId: pageId }));
     await expect(accessOf(owner, workspaceId, toHer)).resolves.toEqual(only([legal], mira));
     await expect(
-      outcome(kim.call(endpoints.page, { workspaceId, pageId: toHer }, null)),
+      outcome(kim.call(api.pages.read, { workspaceId, pageId: toHer }, null)),
     ).resolves.toEqual(problem(404, "not_found"));
   });
 
@@ -306,7 +306,7 @@ describe.concurrent("an agent that writes", () => {
     const edited = await unrestricted(async (tx) => {
       await tx.$queryRaw`SELECT 1 FROM "page" WHERE "id" = ${pageId}::uuid FOR UPDATE`;
       const saving = jay.call(
-        endpoints.savePage,
+        api.pages.save,
         { workspaceId, pageId },
         { title: "Pay", body: "Zero.\nOne.\nTwo.", baseRevision: 1 },
       );
@@ -360,7 +360,7 @@ describe.concurrent("a plan that a person approved", () => {
     expect(approved.readers).toEqual({ readerIds: [mira.id], roleIds: [finance] });
     const rename = (roleId: string, name: string, member: Person) =>
       owner.ask(
-        endpoints.saveReadRole,
+        api.people.saveReadRole,
         { workspaceId, roleId },
         { name, unrestricted: false, memberIds: [member.id] },
       );
@@ -383,7 +383,7 @@ describe.concurrent("a plan that a person approved", () => {
     const plan = async () => planned(await desk.planEdit(pageId, { old: "Monday", new: "Friday" }));
     const approved = await plan();
     expect(approved.readers?.roleIds.toSorted()).toEqual([finance, legal].toSorted());
-    await jay.ask(endpoints.savePage, target, {
+    await jay.ask(api.pages.save, target, {
       title: "Dates",
       body: "Now due: Monday",
       baseRevision: 1,
@@ -393,7 +393,7 @@ describe.concurrent("a plan that a person approved", () => {
       roleIds: approved.readers.roleIds.toReversed(),
     };
     expect(isSamePlan({ readers: reversed }, await plan())).toBe(true);
-    await mira.ask(endpoints.setPageAccess, target, {
+    await mira.ask(api.pages.setAccess, target, {
       access: { kind: "everyone" },
       base: only([legal, finance], jay, mira),
     });
@@ -416,11 +416,11 @@ describe("an earlier version", () => {
     const target = { workspaceId, pageId };
     const restore = (number: number, baseRevision: number) =>
       jay.call(
-        endpoints.restoreRevision,
+        api.pages.restoreRevision,
         { ...target, revision: String(number) },
         { baseRevision },
       );
-    await jay.ask(endpoints.savePage, target, { title: "Pay", body: "Mine", baseRevision: 2 });
+    await jay.ask(api.pages.save, target, { title: "Pay", body: "Mine", baseRevision: 2 });
 
     await expect(outcome(restore(1, 2))).resolves.toEqual(problem(409, "changed_elsewhere"));
     await expect(outcome(restore(9, 3))).resolves.toEqual(problem(404, "not_found"));

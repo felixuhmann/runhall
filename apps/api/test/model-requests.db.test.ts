@@ -1,7 +1,7 @@
 // What a model really gets, put together by a run: the instructions with what connected servers add,
 // and every tool. pins.test.ts has the parts alone. These snapshots show how they are joined.
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { ThreadModel } from "@company/shared";
 import { beforeAll, expect, it } from "vite-plus/test";
 import { z } from "zod";
@@ -107,7 +107,7 @@ async function withServers() {
   const workspaceId = await found(owner);
   const agentId = randomUUID();
   await owner.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     {
       name: "Research",
@@ -120,12 +120,12 @@ async function withServers() {
   );
   const workspace = { kind: "workspace" } as const;
   const revisionOf = async (serverId: string) => {
-    const servers = await owner.ask(endpoints.mcpServers, { workspaceId }, null);
+    const servers = await owner.ask(api.toolServers.list, { workspaceId }, null);
     return servers.find(({ id }) => id === serverId)?.accounts[0]?.revision ?? null;
   };
   const connect = async (serverId: string) => {
     await owner.ask(
-      endpoints.connectAccount,
+      api.toolServers.connect,
       { workspaceId, serverId },
       {
         owner: workspace,
@@ -142,7 +142,7 @@ async function withServers() {
     [POST, "Post"],
   ] as const) {
     await owner.ask(
-      endpoints.addServer,
+      api.toolServers.add,
       { workspaceId, serverId },
       { name, address: modelServer.origin + "/mail", agentId: null, headers: {} },
     );
@@ -150,11 +150,11 @@ async function withServers() {
   }
   /** Gives the agent every tool that the servers have now. */
   const choose = async (base: number) => {
-    const servers = await owner.ask(endpoints.agentServers, { workspaceId, agentId }, null);
+    const servers = await owner.ask(api.toolServers.listOfAgent, { workspaceId, agentId }, null);
     const tools = servers.flatMap(({ id, accounts }) =>
       (accounts[0]?.tools ?? []).map((tool) => ({ ...tool, serverId: id })),
     );
-    await owner.ask(endpoints.setAgentTools, { workspaceId, agentId }, { base, tools });
+    await owner.ask(api.toolServers.setToolsOfAgent, { workspaceId, agentId }, { base, tools });
   };
   const rename = renaming(
     new Map([
@@ -181,7 +181,7 @@ it("a run with connected tools and skills of a server", { timeout: 120_000 }, as
   const { owner, workspaceId, connect, choose, revisionOf, requestFor } = await withServers();
   await choose(1);
   await owner.ask(
-    endpoints.changeAccount,
+    api.toolServers.changeAccount,
     { workspaceId, serverId: POST },
     {
       owner: { kind: "workspace" },
@@ -220,9 +220,9 @@ it("a turn of Codex on the computer of a person", { timeout: 120_000 }, async ()
   });
   const target = { workspaceId, conversationId: randomUUID() };
   await expect
-    .poll(async () => JSON.stringify(await mira.ask(endpoints.modelChoices, { workspaceId }, null)))
+    .poll(async () => JSON.stringify(await mira.ask(api.models.listChoices, { workspaceId }, null)))
     .toContain('"codex"');
-  await mira.ask(endpoints.ask, target, {
+  await mira.ask(api.conversations.ask, target, {
     agentId,
     shared: false,
     question: "Look",

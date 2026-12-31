@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { CreateDealInput } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { allow, calls, jay, onlyCard, owner, team } from "./cards.ts";
@@ -25,10 +25,10 @@ const trash = (kind: string, id: string): Call => ({ name: "move_to_trash", inpu
 const restore = (kind: string, id: string): Call => ({ name: "restore", input: { kind, id } });
 
 const dealNow = (workspaceId: string, dealId: string) =>
-  owner.ask(endpoints.deal, { workspaceId, dealId }, null);
-const listDeals = (workspaceId: string) => owner.ask(endpoints.deals, { workspaceId }, null);
+  owner.ask(api.deals.read, { workspaceId, dealId }, null);
+const listDeals = (workspaceId: string) => owner.ask(api.deals.list, { workspaceId }, null);
 const contentOf = (workspaceId: string, requestId: string) =>
-  jay.ask(endpoints.requestContent, { workspaceId, requestId }, null);
+  jay.ask(api.requests.readContent, { workspaceId, requestId }, null);
 
 async function results(target: Target) {
   const { events } = await read(owner, target);
@@ -36,7 +36,11 @@ async function results(target: Target) {
     events
       .filter(({ kind }) => kind === "step" || kind === "result")
       .map(({ position }) =>
-        owner.ask(endpoints.stepResults, { ...target, position: String(position) }, null),
+        owner.ask(
+          api.conversations.readStepResults,
+          { ...target, position: String(position) },
+          null,
+        ),
       ),
   );
   return all.flatMap((it) => it.results);
@@ -48,7 +52,7 @@ async function desk() {
   const { workspaceId } = rest;
   const [companyId, contactId] = [randomUUID(), randomUUID()];
   await owner.ask(
-    endpoints.createCompany,
+    api.companies.create,
     { workspaceId },
     {
       id: companyId,
@@ -61,7 +65,7 @@ async function desk() {
     },
   );
   await owner.ask(
-    endpoints.createContact,
+    api.contacts.create,
     { workspaceId },
     {
       id: contactId,
@@ -78,7 +82,7 @@ async function desk() {
   const { stages } = await listDeals(workspaceId);
   const addDeal = (input: Partial<CreateDealInput> = {}, stage = "Lead") =>
     owner.ask(
-      endpoints.createDeal,
+      api.deals.create,
       { workspaceId },
       {
         id: randomUUID(),
@@ -202,7 +206,7 @@ describe.concurrent("tools for deals", () => {
     const { workspaceId, contactId, addDeal, run } = await desk();
     const harbor = randomUUID();
     await owner.ask(
-      endpoints.createCompany,
+      api.companies.create,
       { workspaceId },
       {
         id: harbor,
@@ -214,7 +218,7 @@ describe.concurrent("tools for deals", () => {
         labelIds: [],
       },
     );
-    await owner.ask(endpoints.createLabel, { workspaceId }, { id: randomUUID(), name: "App" });
+    await owner.ask(api.labels.create, { workspaceId }, { id: randomUUID(), name: "App" });
     const notes = await addPage(owner, workspaceId, { title: "Notes" });
     const { id } = await addDeal({ description: "Due in spring." });
     const said = await run(
@@ -291,7 +295,7 @@ describe.concurrent("tools for deals", () => {
     ];
     for (const page of [notes, prices]) {
       await owner.ask(
-        endpoints.changeDeal,
+        api.deals.change,
         { workspaceId, dealId: id },
         { property: "link", to: { kind: "page", pageId: page.id } },
       );
@@ -328,7 +332,7 @@ describe.concurrent("tools for deals", () => {
     const { stages } = await listDeals(workspaceId);
     const to = stages.find(({ name }) => name === "Qualified")!.id;
     await owner.ask(
-      endpoints.changeDeal,
+      api.deals.change,
       { workspaceId, dealId: id },
       { property: "stage", from: stage.id, to },
     );

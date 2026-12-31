@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { z } from "zod";
-import { endpoints, FILE_NAME_HEADER } from "../../packages/shared/src/index.ts";
+import { api, endpoints, FILE_NAME_HEADER } from "../../packages/shared/src/index.ts";
 import { databaseUrl, runSql } from "../../scripts/fresh-database.mts";
 import {
   addCompany,
@@ -61,13 +61,13 @@ const below = (base: string, ...tails: Array<string>) => tails.map((tail) => bas
 async function fill(mira: Page, ana: Page, workspace: string) {
   const workspaceId = workspaceIn(workspace);
   const at = { workspaceId };
-  const { user: me } = await callApi(mira, endpoints.me, {}, null);
-  const { user: teammate } = await callApi(ana, endpoints.me, {}, null);
+  const { user: me } = await callApi(mira, api.accounts.me, {}, null);
+  const { user: teammate } = await callApi(ana, api.accounts.me, {}, null);
   const label = { id: randomUUID(), name: "Urgent" };
-  await callApi(mira, endpoints.createLabel, at, label);
+  await callApi(mira, api.labels.create, at, label);
   await callApi(
     mira,
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { ...at, roleId: randomUUID() },
     {
       name: "Finance",
@@ -75,7 +75,7 @@ async function fill(mira: Page, ana: Page, workspace: string) {
       memberIds: [me.id],
     },
   );
-  await callApi(mira, endpoints.invite, at, { email: "lee@forma.example", role: "admin" });
+  await callApi(mira, api.people.invite, at, { email: "lee@forma.example", role: "admin" });
 
   await mira.goto(workspace + "/brain");
   await expect(mira.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
@@ -94,30 +94,30 @@ async function fill(mira: Page, ana: Page, workspace: string) {
   });
   await addProject(mira, workspace, { name: LONG });
   const onProject = { ...at, projectId: project.id };
-  await callApi(mira, endpoints.changeProject, onProject, {
+  await callApi(mira, api.projects.change, onProject, {
     property: "milestone",
     id: randomUUID(),
     from: null,
     to: { name: "Beta", dueOn: DAY },
   });
-  await callApi(mira, endpoints.changeProject, onProject, {
+  await callApi(mira, api.projects.change, onProject, {
     property: "link",
     to: { kind: "web", url: "https://example.com/plan", title: "Plan" },
   });
   const update = { id: randomUUID(), health: "at_risk" as const, body: "The **test** is late." };
-  await callApi(mira, endpoints.postProjectUpdate, onProject, update);
+  await callApi(mira, api.projects.postUpdate, onProject, update);
   const objective = await addObjective(mira, workspace, [project.id], {
     summary: LONG,
     targetOn: DAY,
   });
   await callApi(
     mira,
-    endpoints.postObjectiveUpdate,
+    api.objectives.postUpdate,
     { ...at, objectiveId: objective.id },
     { ...update, id: randomUUID(), health: "on_track" },
   );
   const oldProject = await addProject(mira, workspace, { name: "Old project" });
-  await callApi(mira, endpoints.trashProject, { ...at, projectId: oldProject.id }, null);
+  await callApi(mira, api.projects.trash, { ...at, projectId: oldProject.id }, null);
 
   const company = await addCompany(mira, workspace, {
     name: "Northstar",
@@ -136,8 +136,8 @@ async function fill(mira: Page, ana: Page, workspace: string) {
   });
   await addContact(mira, workspace, { name: LONG, doNotContact: true });
   const gone = await addContact(mira, workspace, { name: "Kim Berg" });
-  await callApi(mira, endpoints.trashContact, { ...at, contactId: gone.id }, null);
-  await callApi(mira, endpoints.changeSalesSettings, at, {
+  await callApi(mira, api.contacts.trash, { ...at, contactId: gone.id }, null);
+  await callApi(mira, api.salesFields.changeSettings, at, {
     change: "addField",
     id: randomUUID(),
     kind: "deal",
@@ -161,7 +161,7 @@ async function fill(mira: Page, ana: Page, workspace: string) {
   const won = await addDeal(mira, workspace, { name: "Hosting", companyId: company.id });
   await callApi(
     mira,
-    endpoints.closeDeal,
+    api.deals.close,
     { ...at, dealId: won.id },
     {
       to: "won",
@@ -180,7 +180,7 @@ async function fill(mira: Page, ana: Page, workspace: string) {
   const lost = await addDeal(mira, workspace, { name: "Shop", companyId: company.id });
   await callApi(
     mira,
-    endpoints.closeDeal,
+    api.deals.close,
     { ...at, dealId: lost.id },
     {
       to: "lost",
@@ -195,7 +195,7 @@ async function fill(mira: Page, ana: Page, workspace: string) {
     { kind: "deal" as const, id: deal.id },
     { kind: "company" as const, id: company.id },
   ]) {
-    await callApi(mira, endpoints.logActivity, at, {
+    await callApi(mira, api.salesActivity.log, at, {
       kind: "call",
       id: randomUUID(),
       about,
@@ -203,7 +203,7 @@ async function fill(mira: Page, ana: Page, workspace: string) {
       day: "2026-01-05",
       contactIds: [contact.id],
     });
-    await callApi(ana, endpoints.logActivity, at, {
+    await callApi(ana, api.salesActivity.log, at, {
       kind: "comment",
       id: randomUUID(),
       about,
@@ -213,12 +213,12 @@ async function fill(mira: Page, ana: Page, workspace: string) {
   }
   const importId = randomUUID();
   const fileId = randomUUID();
-  const file = await mira.request.put(fillPath(endpoints.uploadFile.path, { ...at, fileId }), {
+  const file = await mira.request.put(fillPath(api.files.upload.path, { ...at, fileId }), {
     headers: { origin: new URL(mira.url()).origin, [FILE_NAME_HEADER]: "Trade%20fair.csv" },
     data: "Name,Email\nMax Mohr,max@mohr.example\nIda Lund,ida@lund.example\n,",
   });
   expect(file.status()).toBe(200);
-  await callApi(mira, endpoints.importSales, at, {
+  await callApi(mira, api.salesImports.start, at, {
     id: importId,
     kind: "contact",
     fileId,
@@ -241,12 +241,12 @@ async function fill(mira: Page, ana: Page, workspace: string) {
     await addIssue(mira, workspace, { title: "Work that is " + status, status });
   }
   await addIssue(mira, workspace, { title: "Old issue" });
-  await callApi(mira, endpoints.trashIssue, { ...at, number: "8" }, null);
+  await callApi(mira, api.issues.trash, { ...at, number: "8" }, null);
   const question = { id: randomUUID(), parentId: null, body: `What now, <person:${me.id}>?` };
-  await callApi(ana, endpoints.createComment, { ...at, number: "1" }, question);
+  await callApi(ana, api.issues.comment, { ...at, number: "1" }, question);
   await callApi(
     ana,
-    endpoints.createComment,
+    api.issues.comment,
     { ...at, number: "1" },
     {
       id: randomUUID(),
@@ -258,7 +258,7 @@ async function fill(mira: Page, ana: Page, workspace: string) {
   const skillId = randomUUID();
   await callApi(
     mira,
-    endpoints.createSkill,
+    api.skills.create,
     { ...at, skillId },
     {
       name: "write-an-offer",
@@ -272,7 +272,7 @@ async function fill(mira: Page, ana: Page, workspace: string) {
   const agentId = randomUUID();
   await callApi(
     mira,
-    endpoints.createAgent,
+    api.agents.create,
     { ...at, agentId },
     {
       name: "Research",
@@ -285,16 +285,16 @@ async function fill(mira: Page, ana: Page, workspace: string) {
   );
   await callApi(
     mira,
-    endpoints.setAgentTool,
+    api.agentTools.set,
     { ...at, agentId, tool: "create_label" },
     { rule: "ask", base: "on" },
   );
   const ask = async (text: string, status: string) => {
     const target = { ...at, conversationId: randomUUID() };
     const input = { agentId, shared: true, question: text, files: [], skills: [] };
-    await callApi(mira, endpoints.ask, target, input);
+    await callApi(mira, api.conversations.ask, target, input);
     await expect
-      .poll(async () => (await callApi(mira, endpoints.conversation, target, null)).run.status, {
+      .poll(async () => (await callApi(mira, api.conversations.read, target, null)).run.status, {
         timeout: 60_000,
       })
       .toBe(status);
@@ -321,7 +321,7 @@ async function fill(mira: Page, ana: Page, workspace: string) {
     .poll(
       async () => {
         const target = { ...at, conversationId: handedOver };
-        const { run, tasks } = await callApi(mira, endpoints.conversation, target, null);
+        const { run, tasks } = await callApi(mira, api.conversations.read, target, null);
         return run.status === "complete" && tasks.every(({ open }) => !open);
       },
       { timeout: 60_000 },
@@ -339,7 +339,7 @@ async function fill(mira: Page, ana: Page, workspace: string) {
   );
   const { requests } = await callApi(
     mira,
-    endpoints.conversation,
+    api.conversations.read,
     { ...at, conversationId: waiting },
     null,
   );
@@ -379,7 +379,7 @@ async function fill(mira: Page, ana: Page, workspace: string) {
     .toBe("done");
   const { id: deviceRequest } = await callApi(
     mira,
-    endpoints.requestDevice,
+    api.devices.request,
     {},
     {
       name: "MacBook of Mira",

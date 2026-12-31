@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { AgentAccess } from "@company/shared";
 import { expect } from "vite-plus/test";
 import { connectModels, found, join, person, read, startApp, work } from "./harness.ts";
@@ -21,7 +21,7 @@ export async function office() {
   await join(owner, workspaceId, ana);
   await join(owner, workspaceId, ben);
   await owner.ask(
-    endpoints.editWorkspace,
+    api.workspaces.edit,
     { workspaceId },
     { name: "Forma", timeZone: "Europe/Vienna", issuePrefix: "FOR" },
   );
@@ -36,7 +36,7 @@ export async function office() {
   const create = async (name: string, access: AgentAccess) => {
     const id = randomUUID();
     await owner.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId: id },
       {
         name,
@@ -75,13 +75,13 @@ export async function office() {
   const ask = async (question: string) => {
     const conversationId = randomUUID();
     await owner.ask(
-      endpoints.ask,
+      api.conversations.ask,
       { workspaceId, conversationId },
       { question, agentId, shared: true, files: [], skills: [] },
     );
     return done(conversationId, question);
   };
   const issue = (number: number) =>
-    owner.ask(endpoints.issue, { workspaceId, number: String(number) }, null);
+    owner.ask(api.issues.read, { workspaceId, number: String(number) }, null);
   return { owner, ana, ben, workspaceId, agentId, create, ask, done, issue };
 }

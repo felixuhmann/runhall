@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints, nextTime } from "@company/shared";
+import { api, endpoints, nextTime } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import {
   bareDevice,
@@ -74,7 +74,7 @@ const saidIn = async (target: Target) => {
 describe.concurrent("an agent that is asked for a routine", () => {
   it("adds it at once without a card, for the person of a private thread", async () => {
     const at = await office();
-    await at.jay.ask(endpoints.setTimeZone, {}, { timeZone: "Asia/Kolkata" });
+    await at.jay.ask(api.accounts.setTimeZone, {}, { timeZone: "Asia/Kolkata" });
     const target = await ask(at.jay, at, [
       save({
         name: "Weekly summary",
@@ -411,7 +411,7 @@ describe.concurrent("a run of a routine", () => {
   it("cannot do so after a person allowed one of its calls", async () => {
     const at = await office();
     await at.mira.ask(
-      endpoints.setAgentTool,
+      api.agentTools.set,
       { ...at.agentOf(), tool: "write_page" },
       { rule: "ask", base: "on" },
     );
@@ -426,7 +426,7 @@ describe.concurrent("a run of a routine", () => {
     const run = await untilLast(at.jay, at, id, "waits");
     const [card] = (await read(at.jay, run)).requests;
     await at.jay.ask(
-      endpoints.decide,
+      api.requests.decide,
       { workspaceId: at.workspaceId, requestId: card?.id ?? "" },
       { decision: "allow", allowance: "once" },
     );
@@ -443,7 +443,7 @@ describe.concurrent("a run of a routine", () => {
       instruction: `Do it.\nThen: ${JSON.stringify([more])}`,
     });
     const { connectionId, model: name } = at.model;
-    await at.mira.ask(endpoints.removeModel, { workspaceId, connectionId }, { name });
+    await at.mira.ask(api.models.remove, { workspaceId, connectionId }, { name });
     await comeDue(id);
     const run = await untilLast(at.mira, at, id, "failed");
     const { origin } = await listen();
@@ -617,8 +617,8 @@ describe.concurrent("in a run that began for someone else, whoever asks", () => 
   /** Mira and Jay are half a day apart. */
   async function apart() {
     const at = await office();
-    await at.mira.ask(endpoints.setTimeZone, {}, { timeZone: NEW_YORK });
-    await at.jay.ask(endpoints.setTimeZone, {}, { timeZone: KOLKATA });
+    await at.mira.ask(api.accounts.setTimeZone, {}, { timeZone: NEW_YORK });
+    await at.jay.ask(api.accounts.setTimeZone, {}, { timeZone: KOLKATA });
     return at;
   }
 
@@ -767,7 +767,7 @@ describe.concurrent("a run that goes on after someone else asked in its thread",
   async function shop() {
     const at = await office();
     const rule = (tool: string, input: { rule: "on" | "ask"; base: "on" | "ask" }) =>
-      at.mira.ask(endpoints.setAgentTool, { ...at.agentOf(), tool }, input);
+      at.mira.ask(api.agentTools.set, { ...at.agentOf(), tool }, input);
     await rule(addStage.name, { rule: "on", base: "ask" });
     await rule("organize_thread", { rule: "ask", base: "on" });
     return at;
@@ -791,7 +791,7 @@ describe.concurrent("a run that goes on after someone else asked in its thread",
     await askBetween(at, target);
     const [card] = (await read(at.mira, target)).requests;
     const which = { workspaceId: at.workspaceId, requestId: card?.id ?? "" };
-    await at.mira.ask(endpoints.decide, which, { decision: "allow", allowance: "once" });
+    await at.mira.ask(api.requests.decide, which, { decision: "allow", allowance: "once" });
     await untilSaid(target, "you work for neither here");
     expect(await stagesOf(at)).not.toContain("Trial");
   });

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
-import { clockTimes, endpoints, runsInWords, whensInWords } from "@company/shared";
+import { api, clockTimes, endpoints, runsInWords, whensInWords } from "@company/shared";
 import type { Conversation, Routine } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import {
@@ -224,7 +224,7 @@ async function desk() {
   const options = { privateModelOrigins: [new URL(address).origin, modelServer.origin] };
   const app = startApp(options);
   const jay = await person("Jay", app);
-  await jay.ask(endpoints.setTimeZone, {}, { timeZone: "Europe/Vienna" });
+  await jay.ask(api.accounts.setTimeZone, {}, { timeZone: "Europe/Vienna" });
   await work(options);
   return jay;
 }
@@ -235,7 +235,7 @@ async function room(jay: Person) {
   const workspaceId = await found(jay);
   // One of the requests is about it.
   await addIssue(jay, workspaceId, { title: "Pay the invoice of Halden" });
-  await jay.ask(endpoints.createLabel, { workspaceId }, { id: randomUUID(), name: "Urgent" });
+  await jay.ask(api.labels.create, { workspaceId }, { id: randomUUID(), name: "Urgent" });
   const scripted = await pickModel(jay, workspaceId, "teammate");
   const connectionId = await connectModels(jay, workspaceId, {
     name: "Real",
@@ -246,7 +246,7 @@ async function room(jay: Person) {
   const real = { connectionId, model: ROUTINES_MODEL };
   const hire = async () => {
     const at = { workspaceId, agentId: randomUUID() };
-    await jay.ask(endpoints.createAgent, at, {
+    await jay.ask(api.agents.create, at, {
       skillIds: [],
       name: "Office",
       face: "📎",
@@ -259,7 +259,7 @@ async function room(jay: Person) {
   };
   const begin = async (at: { workspaceId: string; agentId: string }, question: string) => {
     const target = { workspaceId, conversationId: randomUUID() };
-    await jay.ask(endpoints.ask, target, {
+    await jay.ask(api.conversations.ask, target, {
       skills: [],
       files: [],
       agentId: at.agentId,

@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page, Route } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import {
   actOn,
   callApi,
@@ -137,7 +137,7 @@ test("what someone wrote about an agent never gets lost without a question", asy
     skillIds: [],
     access: { kind: "private" as const },
   };
-  await callApi(mira, endpoints.createAgent, target, finance);
+  await callApi(mira, api.agents.create, target, finance);
   const settings = `${workspace}/agents/${target.agentId}/settings`;
 
   await mira.goto(workspace + "/agents");
@@ -201,16 +201,16 @@ test("text for an agent stays on screen to copy when someone can no longer chang
   const workspaceId = workspaceIn(workspace);
   const target = { workspaceId, agentId: crypto.randomUUID() };
   const roleId = crypto.randomUUID();
-  const userId = await callApi(ana, endpoints.me, {}, null).then(({ user }) => user.id);
+  const userId = await callApi(ana, api.accounts.me, {}, null).then(({ user }) => user.id);
   const inFinance = (memberIds: Array<string>) =>
     callApi(
       mira,
-      endpoints.saveReadRole,
+      api.people.saveReadRole,
       { workspaceId, roleId },
       { name: "Finance", unrestricted: false, memberIds },
     );
   await inFinance([userId]);
-  await callApi(mira, endpoints.createAgent, target, {
+  await callApi(mira, api.agents.create, target, {
     skillIds: [],
     name: "Desk",
     face: "🧮",
@@ -247,7 +247,7 @@ test("text for an agent stays on screen to copy when someone can no longer chang
   await inFinance([userId]);
   await ana.goto(settings);
   await instructions.fill(draft);
-  await callApi(mira, endpoints.deleteAgent, target, null);
+  await callApi(mira, api.agents.delete, target, null);
   await ana.getByRole("button", { name: "Save changes" }).click();
   await isKept();
   await leave();
@@ -304,14 +304,14 @@ test("changes can be saved after someone else changed the agent and put it back"
     skillIds: [],
     access: { kind: "private" as const },
   };
-  await callApi(mira, endpoints.createAgent, target, finance);
+  await callApi(mira, api.agents.create, target, finance);
   await mira.goto(`${workspace}/agents/${target.agentId}/settings`);
   await mira.getByLabel("Instructions").fill("Written by Mira.");
 
   const base = { name: "Finance", face: "🧮" };
   const other = { ...finance, instructions: "Something else.", base: { ...base, version: 1 } };
-  await callApi(mira, endpoints.saveAgent, target, other);
-  await callApi(mira, endpoints.restoreAgent, { ...target, number: "1" }, { base: 2 });
+  await callApi(mira, api.agents.save, target, other);
+  await callApi(mira, api.agents.restore, { ...target, number: "1" }, { base: 2 });
 
   await mira.getByRole("button", { name: "Save changes" }).click();
   await expect(mira.getByText("This changed in another tab or by someone else.")).toBeVisible();
@@ -333,13 +333,13 @@ test("shows what another tab saved while the answer to an earlier save was on it
     skillIds: [],
     access: { kind: "public" as const, reads: [], edits: [] },
   };
-  await callApi(mira, endpoints.createAgent, target, finance);
+  await callApi(mira, api.agents.create, target, finance);
   await mira.goto(`${workspace}/agents/${target.agentId}/settings`);
   await mira.getByLabel("Instructions").fill("Written by Mira.");
   const { arrived, release } = await delayAnswer(mira, "PATCH", "**/agents/" + target.agentId);
   await mira.getByRole("button", { name: "Save changes" }).click();
   await arrived;
-  await callApi(mira, endpoints.saveAgent, target, {
+  await callApi(mira, api.agents.save, target, {
     ...finance,
     instructions: "Written elsewhere.",
     base: { name: "Finance", face: "🧮", version: 2 },
@@ -353,7 +353,7 @@ test("shows what was saved when nothing loads after it", async ({
   solo: { page: mira, workspace },
 }) => {
   const target = { workspaceId: workspaceIn(workspace), agentId: crypto.randomUUID() };
-  await callApi(mira, endpoints.createAgent, target, {
+  await callApi(mira, api.agents.create, target, {
     name: "Finance",
     face: "🧮",
     instructions: "Prepare payroll.",
@@ -375,20 +375,20 @@ test("a public agent reads with its role, for everyone in it, in shared threads 
   const workspaceId = workspaceIn(workspace);
   await pickModel(mira, workspace, "researcher");
   const roleId = crypto.randomUUID();
-  const { userId } = await callApi(ana, endpoints.me, {}, null).then(({ user }) => ({
+  const { userId } = await callApi(ana, api.accounts.me, {}, null).then(({ user }) => ({
     userId: user.id,
   }));
   const inFinance = (memberIds: Array<string>) =>
     callApi(
       mira,
-      endpoints.saveReadRole,
+      api.people.saveReadRole,
       { workspaceId, roleId },
       { name: "Finance", unrestricted: false, memberIds },
     );
   await inFinance([userId]);
   await callApi(
     mira,
-    endpoints.createPage,
+    api.pages.create,
     { workspaceId },
     {
       title: "Payroll",
@@ -477,8 +477,8 @@ test("a thread opens with words for a teammate, roles survive another editor, an
 }) => {
   const workspaceId = workspaceIn(workspace);
   await pickModel(mira, workspace, "obeys");
-  const { default: model } = await callApi(mira, endpoints.modelChoices, { workspaceId }, null);
-  const { user } = await callApi(ana, endpoints.me, {}, null);
+  const { default: model } = await callApi(mira, api.models.listChoices, { workspaceId }, null);
+  const { user } = await callApi(ana, api.accounts.me, {}, null);
   const [finance, legal] = [crypto.randomUUID(), crypto.randomUUID()];
   for (const [roleId, name, memberIds] of [
     [finance, "Finance", [user.id]],
@@ -486,7 +486,7 @@ test("a thread opens with words for a teammate, roles survive another editor, an
   ] as const) {
     await callApi(
       mira,
-      endpoints.saveReadRole,
+      api.people.saveReadRole,
       { workspaceId, roleId },
       { name, unrestricted: false, memberIds: [...memberIds] },
     );
@@ -494,19 +494,19 @@ test("a thread opens with words for a teammate, roles survive another editor, an
   const desk = { workspaceId, agentId: crypto.randomUUID() };
   const helper = { workspaceId, agentId: crypto.randomUUID() };
   const told = { face: "🛟", instructions: "Say “Here.”", model, skillIds: [] };
-  await callApi(mira, endpoints.createAgent, desk, {
+  await callApi(mira, api.agents.create, desk, {
     ...told,
     name: "Desk",
     access: { kind: "public", reads: [], edits: [finance] },
   });
-  await callApi(mira, endpoints.createAgent, helper, {
+  await callApi(mira, api.agents.create, helper, {
     ...told,
     name: "Helper",
     access: { kind: "private" },
   });
-  await callApi(mira, endpoints.shareAgent, helper, { userIds: [user.id] });
+  await callApi(mira, api.agents.share, helper, { userIds: [user.id] });
   // Ana stays on the first version until she updates.
-  await callApi(mira, endpoints.saveAgent, helper, {
+  await callApi(mira, api.agents.save, helper, {
     ...told,
     name: "Helper",
     instructions: "Say “Newer.”",
@@ -529,7 +529,7 @@ test("a thread opens with words for a teammate, roles survive another editor, an
 
   await ana.goto(`${workspace}/agents/${desk.agentId}/settings/roles`);
   await ana.getByRole("switch", { name: "Reads with Finance" }).click();
-  await callApi(mira, endpoints.setAgentRoles, desk, {
+  await callApi(mira, api.agents.setRoles, desk, {
     reads: [],
     edits: [finance, legal],
     base: { reads: [], edits: [finance] },
@@ -544,13 +544,13 @@ test("a thread opens with words for a teammate, roles survive another editor, an
   await expect(ana.getByRole("switch", { name: "Legal can edit" })).not.toBeChecked();
 
   // The question about opening it to everyone holds what it was asked for.
-  const rolesOf = async () => (await callApi(mira, endpoints.agent, desk, null)).access;
+  const rolesOf = async () => (await callApi(mira, api.agents.read, desk, null)).access;
   await ana.getByRole("switch", { name: "Reads with Finance" }).click();
   await ana.getByRole("button", { name: "Save roles" }).click();
   const question = ana.getByRole("alertdialog", { name: "Let everyone use Desk?" });
   await expect(question).toBeVisible();
   const both = [finance, legal].toSorted((one, other) => one.localeCompare(other));
-  await callApi(mira, endpoints.setAgentRoles, desk, {
+  await callApi(mira, api.agents.setRoles, desk, {
     reads: both,
     edits: both,
     base: { reads: [finance], edits: [finance] },

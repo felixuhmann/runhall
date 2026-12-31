@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page, Route } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import {
   addPage,
   allowError,
@@ -41,7 +41,7 @@ const textOf = (page: Page) => page.getByRole("textbox", { name: "Text", exact: 
 function stored(page: Page) {
   const { pathname } = new URL(page.url());
   const target = { workspaceId: workspaceIn(pathname), pageId: pathname.split("/").at(-1) ?? "" };
-  return callApi(page, endpoints.page, target, null);
+  return callApi(page, api.pages.read, target, null);
 }
 
 /** Adds a page from Markdown, as an agent would. Opens it and returns its address. */
@@ -49,7 +49,7 @@ async function seedPage(page: Page, title: string, body: string) {
   const workspaceId = workspaceIn(new URL(page.url()).pathname);
   const { id } = await callApi(
     page,
-    endpoints.createPage,
+    api.pages.create,
     { workspaceId },
     { title, body, parentId: null, access: { kind: "everyone" } },
   );
@@ -381,7 +381,7 @@ test("text that would break the browser stays Markdown and can be repaired", asy
   const body = "*a _b ".repeat(1000) + "x" + " b_ a*".repeat(1000);
   const home = { workspaceId: workspaceIn(workspace), pageId: workspaceIn(workspace) };
   // Ana's, so that the repair does not take the place of this version.
-  await callApi(ana, endpoints.savePage, home, { title: "Home", body, baseRevision: 1 });
+  await callApi(ana, api.pages.save, home, { title: "Home", body, baseRevision: 1 });
   allowError(mira, "Error: This text is nested too deeply");
   await mira.goto(workspace + "/brain");
   // Finding out that it is too deep takes the machines of GitHub some seconds.
@@ -541,7 +541,7 @@ test("a save that is answered late brings no page back from Trash", async ({
   await textOf(ana).fill("We launch in June.");
   await pressSave(ana);
   await save.arrived;
-  await callApi(mira, endpoints.trashPage, { workspaceId: workspaceIn(workspace), pageId }, null);
+  await callApi(mira, api.pages.trash, { workspaceId: workspaceIn(workspace), pageId }, null);
   const gone = ana.waitForResponse(
     (answer) => answer.url().endsWith(pageId) && answer.status() === 404,
   );
@@ -559,7 +559,7 @@ test("leaving a page saves it first, and asks only when that fails", async ({ br
   const workspaceId = workspaceIn(workspace);
   const plan = await callApi(
     page,
-    endpoints.createPage,
+    api.pages.create,
     { workspaceId },
     { title: "Plan", body: "", parentId: null, access: { kind: "everyone" } },
   );
@@ -600,7 +600,7 @@ test("leaving a page saves it first, and asks only when that fails", async ({ br
   await expect(textOf(page)).toHaveText("A long draft");
 
   // The draft was given up, so it does not stand in the way of what the next page has to say.
-  await callApi(page, endpoints.trashPage, { workspaceId, pageId: plan.id }, null);
+  await callApi(page, api.pages.trash, { workspaceId, pageId: plan.id }, null);
   await inList(page, "Plan").click();
   await button(page, "Leave without saving").click();
   await expect(unavailable(page)).toBeVisible();
@@ -905,22 +905,22 @@ test("AI goes on with a sentence and changes a selection once someone accepts it
   await expect(textOf(ana)).toHaveText("A late very big launch.");
 
   const provider = { workspaceId: workspaceIn(workspace), connectionId };
-  await callApi(mira, endpoints.setBudget, provider, { budget: { unit: "usd", amount: 0.0001 } });
+  await callApi(mira, api.models.setBudget, provider, { budget: { unit: "usd", amount: 0.0001 } });
   await ana.keyboard.press("ControlOrMeta+.");
   await button(ana, "Make shorter").click();
   await expect(askAi.getByRole("alert")).toContainText("Scripted has used its budget");
   await ana.keyboard.press("Escape");
-  await callApi(mira, endpoints.setBudget, provider, { budget: null });
+  await callApi(mira, api.models.setBudget, provider, { budget: null });
 
-  const { id: userId } = (await callApi(ana, endpoints.me, {}, null)).user;
+  const { id: userId } = (await callApi(ana, api.accounts.me, {}, null)).user;
   const person = { workspaceId: provider.workspaceId, userId };
   const cent = { unit: "usd" as const, amount: 0.0001 };
-  await callApi(mira, endpoints.setPersonBudget, person, { budget: cent });
+  await callApi(mira, api.spending.setPersonBudget, person, { budget: cent });
   await ana.keyboard.press("ControlOrMeta+.");
   await button(ana, "Make shorter").click();
   await expect(askAi.getByRole("alert")).toContainText("Ana Rivera has used their budget");
   await ana.keyboard.press("Escape");
-  await callApi(mira, endpoints.setPersonBudget, person, { budget: null });
+  await callApi(mira, api.spending.setPersonBudget, person, { budget: null });
 
   await write(ana, " It moved");
   await expect(ana.getByText("because the supplier was late.")).toBeVisible();

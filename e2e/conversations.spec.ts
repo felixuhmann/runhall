@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints, isUnderWay } from "../packages/shared/src/index.ts";
+import { api, isUnderWay } from "../packages/shared/src/index.ts";
 import {
   MODELS,
   addAgent,
@@ -101,8 +101,8 @@ test("a member starts a thread on another endpoint, and picks again once its mod
   const model = await pickModel(mira, workspace, "researcher");
   const target = { workspaceId: workspaceIn(workspace), connectionId: crypto.randomUUID() };
   const second = { name: "Second", address: MODELS + "/second", key: null };
-  await callApi(mira, endpoints.saveConnection, target, second);
-  await callApi(mira, endpoints.addModel, target, { name: "steps-0" });
+  await callApi(mira, api.models.saveConnection, target, second);
+  await callApi(mira, api.models.add, target, { name: "steps-0" });
 
   await ana.goto(await addAgent(ana, workspace, "Helper", model));
   await ana.getByRole("button", { name: "Model: researcher" }).click();
@@ -152,8 +152,8 @@ test("a run whose model is removed pauses, and continues with the one picked nex
   const model = await pickModel(mira, workspace, "researcher");
   const target = { workspaceId: workspaceIn(workspace), connectionId: crypto.randomUUID() };
   const second = { name: "Second", address: MODELS + "/second", key: null };
-  await callApi(mira, endpoints.saveConnection, target, second);
-  await callApi(mira, endpoints.addModel, target, { name: "steps-2" });
+  await callApi(mira, api.models.saveConnection, target, second);
+  await callApi(mira, api.models.add, target, { name: "steps-2" });
 
   await ana.goto(await addAgent(ana, workspace, "Helper", model));
   await ana.getByRole("button", { name: "Model: researcher" }).click();
@@ -164,7 +164,7 @@ test("a run whose model is removed pauses, and continues with the one picked nex
   await message(ana).fill(question);
   await ana.keyboard.press("Enter");
   await expect(ana.getByRole("button", { name: "Stop" })).toBeVisible();
-  await callApi(mira, endpoints.removeConnection, target, null);
+  await callApi(mira, api.models.removeConnection, target, null);
   await held.release();
   await expect(ana.getByRole("status")).toContainText(
     "The model of this thread was removed, or its device was disconnected.",
@@ -249,7 +249,7 @@ test("a question paused for one provider goes on with a model of another one", a
   await expect(page.getByText("steps-2 · Hosted")).toBeVisible();
   // The thread keeps its model as long as nothing is wrong with it.
   await expect(page.getByRole("button", { name: /^Model: /u })).toHaveCount(0);
-  await callApi(page, endpoints.setBudget, target, { budget: { unit: "usd", amount: 0.0001 } });
+  await callApi(page, api.models.setBudget, target, { budget: { unit: "usd", amount: 0.0001 } });
   await held.release();
   await expect(page.getByRole("status")).toContainText(
     "Hosted has used its budget for this month. The owner can raise it in Models. If another provider is available, you can pick one of its models.",
@@ -276,8 +276,8 @@ test("the long names of a provider and a model fit a phone once the budget is us
   const unpriced = `steps-${"0".repeat(60)}1-unpriced`;
   const model = await pickModel(page, workspace, "steps-2", long);
   const target = { workspaceId: workspaceIn(workspace), connectionId: model.connectionId };
-  await callApi(page, endpoints.setBudget, target, { budget: { unit: "usd", amount: 0.0001 } });
-  await callApi(page, endpoints.addModel, target, { name: unpriced });
+  await callApi(page, api.models.setBudget, target, { budget: { unit: "usd", amount: 0.0001 } });
+  await callApi(page, api.models.add, target, { name: unpriced });
   const helper = await addAgent(page, workspace, "Helper", model);
   await page.setViewportSize({ width: 390, height: 844 });
   // What only a screen reader gets is one pixel wide.
@@ -366,7 +366,7 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
   const agentId = helper.split("/").at(-1) ?? "";
   const askNew = async (question: string) => {
     const target = { workspaceId, conversationId: crypto.randomUUID() };
-    await callApi(page, endpoints.ask, target, {
+    await callApi(page, api.conversations.ask, target, {
       agentId,
       shared: false,
       question,
@@ -382,7 +382,7 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
   const isWorking = async () => {
     const { conversations } = await callApi(
       page,
-      endpoints.conversations,
+      api.threads.list,
       { workspaceId },
       { agentId, place: "active", after: null },
     );
@@ -395,7 +395,7 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
   await expect(links).toHaveCount(20);
   await expect(links.filter({ hasText: "Working" })).toHaveCount(0);
   // Moves from the part that is not loaded to the top.
-  await callApi(page, endpoints.say, oldest, {
+  await callApi(page, api.conversations.say, oldest, {
     id: crypto.randomUUID(),
     text: "And now?",
     files: [],

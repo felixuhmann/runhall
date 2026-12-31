@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import {
   holdAfter,
@@ -22,21 +22,18 @@ interface Case {
 }
 
 const removals: Array<[string, (setup: Case) => Promise<Response>]> = [
-  ["deleting an agent", ({ mira, target }) => mira.call(endpoints.deleteAgent, target, null)],
+  ["deleting an agent", ({ mira, target }) => mira.call(api.agents.delete, target, null)],
   [
     "no longer sharing an agent",
     ({ mira, alex, target }) =>
-      mira.call(endpoints.stopSharingAgent, { ...target, userId: alex.id }, null),
+      mira.call(api.agents.stopSharing, { ...target, userId: alex.id }, null),
   ],
   [
     "removing a member",
     ({ owner, alex, target }) =>
-      owner.call(endpoints.removeMember, { ...target, userId: alex.id }, null),
+      owner.call(api.people.remove, { ...target, userId: alex.id }, null),
   ],
-  [
-    "deleting a workspace",
-    ({ owner, target }) => owner.call(endpoints.deleteWorkspace, target, null),
-  ],
+  ["deleting a workspace", ({ owner, target }) => owner.call(api.workspaces.delete, target, null)],
 ];
 
 /** Alex writes to an agent of Mira. */
@@ -55,8 +52,8 @@ async function start(question = "Go") {
     skillIds: [],
     access: { kind: "private" as const },
   };
-  await mira.ask(endpoints.createAgent, target, agent);
-  await mira.ask(endpoints.shareAgent, target, { userIds: [alex.id] });
+  await mira.ask(api.agents.create, target, agent);
+  await mira.ask(api.agents.share, target, { userIds: [alex.id] });
   const { conversationId } = await askNew(alex, workspaceId, question, target.agentId);
   return { owner, mira, alex, target, conversationId };
 }
@@ -65,7 +62,7 @@ async function start(question = "Go") {
 it.each(removals)("%s works while someone stops the run", async (_, remove) => {
   const { conversationId, ...setup } = await start();
   const target = { workspaceId: setup.target.workspaceId, conversationId };
-  const { run } = await setup.alex.ask(endpoints.conversation, target, null);
+  const { run } = await setup.alex.ask(api.conversations.read, target, null);
 
   const answers = await unrestricted(async (tx) => {
     // The removal waits for the thread with the workspace in its hands. If stopping took the run
@@ -74,7 +71,7 @@ it.each(removals)("%s works while someone stops the run", async (_, remove) => {
       SELECT 1 FROM "conversation" WHERE "id" = ${conversationId}::uuid FOR UPDATE`;
     const removing = remove(setup);
     await untilBlocked(tx);
-    const stopping = setup.alex.call(endpoints.stopRun, target, { runId: run.id });
+    const stopping = setup.alex.call(api.runs.stop, target, { runId: run.id });
     await untilBlocked(tx, 2);
     return [removing, stopping] as const;
   });

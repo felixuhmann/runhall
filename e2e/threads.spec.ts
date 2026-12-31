@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import { addAgent, callApi, choose, holdAnswer, pickModel, test, workspaceIn } from "./person.ts";
 
 /** A finished thread with a public agent that both can use. */
@@ -12,7 +12,7 @@ async function thread(
   shared = true,
 ) {
   const target = { workspaceId: workspaceIn(workspace), conversationId: crypto.randomUUID() };
-  await callApi(page, endpoints.ask, target, {
+  await callApi(page, api.conversations.ask, target, {
     files: [],
     skills: [],
     agentId,
@@ -20,7 +20,7 @@ async function thread(
     question,
   });
   await expect
-    .poll(async () => (await callApi(page, endpoints.thread, target, null)).status)
+    .poll(async () => (await callApi(page, api.threads.read, target, null)).status)
     .toBe("complete");
   return `${workspace}/agents/${agentId}/threads/${target.conversationId}`;
 }
@@ -28,11 +28,11 @@ async function thread(
 async function helpdesk(page: Page, workspace: string, modelId = "obeys", name = "Helpdesk") {
   await pickModel(page, workspace, modelId);
   const workspaceId = workspaceIn(workspace);
-  const { default: model } = await callApi(page, endpoints.modelChoices, { workspaceId }, null);
+  const { default: model } = await callApi(page, api.models.listChoices, { workspaceId }, null);
   const agentId = crypto.randomUUID();
   await callApi(
     page,
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     {
       skillIds: [],
@@ -412,8 +412,8 @@ test("a row says who can see the thread, and nobody else’s own thread is liste
     workspaceId: workspaceIn(workspace),
     conversationId: hers.split("/").at(-1) ?? "",
   };
-  const { revision: base } = await callApi(ana, endpoints.thread, target, null);
-  await callApi(ana, endpoints.organize, target, { action: "settle", base });
+  const { revision: base } = await callApi(ana, api.threads.read, target, null);
+  await callApi(ana, api.threads.organize, target, { action: "settle", base });
   await mira.reload();
   await expect(rows).toHaveCount(2);
   await expect(threads(mira).getByRole("button", { name: /^Settled/u })).toHaveCount(0);
@@ -488,7 +488,7 @@ test("no row moves away under the pointer, and the newest comes first after that
     conversationId: first.split("/").at(-1) ?? "",
   };
   const message = { id: crypto.randomUUID(), text: words, files: [], skills: [] };
-  await callApi(mira, endpoints.say, target, message);
+  await callApi(mira, api.conversations.say, target, message);
   // What goes on shows at once, in its place.
   await expect(names).toHaveText([/Second\?/u, /Working.*First\?/u], { timeout: 10_000 });
   await bar(mira).hover();
@@ -514,8 +514,8 @@ test("a row that leaves keeps its place empty until the pointer is gone", async 
     workspaceId: workspaceIn(workspace),
     conversationId: third.split("/").at(-1) ?? "",
   };
-  const { revision: base } = await callApi(mira, endpoints.thread, target, null);
-  await callApi(mira, endpoints.organize, target, { action: "settle", base });
+  const { revision: base } = await callApi(mira, api.threads.read, target, null);
+  await callApi(mira, api.threads.organize, target, { action: "settle", base });
   await expect(rows).toHaveText([/Second\?/u, /First\?/u], { timeout: 10_000 });
   expect(await second.boundingBox()).toEqual(before);
   await bar(mira).hover();
@@ -529,8 +529,8 @@ test("a new thread waits while someone chooses one of the settled", async ({
   for (const question of ["First?", "Second?"]) {
     const conversationId = (await thread(mira, workspace, cleo, question)).split("/").at(-1) ?? "";
     const target = { workspaceId: workspaceIn(workspace), conversationId };
-    const { revision: base } = await callApi(mira, endpoints.thread, target, null);
-    await callApi(mira, endpoints.organize, target, { action: "settle", base });
+    const { revision: base } = await callApi(mira, api.threads.read, target, null);
+    await callApi(mira, api.threads.organize, target, { action: "settle", base });
   }
   await mira.goto(`${workspace}/agents`);
   await expect(group(mira, "Active")).toHaveText("Nothing active");
@@ -585,11 +585,11 @@ test("nothing of a thread stays once its agent is no longer shared", async ({
   const workspaceId = workspaceIn(workspace);
   const model = await pickModel(mira, workspace, "obeys");
   const agentId = (await addAgent(mira, workspace, "Cleo", model)).split("/").at(-1) ?? "";
-  const { id: userId } = (await callApi(ana, endpoints.me, {}, null)).user;
+  const { id: userId } = (await callApi(ana, api.accounts.me, {}, null)).user;
   const share = () =>
-    callApi(mira, endpoints.shareAgent, { workspaceId, agentId }, { userIds: [userId] });
+    callApi(mira, api.agents.share, { workspaceId, agentId }, { userIds: [userId] });
   const stopSharing = () =>
-    callApi(mira, endpoints.stopSharingAgent, { workspaceId, agentId, userId }, null);
+    callApi(mira, api.agents.stopSharing, { workspaceId, agentId, userId }, null);
   const gone = async () => {
     await expect(bar(ana)).toContainText("This item is unavailable", { timeout: 10_000 });
     await expect(bar(ana)).not.toContainText("Who gets paid?");

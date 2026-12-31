@@ -1,13 +1,13 @@
 import { expect } from "@playwright/test";
 import type { BrowserContext, Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import { allowError, callApi, heading, pickModel, test, workspaceIn } from "./person.ts";
 
 /** A public agent whose model makes the calls that a message names, and asks before it hands over. */
 async function research(mira: Page, workspace: string) {
   const workspaceId = workspaceIn(workspace);
   await pickModel(mira, workspace, "teammate");
-  const { default: model } = await callApi(mira, endpoints.modelChoices, { workspaceId }, null);
+  const { default: model } = await callApi(mira, api.models.listChoices, { workspaceId }, null);
   const agentId = crypto.randomUUID();
   const access = { kind: "public" as const, reads: [], edits: [] };
   const agent = {
@@ -18,13 +18,13 @@ async function research(mira: Page, workspace: string) {
     model,
     access,
   };
-  await callApi(mira, endpoints.createAgent, { workspaceId, agentId }, agent);
+  await callApi(mira, api.agents.create, { workspaceId, agentId }, agent);
   const tool = { workspaceId, agentId, tool: "delegate" };
-  await callApi(mira, endpoints.setAgentTool, tool, { rule: "ask", base: "on" });
+  await callApi(mira, api.agentTools.set, tool, { rule: "ask", base: "on" });
   /** Starts a thread and waits until the agent has said all it can say. */
   const ask = async (question: string, status = "complete", who = mira) => {
     const target = { workspaceId, conversationId: crypto.randomUUID() };
-    await callApi(who, endpoints.ask, target, {
+    await callApi(who, api.conversations.ask, target, {
       files: [],
       skills: [],
       agentId,
@@ -32,9 +32,9 @@ async function research(mira: Page, workspace: string) {
       question,
     });
     const path = `${workspace}/agents/${agentId}/threads/${target.conversationId}`;
-    const read = () => callApi(who, endpoints.thread, target, null);
+    const read = () => callApi(who, api.threads.read, target, null);
     await expect.poll(async () => (await read()).status).toBe(status);
-    await callApi(who, endpoints.organize, target, {
+    await callApi(who, api.threads.organize, target, {
       action: "rename",
       title: "Report for May",
       base: null,
@@ -64,9 +64,9 @@ test("the owners of a thread allow a call, one in the inbox and one in the chat,
 }) => {
   const { ask, workspaceId } = await research(mira, workspace);
   const { path, conversationId } = await ask(handOver("Compare May with April."));
-  const { user } = await callApi(ana, endpoints.me, {}, null);
+  const { user } = await callApi(ana, api.accounts.me, {}, null);
   const target = { workspaceId, conversationId };
-  await callApi(ana, endpoints.organize, target, { action: "assign", userId: user.id });
+  await callApi(ana, api.threads.organize, target, { action: "assign", userId: user.id });
 
   const second = await mira.context().newPage();
   await Promise.all([
@@ -154,9 +154,9 @@ test("one entry after another is decided or put off, and the title of the next h
 
   // It comes back by itself, while someone looks at the empty inbox.
   const target = { workspaceId, conversationId: later.conversationId };
-  const { revision: base } = await callApi(page, endpoints.thread, target, null);
+  const { revision: base } = await callApi(page, api.threads.read, target, null);
   const until = new Date(Date.now() + 2000).toISOString();
-  await callApi(page, endpoints.organize, target, { action: "snooze", until, base });
+  await callApi(page, api.threads.organize, target, { action: "snooze", until, base });
   await expect(heading(page, "Which year?")).toBeVisible();
   await expect(rail(page, 1)).toBeVisible();
 });
@@ -226,9 +226,9 @@ test("news leave the screen of someone who can no longer open the thread", async
   await expect(happened).toContainText("Payroll is ready");
   const roleId = crypto.randomUUID();
   const role = { name: "Finance", unrestricted: false, memberIds: [] };
-  await callApi(mira, endpoints.saveReadRole, { workspaceId, roleId }, role);
+  await callApi(mira, api.people.saveReadRole, { workspaceId, roleId }, role);
   const roles = { reads: [roleId], edits: [], base: { reads: [], edits: [] } };
-  await callApi(mira, endpoints.setAgentRoles, { workspaceId, agentId }, roles);
+  await callApi(mira, api.agents.setRoles, { workspaceId, agentId }, roles);
   await expect(ana.getByText("Nothing new here")).toBeVisible();
   await expect(happened).toHaveCount(0);
   await expect(ana.getByText("Report for May")).toHaveCount(0);
@@ -249,7 +249,7 @@ test("a result that comes in after the list was loaded is not read with the othe
     id: crypto.randomUUID(),
     text: flag("The second is ready"),
   };
-  await callApi(page, endpoints.say, { workspaceId, conversationId }, message);
+  await callApi(page, api.conversations.say, { workspaceId, conversationId }, message);
   const inbox = () => callApi(page, endpoints.inbox, { workspaceId }, null);
   await expect.poll(async () => (await inbox()).news[0]?.items.length).toBe(2);
   await expect(happened).not.toContainText("The second is ready");
@@ -274,7 +274,7 @@ async function several({ mira, ana, workspace }: { mira: Page; ana: Page; worksp
   await expect(rail(mira, 3)).toBeVisible();
   return (index: number) => {
     const target = { workspaceId, requestId: waiting[index]?.card.id ?? "" };
-    return callApi(ana, endpoints.decide, target, { decision: "answer", answers: ["May"] });
+    return callApi(ana, api.requests.decide, target, { decision: "answer", answers: ["May"] });
   };
 }
 
@@ -454,7 +454,7 @@ test("someone who reads the news of a thread hears about a new request in it", a
     id: crypto.randomUUID(),
     text: askMonth("Which invoice?"),
   };
-  await callApi(page, endpoints.say, { workspaceId, conversationId }, message);
+  await callApi(page, api.conversations.say, { workspaceId, conversationId }, message);
   const question = "Research asks you something | Forma Studio";
   await expect.poll(() => logOf(page)).toContain(question);
 });

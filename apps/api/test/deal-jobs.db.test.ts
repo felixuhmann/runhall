@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { CreateDealInput } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { addIssue } from "./harness.ts";
@@ -11,13 +11,13 @@ it.runIf(TASKS_ADDRESS)(
   { timeout: 900_000 },
   async () => {
     const { owner, ana, ben, workspaceId, ask } = await office();
-    const list = () => owner.ask(endpoints.deals, { workspaceId }, null);
+    const list = () => owner.ask(api.deals.list, { workspaceId }, null);
     const named = async (name: string) => (await list()).deals.find((it) => it.name === name);
     const { stages } = await list();
     const addCompany = async (name: string, contact: string, email: string) => {
       const [companyId, contactId] = [randomUUID(), randomUUID()];
       await owner.ask(
-        endpoints.createCompany,
+        api.companies.create,
         { workspaceId },
         {
           id: companyId,
@@ -30,7 +30,7 @@ it.runIf(TASKS_ADDRESS)(
         },
       );
       await owner.ask(
-        endpoints.createContact,
+        api.contacts.create,
         { workspaceId },
         {
           id: contactId,
@@ -52,7 +52,7 @@ it.runIf(TASKS_ADDRESS)(
       input: Pick<CreateDealInput, "companyId" | "contactIds"> & Partial<CreateDealInput>,
     ) =>
       owner.ask(
-        endpoints.createDeal,
+        api.deals.create,
         { workspaceId },
         {
           id: randomUUID(),
@@ -129,14 +129,14 @@ it.runIf(TASKS_ADDRESS)(
       "Mia Voss from Brightwater, mia@brightwater.example, joins the talks about the care plan. Lea stays the main contact.",
     );
     const care = await named("Care plan");
-    const { contacts } = await owner.ask(endpoints.deal, { workspaceId, dealId: care!.id }, null);
+    const { contacts } = await owner.ask(api.deals.read, { workspaceId, dealId: care!.id }, null);
     expect.soft(contacts.map(({ name }) => name).toSorted()).toEqual(["Lea Brandt", "Mia Voss"]);
     expect.soft(care?.mainContact?.name).toBe("Lea Brandt");
 
     await ask("Ana is on holiday. Ben takes over the care plan and FOR-1.");
     expect.soft((await named("Care plan"))?.owner?.userId).toBe(ben.id);
     expect.soft((await named("Customer portal"))?.owner?.userId).toBe(ana.id);
-    const issue = await owner.ask(endpoints.issue, { workspaceId, number: "1" }, null);
+    const issue = await owner.ask(api.issues.read, { workspaceId, number: "1" }, null);
     expect.soft(issue.assignee?.userId).toBe(ben.id);
 
     await ask("Is there anything open with a company called Lumo?");

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Transaction } from "@company/db";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { ToDevice, TurnPart } from "@company/shared";
 import { beforeAll, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { addCheckpoint } from "./crash-desk.ts";
@@ -32,7 +32,7 @@ import {
 } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
 
-const api = await listen({ limits: { report: 60_000 } });
+const server = await listen({ limits: { report: 60_000 } });
 
 beforeAll(async () => {
   await work({ limits: { retries: [100, 100] } });
@@ -47,12 +47,12 @@ const questions = [{ question: "Which month?", choices: ["May", "June"] }];
 
 /** Mira's computer, and another agent of theirs on a model that the workspace pays. */
 async function desk() {
-  const it = await bareDesk(api.origin);
+  const it = await bareDesk(server.origin);
   const { mira, workspaceId } = it;
   const company = await pickModel(mira, workspaceId, "works");
   const agentId = randomUUID();
   await mira.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     {
       name: "Finance",
@@ -269,16 +269,16 @@ describe.concurrent("tasks that an agent on a device hands over", () => {
     const it = await desk();
     const { mira, workspaceId, agentId, deviceId, line, financeId, company } = it;
     const rule = { workspaceId, agentId, tool: "delegate" };
-    await mira.ask(endpoints.setAgentTool, rule, { rule: "ask", base: "on" });
+    await mira.ask(api.agentTools.set, rule, { rule: "ask", base: "on" });
     const target = await it.ask("Plan");
     const caller = await line.begin();
     caller.say(2, stepOf("", handOver(["costs"], financeId)));
     await line.next("result");
     caller.say(3, stepOf("I wait."));
     const { requests } = await untilRun(mira, target, "complete");
-    await mira.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    await mira.ask(api.devices.disconnect, { workspaceId, deviceId }, null);
     const key = { workspaceId, requestId: requests[0]?.id ?? "" };
-    await mira.ask(endpoints.decide, key, { decision: "allow", allowance: "once" });
+    await mira.ask(api.requests.decide, key, { decision: "allow", allowance: "once" });
     const [task] = await untilTask(mira, target, { state: "waiting", reason: "model_removed" });
     const thread = { workspaceId, conversationId: task?.conversationId ?? "" };
     expect((await read(mira, thread)).run).toMatchObject({
@@ -374,7 +374,7 @@ describe.concurrent("tasks whose device is away", () => {
     await loses(it);
     await untilWaits(mira, threads[1]!);
     expect(await resultsIn(mira, target)).toEqual([]);
-    await mira.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    await mira.ask(api.devices.disconnect, { workspaceId, deviceId }, null);
     await untilTask(mira, target, { state: "waiting", reason: "model_removed" }, 1);
     await vi.waitFor(
       async () => {
@@ -623,7 +623,7 @@ it("does not try a failed plan again from the row of a task", async () => {
   of(0)?.say(2, { ...refused, isOver: true });
   await untilTask(mira, target, { state: "waiting", reason: { kind: "plan_failed" } });
   const key = { ...target, taskId: threads[0]!.taskId };
-  await mira.ask(endpoints.continueTask, key, null);
+  await mira.ask(api.tasks.continue, key, null);
   expect((await read(mira, threads[0]!)).run.status).toBe("paused");
   // In its own thread it does.
   await untilOffered(mira, target.workspaceId);
@@ -705,7 +705,7 @@ describe("a plan that begins to cost extra while others work", () => {
     await untilRun(mira, june, "complete");
     const [card] = (await read(mira, june)).requests;
     await mira.ask(
-      endpoints.decide,
+      api.requests.decide,
       { workspaceId, requestId: card!.id },
       { decision: "allow", allowance: "once" },
     );
@@ -760,7 +760,7 @@ describe("a plan that begins to cost extra while others work", () => {
       const roleId = randomUUID();
       const mayRead = (memberIds: Array<string>) =>
         mira.ask(
-          endpoints.saveReadRole,
+          api.people.saveReadRole,
           { workspaceId, roleId },
           { name: "Finance", memberIds, unrestricted: false },
         );
@@ -768,7 +768,7 @@ describe("a plan that begins to cost extra while others work", () => {
       const agent = async (name: string, reads: Array<string>) => {
         const agentId = randomUUID();
         await mira.ask(
-          endpoints.createAgent,
+          api.agents.create,
           { workspaceId, agentId },
           {
             name,
@@ -782,11 +782,11 @@ describe("a plan that begins to cost extra while others work", () => {
         return agentId;
       };
       const [closed, open] = [await agent("Finance", [roleId]), await agent("Office", [])];
-      const device = await bareDevice(sam, workspaceId, { origin: api.origin, model: "bare" });
+      const device = await bareDevice(sam, workspaceId, { origin: server.origin, model: "bare" });
       const line = await device.dial();
       await untilOffered(sam, workspaceId);
       const target = { workspaceId, conversationId: randomUUID() };
-      await sam.ask(endpoints.ask, target, {
+      await sam.ask(api.conversations.ask, target, {
         agentId: closed,
         shared: false,
         question: "Plan",

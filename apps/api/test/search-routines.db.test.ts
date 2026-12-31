@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { read, unrestricted, untilRead, untilRun, work } from "./harness.ts";
 import type { Person } from "./harness.ts";
@@ -15,7 +15,7 @@ const CHASES = "Remind every customer whose invoice is overdue, and tell me who 
 const CHASES_ASKED = "Who still owes us money?";
 
 const found = async (who: Person, workspaceId: string, query: string) =>
-  (await who.ask(endpoints.search, { workspaceId }, { query })).routines;
+  (await who.ask(api.search.find, { workspaceId }, { query })).routines;
 const names = async (who: Person, workspaceId: string, query: string) =>
   (await found(who, workspaceId, query)).map(({ name }) => name);
 
@@ -82,7 +82,7 @@ it("gives an agent the routines that its reader sees, and shows where it looked"
     const { events } = await read(who, target);
     const step = events.find(({ kind }) => kind === "step");
     const { results } = await who.ask(
-      endpoints.stepResults,
+      api.conversations.readStepResults,
       { ...target, position: String(step?.position) },
       null,
     );

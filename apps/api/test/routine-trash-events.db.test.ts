@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import {
   addIssue,
@@ -45,9 +45,9 @@ const restore = (who: Person, { workspaceId }: Office, routineId: string) =>
   who.ask(endpoints.restoreRoutine, { workspaceId, routineId }, null);
 const rowOf = (id: string) => unrestricted((tx) => tx.routine.findFirstOrThrow({ where: { id } }));
 const addLabel = (at: Office, name: string) =>
-  at.mira.ask(endpoints.createLabel, { workspaceId: at.workspaceId }, { id: randomUUID(), name });
+  at.mira.ask(api.labels.create, { workspaceId: at.workspaceId }, { id: randomUUID(), name });
 const deleteLabel = (at: Office, labelId: string) =>
-  at.mira.ask(endpoints.deleteLabel, { workspaceId: at.workspaceId, labelId }, null);
+  at.mira.ask(api.labels.delete, { workspaceId: at.workspaceId, labelId }, null);
 
 describe.concurrent("a routine in Trash that waits for events", () => {
   it("hears nothing of what happened before, meanwhile or until it is on again", async () => {

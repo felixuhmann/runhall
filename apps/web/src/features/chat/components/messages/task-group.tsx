@@ -168,7 +168,7 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
       }
     },
   });
-  const steer = (action: "stopTask" | "continueTask") => {
+  const steer = (action: "stop" | "continue") => {
     pick.reset();
     change.mutate(action);
   };
@@ -205,7 +205,7 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
             variant="outline"
             aria-label={`${again} ${title}`}
             disabled={change.isPending || pick.isPending}
-            onClick={goesOnThere ? () => pick.mutate() : () => steer("continueTask")}
+            onClick={goesOnThere ? () => pick.mutate() : () => steer("continue")}
           >
             <Icon aria-hidden data-icon="inline-start" />
             {again}
@@ -229,7 +229,7 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
             variant="ghost"
             aria-label={`Stop ${title}`}
             disabled={change.isPending}
-            onClick={() => steer("stopTask")}
+            onClick={() => steer("stop")}
           >
             <Square aria-hidden data-icon="inline-start" className="fill-current" />
             Stop

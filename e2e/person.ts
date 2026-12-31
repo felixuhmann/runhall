@@ -9,7 +9,9 @@ import type {
   PlaywrightWorkerArgs,
 } from "@playwright/test";
 import type { z } from "zod";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { answerIn } from "../apps/api/test/contracts.ts";
+import type { AnswerOf, AnyEndpoint, BodyOf } from "../apps/api/test/contracts.ts";
+import { api } from "../packages/shared/src/index.ts";
 import type {
   CreateCompanyInput,
   CreateContactInput,
@@ -116,17 +118,17 @@ export const test = base.extend<
     const page = await openWindow(browser, mira);
     const workspaceId = randomUUID();
     const input = { name: "Forma Studio", timeZone: "UTC" };
-    await callApi(page, endpoints.createWorkspace, { workspaceId }, input);
+    await callApi(page, api.workspaces.create, { workspaceId }, input);
     await provide({ page, workspace: "/w/" + workspaceId });
   },
   team: async ({ browser, accounts, solo: { page: mira, workspace } }, provide) => {
     const workspaceId = workspaceIn(workspace);
     const { email } = accounts.ana;
     const ana = await openWindow(browser, accounts.ana);
-    await callApi(mira, endpoints.invite, { workspaceId }, { email, role: "member" });
+    await callApi(mira, api.people.invite, { workspaceId }, { email, role: "member" });
     accounts.ana.emails += 1;
     const [, token = ""] = (await linkFor(email, accounts.ana.emails)).split(workspaceId + "/");
-    await callApi(ana, endpoints.acceptInvitation, {}, { workspaceId, token });
+    await callApi(ana, api.accounts.acceptInvitation, {}, { workspaceId, token });
     await provide({ mira, ana, workspace });
   },
 });
@@ -226,12 +228,12 @@ export async function joinAsNewAccount({ page, name, password }: Person, link: s
 }
 
 /** Calls the API with the session of a window, for what a test needs and does not prove. */
-export async function callApi<Input extends z.ZodType, Output extends z.ZodType>(
+export async function callApi<E extends AnyEndpoint>(
   { request }: { request: APIRequestContext },
-  endpoint: { method: string; path: string; input: Input; output: Output },
+  endpoint: E,
   params: Record<string, string>,
-  input: z.input<Input>,
-): Promise<z.output<Output>> {
+  input: BodyOf<E>,
+): Promise<AnswerOf<E>> {
   const path = endpoint.path.replaceAll(/:(\w+)/gu, (_, name: string) => params[name] ?? "");
   const answer = await request.fetch(path, {
     method: endpoint.method,
@@ -239,7 +241,7 @@ export async function callApi<Input extends z.ZodType, Output extends z.ZodType>
     data: input,
   });
   expect(answer.status(), path).toBe(200);
-  return endpoint.output.parse(await answer.json());
+  return answerIn(endpoint, await answer.json());
 }
 
 /** The ID in the address of a workspace or of anything in it. */
@@ -254,12 +256,12 @@ export async function pickModel(
 ) {
   const target = { workspaceId: workspaceIn(workspace), connectionId: randomUUID() };
   const connection = { name: provider, address: MODELS + "/v1", key: null };
-  const connected = await callApi(page, endpoints.saveConnection, target, connection);
+  const connected = await callApi(page, api.models.saveConnection, target, connection);
   expect(connected.saved).toBe(true);
-  const added = await callApi(page, endpoints.addModel, target, { name: model });
+  const added = await callApi(page, api.models.add, target, { name: model });
   expect(added.saved).toBe(true);
   const choice = { connectionId: target.connectionId, model };
-  await callApi(page, endpoints.setDefaultModel, target, choice);
+  await callApi(page, api.models.setDefault, target, choice);
   return choice;
 }
 
@@ -272,7 +274,7 @@ export async function addAgent(
   skillIds: Array<string> = [],
 ) {
   const target = { workspaceId: workspaceIn(workspace), agentId: randomUUID() };
-  await callApi(page, endpoints.createAgent, target, {
+  await callApi(page, api.agents.create, target, {
     name,
     face: "🛟",
     instructions: "Help.",
@@ -363,7 +365,7 @@ export async function addIssue(
 ) {
   const { number } = await callApi(
     page,
-    endpoints.createIssue,
+    api.issues.create,
     { workspaceId: workspaceIn(workspace) },
     {
       id: randomUUID(),
@@ -388,7 +390,7 @@ export async function addIssue(
 export const addProject = (page: Page, workspace: string, more: Partial<CreateProjectInput> = {}) =>
   callApi(
     page,
-    endpoints.createProject,
+    api.projects.create,
     { workspaceId: workspaceIn(workspace) },
     {
       id: randomUUID(),
@@ -407,7 +409,7 @@ export const addProject = (page: Page, workspace: string, more: Partial<CreatePr
 export const addCompany = (page: Page, workspace: string, more: Partial<CreateCompanyInput> = {}) =>
   callApi(
     page,
-    endpoints.createCompany,
+    api.companies.create,
     { workspaceId: workspaceIn(workspace) },
     {
       id: randomUUID(),
@@ -425,7 +427,7 @@ export const addCompany = (page: Page, workspace: string, more: Partial<CreateCo
 export const addContact = (page: Page, workspace: string, more: Partial<CreateContactInput> = {}) =>
   callApi(
     page,
-    endpoints.createContact,
+    api.contacts.create,
     { workspaceId: workspaceIn(workspace) },
     {
       id: randomUUID(),
@@ -448,8 +450,8 @@ export async function addDeal(
   more: Pick<CreateDealInput, "companyId"> & Partial<CreateDealInput>,
 ) {
   const target = { workspaceId: workspaceIn(workspace) };
-  const { stages } = await callApi(page, endpoints.deals, target, null);
-  return callApi(page, endpoints.createDeal, target, {
+  const { stages } = await callApi(page, api.deals.list, target, null);
+  return callApi(page, api.deals.create, target, {
     id: randomUUID(),
     name: "Customer portal",
     description: "",
@@ -499,7 +501,7 @@ export async function addObjective(
   const workspaceId = workspaceIn(workspace);
   const objective = await callApi(
     page,
-    endpoints.createObjective,
+    api.objectives.create,
     { workspaceId },
     {
       id: randomUUID(),
@@ -515,7 +517,7 @@ export async function addObjective(
   for (const projectId of projectIds) {
     await callApi(
       page,
-      endpoints.changeObjective,
+      api.objectives.change,
       { workspaceId, objectiveId: objective.id },
       { property: "project", projectId, isServed: true },
     );

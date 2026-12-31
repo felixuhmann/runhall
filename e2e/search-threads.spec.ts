@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import { callApi, pickModel, test, workspaceIn } from "./person.ts";
 
 for (const width of [1280, 390]) {
@@ -8,12 +8,12 @@ for (const width of [1280, 390]) {
   }) => {
     const workspaceId = workspaceIn(workspace);
     await pickModel(mira, workspace, "teammate");
-    const { default: model } = await callApi(mira, endpoints.modelChoices, { workspaceId }, null);
+    const { default: model } = await callApi(mira, api.models.listChoices, { workspaceId }, null);
     const create = async (name: string) => {
       const agentId = crypto.randomUUID();
       await callApi(
         mira,
-        endpoints.createAgent,
+        api.agents.create,
         { workspaceId, agentId },
         {
           name,

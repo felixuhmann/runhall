@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints, MOST_FAILURES } from "@company/shared";
+import { api, endpoints, MOST_FAILURES } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import {
   holdAnswer,
@@ -234,13 +234,13 @@ describe.concurrent("the last time of a routine never ends without a word", () =
     const { id } = await askToComeBack(at.jay, at);
     const roleId = randomUUID();
     const role = { name: "Finance", unrestricted: false, memberIds: [] };
-    await mira.ask(endpoints.saveReadRole, { workspaceId, roleId }, role);
+    await mira.ask(api.people.saveReadRole, { workspaceId, roleId }, role);
     const all = { reads: [], edits: [] };
     const finance = { reads: [roleId], edits: [] };
-    await mira.ask(endpoints.setAgentRoles, at.agentOf(), { ...finance, base: all });
+    await mira.ask(api.agents.setRoles, at.agentOf(), { ...finance, base: all });
     await bringForward(id);
     await look();
-    await mira.ask(endpoints.setAgentRoles, at.agentOf(), { ...all, base: finance });
+    await mira.ask(api.agents.setRoles, at.agentOf(), { ...all, base: finance });
     await expect(endOf(at, id)).resolves.toEqual({ because: "access", heard: ["access"] });
   });
 
@@ -343,7 +343,7 @@ describe.concurrent("a run that fails when no line of its routine says it", () =
     await happens(at, id, target);
     await loseModel(at);
     const answer = { decision: "answer" as const, answers: ["May"] };
-    await jay.ask(endpoints.decide, { workspaceId, requestId }, answer);
+    await jay.ask(api.requests.decide, { workspaceId, requestId }, answer);
     await untilRuns(jay, at, id, [state, "failed"]);
     await expect(jay.ask(endpoints.inbox, { workspaceId }, null)).resolves.toMatchObject({
       news: [{ thread: { id: target.conversationId }, items: [{ kind: "paused" }] }],

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { COMMAND_MEMORY_MS } from "@company/computer";
 import { withLock } from "@company/db";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Computer } from "@company/shared";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { createRuntime } from "../src/app/create-runtime.ts";
@@ -90,7 +90,7 @@ async function agent(
   await join(mira, workspaceId, ana);
   const model = await pickModel(mira, workspaceId, "works");
   const target = { workspaceId, agentId: randomUUID() };
-  await mira.ask(endpoints.createAgent, target, {
+  await mira.ask(api.agents.create, target, {
     name: "Payroll",
     face: "🧮",
     instructions: "Prepare payroll.",
@@ -315,7 +315,7 @@ describe.concurrent("the computer of an agent", () => {
       kind: "unknown",
       problem: "lost",
     });
-    await mira.ask(endpoints.resetComputer, target, null);
+    await mira.ask(api.computers.reset, target, null);
     await expect(send(place, conversation, other)).resolves.toEqual(unknown);
     await expect(outputOf(place, conversation, "ls ~")).resolves.not.toContain("count");
   });
@@ -384,13 +384,13 @@ describe.concurrent("the computer of an agent", () => {
       await expect(send(place, conversation, { command: "ls ~" })).resolves.toEqual(lost);
     }
     expect(docker("volume", "ls", "--quiet", "--filter", "name=" + name)).toBe("");
-    await expect(mira.ask(endpoints.computer, target, null)).resolves.toEqual({ state: "lost" });
+    await expect(mira.ask(api.computers.read, target, null)).resolves.toEqual({ state: "lost" });
 
     // One like Docker makes by itself is not the old one either.
     docker("volume", "create", name);
     await expect(send(place, conversation, { command: "ls ~" })).resolves.toEqual(lost);
 
-    await mira.ask(endpoints.resetComputer, target, null);
+    await mira.ask(api.computers.reset, target, null);
     await expect(outputOf(place, conversation, "ls ~")).resolves.not.toContain("note.txt");
   });
 
@@ -471,7 +471,7 @@ describe.concurrent("the computer of an agent", () => {
     await outputOf(place, conversation, `echo changed > ${second}; echo important > report.csv`);
     const more = await mira.upload(workspaceId, "report.csv", "replacement");
     const words = { id: randomUUID(), text: "Too", skills: [], files: [more.id] };
-    await mira.ask(endpoints.say, conversation, words);
+    await mira.ask(api.conversations.say, conversation, words);
     await expect(
       outputOf(place, conversation, `cat ${second} report.csv inputs/*/report.csv`),
     ).resolves.toBe("changed\nimportant\nreplacement");
@@ -496,7 +496,7 @@ describe.concurrent("the computer of an agent", () => {
     }
     const download = { workspaceId, fileId: id };
     await expect(
-      mira.call(endpoints.downloadFile, download, null).then((answer) => answer.text()),
+      mira.call(api.files.download, download, null).then((answer) => answer.text()),
     ).resolves.toBe("important\n");
     await expect(attach("nothing.txt")).resolves.toHaveProperty("refused");
     await outputOf(place, conversation, "truncate -s 25000001 large.bin");
@@ -521,7 +521,7 @@ describe.concurrent("the computer of an agent", () => {
       file: { id, name: "reply.txt", size: 6 },
     });
     const readers = [ana, mira].map((it) =>
-      it.call(endpoints.downloadFile, { workspaceId, fileId: id }, null),
+      it.call(api.files.download, { workspaceId, fileId: id }, null),
     );
     expect((await Promise.all(readers)).map(({ status }) => status)).toEqual([200, 404]);
   });
@@ -530,7 +530,7 @@ describe.concurrent("the computer of an agent", () => {
 const awake = (who: Person, target: { workspaceId: string; agentId: string }) =>
   vi.waitFor(
     async () => {
-      const seen = await who.ask(endpoints.computer, target, null);
+      const seen = await who.ask(api.computers.read, target, null);
       expect(seen).toMatchObject({ state: "awake" } satisfies Partial<Computer>);
       return seen;
     },
@@ -619,7 +619,7 @@ describe("a worker that wakes a computer", () => {
       await expect(wake(on, place, never)).resolves.toEqual({ problem: "lost" });
       expect(docker("ps", "--quiet", "--filter", "name=" + name)).toBe("");
     }
-    await expect(mira.ask(endpoints.computer, target, null)).resolves.toEqual({ state: "lost" });
+    await expect(mira.ask(api.computers.read, target, null)).resolves.toEqual({ state: "lost" });
   });
 
   it("sends nothing for a run that was stopped meanwhile", async () => {
@@ -629,7 +629,7 @@ describe("a worker that wakes a computer", () => {
     const report = await whileWaiting(
       () => send(place, conversation, { command: "touch ~/late" }),
       async () => {
-        await mira.ask(endpoints.stopRun, conversation, { runId });
+        await mira.ask(api.runs.stop, conversation, { runId });
         await endAll(place, runId);
       },
     );
@@ -679,7 +679,7 @@ describe("a worker with Docker", () => {
   it("removes what belongs to nobody any more, also when Docker was away at that moment", async () => {
     const { target, place } = await agent();
     const { workspaceId } = target;
-    await mira.ask(endpoints.shareAgent, target, { userIds: [ana.id] });
+    await mira.ask(api.agents.share, target, { userIds: [ana.id] });
     const other = await agent();
     const places = [place, { ...place, userId: ana.id }, other.place];
     await Promise.all(places.map((it) => wake(host, it, never)));
@@ -689,15 +689,15 @@ describe("a worker with Docker", () => {
       return names.map((name) => all.includes(name));
     };
 
-    await mira.ask(endpoints.stopSharingAgent, { ...target, userId: ana.id }, null);
+    await mira.ask(api.agents.stopSharing, { ...target, userId: ana.id }, null);
     const away = { ...host, docker: dockerClient("/nonexistent/docker.sock") };
     await expect(removeLeftovers(away)).rejects.toThrow("Docker does not answer");
     expect(left()).toEqual([true, true, true]);
     await removeLeftovers(host);
     expect(left()).toEqual([true, false, true]);
 
-    await mira.ask(endpoints.deleteAgent, target, null);
-    await mira.ask(endpoints.deleteWorkspace, { workspaceId: other.target.workspaceId }, null);
+    await mira.ask(api.agents.delete, target, null);
+    await mira.ask(api.workspaces.delete, { workspaceId: other.target.workspaceId }, null);
     await removeLeftovers(host);
     expect(left()).toEqual([false, false, false]);
     for (const list of ["volume", "network"]) {
@@ -710,7 +710,7 @@ describe("a worker with Docker", () => {
   it("wakes a computer for a person", async () => {
     await work({ computers: host.computers }, host.docker);
     const { target } = await agent(everyone);
-    await mira.ask(endpoints.wakeComputer, target, null);
+    await mira.ask(api.computers.wake, target, null);
     await awake(mira, target);
     // The size of its files comes a moment later.
     await vi.waitFor(async () => {

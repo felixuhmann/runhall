@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import { callApi, pickModel, workspaceIn } from "./person.ts";
 
 /** An agent for everyone, or only for whoever has this window. Without a model it cannot work. */
@@ -12,7 +12,7 @@ export async function newAgent(
   model = "issue-worker",
 ) {
   const target = { workspaceId: workspaceIn(workspace), agentId: randomUUID() };
-  await callApi(page, endpoints.createAgent, target, {
+  await callApi(page, api.agents.create, target, {
     name,
     face: kind === "public" ? "🦊" : "🔭",
     instructions: "Help.",

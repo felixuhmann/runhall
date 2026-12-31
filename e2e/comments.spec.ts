@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import { linkFor } from "./mail.ts";
 import {
   addAgent,
@@ -31,7 +31,7 @@ const teammates = (page: Page) => page.getByRole("listbox", { name: /^Teammates/
 const list = (page: Page, name: string) => page.getByRole("list", { name, exact: true });
 const inbox = (page: Page) =>
   page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Inbox", exact: true });
-const idOf = async (page: Page) => (await callApi(page, endpoints.me, {}, null)).user.id;
+const idOf = async (page: Page) => (await callApi(page, api.accounts.me, {}, null)).user.id;
 const width = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth);
 
 /** Adds an issue and tells how to reach it. */
@@ -44,7 +44,7 @@ async function seed(page: Page, workspace: string, title = "Fix the invoice") {
     /** Adds a comment and returns its ID. */
     say: async (who: Page, body: string) => {
       const id = randomUUID();
-      await callApi(who, endpoints.createComment, target, { id, parentId: null, body });
+      await callApi(who, api.issues.comment, target, { id, parentId: null, body });
       return id;
     },
   };
@@ -54,7 +54,7 @@ test("an address of an issue or a page becomes a link in a comment, and an addre
   solo: { page, workspace },
 }) => {
   const { path, target } = await seed(page, workspace);
-  const { id } = await callApi(page, endpoints.createPage, target, {
+  const { id } = await callApi(page, api.pages.create, target, {
     title: "Plan",
     body: "",
     parentId: null,
@@ -228,13 +228,13 @@ test("words that are not sent survive errors, other people and Trash", async ({
   await expect(ana.getByRole("article").filter({ hasText: "Let me look." })).toHaveCount(1);
 
   // The comment above the box goes, and then the whole issue.
-  await callApi(mira, endpoints.deleteComment, { ...target, commentId }, null);
+  await callApi(mira, api.issues.deleteComment, { ...target, commentId }, null);
   await expect(ana.getByText("Which total is right?")).toHaveCount(0);
   const reply = box(ana, "Reply to Mira Klein");
   await expect(reply).toHaveValue("The second one.");
   await reply.press("ControlOrMeta+Enter");
   await expect(ana.getByRole("alert")).toContainText("the comment was deleted");
-  await callApi(mira, endpoints.trashIssue, target, null);
+  await callApi(mira, api.issues.trash, target, null);
   await expect(button(ana, "Restore FOR-1")).toBeVisible();
   await expect(reply).toHaveValue("The second one.");
 
@@ -451,7 +451,7 @@ test("of two people with one name, only who was picked is mentioned", async ({
   await joinAsNewAccount(other, await linkFor(other.email));
   const { path } = await seed(mira, workspace);
   await mira.goto(path);
-  const { email } = (await callApi(ana, endpoints.me, {}, null)).user;
+  const { email } = (await callApi(ana, api.accounts.me, {}, null)).user;
   for (const address of [email, other.email]) {
     await box(mira).press("End");
     await mira.keyboard.type("@riv");
@@ -490,7 +490,7 @@ test("whoever stops following hears only what is meant for them", async ({
   const happened = list(ana, "What happened").getByRole("listitem");
   await say(mira, "The first.");
   await expect(happened).toContainText(["Mira Klein commented"]);
-  await callApi(mira, endpoints.changeIssue, target, {
+  await callApi(mira, api.issues.change, target, {
     property: "status",
     from: "todo",
     to: "done",
@@ -513,7 +513,7 @@ test("whoever stops following hears only what is meant for them", async ({
 
 test("news stay until exactly they were seen", async ({ team: { mira, ana, workspace } }) => {
   const { target, say } = await seed(mira, workspace);
-  await callApi(ana, endpoints.followIssue, target, { following: true });
+  await callApi(ana, api.issues.follow, target, { following: true });
   await say(mira, "The first.");
   await ana.goto(workspace + "/inbox");
   const happened = list(ana, "What happened").getByRole("listitem");
@@ -546,13 +546,13 @@ test("news of issues and threads stand in one list, and Next goes through both",
 }) => {
   const workspaceId = workspaceIn(workspace);
   await pickModel(mira, workspace, "teammate");
-  const { default: model } = await callApi(mira, endpoints.modelChoices, { workspaceId }, null);
+  const { default: model } = await callApi(mira, api.models.listChoices, { workspaceId }, null);
   const agent = await addAgent(ana, workspace, "Research", model);
   const { target, say } = await seed(mira, workspace);
-  await callApi(ana, endpoints.followIssue, target, { following: true });
+  await callApi(ana, api.issues.follow, target, { following: true });
   const conversationId = randomUUID();
   const thread = { workspaceId, conversationId };
-  await callApi(ana, endpoints.ask, thread, {
+  await callApi(ana, api.conversations.ask, thread, {
     files: [],
     skills: [],
     agentId: agent.split("/").at(-1) ?? "",
@@ -575,7 +575,7 @@ test("news of issues and threads stand in one list, and Next goes through both",
   await expect(list(ana, "What happened")).toContainText("The report is ready");
   await list(ana, "News").getByRole("link").first().click();
   // An issue in Trash is no news.
-  await callApi(mira, endpoints.trashIssue, target, null);
+  await callApi(mira, api.issues.trash, target, null);
   await expect(ana.getByText("Nothing new here")).toBeVisible();
   await expect(list(ana, "News").getByRole("link")).toHaveCount(1);
 });
