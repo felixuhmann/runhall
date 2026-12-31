@@ -944,7 +944,7 @@ flowchart LR
 
 **The panel stands beside the chat.** The line **Created routine** or **Updated routine** in the chat opens it, and so do the routines above the threads of their agent. It says why Runhall paused a routine, and the runs that failed for the same reason say only **Failed**. Its address has `?routine=`, so Back and a reload work. **Edit** puts “Edit your routine” with its name into the message box, because the agent makes the change.
 
-**Ten requests measure whether an agent chooses well.** Four ask for a routine, three change one, one asks to come back once and two only want an answer. Each goes to a real model three times, and `ten-routines.db.test.ts` checks which routines there are afterwards. Nothing fails by the count. To run it, set `ROUTINES_ADDRESS`, `ROUTINES_MODEL`, `ROUTINES_KEY_FILE` and `ROUTINES_REPORT` and run `pnpm run test:db ten-routines.db`. On 30 December 2026 DeepSeek V4.1 Flash did the right thing 30 of 30 times, twice.
+**Ten requests measure whether an agent chooses well.** Four ask for a routine, three change one, one asks to come back once and two only want an answer. Each goes to a real model three times, and `ten-routines.db.test.ts` checks which routines there are afterwards. Nothing fails by the count. To run it, set `ROUTINES_ADDRESS`, `ROUTINES_MODEL`, `ROUTINES_KEY_FILE` and `ROUTINES_REPORT` and run `pnpm run test:db ten-routines.db`. On 30 December 2026 DeepSeek V4.1 Flash did the right thing 30 of 30 times, twice, and so it did on 31 December with the text that says whom a routine is for never changes.
 
 ## Proposed first build
 
