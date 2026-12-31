@@ -6,10 +6,12 @@ import type { WorkspaceRecords } from "../../database/records.ts";
 import { applyEdits, explainRefusal } from "../../platform/text-edits.ts";
 import type { Edit } from "../../platform/text-edits.ts";
 import { ended, NOT_FOUND, problemsIn } from "../tools/wording.text.ts";
+import { readersOf } from "./access.service.ts";
 import type { Selected } from "./pages.rules.ts";
 import type { Written } from "./pages.schemas.ts";
-import { readerNamesOf, readersOf, saveText } from "./pages.service.ts";
+import { readerNamesOf } from "./pages.service.ts";
 import type { PageRow } from "./pages.service.ts";
+import { saveText } from "./revisions.service.ts";
 
 /**
  * Pages that an agent writes under its own name. These run inside the transaction of the caller,
