@@ -10,7 +10,7 @@ import { replaceLogin, signedIn } from "../test/codex.ts";
 import { BEATS, beatsIn, costOf, forever, harnesses, heard, onPlan } from "../test/desk.ts";
 import type { Act, Same, Verdict } from "../test/desk.ts";
 import { startOpenAi } from "../test/openai.ts";
-import { changeLogin } from "./chatgpt.ts";
+import { changeLogin, loginFilesIn } from "./chatgpt.ts";
 import { keyIn } from "./folder.ts";
 
 const pieces = (text: string) => text.match(/[\s\S]{1,9}/gu) ?? [];
@@ -221,18 +221,18 @@ describe.each(Object.entries(harnesses))("%s", { timeout: 40_000 }, (name, desk)
     }
   });
 
-  it("goes on beside a login to ChatGPT that nobody can read, and sends nothing of it", async () => {
-    const { harness, turn, home } = await desk([{ text: "It says an-older-LEAK-token there." }]);
-    replaceLogin(home, JSON.stringify({ token: "an-older-LEAK-token" }));
+  it("goes on beside a login to ChatGPT that nobody can read, and keeps nothing of it", async () => {
+    const { harness, turn, home } = await desk([{ text: "Done." }]);
+    replaceLogin(home, `{"token":an-older-LEAK-token"}`);
     const { state } = await harness.report();
     expect(state).toBe(name === "codex" ? "signed_out" : "ready");
-    const { said, outcome } = turn();
+    const { outcome } = turn();
     expect(await outcome).toEqual(
       name === "codex"
         ? { kind: "refused", reason: "signed_out", resetsAt: null, isOver: true }
         : null,
     );
-    expect(JSON.stringify(said)).not.toContain("LEAK");
+    expect(await readFile(loginFilesIn(home)[0] ?? "", "latin1")).not.toContain("LEAK");
   });
 
   it.each(["before its first word", "between two answers"])(

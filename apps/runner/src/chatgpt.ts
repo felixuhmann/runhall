@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
-import { open, rm } from "node:fs/promises";
+import { existsSync, rmSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { resolve } from "node:path";
-import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { readDevice } from "./folder.ts";
@@ -73,14 +73,57 @@ const isBusy = (error: unknown) => codeOf(error) === 5;
 /** What is there is no database, or not a whole one. */
 const isBroken = (error: unknown) => [11, 26].includes(codeOf(error) ?? 0);
 
-type Row = Record<string, SQLOutputValue> | undefined;
-const textIn = (row: Row) => z.string().parse(row?.value);
-/** Null also for one that nobody can read, such as of another version. The next sign-in replaces it. */
-function loginIn(row: Row): ChatGptLogin | null {
-  try {
-    return row ? login.parse(JSON.parse(textIn(row))) : null;
-  } catch {
+function databaseAt(file: string, timeout: number) {
+  // Only now, because it is newer than the oldest Node that can say what is wrong.
+  const { DatabaseSync: Database } = process.getBuiltinModule("node:sqlite");
+  const database = new Database(file, { timeout });
+  // An old token must not stay in a part of the file that nothing uses.
+  database.exec("PRAGMA secure_delete = ON");
+  return database;
+}
+
+/**
+ * The login as it is now. One that nobody can read, such as of another version, is removed at once, so
+ * that no token stays that Runhall cannot mask. The person signs in again.
+ */
+function readLogin(database: DatabaseSync): ChatGptLogin | null {
+  const isThere = database.prepare("SELECT 1 FROM sqlite_master WHERE name = 'login'").get();
+  const row = isThere && database.prepare("SELECT value FROM login").get();
+  if (!row) {
     return null;
+  }
+  try {
+    return login.parse(JSON.parse(z.string().parse(row.value)));
+  } catch {
+    // Only this one. A sign-in can have saved another meanwhile.
+    database.prepare("DELETE FROM login WHERE value IS ?").run(row.value ?? null);
+    return null;
+  }
+}
+
+/** Removes the file when it is broken, because it would be in the way of the next sign-in. */
+function removeBroken(folder: string) {
+  // Nobody can lock a broken file. Without a lock, the second process would remove the new file of the
+  // first.
+  const lock = databaseAt(resolve(folder, "chatgpt-repair.sqlite"), 5000);
+  try {
+    lock.exec("BEGIN IMMEDIATE");
+    const database = databaseAt(resolve(folder, FILE), 5000);
+    try {
+      readLogin(database);
+    } catch (error) {
+      if (!isBroken(error)) {
+        throw error;
+      }
+      // The journal first, because the next one can belong to a new file.
+      for (const file of loginFilesIn(folder).toReversed()) {
+        rmSync(file, { force: true });
+      }
+    } finally {
+      database.close();
+    }
+  } finally {
+    lock.close();
   }
 }
 
@@ -100,16 +143,12 @@ async function untilFree(database: DatabaseSync, sql: string) {
 
 /** Waits until nobody else has the login. From then on nobody else gets it before this is closed. */
 async function openLogin(file: string) {
-  // Only now, because it is newer than the oldest Node that can say what is wrong.
-  const { DatabaseSync: Database } = await import("node:sqlite");
   await (await open(file, "a", 0o600)).close();
-  const database = new Database(file, { timeout: 0 });
+  const database = databaseAt(file, 0);
   try {
     await untilFree(database, "BEGIN IMMEDIATE");
-    // An old token must not stay in a part of the file that nothing uses.
-    database.exec("PRAGMA secure_delete = ON");
     database.exec("CREATE TABLE IF NOT EXISTS login (id INTEGER PRIMARY KEY, value TEXT NOT NULL)");
-    return { database, now: loginIn(database.prepare("SELECT value FROM login").get()) };
+    return { database, now: readLogin(database) };
   } catch (error) {
     database.close();
     throw error;
@@ -130,15 +169,17 @@ export async function changeLogin<T>(
     if (!isBroken(error)) {
       throw error;
     }
-    // Nothing can read it any more, and it would be in the way of the next sign-in.
-    await Promise.all(loginFilesIn(folder).map((it) => rm(it, { force: true })));
+    removeBroken(folder);
     return openLogin(file);
   });
   try {
     const { next, result } = await work(now);
-    database
-      .prepare("INSERT OR REPLACE INTO login (id, value) SELECT 1, ? WHERE ?1 IS NOT NULL")
-      .run(next && JSON.stringify(next));
+    if (next) {
+      const save = database.prepare("INSERT OR REPLACE INTO login (id, value) VALUES (1, ?)");
+      save.run(JSON.stringify(next));
+    } else {
+      database.exec("DELETE FROM login");
+    }
     // Someone who only looks can hold it for a moment.
     await untilFree(database, "COMMIT");
     return result;
@@ -146,9 +187,6 @@ export async function changeLogin<T>(
     database.close();
   }
 }
-
-/** All in a login that nobody can read which could be a token. */
-const tokensLike = (text: string) => text.match(/[^\s"\\]{16,}/gu) ?? [];
 
 /**
  * The key of the device and the login, as they are now. Reads without the lock, so that Claude Code
@@ -159,26 +197,19 @@ export function signInsIn(folder: string): Array<string> {
   if (!hasLogin(folder)) {
     return [key];
   }
-  const { DatabaseSync: Database } = process.getBuiltinModule("node:sqlite");
-  const database = new Database(resolve(folder, FILE), { timeout: 5000 });
+  const database = databaseAt(resolve(folder, FILE), 5000);
   try {
-    const isThere = database.prepare("SELECT 1 FROM sqlite_master WHERE name = 'login'").get();
-    const row = isThere && database.prepare("SELECT value FROM login").get();
-    if (!row) {
-      return [key];
-    }
-    const now = loginIn(row);
-    return now
-      ? [key, now.idToken ?? "", now.tokens?.access ?? "", now.tokens?.refresh ?? ""]
-      : [key, ...tokensLike(textIn(row))];
+    const now = readLogin(database);
+    return [key, now?.idToken ?? "", now?.tokens?.access ?? "", now?.tokens?.refresh ?? ""];
   } catch (error) {
-    if (isBroken(error)) {
-      return [key];
+    if (!isBroken(error)) {
+      throw error;
     }
-    throw error;
   } finally {
     database.close();
   }
+  removeBroken(folder);
+  return [key];
 }
 
 /** Whose plan this may use, also in the background. It says nothing about the person. */

@@ -84,7 +84,7 @@ export const signedIn = (
   );
 
 /** Puts something else in the place of a login, as another version of Runhall can. */
-export function replaceLogin(device: string, value: string) {
+export function replaceLogin(device: string, value: string | Uint8Array) {
   const database = new DatabaseSync(loginFilesIn(device)[0] ?? "");
   database.exec("CREATE TABLE IF NOT EXISTS login (id INTEGER PRIMARY KEY, value TEXT NOT NULL)");
   database.prepare("INSERT OR REPLACE INTO login (id, value) VALUES (1, ?)").run(value);

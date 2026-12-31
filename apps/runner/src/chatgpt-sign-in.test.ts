@@ -6,7 +6,7 @@ import { describe, expect, it, onTestFinished } from "vite-plus/test";
 import { replaceLogin } from "../test/codex.ts";
 import { startOpenAi } from "../test/openai.ts";
 import { signInTo } from "./chatgpt-sign-in.ts";
-import { accountIn, changeLogin, loginFilesIn, signOut, tokenFor } from "./chatgpt.ts";
+import { accountIn, changeLogin, loginFilesIn, signInsIn, signOut, tokenFor } from "./chatgpt.ts";
 import type { ChatGptLogin } from "./chatgpt.ts";
 import { saveDevice } from "./folder.ts";
 import { thisHost } from "./host.ts";
@@ -329,9 +329,13 @@ describe("the pages of the sign-in", () => {
 });
 
 const OLD = "an-older-LEAK-token";
+/** A broken one is removed, which is as good as an empty one. */
+const fileOf = (folder: string) =>
+  readFile(loginFilesIn(folder)[0] ?? "", "latin1").catch(() => "");
 const unreadable: Array<[string, (folder: string) => void | Promise<void>]> = [
   ["of another version", (folder) => replaceLogin(folder, JSON.stringify({ token: OLD }))],
-  ["that is no JSON", (folder) => replaceLogin(folder, "token " + OLD)],
+  ["that is no JSON", (folder) => replaceLogin(folder, `{"refresh":${OLD}"}`)],
+  ["that is no text", (folder) => replaceLogin(folder, Buffer.from(OLD))],
   ["that is no database", (folder) => writeFile(loginFilesIn(folder)[0] ?? "", OLD.repeat(500))],
 ];
 
@@ -348,16 +352,50 @@ describe.each(unreadable)("a login %s", (_, breaks) => {
     await over;
     expect(await signIn()).toContain("You’re using your ChatGPT plan");
     expect(await tokenIn(folder, "a turn")).toBe((await login())?.tokens?.access);
-    expect(await readFile(loginFilesIn(folder)[0] ?? "", "latin1")).not.toContain(OLD);
+    expect(await fileOf(folder)).not.toContain(OLD);
   });
 
-  it("can be signed out", async () => {
+  it("is gone after signing out", async () => {
     const { folder, signIn } = await computer();
     await signIn();
     await breaks(folder);
     expect(await signOut(folder)).toBe(true);
+    expect(await fileOf(folder)).not.toContain(OLD);
     expect(await accountIn(folder)).toBeNull();
   });
+
+  it("is gone once anything asks what to mask", async () => {
+    const { folder, login, signIn } = await computer();
+    await signIn();
+    await breaks(folder);
+    expect(signInsIn(folder).filter(Boolean)).toEqual(["key"]);
+    expect(await fileOf(folder)).not.toContain(OLD);
+    await signIn();
+    expect(signInsIn(folder)).toContain((await login())?.tokens?.access);
+  });
+});
+
+it("loses nothing when many find a broken file at the same time", async () => {
+  const { folder } = await computer();
+  await writeFile(loginFilesIn(folder)[0] ?? "", OLD.repeat(500));
+  const names = Array.from({ length: 20 }, (_, index) => `person ${index}`);
+  await Promise.all(
+    names.map((name) =>
+      changeLogin(folder, (now) => {
+        const accounts = { ...now?.accounts, [name]: { consentedAt: null } };
+        const empty = { hostId: "", auth: "", client: null, idToken: null };
+        return Promise.resolve({
+          next: { ...empty, accounts, isPlanOff: false, tokens: null },
+          result: null,
+        });
+      }),
+    ),
+  );
+  const saved = await changeLogin(folder, (now) => Promise.resolve({ next: null, result: now }));
+  expect(Object.keys(saved?.accounts ?? {}).toSorted()).toEqual(names.toSorted());
+  expect(
+    await changeLogin(folder, (now) => Promise.resolve({ next: null, result: now })),
+  ).toBeNull();
 });
 
 describe("the token", () => {
@@ -401,6 +439,6 @@ describe("the token", () => {
     api.signIn.refreshError = { status: 400, error: "invalid_grant" };
     expect(await tokenIn(folder, "b")).toBeNull();
     expect(await tokenIn(folder, "c")).toBeNull();
-    expect(await readFile(loginFilesIn(folder)[0] ?? "", "latin1")).not.toContain("LEAK-refresh");
+    expect(await fileOf(folder)).not.toContain("LEAK-refresh");
   });
 });
