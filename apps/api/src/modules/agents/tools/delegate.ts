@@ -88,7 +88,7 @@ async function answerTask(
     !found ||
     !own.some(({ conversationId }) => conversationId === found.conversationId) ||
     !found.threads.some(({ conversationId }) => conversationId === job.conversationId) ||
-    !(await records.runs.thread(found.conversationId))
+    !(await records.threads.thread(found.conversationId))
   ) {
     return "None of your tasks asks a question with that ID.";
   }

@@ -36,7 +36,7 @@ interface Found {
 /** What has this ID, or the issue with this key. Also in Trash. */
 async function find(records: WorkspaceRecords, kind: Kind, given: string): Promise<Found | null> {
   if (kind === "issue") {
-    const prefix = await records.issues.prefix();
+    const prefix = await records.workspaces.prefix();
     const number = issueNumberIn(given, prefix);
     const row = number === null ? undefined : await records.issues.find({ number });
     return row
@@ -45,7 +45,7 @@ async function find(records: WorkspaceRecords, kind: Kind, given: string): Promi
           isTrashed: row.trashedAt !== null,
           along: [],
           first: null,
-          stays: (await records.issues.relations(row.number)).some(({ side }) => side === "child")
+          stays: (await records.relations.list(row.number)).some(({ side }) => side === "child")
             ? "Its sub-issues"
             : null,
           move: (by, to) => setIssueTrashed(records, by, row.number, to),
@@ -101,7 +101,7 @@ async function find(records: WorkspaceRecords, kind: Kind, given: string): Promi
 /** What of this kind is in Trash, so that an agent can name it. */
 async function inTrash(records: WorkspaceRecords, kind: Kind): Promise<Array<string>> {
   if (kind === "issue") {
-    const prefix = await records.issues.prefix();
+    const prefix = await records.workspaces.prefix();
     return (await records.issues.trashed()).map(
       ({ number, title }) => `${issueKey(prefix, number)} ${title}`,
     );

@@ -59,7 +59,7 @@ export function listIssues(
         issues: rows.filter(({ trashedAt }) => !trashedAt).map(toSummary),
         gone: rows.filter(({ trashedAt }) => trashedAt).map(({ id }) => id),
         labels: await records.labels.all(),
-        agents: await records.issues.agents(),
+        agents: await records.agents.onIssues(),
         projects: await records.projects.choices(),
         deals: await records.deals.ofIssues(),
         companies: await records.companies.ofWork(),

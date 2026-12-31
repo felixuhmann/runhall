@@ -28,7 +28,7 @@ export function readPassages(database: Database, embed: Embed): () => Promise<vo
   };
   const work = async () => {
     while (!signal.aborted) {
-      const count = await database.readPassages(meaningOf, AT_ONCE).catch((error: unknown) => {
+      const count = await database.passages.read(meaningOf, AT_ONCE).catch((error: unknown) => {
         logFailure("Reading passages for the search failed", error);
         return 0;
       });

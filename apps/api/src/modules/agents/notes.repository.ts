@@ -56,5 +56,32 @@ export function noteRecords(tx: Transaction, workspaceId: string) {
       });
       return revision;
     },
+
+    /**
+     * What its agent knew about the person whose words began the run, when the run began. Undefined
+     * without a note, and when they cleared it since.
+     */
+    noteOf: async (runId: string) => {
+      const [found] = await tx.$queryRaw<Array<{ revision: number; text: string }>>`
+        SELECT n."revision", n."text" FROM "run" r
+        JOIN "conversation" c ON c."workspace_id" = r."workspace_id" AND c."id" = r."conversation_id"
+        JOIN "person_note" n
+          ON n."workspace_id" = r."workspace_id" AND n."agent_id" = c."agent_id"
+          AND n."user_id" = r."for_id" AND n."revision" = r."note_revision"
+        WHERE r."workspace_id" = ${workspaceId}::uuid AND r."id" = ${runId}::uuid`;
+      return found;
+    },
+
+    /** Goes up with each change of the note that the run works with, also when someone clears it. */
+    noteVersion: async (runId: string) => {
+      const [found] = await tx.$queryRaw<Array<{ version: number | null }>>`
+        SELECT max(n."revision") AS "version" FROM "run" r
+        JOIN "conversation" c ON c."workspace_id" = r."workspace_id" AND c."id" = r."conversation_id"
+        JOIN "person_note" n
+          ON n."workspace_id" = r."workspace_id" AND n."agent_id" = c."agent_id"
+          AND n."user_id" = r."for_id"
+        WHERE r."workspace_id" = ${workspaceId}::uuid AND r."id" = ${runId}::uuid`;
+      return found?.version ?? null;
+    },
   };
 }

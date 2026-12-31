@@ -51,8 +51,8 @@ import { transition } from "./tasks.service.ts";
  */
 const asReader =
   ({ runtime: { database }, job, reader }: Pick<Work, "runtime" | "job" | "reader">) =>
-  <T>(work: (runs: WorkspaceRecords["runs"]) => Promise<T>) =>
-    enterAs(database, job.workspaceId, reader, ({ records }) => work(records.runs));
+  <T>(work: (records: WorkspaceRecords) => Promise<T>) =>
+    enterAs(database, job.workspaceId, reader, ({ records }) => work(records));
 
 interface Work {
   runtime: Runtime;
@@ -123,14 +123,14 @@ async function waitToRetry(
   }
   work.tries += 1;
   const until = Date.now() + wait;
-  let isHeld = await run((runs) =>
+  let isHeld = await run(({ runs }) =>
     runs.saveDraft(claim, { ...draft, doing: "retrying" }, isCutOff),
   );
   while (isHeld && !signal.aborted && Date.now() < until) {
     await sleep(Math.min(TICK_MS, until - Date.now()), undefined, { signal }).catch(
       () => undefined,
     );
-    isHeld = await run((runs) => runs.holds(claim));
+    isHeld = await run(({ runs }) => runs.holds(claim));
   }
   return isHeld;
 }
@@ -142,9 +142,9 @@ async function nextRequest(work: Work): Promise<boolean> {
   const run = asReader(work);
 
   const begun = await enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
-    const { runs, requests } = records;
-    const agent = await runs.agentOf(runId);
-    const thread = await runs.thread(claim.conversationId);
+    const { agents, threads, events, requests } = records;
+    const agent = await agents.agentOf(runId);
+    const thread = await threads.thread(claim.conversationId);
     // Whoever asked may have lost the thread meanwhile, and the run with it.
     if (!agent || !thread) {
       return null;
@@ -154,7 +154,7 @@ async function nextRequest(work: Work): Promise<boolean> {
       agent,
       connected: await toolsAtStart(records, claim, agent),
       open: {
-        pending: await runs.pending(runId),
+        pending: await events.pending(runId),
         due: await requests.due(claim.conversationId),
         onMac: await requests.onMac(claim.conversationId),
       },
@@ -228,10 +228,10 @@ async function nextRequest(work: Work): Promise<boolean> {
   // The last look before the request, so that nothing more goes out after Stop, without access or
   // to a model that was removed.
   const last = await enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
-    const { runs, requests, toolRules } = records;
+    const { runs, notes, events, members, threads, actors, requests, toolRules } = records;
     // Before the events, so that a note cleared in between shows below.
-    const noteVersion = await runs.noteVersion(runId);
-    const saved = await runs.events(claim.conversationId, { personId: agent.forId });
+    const noteVersion = await notes.noteVersion(runId);
+    const saved = await events.list(claim.conversationId, { personId: agent.forId });
     // After the events, so that a message never counts without the hand-off it came with.
     const handOffs = await runs.handOffsOf(claim);
     if (handOffs === null) {
@@ -241,13 +241,13 @@ async function nextRequest(work: Work): Promise<boolean> {
     return {
       handOffs,
       seen,
-      clock: await runs.clockOf((await runs.workOf(runId, seen)).personId),
-      picked: (await runs.thread(claim.conversationId))?.model,
+      clock: await members.clockOf((await runs.workOf(runId, seen)).personId),
+      picked: (await threads.thread(claim.conversationId))?.model,
       saved,
       noteVersion,
       // Someone can allow a call after the ones above were settled.
       isCallDue: (await requests.due(claim.conversationId)).length > 0,
-      note: await runs.noteOf(runId),
+      note: await notes.noteOf(runId),
       allowed: {
         saved: await toolRules.of(agentId),
         // For what is switched off. Whether a call asks is looked up when it is made.
@@ -257,9 +257,9 @@ async function nextRequest(work: Work): Promise<boolean> {
         }),
       },
       // Where several people write, the model has to know who said what.
-      names: await runs.names(namedIn(saved)),
+      names: await actors.names(namedIn(saved)),
       // After the events, so that a skill someone just started is among them.
-      skills: await records.skills.ofRun(runId),
+      skills: await records.runSkills.ofRun(runId),
     };
   });
   if (!last) {
@@ -379,7 +379,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     messages.push(picture);
   }
   // No lock is held over a request, so what this one says about the note may be cleared by now.
-  if ((await run((runs) => runs.noteVersion(runId))) !== last.noteVersion) {
+  if ((await run(({ notes }) => notes.noteVersion(runId))) !== last.noteVersion) {
     return true;
   }
   const lost = new AbortController();
@@ -394,7 +394,7 @@ async function nextRequest(work: Work): Promise<boolean> {
       draft = toSummarize
         ? { text: "", lookups: [], doing: "summarizing", command: null }
         : { ...reply, doing: work.tries > 0 && isEmpty ? "retrying" : null, command: null };
-      if (!(await run((runs) => runs.saveDraft(claim, draft)))) {
+      if (!(await run(({ runs }) => runs.saveDraft(claim, draft)))) {
         lost.abort();
       }
     },
@@ -500,7 +500,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     );
     if (more === false) {
       await dropAllowed(records, claim);
-      await records.runs.lookBackLater(job, runtime.limits);
+      await records.lookBacks.lookBackLater(job, runtime.limits);
     }
     // Other threads of this person and agent share the usage row. Take it last.
     if (more !== null) {
@@ -521,7 +521,7 @@ export async function workOnRun(runtime: Runtime, job: Delivery, signal: AbortSi
     const reader = await runtime.database.threadReader(job.workspaceId, job.conversationId);
     const claim =
       reader &&
-      (await asReader({ runtime, job, reader })((runs) =>
+      (await asReader({ runtime, job, reader })(({ runs }) =>
         runs.take(job.runId, job.jobId, job.attempt),
       ));
     if (claim) {

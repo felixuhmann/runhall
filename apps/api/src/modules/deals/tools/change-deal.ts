@@ -279,7 +279,7 @@ async function planNew(
   if (error) {
     return refused(problemsIn(error));
   }
-  const currency = currencies.parse((await records.workspace())?.currency);
+  const currency = currencies.parse((await records.workspaces.find())?.currency);
   const contactCalled = async (id: string) => (await records.contacts.find(id))?.name;
   const people = await Promise.all(data.contactIds.map(contactCalled));
   const company = (await records.companies.find(data.companyId))?.name;
@@ -476,7 +476,7 @@ async function planChange(
     const known = (await records.companies.find(id)) ?? (await records.contacts.find(id));
     customers.set(id, known?.name ?? id);
   }
-  const currency = currencies.parse((await records.workspace())?.currency);
+  const currency = currencies.parse((await records.workspaces.find())?.currency);
   const links = await records.deals.links(row.id);
   const what = {
     person: (id: string) => (id === owner?.userId ? owner.name : (row.owner?.name ?? id)),

@@ -67,10 +67,10 @@ async function worldOf(
   records: WorkspaceRecords,
   kind: ImportChoice["kind"],
 ): Promise<ImportWorld> {
-  const workspace = await records.workspace();
+  const workspace = await records.workspaces.find();
   return {
     currency: currency.parse(workspace?.currency),
-    members: (await records.members()).map(({ userId, user }) => ({ id: userId, ...user })),
+    members: (await records.members.list()).map(({ userId, user }) => ({ id: userId, ...user })),
     labels: await records.labels.all(),
     stages: await records.stages.all(),
     fields: await records.fields.all(),

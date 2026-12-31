@@ -22,18 +22,18 @@ export function undoLesson(
   position: number,
 ): Promise<Conversation> {
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
-    const { runs } = entry.records;
+    const { runs, events } = entry.records;
     const run = await runs.hold(conversationId);
-    const event = await runs.event(conversationId, position);
+    const event = await events.find(conversationId, position);
     if (!run || event?.kind !== "learned") {
       throw new Problem("not_found");
     }
-    if (!(await runs.isUndone(conversationId, position))) {
+    if (!(await events.isUndone(conversationId, position))) {
       const { name, change } = event.content;
       await (change.of === "skill"
         ? undoSkill(entry, actor, change)
         : undoSettings(entry, actor, conversationId, { name, change }));
-      await runs.append(
+      await events.append(
         { conversationId, runId: run.id },
         { kind: "undone", content: { lesson: position, by: actor.id, name } },
       );
@@ -67,8 +67,8 @@ async function undoSettings(
   conversationId: string,
   { name, change: { nameBefore, from, to } }: { name: string; change: ChangeOf<"settings"> },
 ) {
-  const { agents, runs } = entry.records;
-  const agentId = (await runs.thread(conversationId))?.agent.id ?? "";
+  const { agents, threads } = entry.records;
+  const agentId = (await threads.thread(conversationId))?.agent.id ?? "";
   const row = await editable(entry, agentId);
   if (row.newest.number !== to || row.actor.name !== name) {
     throw new Problem("changed_elsewhere");
