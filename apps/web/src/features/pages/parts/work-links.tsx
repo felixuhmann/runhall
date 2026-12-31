@@ -19,11 +19,11 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { useRemoveLink } from "@/features/pages/api/mutations";
 import { pagesQuery } from "@/features/pages/api/queries";
 import { addressFrom, pagePath, pastedPage } from "@/features/pages/model/address";
 import type { Answer, EditState } from "@/hooks/use-edit";
 import { useShell } from "@/hooks/use-shell";
-import { useChange } from "@/lib/api/use-change";
 
 const [, webTarget] = linkTarget.options;
 const NO_PAGES: Array<string> = [];
@@ -32,6 +32,7 @@ const linkClass =
 
 /** Pages of this workspace and addresses in the web. Leaves out pages that this person cannot open. */
 export function WorkLinks({
+  id: ownerId,
   name,
   links,
   otherPages = NO_PAGES,
@@ -39,6 +40,7 @@ export function WorkLinks({
   unlink,
 }: {
   /** What has these links. */
+  id: string;
   name: string;
   links: Array<WorkLink>;
   /** Pages that it shows somewhere else, so nobody links them here. */
@@ -123,6 +125,7 @@ export function WorkLinks({
       )}
       {removing ? (
         <RemoveLink
+          ownerId={ownerId}
           name={name}
           link={removing}
           unlink={unlink}
@@ -139,12 +142,14 @@ export function WorkLinks({
 }
 
 function RemoveLink({
+  ownerId,
   name,
   link: { id, kind, title },
   unlink,
   onClose,
   onDone,
 }: {
+  ownerId: string;
   name: string;
   link: WorkLink;
   unlink: (linkId: string) => Promise<{ id: string }>;
@@ -152,7 +157,7 @@ function RemoveLink({
   onDone: () => void;
 }) {
   const { workspace } = useShell();
-  const remove = useChange(workspace.id, () => unlink(id));
+  const remove = useRemoveLink(workspace.id, ownerId, () => unlink(id));
   return (
     <Confirm
       isOpen

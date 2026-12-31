@@ -257,6 +257,7 @@ function CompanyLinks({ company }: { company: Company }) {
   const { workspace } = useShell();
   return (
     <WorkLinks
+      id={company.id}
       name={company.name}
       links={company.links}
       edit={useCompanyEdit(company)}
