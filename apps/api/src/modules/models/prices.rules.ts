@@ -22,13 +22,8 @@ export function barsOf(period: PlanPeriod, now: Date) {
   return { unit, starts, since: starts[0] ?? now };
 }
 
-export const tokensOf = ({
-  input,
-  cacheRead,
-  cacheWrite,
-  cacheWriteHour,
-  output,
-}: TokenCounts): number => input + cacheRead + cacheWrite + cacheWriteHour + output;
+const tokensOf = ({ input, cacheRead, cacheWrite, cacheWriteHour, output }: TokenCounts): number =>
+  input + cacheRead + cacheWrite + cacheWriteHour + output;
 
 export const totalOf = (models: TurnUsage) =>
   models.reduce((sum, model) => sum + tokensOf(model), 0);

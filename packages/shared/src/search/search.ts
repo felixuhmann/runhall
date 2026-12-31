@@ -10,7 +10,7 @@ import {
 } from "../threads/conversation.ts";
 
 /** `isExact` when the query is what people call this issue. At most the first one is. */
-export const issueMatch = issueSummary.extend({ snippet, isExact: z.boolean() });
+const issueMatch = issueSummary.extend({ snippet, isExact: z.boolean() });
 export type IssueMatch = z.infer<typeof issueMatch>;
 
 const projectMatch = projectName.extend({ summary: z.string().nullable() });

@@ -20,7 +20,7 @@ export const threadFile = z.object({ id, name: z.string(), size: z.int() });
 export const FILE_NAME_HEADER = "x-file-name";
 
 /** Why a computer did not wake up. */
-export const wakeProblem = z.enum([
+const wakeProblem = z.enum([
   "docker_away",
   "docker_slow",
   "no_image",

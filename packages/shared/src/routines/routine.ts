@@ -108,13 +108,12 @@ export const whens = z
   .max(MOST_STARTS, `A routine has at most ${MOST_STARTS} starts.`);
 
 const name = personName.shape.name;
-export const routineName = name;
 /** How many more times it runs by itself. Null when nothing but a person or its agent ends it. */
 const runsLeft = z.int().min(0).max(1000).nullable();
 const instruction = z.string().trim().min(1, "Say what to do.").max(10_000);
 
 /** `finished` is one whose work is over. Only one that is on can have a next time. */
-export const routineState = z.enum(["on", "paused", "finished"]);
+const routineState = z.enum(["on", "paused", "finished"]);
 export type RoutineState = z.infer<typeof routineState>;
 /** What can happen to one. `stop` ends it, because its work is over or nobody wants it any more. */
 export const routineChange = z.enum(["pause", "resume", "stop"]);
@@ -160,7 +159,7 @@ export type RoutineSummary = z.infer<typeof routineSummary>;
  * skipped, because no other one makes up for it: the last run still worked, or it failed and its plan
  * did not work yet, or its person had no access to the agent. `limit` is more events than start runs.
  */
-export const missedBecause = z.enum([
+const missedBecause = z.enum([
   "off",
   "away",
   "busy",
@@ -176,7 +175,7 @@ export type MissedBecause = z.infer<typeof missedBecause>;
  * anyone answered, and it failed when nobody continued it. One that an event started is stopped when its
  * routine was paused or ended, or what happened was gone again, before it began.
  */
-export const routineOutcome = z.discriminatedUnion("kind", [
+const routineOutcome = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("missed"), because: missedBecause }),
   z.object({ kind: z.literal("skipped"), reason: pauseReason.nullable() }),
   z.object({ kind: z.literal("expired") }),
@@ -196,7 +195,7 @@ export const routineRunState = z.enum([
   "failed",
 ]);
 export type RoutineRunState = z.infer<typeof routineRunState>;
-export const routineRun = z.object({
+const routineRun = z.object({
   id: uuid,
   /** Null for a time that brought no run, and until one that an event started begins. */
   conversationId: uuid.nullable(),

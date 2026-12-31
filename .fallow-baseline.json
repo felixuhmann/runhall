@@ -19,9 +19,6 @@
       "node_modules": "present"
     },
     "identity": "dc1",
-    "scope_reasons": [
-      "rule-filter"
-    ],
     "unused_files": [],
     "unused_exports": [],
     "unused_types": [],

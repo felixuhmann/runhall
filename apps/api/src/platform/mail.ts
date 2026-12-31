@@ -2,7 +2,7 @@ import { render, toPlainText } from "react-email";
 import type { Email } from "../modules/accounts/emails.text.tsx";
 import { Problem } from "./problem.ts";
 
-export interface Message {
+interface Message {
   to: string;
   subject: string;
   html: string;

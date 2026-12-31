@@ -208,7 +208,7 @@ export function describeContactActivity(line: ContactActivity): string {
   }
 }
 
-export const NO_CONTACT = "None yet";
+const NO_CONTACT = "None yet";
 /** Such as “Email, yesterday” or “Call, 18 Dec”. */
 export function describeLastContact(last: LastContact | null, today: string): string {
   if (!last) {
@@ -336,7 +336,7 @@ export function companyOfEmail(
 }
 
 /** What there is of each kind. */
-export type SalesCount = Record<SalesKind, number>;
+type SalesCount = Record<SalesKind, number>;
 /** Such as “2 companies, 1 contact, and 3 deals”, without those there are none of. */
 export const countCustomers = (counts: Partial<SalesCount>) =>
   formatNames(

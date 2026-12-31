@@ -12,7 +12,6 @@ export const routineEvent = z.enum([
   "comment_added",
   "contact_added",
 ]);
-export type RoutineEvent = z.infer<typeof routineEvent>;
 
 const named = { id: z.uuid(), name: z.string() };
 /**

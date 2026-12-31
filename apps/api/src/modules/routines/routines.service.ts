@@ -41,7 +41,7 @@ interface Target {
 /** How many of its runs a routine shows. */
 const RUNS_SHOWN = 5;
 
-export const summaryOf = (row: RoutineRow): RoutineSummary => ({
+const summaryOf = (row: RoutineRow): RoutineSummary => ({
   id: row.id,
   name: row.name,
   when: whens.parse(row.when),

@@ -92,7 +92,7 @@ export const readProjectTool = {
   ]),
 };
 /** What a tool that saves a project or an objective gives back. */
-export const changedProject = z.object({ text: z.string(), project: projectRef });
+const changedProject = z.object({ text: z.string(), project: projectRef });
 export type ChangedProject = z.infer<typeof changedProject>;
 
 export function projectLookup(toolName: string, input: unknown, output?: unknown): Lookup | null {

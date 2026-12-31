@@ -43,7 +43,7 @@ import {
 } from "./cells.rules.ts";
 
 /** What an import can give one that has nothing there. All of them are empty without it. */
-export interface Values {
+interface Values {
   website?: string;
   domain?: string;
   about?: string;
@@ -253,10 +253,8 @@ function companyBook(rows: Array<KnownRow>, newId: () => string) {
       claim(names, keyOf(row.name), subject);
     }
   }
-  const byId = new Map(all.map((subject) => [subject.id, subject]));
   return {
     all,
-    byId: (id: string) => byId.get(id),
     /** With `isOther`, one of the same name with another domain is another company. */
     lookUp: (domain: string | null, name: string | null, isOther = false): Subject | undefined => {
       const same = name === null ? undefined : names.get(keyOf(name));
@@ -282,7 +280,6 @@ function companyBook(rows: Array<KnownRow>, newId: () => string) {
         isNew: true,
       };
       all.push(subject);
-      byId.set(subject.id, subject);
       return subject;
     },
     /** From now on this name and this domain are those of the company. */

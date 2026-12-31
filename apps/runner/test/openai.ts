@@ -10,7 +10,7 @@ import type { Tokens } from "./anthropic.ts";
 const request = z
   .object({ model: z.string(), instructions: z.string().default(""), input: z.array(z.json()) })
   .loose();
-export type OpenAiAsked = z.infer<typeof request> & { token: string };
+type OpenAiAsked = z.infer<typeof request> & { token: string };
 
 export interface OpenAiAnswer {
   /** In pieces, as the model writes it. */

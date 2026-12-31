@@ -156,7 +156,7 @@ const plain = [
 ] as const;
 /** Another one became part of this one. `name` is the one that is gone. */
 const merged = line.extend({ kind: z.literal("merged"), name: z.string() });
-export const companyActivity = z.discriminatedUnion("kind", [
+const companyActivity = z.discriminatedUnion("kind", [
   ...plain,
   line.extend({ kind: z.literal("website"), ...text }),
   line.extend({ kind: z.literal("about"), ...text }),
@@ -167,7 +167,7 @@ export const companyActivity = z.discriminatedUnion("kind", [
   merged,
 ]);
 export type CompanyActivity = z.infer<typeof companyActivity>;
-export const contactActivity = z.discriminatedUnion("kind", [
+const contactActivity = z.discriminatedUnion("kind", [
   ...plain,
   line.extend({ kind: z.literal("role"), ...text }),
   line.extend({ kind: z.literal("company"), from: named, to: named }),
@@ -180,7 +180,7 @@ export const contactActivity = z.discriminatedUnion("kind", [
 export type ContactActivity = z.infer<typeof contactActivity>;
 
 /** What happened to a company and its deals, what was written about them, and how its projects go. */
-export const companyLine = z.discriminatedUnion("kind", [
+const companyLine = z.discriminatedUnion("kind", [
   ...companyActivity.options,
   ...writtenLines,
   line.extend({ kind: z.literal("deal"), deal: customerName, line: dealLine }),
@@ -193,7 +193,7 @@ export const companyLine = z.discriminatedUnion("kind", [
 ]);
 export type CompanyLine = z.infer<typeof companyLine>;
 /** What happened to a contact, and the calls, meetings and emails in which they took part. */
-export const contactLine = z.discriminatedUnion("kind", [
+const contactLine = z.discriminatedUnion("kind", [
   ...contactActivity.options,
   loggedLine.extend({ about: salesRef }),
 ]);

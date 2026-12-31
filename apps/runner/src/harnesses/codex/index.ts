@@ -12,7 +12,7 @@ import { homeIn } from "./settings.ts";
 import { runTurn } from "./turn.ts";
 
 /** The first version that all of this was tried with. */
-export const LOWEST_VERSION = "0.180.0";
+const LOWEST_VERSION = "0.180.0";
 
 /** Codex of the person, with a sign-in to ChatGPT of its own. `device` is the folder of the device. */
 export function codex(host: Host, device: string): Harness {

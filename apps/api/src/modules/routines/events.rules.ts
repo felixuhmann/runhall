@@ -32,7 +32,7 @@ interface Named {
   id: string;
   name: string;
 }
-export interface Known {
+interface Known {
   stages: Array<Named>;
   labels: Array<Named>;
   projects: Array<Named>;

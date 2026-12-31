@@ -17,11 +17,11 @@ interface Mention extends Pick<Named, "kind" | "id"> {
   words: string;
 }
 /** A part of a text, up to before `end`. */
-export interface Range {
+interface Range {
   start: number;
   end: number;
 }
-export interface CommentText {
+interface CommentText {
   text: string;
   mentions: Array<Mention>;
 }

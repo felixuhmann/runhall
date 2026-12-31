@@ -10,7 +10,7 @@ import { tableAround } from "./tables.ts";
 const isBlock = "p,div,ul,ol,li,h1,h2,h3,h4,h5,h6,blockquote,pre,table,br";
 
 /** Repairs what other programs put on the clipboard before the editor reads it. */
-export function tidyPasted(html: string): string {
+function tidyPasted(html: string): string {
   if (!/<table|docs-internal-guid/iu.test(html)) {
     return html;
   }
