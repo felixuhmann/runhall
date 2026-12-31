@@ -53,6 +53,8 @@ tester.run("check-aborted", rules["check-aborted"], {
     "function f(signal) { if (signal.aborted) { return; } signal.addEventListener('abort', stop); }",
     "async function f(signal) { while (!signal.aborted) { await new Promise((resolve) => { signal.addEventListener('abort', resolve); }); } }",
     "async function f(signal) { signal.throwIfAborted(); await once(signal, 'abort'); }",
+    "async function f(signal) { signal.addEventListener('abort', stop); if (signal.aborted) { stop(); } for await (const it of all) { if (signal.aborted) { return; } } }",
+    "async function f(signal) { for await (const it of all) { if (signal.aborted) { return; } signal.addEventListener('abort', stop); } }",
     "request.addEventListener('load', done);",
     "import { once } from 'node:events'; await once(server, 'listening');",
   ],
@@ -74,6 +76,14 @@ tester.run("check-aborted", rules["check-aborted"], {
     },
     {
       code: "async function f(signal) { await new Promise((resolve) => { signal.addEventListener('abort', resolve); }); if (signal.aborted) { stop(); } }",
+      errors: errors("unchecked"),
+    },
+    {
+      code: "async function f(signal) { signal.addEventListener('abort', stop); for await (const it of all) { if (signal.aborted) { return; } } }",
+      errors: errors("unchecked"),
+    },
+    {
+      code: "async function f(signal) { signal.throwIfAborted(); for await (const it of all) { signal.addEventListener('abort', stop); } }",
       errors: errors("unchecked"),
     },
     {

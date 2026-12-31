@@ -141,6 +141,11 @@ const checkAborted = defineRule({
       AwaitExpression(node) {
         waits.push(node);
       },
+      ForOfStatement(node) {
+        if (node.await) {
+          waits.push(node.right);
+        }
+      },
       "Program:exit"() {
         for (const { node, signal } of listeners) {
           const place = functionOf(node);
