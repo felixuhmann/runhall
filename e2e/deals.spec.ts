@@ -215,6 +215,26 @@ test("everything about a deal is changed on its page", async ({
   await expect(heading(ana, "Customer portal")).toBeVisible();
 });
 
+test("an amount that someone types stays when somebody else moves the deal to Trash", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const { id: companyId } = await addCompany(mira, workspace);
+  const { id: dealId } = await addDeal(mira, workspace, { companyId, once: 100_000 });
+  await ana.goto(`${workspace}/sales/deals/${dealId}`);
+  await button(ana, "Once: €1,000").click();
+  const amount = ana.getByRole("textbox", { name: "Once in" });
+  await amount.fill("2,500");
+  const gone = ana.waitForResponse(
+    (answer) => answer.url().endsWith(`/deals/${dealId}`) && answer.status() === 404,
+  );
+  await callApi(mira, api.deals.trash, { workspaceId: workspaceIn(workspace), dealId }, null);
+  await gone;
+  await expect(ana.getByRole("status", { name: "Loading" })).toHaveCount(0);
+  await expect(amount).toHaveValue("2,500");
+  await ana.keyboard.press("Escape");
+  await expect(heading(ana, "Customer portal is in Trash")).toBeVisible();
+});
+
 test("board and table show the same deals and the same sum, with the keyboard too", async ({
   team: { mira, ana, workspace },
 }) => {
