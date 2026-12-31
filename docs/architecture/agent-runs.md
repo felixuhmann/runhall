@@ -33,7 +33,7 @@ sequenceDiagram
     A->>D: Mark delivered and append results together
 ```
 
-**Adding a tool.** Put a `reads` or `writes` entry in its file under `tools/` of its area, `apps/api/src/modules/<area>`. Each entry gives its description, input schema and `run` function. Add `offered` only when it depends on the run whether the tool is there. Add a new family once in `registry.ts`. The worker checks `offered` when listing tools and again when carrying out a call. A saved write has the step and call ID. The worker parses it before choosing the lock. A task the agent stops is marked reported together with the receipt. The delivery job still checks the remaining siblings.
+**Adding a tool.** Put a `reads` or `writes` entry in its file under `tools/` of its area, `apps/api/src/modules/<area>`. Each entry gives its description, input schema and `run` function. Add `offered` only when it depends on the run whether the tool is there. A reading tool gets `inRecords` for its transaction. Name a new family once in `apps/api/src/app/agent-tools.ts`, which also says its rule for new agents and whether it needs a computer. The worker checks `offered` when listing tools and again when carrying out a call. A saved write has the step and call ID. The worker parses it before choosing the lock. A task the agent stops is marked reported together with the receipt. The delivery job still checks the remaining siblings.
 
 **Lock order.** Everyone takes locks in this order and skips what they do not need: workspace, threads of an issue, extra usage, thread, agent, rule, routine, then page, note or skill, then place. An issue and the counter of issues come last, in this order, and so does a company or a deal.
 

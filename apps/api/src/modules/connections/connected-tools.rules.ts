@@ -71,5 +71,3 @@ export function searchTools(
     })),
   };
 }
-
-export const defaultRule = (readOnly: boolean): "on" | "ask" => (readOnly ? "on" : "ask");

@@ -1,14 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { pageTextInput } from "@company/shared";
 import type { PageTextInput } from "@company/shared";
-import type { Reader } from "../../database/database.ts";
+import type { Reader } from "../../database/actors.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { applyEdits, explainRefusal } from "../../platform/text-edits.ts";
 import type { Edit } from "../../platform/text-edits.ts";
-import { NOT_FOUND } from "../tools/results.text.ts";
-import type { Written } from "../tools/results.text.ts";
-import { areSameReaders, readerNamesOf, readersOf, saveText } from "./pages.service.ts";
-import type { PageRow, Selected } from "./pages.service.ts";
+import { ended, NOT_FOUND, problemsIn } from "../tools/wording.text.ts";
+import type { Selected } from "./pages.rules.ts";
+import type { Written } from "./pages.schemas.ts";
+import { readerNamesOf, readersOf, saveText } from "./pages.service.ts";
+import type { PageRow } from "./pages.service.ts";
 
 /**
  * Pages that an agent writes under its own name. These run inside the transaction of the caller,
@@ -36,13 +37,10 @@ const receiptOf = (row: PageRow): Written["page"] => ({
   revision: row.revision,
   readers: readerNamesOf(row),
 });
-const refuse = (why: string): Written => ({ text: `${why} Nothing was saved.`, page: null });
+const refuse = (why: string): Written => ({ text: `${ended(why)} Nothing was saved.`, page: null });
 
 const quoted = new Intl.ListFormat("en", { type: "conjunction" });
 const listed = (names: Array<string>) => quoted.format(names.map((name) => `"${name}"`));
-
-export const problemsIn = ({ issues }: { issues: Array<{ message: string }> }) =>
-  issues.map(({ message }) => message).join(" ");
 
 /**
  * Null means everyone. The person a private agent works for stays a reader, like someone who
@@ -80,18 +78,6 @@ async function chooseReaders(
   }
   return { readerIds: [], roleIds };
 }
-
-/** Null means everyone. */
-export interface Plan {
-  readers: Selected | null;
-}
-
-/**
- * Whether a call still reaches the people whom a person saw on its card. Ask again if not. Anything
- * else that changed on a page meanwhile is no reason to, because the call only does what the card says.
- */
-export const isSamePlan = (approved: Plan, now: Plan) =>
-  areSameReaders(approved.readers, now.readers);
 
 /**
  * The new page as `writePage` would save it, or why it would not. It saves nothing, so a person can

@@ -1,5 +1,4 @@
 import { Worker } from "node:worker_threads";
-import type { Embed } from "../modules/search/passages.service.ts";
 
 type Embedded = Awaited<ReturnType<Embed>>;
 interface Waiting {
@@ -53,3 +52,6 @@ export function openEmbedder(folder: string): Embed {
       thread.postMessage({ id: last, text });
     });
 }
+
+/** Turns a text into a vector of length 1. Texts that say the same have similar ones. */
+export type Embed = (text: string) => Promise<{ meaning: Array<number>; isReadable: boolean }>;

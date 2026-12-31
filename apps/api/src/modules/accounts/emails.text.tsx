@@ -1,11 +1,6 @@
 import type { MemberRole } from "@company/shared";
-import type { ReactElement } from "react";
 import { EmailLayout } from "../../platform/email-layout.tsx";
-
-export interface Email {
-  subject: string;
-  body: ReactElement;
-}
+import type { Email } from "../../platform/mail.ts";
 
 export const confirmEmail = ({ url }: { url: string }): Email => ({
   subject: "Confirm your email for Runhall",

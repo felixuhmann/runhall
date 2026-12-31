@@ -6,7 +6,7 @@ import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import { checkManages } from "../connections/connections.service.ts";
-import { ALONE } from "./skills.repository.ts";
+import { ALONE } from "./skills.rules.ts";
 import { archive, held, named } from "./skills.service.ts";
 
 type PluginRow = Awaited<ReturnType<WorkspaceRecords["plugins"]["all"]>>[number];

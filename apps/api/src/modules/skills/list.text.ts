@@ -1,4 +1,4 @@
-import { SKILL_LIMITS, SKILL_LIST as limits } from "../runs/limits.rules.ts";
+import { SKILL_LIMITS, SKILL_LIST as limits } from "./limits.rules.ts";
 
 interface Listed {
   name: string;

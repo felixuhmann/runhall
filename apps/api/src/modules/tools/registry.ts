@@ -4,96 +4,44 @@ import { tool } from "ai";
 import type { ToolSet } from "ai";
 import { enterAs } from "../../database/gate.ts";
 import { CLEARED, isLeftOut } from "../agents/notes.rules.ts";
-import { agentTools } from "../agents/tools/delegate.ts";
-import { browserTools } from "../computers/tools/browser-act.ts";
-import { computerTools } from "../computers/tools/run-command.ts";
-import { screenTools } from "../computers/tools/screen-act.ts";
 import { isConnected } from "../connections/connected-tools.rules.ts";
-import { connectedTools } from "../connections/tools/connected-tools.ts";
-import type { Connected } from "../connections/tools/connected-tools.ts";
-import { customerTools } from "../customers/tools/change-customer.ts";
-import { salesMergeTools } from "../customers/tools/merge-customers.ts";
-import { dealTools } from "../deals/tools/change-deal.ts";
-import { closingTools } from "../deals/tools/close-deal.ts";
-import { salesReportTools } from "../deals/tools/read-sales-report.ts";
-import { issueTools } from "../issues/tools/change-issue.ts";
-import { labelTools } from "../issues/tools/create-label.ts";
-import { learningTools } from "../learning/tools/change-skill.ts";
-import { pageTools } from "../pages/tools/search-pages.ts";
-import { writingTools } from "../pages/tools/write-page.ts";
-import { projectTools } from "../projects/tools/change-project.ts";
-import { routineTools } from "../routines/tools/save-routine.ts";
-import { peopleTools } from "../runs/tools/ask-person.ts";
-import { salesActivityTools } from "../sales-activity/tools/log-activity.ts";
-import { salesSettingsTools } from "../sales-fields/tools/change-sales-settings.ts";
-import { salesImportTools } from "../sales-import/tools/import-customers.ts";
-import { skillTools } from "../skills/tools/load-skill.ts";
-import { flagTools } from "../threads/tools/flag-result.ts";
-import { threadTools } from "../threads/tools/message-thread.ts";
-import { organizeTools } from "../threads/tools/organize-thread.ts";
-import { trashTools } from "../workspaces/tools/move-to-trash.ts";
+import { connectedTools } from "../connections/connected-tools.service.ts";
+import type { Connected } from "../connections/connected-tools.service.ts";
 import type { Outside, RunContext, ToolSpec, Write } from "./tool.ts";
 import { effectiveRule } from "./tools.rules.ts";
 import type { Grant, Place, SavedRule } from "./tools.rules.ts";
 
-/** Tools that come from one place and share the rule that holds until an editor chooses another. */
-interface Family {
+/** Tools that share the rule that holds until an editor chooses another. */
+export interface Family {
   rule: ToolRule;
+  /** Whether an agent has them only where there are computers for agents. */
+  needsComputer?: true;
   tools: Record<string, ToolSpec>;
 }
 
-const tools = new Map<string, { spec: ToolSpec; rule: ToolRule }>();
+/** Every tool that Runhall itself brings, by its name and in the order in which a model gets them. */
+export type AgentTools = ReadonlyMap<
+  string,
+  Pick<Family, "rule" | "needsComputer"> & { spec: ToolSpec }
+>;
 
-export function registerFamily({ rule, tools: own }: Family) {
-  for (const [name, spec] of Object.entries(own)) {
-    if (tools.has(name)) {
-      throw new Error("Duplicate tool " + name);
+export function toolsIn(families: Array<Family>): AgentTools {
+  const tools = new Map<string, Pick<Family, "rule" | "needsComputer"> & { spec: ToolSpec }>();
+  for (const { tools: own, ...shared } of families) {
+    for (const [name, spec] of Object.entries(own)) {
+      if (tools.has(name)) {
+        throw new Error("Duplicate tool " + name);
+      }
+      tools.set(name, { spec, ...shared });
     }
-    tools.set(name, { spec, rule });
   }
+  return tools;
 }
 
-const onComputer = { ...computerTools, ...browserTools, ...screenTools };
-
-registerFamily({
-  rule: "on",
-  tools: {
-    ...pageTools,
-    ...issueTools,
-    ...projectTools,
-    ...customerTools,
-    ...dealTools,
-    ...salesActivityTools,
-    ...salesReportTools,
-    ...labelTools,
-    ...agentTools,
-    ...writingTools,
-    ...peopleTools,
-    ...organizeTools,
-    ...threadTools,
-    ...flagTools,
-    ...routineTools,
-    ...skillTools,
-    ...learningTools,
-    ...onComputer,
-  },
-});
-
-registerFamily({
-  rule: "ask",
-  tools: {
-    ...closingTools,
-    ...trashTools,
-    ...salesSettingsTools,
-    ...salesMergeTools,
-    ...salesImportTools,
-  },
-});
-
 /** The tools of an agent whose rule people can change, with the rule that holds until they do. */
-export const changeableTools = (hasComputers: boolean) =>
-  [...tools].flatMap(([key, { spec, rule }]) =>
-    spec.setting && (hasComputers || !(key in onComputer))
+export const changeableTools = (tools: AgentTools, hasComputers: boolean) =>
+  [...tools].flatMap(([key, { spec, rule, needsComputer }]) =>
+    spec.setting && (hasComputers || !needsComputer)
       ? [{ key, rule, isRead: spec.effect === "read", ...spec.setting }]
       : [],
   );
@@ -104,7 +52,12 @@ interface Saved {
 }
 
 /** The key of a tool and what its editors chose for it. Null when there is nothing to choose. */
-export function settingOf(rules: Saved["rules"], name: string, initial: ToolRule = "ask") {
+export function settingOf(
+  tools: AgentTools,
+  rules: Saved["rules"],
+  name: string,
+  initial: ToolRule = "ask",
+) {
   const key = tools.get(name)?.spec.follows ?? name;
   const builtIn = tools.get(key);
   if (!builtIn?.spec.setting && !isConnected(name)) {
@@ -118,12 +71,13 @@ export function settingOf(rules: Saved["rules"], name: string, initial: ToolRule
 }
 
 export function ruleOf(
+  tools: AgentTools,
   { rules, grants }: Saved,
   name: string,
   place: Place,
   initial?: ToolRule,
 ): ToolRule {
-  const own = settingOf(rules, name, initial);
+  const own = settingOf(tools, rules, name, initial);
   if (!own) {
     return tools.has(name) ? "on" : "off";
   }
@@ -141,6 +95,7 @@ export function toolsFor(
   pinned: Array<Connected>,
   connected: Array<Connected>,
 ): ToolSet {
+  const { tools } = context.runtime;
   const offered = connectedTools(pinned, connected);
   if (context.onDevice) {
     // Only so that its calls can come back. The harness has the tools behind it.
@@ -154,11 +109,11 @@ export function toolsFor(
       job.workspaceId,
       reader,
       async ({ records }) =>
-        settingOf((await records.toolRules.of(agentId)).rules, name)?.rule === "off",
+        settingOf(tools, (await records.toolRules.of(agentId)).rules, name)?.rule === "off",
     );
   };
   for (const [name, { spec }] of tools) {
-    if (spec.offered(context) && ruleOf(saved, name, place) !== "off") {
+    if (spec.offered(context) && ruleOf(tools, saved, name, place) !== "off") {
       offered[name] =
         spec.effect === "read" ? spec.tool(context, () => isSwitchedOff(name)) : spec.tool;
     }
@@ -182,6 +137,6 @@ export function prepareWrite(
       run: async () => CLEARED,
     };
   }
-  const spec = tools.get(name)?.spec;
+  const spec = context.runtime.tools.get(name)?.spec;
   return spec && spec.effect !== "read" && spec.offered(context) ? spec.prepare(input) : null;
 }

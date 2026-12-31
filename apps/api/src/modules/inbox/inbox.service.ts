@@ -110,7 +110,7 @@ async function routineNews({ routines }: WorkspaceRecords, userId: string) {
 
 /** Oldest card first, because someone waits longest there. The newest news first. */
 export function readInbox(
-  { database }: Runtime,
+  { database, tools }: Runtime,
   actor: Actor,
   workspaceId: string,
 ): Promise<Inbox> {
@@ -122,7 +122,7 @@ export function readInbox(
     );
     const issues = await records.comments.news(actor.id, NEWS_LIMIT);
     const sales = await records.salesActivity.news(actor.id, NEWS_LIMIT);
-    const cards = await toCards(records, await records.requests.list([...places.keys()]));
+    const cards = await toCards(tools, records, await records.requests.list([...places.keys()]));
     return {
       waiting: cards.flatMap((card) => {
         const place = places.get(card.id);
@@ -137,12 +137,12 @@ export function readInbox(
 }
 
 export function readRequest(
-  { database }: Runtime,
+  { database, tools }: Runtime,
   actor: Actor,
   { workspaceId, requestId }: { workspaceId: string; requestId: string },
 ): Promise<InboxRequest> {
   return enter(database, { userId: actor.id, workspaceId }, async ({ records }) => {
-    const card = await describe(records, requestId);
+    const card = await describe(tools, records, requestId);
     const place = await records.inbox.placeOf(requestId);
     if (!place) {
       throw new Problem("not_found");

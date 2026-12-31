@@ -3,18 +3,19 @@ import { tool } from "ai";
 import type { Tool } from "ai";
 import type { z } from "zod";
 import type { Runtime } from "../../app/runtime.ts";
-import type { Reader } from "../../database/database.ts";
+import type { Reader } from "../../database/actors.ts";
+import { enterAs } from "../../database/gate.ts";
+import type { Entry } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import type { Job } from "../../platform/queue.ts";
-import type { Address } from "../computers/computer.client.ts";
-import type { ServerSkill } from "../connections/tools/connected-tools.ts";
-import { isOnDevice } from "../devices/turns.schemas.ts";
-import { pickedModel } from "../models/picked-model.rules.ts";
-import type { Plan } from "../pages/agent-pages.service.ts";
-import type { Draft } from "../runs/history.rules.ts";
+import type { Address } from "../computers/computers.schemas.ts";
+import type { ServerSkill } from "../connections/connections.schemas.ts";
+import type { Plan } from "../runs/approvals.rules.ts";
 import { SWITCHED_OFF } from "../runs/requests.text.ts";
-import type { ServerAccess, UsedSkill } from "../skills/loaded-skill.text.ts";
+import type { Draft } from "../runs/runs.schemas.ts";
+import type { ServerAccess } from "../skills/loaded-skill.text.ts";
+import type { UsedSkill } from "../skills/skills.schemas.ts";
 
 type RunSkills = Awaited<ReturnType<WorkspaceRecords["skills"]["ofRun"]>>;
 
@@ -33,6 +34,12 @@ export interface RunContext {
   readsPictures: boolean;
   /** Whether the thread runs on a device of its person. */
   onDevice: boolean;
+}
+
+/** What a read gets. It works before the transaction that saves the step, so it opens its own. */
+export interface Reading extends RunContext {
+  /** One transaction, with the access that whoever reads in the thread has at that moment. */
+  inRecords: <T>(work: (entry: Pick<Entry, "records" | "workspace">) => Promise<T>) => Promise<T>;
 }
 
 export interface Call extends RunContext {
@@ -169,6 +176,12 @@ const refused: Write = {
   run: async () => "The input was invalid. Nothing changed.",
 };
 
+const reading = (context: RunContext): Reading => ({
+  ...context,
+  inRecords: (work) =>
+    enterAs(context.runtime.database, context.job.workspaceId, context.reader, work),
+});
+
 /** The SDK validates the input and runs reads during the step. It can repeat them. */
 export function reads<Input>({
   description,
@@ -178,7 +191,7 @@ export function reads<Input>({
   run,
 }: Definition<Input> & {
   setting: Setting | null;
-  run: (context: RunContext, input: Input) => Promise<object | string>;
+  run: (context: Reading, input: Input) => Promise<object | string>;
 }): ToolSpec {
   return {
     effect: "read",
@@ -193,12 +206,12 @@ export function reads<Input>({
             ? unavailable
             : (await isSwitchedOff())
               ? SWITCHED_OFF
-              : run(context, given),
+              : run(reading(context), given),
       }),
   };
 }
 
-type With<Input, Result> = (call: Call, input: Input) => Promise<Result>;
+export type With<Input, Result> = (call: Call, input: Input) => Promise<Result>;
 
 /** A saved call chooses its locks before entering the transaction that also saves the receipt. */
 function saved<Input>(
@@ -257,29 +270,6 @@ export const writes = <Input>({
     run: (call) => run(call, input),
   }));
 
-/**
- * Whether the plan or key has failed in the turn that makes this call. What starts or goes on because
- * of it would make another request there before its person says so.
- */
-export const isPlanOut = async ({ records, reader, job }: Call) => {
-  const personId = "userId" in reader ? reader.userId : reader.privateTo;
-  return (
-    personId !== null &&
-    (await records.actingAs(personId, () => records.turns.refusal(job))) !== null
-  );
-};
-
-/**
- * What the threads run on that this call starts. Work on a device stays on it, and other work has the
- * model of its agent. What has lost its model never moves to one that the workspace pays. The caller is
- * held, so this is what it runs on now, also when someone allowed the call later.
- */
-export const modelChooser = async ({ records, job }: Call) => {
-  const own = (await records.runs.thread(job.conversationId))?.model ?? null;
-  return (agent: Parameters<typeof pickedModel>[0]) =>
-    own && !isOnDevice(own) ? pickedModel(agent) : own;
-};
-
 /** Whose work a call does, which everything that it hands on does too. */
 export const workOf = async ({ records, job: { conversationId }, step }: Call) => {
   const [work] = await records.runs.worksOf([{ conversationId, step }]);
@@ -290,17 +280,6 @@ export const workOf = async ({ records, job: { conversationId }, step }: Call) =
 };
 /** The routine that a call works for. Null for a person. */
 export const routineOf = async (call: Call) => (await workOf(call)).routineId;
-
-export const refusal = (output: string): Outcome => ({ output, isDone: false });
-
-/** For a tool that looks at everything once, for its card and for what it then does. */
-export const prepared = <Input>(prepare: With<Input, Approvable | string>) => ({
-  card: prepare,
-  run: async (call: Call, input: Input): Promise<Outcome> => {
-    const found = await prepare(call, input);
-    return typeof found === "string" ? refusal(found) : found.run();
-  },
-});
 
 /**
  * The worker releases the thread lock before this runs. A thrown error after dispatch means unknown,

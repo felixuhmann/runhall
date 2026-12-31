@@ -6,7 +6,7 @@ import { enter } from "../../database/gate.ts";
 import type { Entry } from "../../database/gate.ts";
 import { Problem } from "../../platform/problem.ts";
 import { pickedModel } from "../models/picked-model.rules.ts";
-import type { Copied } from "../runs/history.rules.ts";
+import type { Copied } from "../runs/runs.schemas.ts";
 import { idsIn, withoutClosedLinks } from "./closed-links.rules.ts";
 import { describe } from "./conversations.service.ts";
 import { offeredIn, requestOf, reviewOf } from "./sharing.rules.ts";
@@ -142,7 +142,7 @@ export function shareThread(
         if (begun.kind !== "copied" || begun.content.request !== request) {
           throw new Problem("already_created");
         }
-        return describe(records, id);
+        return describe(runtime.tools, records, id);
       }
       const { agent, preview } = await prepare(runtime, entry, conversationId, agentId);
       if (preview.review !== input.review) {
@@ -194,7 +194,7 @@ export function shareThread(
         copied(first, request),
         others.map((message) => copied(message, null)),
       );
-      return describe(records, id);
+      return describe(runtime.tools, records, id);
     },
   );
 }

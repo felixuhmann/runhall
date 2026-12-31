@@ -1,6 +1,6 @@
 import type { Prisma, Transaction } from "@company/db";
+import { mentionedIn } from "@company/shared";
 import { actorFields, authorOf, namesOf, runFields, threadOf } from "../../database/actors.ts";
-import { namedIn } from "./activity.rules.ts";
 
 export interface IssueNewsRow {
   issue: { id: string; number: number; title: string };
@@ -62,7 +62,7 @@ export function commentRecords(tx: Transaction, workspaceId: string) {
         },
         orderBy: { position: "asc" },
       });
-      const comments = rows.map((row) => ({ row, named: namedIn(row) }));
+      const comments = rows.map((row) => ({ row, named: mentionedIn(row.body ?? "") }));
       const nameOf = await namesOf(
         tx,
         workspaceId,
@@ -166,7 +166,7 @@ export function commentRecords(tx: Transaction, workspaceId: string) {
         nameOf: await namesOf(
           tx,
           workspaceId,
-          rows.flatMap(namedIn).map(({ id }) => id),
+          rows.flatMap(({ body }) => mentionedIn(body ?? "")).map(({ id }) => id),
         ),
       };
     },

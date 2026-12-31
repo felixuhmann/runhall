@@ -18,7 +18,7 @@ import type {
   WorkUpdate,
 } from "@company/shared";
 import { z } from "zod";
-import { change } from "../issues/activity.rules.ts";
+import { change } from "../../platform/stored-json.ts";
 
 export const OPEN_PROJECT_STATUSES = projectStatus.options.filter(isOpenProject);
 

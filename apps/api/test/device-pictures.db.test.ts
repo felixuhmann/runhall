@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { DEVICE_ENVELOPE, DEVICE_MESSAGE_LIMIT, endpoints } from "@company/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
-import { createRuntime } from "../src/app/runtime.ts";
+import { createRuntime } from "../src/app/create-runtime.ts";
 import { withPictures } from "../src/modules/runs/pictures.service.ts";
 import { dockerClient } from "../src/platform/docker.ts";
 import {

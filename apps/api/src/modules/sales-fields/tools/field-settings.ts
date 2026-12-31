@@ -3,9 +3,10 @@ import { fieldType, salesKind, usesOf } from "@company/shared";
 import type { ChangeFieldSettings, FieldChoice, SalesField, SalesKind } from "@company/shared";
 import { z } from "zod";
 import type { WorkspaceRecords } from "../../../database/records.ts";
-import { listOf } from "../../issues/filter-by-name.rules.ts";
 import type { Approvable } from "../../tools/tool.ts";
-import { MANY, choiceCalled, fieldCalled, typeInWords } from "../by-name.rules.ts";
+import { listOf } from "../../tools/wording.text.ts";
+import { MANY, choiceCalled, fieldCalled } from "../by-name.rules.ts";
+import { typeInWords } from "../sales-fields.text.ts";
 
 const of = salesKind;
 const field = z.string();

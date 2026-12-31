@@ -1,13 +1,8 @@
 import type { SalesField } from "@company/shared";
 import { expect, it } from "vite-plus/test";
-import {
-  describeFields,
-  describeValues,
-  filtersCalled,
-  filtersInWords,
-  givenFilters,
-  valuesCalled,
-} from "./by-name.rules.ts";
+import { filtersCalled, valuesCalled } from "./by-name.rules.ts";
+import { givenFilters } from "./sales-fields.schemas.ts";
+import { describeFields, describeValues, filtersInWords } from "./sales-fields.text.ts";
 
 const fields: Array<SalesField> = [
   { id: "hours", kind: "deal", name: "Hours", type: "number", choices: [] },
