@@ -1,36 +1,22 @@
 import {
-  dealSource,
-  dealSourceName,
   domainOfEmails,
   domainOfWebsite,
   formatMoney,
   formatNumber,
   nameOfDomain,
-  relationship,
-  relationshipName,
-  valueIn,
 } from "@company/shared";
 import type {
-  CsvRow,
   CsvTable,
-  FieldValue,
   ImportPreview,
   LeftOutReason,
-  Relationship,
   SalesField,
   SalesKind,
 } from "@company/shared";
-import {
-  isDomain,
-  partsOf,
-  readEmail,
-  readLine,
-  readPhone,
-  readUrl,
-  readYesNo,
-} from "./cells.rules.ts";
+import { isDomain } from "./cells.rules.ts";
 import { isMoney, readColumns } from "./columns.rules.ts";
 import type { Column } from "./columns.rules.ts";
+import { draftOf, namedIn, whyUnnamed } from "./rows.rules.ts";
+import type { Draft, Mention, Outcomes } from "./rows.rules.ts";
 import { sayDay } from "./sales-import.text.ts";
 import {
   byName,
@@ -38,44 +24,10 @@ import {
   isFilled,
   keyOf,
   newSubject,
-  nothing,
   placeKey,
   subjectOf,
 } from "./subjects.rules.ts";
-import type { Additions, ImportWorld, KnownRow, Subject, Values } from "./subjects.rules.ts";
-
-/** What one row says, after everything that cannot be used was left out. */
-interface Draft {
-  row: CsvRow;
-  name: string | null;
-  isNameLong: boolean;
-  relationship: Relationship | null;
-  /** As written in the file. */
-  stage: string | null;
-  company: string | null;
-  companyWebsite: string | null;
-  contacts: Array<{ column: Column; text: string }>;
-  sentBy: { column: Column; text: string } | null;
-  adds: Additions;
-}
-
-const wordOf = <Value extends string>(names: Record<Value, string>, values: ReadonlyArray<Value>) =>
-  byName(values.map((value) => ({ value, name: names[value] })));
-
-const relationshipNamed = wordOf(relationshipName, relationship.options);
-const sourceNamed = wordOf(dealSourceName, dealSource.options);
-/** What HubSpot calls those that are no customers yet. */
-const LEADS = new Set([
-  "subscriber",
-  "lead",
-  "marketing qualified lead",
-  "sales qualified lead",
-  "opportunity",
-]);
-const readRelationship = (cell: string): Relationship | null =>
-  LEADS.has(keyOf(cell)) ? "prospect" : (relationshipNamed(cell)?.value ?? null);
-
-const addressIn = /[^\s<>(),;]+@[^\s<>(),;]+/gu;
+import type { ImportWorld, KnownRow, Subject } from "./subjects.rules.ts";
 
 const claim = <Key>(map: Map<Key, Subject>, key: Key, subject: Subject) => {
   if (!map.has(key)) {
@@ -166,21 +118,19 @@ const domainOf = ({ name, adds: { values } }: Draft) =>
     : name !== null && isDomain(name)
       ? domainOfWebsite(`https://${name}`)
       : null;
-const fieldValueOf = (column: Column, field: SalesField, cell: string): FieldValue | null => {
-  switch (field.type) {
-    case "text":
-      return readLine(cell);
-    case "number": {
-      const value = column.readNumber?.(cell) ?? null;
-      return value === null ? null : (valueIn(field).safeParse(value).data ?? null);
-    }
-    case "date":
-      return column.readDay?.(cell) ?? null;
-    case "choice":
-      return field.choices.find((it) => keyOf(it.name) === keyOf(cell))?.id ?? null;
-  }
-};
-
+/** What the file says about the company of a contact or deal. */
+const companyOf = ({ company, companyWebsite, adds }: Draft) => ({
+  name: company !== null && !isDomain(company) ? company : null,
+  /** Also a name that is a domain. */
+  written: company,
+  domain:
+    (companyWebsite && domainOfWebsite(companyWebsite)) ||
+    (company !== null && isDomain(company) && domainOfWebsite(`https://${company}`)) ||
+    domainOfEmails([...adds.emails]),
+  website: companyWebsite,
+  isNamed: company !== null || companyWebsite !== null,
+});
+const isFull = (draft: Draft) => companyOf(draft).domain !== null && companyOf(draft).isNamed;
 /** What an import would do. Null when a column cannot go where it should. It writes nothing. */
 export function planImport(
   table: CsvTable,
@@ -194,180 +144,10 @@ export function planImport(
     return null;
   }
   const { columns, made } = read;
-  const labelNamed = byName(world.labels);
-  const memberNamed = byName([
-    ...world.members,
-    ...world.members.map(({ id, email }) => ({ id, name: email })),
-  ]);
-  function draftOf(row: CsvRow): Draft {
-    const draft: Draft = {
-      row,
-      name: null,
-      isNameLong: false,
-      relationship: null,
-      stage: null,
-      company: null,
-      companyWebsite: null,
-      contacts: [],
-      sentBy: null,
-      adds: nothing(),
-    };
-    const { adds } = draft;
-    const { values } = adds;
-    const names: { first?: string; last?: string } = {};
-    columns.forEach((column, index) => {
-      const cell = row.cells[index] ?? "";
-      if (cell === "") {
-        return;
-      }
-      /** The first column that says it counts. */
-      const set = <Key extends keyof Values>(key: Key, value: Values[Key] | null) => {
-        if (value === null || value === undefined) {
-          column.ignored.push(cell);
-        } else {
-          values[key] ??= value;
-        }
-      };
-      const { field, property } = column;
-      if (field) {
-        const value = fieldValueOf(column, field, cell);
-        if (value === null) {
-          column.ignored.push(cell);
-        } else if (!adds.fields.has(field.id)) {
-          adds.fields.set(field.id, value);
-        }
-        return;
-      }
-      if (!property) {
-        return;
-      }
-      switch (property) {
-        case "name": {
-          const name = readLine(cell);
-          draft.isNameLong ||= name === null;
-          draft.name ??= name;
-          break;
-        }
-        case "firstName":
-          names.first ??= readLine(cell) ?? "";
-          break;
-        case "lastName":
-          names.last ??= readLine(cell) ?? "";
-          break;
-        case "company": {
-          const name = readLine(cell);
-          if (name === null) {
-            column.ignored.push(cell);
-          }
-          draft.company ??= name;
-          break;
-        }
-        case "companyWebsite": {
-          const website = readUrl(cell);
-          if (website === null) {
-            column.ignored.push(cell);
-          }
-          draft.companyWebsite ??= website;
-          break;
-        }
-        case "website":
-        case "link":
-          set(property, readUrl(cell));
-          break;
-        case "about":
-        case "role":
-          set(property, readLine(cell));
-          break;
-        case "phone":
-          set(property, readPhone(cell));
-          break;
-        case "description":
-          set(property, cell.replaceAll(/\r\n?/gu, "\n").slice(0, 100_000));
-          break;
-        case "owner":
-          set("ownerId", memberNamed(cell)?.id ?? null);
-          break;
-        case "relationship": {
-          const value = readRelationship(cell);
-          if (value === null) {
-            column.ignored.push(cell);
-          }
-          draft.relationship ??= value;
-          break;
-        }
-        case "source":
-          set("source", sourceNamed(cell)?.value ?? null);
-          break;
-        case "doNotContact": {
-          const value = readYesNo(cell);
-          if (value === null) {
-            column.ignored.push(cell);
-          } else if (value) {
-            values.doNotContact = true;
-          }
-          break;
-        }
-        case "once":
-        case "monthly": {
-          const amount = column.readNumber?.(cell) ?? null;
-          // Other tools write 0 for no value.
-          if (amount !== 0) {
-            set(property, amount !== null && amount <= 100_000_000_000 ? amount : null);
-          }
-          break;
-        }
-        case "closesOn":
-          set("closesOn", column.readDay?.(cell) ?? null);
-          break;
-        case "email": {
-          for (const part of partsOf(cell, /[;,\s]+/u)) {
-            const address = readEmail(part);
-            if (address === null) {
-              column.ignored.push(part);
-            } else {
-              adds.emails.add(address);
-            }
-          }
-          break;
-        }
-        case "label": {
-          const parts = partsOf(cell, /[;|]/u).flatMap((part) =>
-            labelNamed(part) ? [part] : partsOf(part, /,/u),
-          );
-          for (const part of parts) {
-            const label = labelNamed(part);
-            if (label) {
-              adds.labelIds.add(label.id);
-            } else {
-              column.ignored.push(part);
-            }
-          }
-          break;
-        }
-        case "stage":
-          draft.stage ??= cell.slice(0, 200);
-          break;
-        case "contact":
-          draft.contacts.push(
-            ...(cell.match(addressIn) ?? partsOf(cell, /[;,]/u)).map((text) => ({ column, text })),
-          );
-          break;
-        case "sentBy":
-          draft.sentBy ??= { column, text: cell.match(addressIn)?.[0] ?? cell };
-          break;
-      }
-    });
-    const both = [names.first, names.last].filter(Boolean).join(" ");
-    if (both !== "") {
-      draft.name ??= readLine(both);
-      draft.isNameLong ||= draft.name === null;
-    }
-    return draft;
-  }
-
-  const drafts = table.rows.map(draftOf);
+  const named = namedIn(world);
+  const drafts = table.rows.map((row) => draftOf(row, columns, named));
   const book = companyBook(world.companies, newId);
-  const outcomes = new Map<Draft, Subject | LeftOutReason>();
+  const outcomes: Outcomes = new Map();
   const stageNamed = byName(world.stages);
   const stageOf = (name: string | null) =>
     name === null
@@ -376,22 +156,9 @@ export function planImport(
         world.stages.find(({ id }) => id === choice.stages[keyOf(name)])?.id ??
         null);
 
-  /** What the file says about the company of a contact or deal. */
-  const companyOf = ({ company, companyWebsite, adds }: Draft) => ({
-    name: company !== null && !isDomain(company) ? company : null,
-    /** Also a name that is a domain. */
-    written: company,
-    domain:
-      (companyWebsite && domainOfWebsite(companyWebsite)) ||
-      (company !== null && isDomain(company) && domainOfWebsite(`https://${company}`)) ||
-      domainOfEmails([...adds.emails]),
-    website: companyWebsite,
-    isNamed: company !== null || companyWebsite !== null,
-  });
   /** First those with a name and a domain, so that every other row finds a company by either. */
   function placeAll(these: Array<Draft>): Map<Draft, Subject> {
     const places = new Map<Draft, Subject>();
-    const isFull = (draft: Draft) => companyOf(draft).domain !== null && companyOf(draft).isNamed;
     for (const draft of [...these.filter(isFull), ...these.filter((it) => !isFull(it))]) {
       const { name, written, domain, website, isNamed } = companyOf(draft);
       const known = book.lookUp(domain, written);
@@ -541,7 +308,7 @@ export function planImport(
       contactNamed.set(key, [...(contactNamed.get(key) ?? []), contact]);
     }
     /** By the address, or by a name that means only one, first of all at the company. */
-    const contactIn = ({ column, text }: { column: Column; text: string }, companyId: string) => {
+    const contactIn = ({ column, text }: Mention, companyId: string) => {
       const same = contactNamed.get(keyOf(text)) ?? [];
       const [found, ...others] = same.some((it) => it.companyId === companyId)
         ? same.filter((it) => it.companyId === companyId)
@@ -588,16 +355,9 @@ export function planImport(
   }
 
   for (const draft of drafts) {
-    const { row, name, isNameLong, adds } = draft;
-    const isNamed =
-      name !== null ||
-      (kind === "company" && adds.values.website !== undefined) ||
-      (kind === "contact" && adds.emails.size > 0);
-    if (!isNamed) {
-      outcomes.set(
-        draft,
-        row.cells.every((cell) => cell === "") ? "empty" : isNameLong ? "long_name" : "no_name",
-      );
+    const reason = whyUnnamed(draft, kind);
+    if (reason) {
+      outcomes.set(draft, reason);
     }
   }
   ({ company: placeCompanies, contact: placeContacts, deal: placeDeals })[kind]();
