@@ -12,10 +12,11 @@ import type { Resource } from "../skills/server-skills.schemas.ts";
 import { accountOf, chosenWith, openGrant, place, resolveConnection } from "./access.service.ts";
 import type { Grant } from "./connections.repository.ts";
 import { catalog } from "./connections.schemas.ts";
+import type { ToolInput } from "./connections.schemas.ts";
 import { checked } from "./connections.service.ts";
 import type { Target, WithAccounts } from "./connections.service.ts";
 import { isRefused, listCatalog, readSkillFile, callTool as sendTool } from "./mcp.client.ts";
-import type { Outcome, ToolInput } from "./mcp.client.ts";
+import type { Outcome } from "./mcp.client.ts";
 import { issue, requestedScopes } from "./oauth.client.ts";
 
 interface Access extends Target {

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { uuid, toolSignInInput } from "@company/shared";
+import { uuid } from "@company/shared";
 import type { SignInInput, SignInResult } from "@company/shared";
 import type { Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
@@ -11,10 +11,10 @@ import { callbackPath } from "./connections.rules.ts";
 import type { Target } from "./connections.service.ts";
 import { checked } from "./connections.service.ts";
 import { isRefused, listCatalog } from "./mcp.client.ts";
-import { authorize, digest, exchange, issue } from "./oauth.client.ts";
-import type { Credentials } from "./oauth.client.ts";
+import { authorize, digest, issue } from "./oauth.client.ts";
+import { signInAttempt } from "./oauth.schemas.ts";
+import type { Credentials } from "./oauth.schemas.ts";
 
-const attempt = toolSignInInput.omit({ method: true }).extend({ exchange });
 type Details = Omit<SignInInput, "method">;
 const attemptPlace = (workspaceId: string, id: string) => ({
   workspaceId,
@@ -196,7 +196,7 @@ export async function finishSignIn(
     if (!data) {
       return back("failed");
     }
-    const details = attempt.parse(JSON.parse(data));
+    const details = signInAttempt.parse(JSON.parse(data));
     path = new URL(details.returnTo, runtime.baseUrl);
     const { registration, verifier, redirect, requireIssuer, scopes } = details.exchange;
     const code = query.get("code");

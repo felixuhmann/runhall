@@ -10,6 +10,8 @@ import { z } from "zod";
 import { Problem } from "../../platform/problem.ts";
 import type { ModelFetch } from "../models/endpoint.client.ts";
 import { callbackPath } from "./connections.rules.ts";
+import { scopeList, value } from "./oauth.schemas.ts";
+import type { Registration } from "./oauth.schemas.ts";
 
 /** The way to servers of others. Tests let it reach origins that are not public. */
 interface ToolWeb {
@@ -19,23 +21,6 @@ interface ToolWeb {
 
 const down = () => new Problem("server_unavailable");
 const missing = () => new Problem("sign_in_failed");
-const value = z.string().min(1).max(8192);
-const scope = z.string().regex(/^[!-~]{1,256}$/u);
-const registration = z.object({ clientId: value, tokenUrl: value, issuer: value, resource: value });
-export const exchange = z.object({
-  registration,
-  verifier: value,
-  redirect: value,
-  requireIssuer: z.boolean(),
-  scopes: z.array(scope).max(64),
-});
-export const credentials = z.object({
-  token: value.nullable(),
-  refresh: value.nullable(),
-  expires: z.number().nullable(),
-  registration: registration.nullable(),
-});
-export type Credentials = z.infer<typeof credentials>;
 export const digest = (text: string) => createHash("sha256").update(text).digest("base64url");
 const random = () => randomBytes(32).toString("base64url");
 
@@ -116,7 +101,6 @@ async function metadata(web: ToolWeb, urls: Array<string>) {
   return null;
 }
 
-const scopeList = z.array(scope).max(64);
 export function requestedScopes(challenge: string) {
   const request = /\bscope="([^"]+)"/iu.exec(challenge)?.[1];
   return scopeList.safeParse(request?.split(" ").filter(Boolean)).data;
@@ -141,7 +125,7 @@ export async function authorize(
     .object({
       resource: value,
       authorization_servers: z.array(value).min(1),
-      scopes_supported: z.array(scope).max(64).optional(),
+      scopes_supported: scopeList.optional(),
     })
     .parse(resource);
   if (new URL(info.resource).href !== endpoint.href) {
@@ -234,7 +218,7 @@ export async function authorize(
 
 export async function issue(
   web: ToolWeb,
-  provider: z.infer<typeof registration>,
+  provider: Registration,
   grant: Record<string, string>,
   scopes: Array<string>,
 ) {

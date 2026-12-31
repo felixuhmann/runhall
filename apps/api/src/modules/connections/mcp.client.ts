@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { serverHeaders } from "@company/shared";
 import { Client, ProtocolError, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import type { Tool, CallToolResult } from "@modelcontextprotocol/client";
-import { AjvJsonSchemaValidator } from "@modelcontextprotocol/client/validators/ajv";
 import { z } from "zod";
 import { Problem, isProblem } from "../../platform/problem.ts";
 import { openKey } from "../../platform/sealed-key.ts";
@@ -11,7 +10,9 @@ import type { RUN_LIMITS } from "../runs/limits.rules.ts";
 import { UNKNOWN } from "../runs/requests.text.ts";
 import { filesOf, manifest } from "../skills/server-skills.schemas.ts";
 import type { Manifest, Resource } from "../skills/server-skills.schemas.ts";
+import { invalidInput } from "./connected-tools.rules.ts";
 import { schema, catalog } from "./connections.schemas.ts";
+import type { ToolInput } from "./connections.schemas.ts";
 
 /** What a session with a server needs of this installation. */
 interface Setup {
@@ -75,7 +76,6 @@ async function listServerSkills(
   } while (cursor !== undefined);
   return { skills, skillProblem };
 }
-export type ToolInput = z.infer<typeof schema>;
 
 export const headerPlace = ({ workspaceId, id, address }: Omit<Server, "headers">) => ({
   workspaceId,
@@ -179,17 +179,6 @@ async function errorText(response: Response) {
     );
   } catch {
     return text;
-  }
-}
-
-export function invalidInput(inputSchema: ToolInput, input: ToolInput) {
-  try {
-    const check = new AjvJsonSchemaValidator().getValidator(inputSchema)(input);
-    return check.valid
-      ? null
-      : "Not sent. Invalid arguments. " + (check.errorMessage ?? "").slice(0, 1000);
-  } catch {
-    return "Not sent. The tool has an invalid input schema.";
   }
 }
 

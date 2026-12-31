@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
+import { AjvJsonSchemaValidator } from "@modelcontextprotocol/client/validators/ajv";
 import { z } from "zod";
+import type { ToolInput } from "./connections.schemas.ts";
 
 /** The same name in settings, cards, search and calls, even if discovery order changes. */
 export function aliasOf(serverId: string, name: string) {
@@ -11,6 +13,18 @@ export function aliasOf(serverId: string, name: string) {
 }
 
 export const isConnected = (name: string) => /^mcp_[a-zA-Z0-9_-]+_[0-9a-f]{20}$/u.test(name);
+
+/** Why a call is not sent, and null when its arguments fit. */
+export function invalidInput(inputSchema: ToolInput, input: ToolInput) {
+  try {
+    const check = new AjvJsonSchemaValidator().getValidator(inputSchema)(input);
+    return check.valid
+      ? null
+      : "Not sent. Invalid arguments. " + (check.errorMessage ?? "").slice(0, 1000);
+  } catch {
+    return "Not sent. The tool has an invalid input schema.";
+  }
+}
 
 export const searchInput = z.object({
   query: z.string(),

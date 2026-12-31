@@ -3,7 +3,6 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { chosenTools } from "@company/shared";
 import { jsonSchema, tool } from "ai";
 import type { ToolSet } from "ai";
-import { z } from "zod";
 import { enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { TICK_MS } from "../models/request.client.ts";
@@ -11,18 +10,10 @@ import type { Claim } from "../runs/runs.repository.ts";
 import type { Outside, Write } from "../tools/tool.ts";
 import { chosenWith } from "./access.service.ts";
 import { callTool } from "./accounts.service.ts";
-import { aliasOf, searchInput, searchTools } from "./connected-tools.rules.ts";
-import { schema, connected, serverSkill } from "./connections.schemas.ts";
-import type { ServerSkill } from "./connections.schemas.ts";
-import { invalidInput } from "./mcp.client.ts";
+import { aliasOf, invalidInput, searchInput, searchTools } from "./connected-tools.rules.ts";
+import { schema, snapshot, wrapper } from "./connections.schemas.ts";
+import type { Connected, ServerSkill } from "./connections.schemas.ts";
 
-export const snapshot = z.object({
-  accounts: z.array(z.object({ name: z.string(), connected: z.boolean() })),
-  tools: z.array(connected),
-  skills: z.array(serverSkill),
-  unavailable: z.array(z.string()),
-});
-export type Connected = z.infer<typeof connected>;
 type Agent = NonNullable<Awaited<ReturnType<WorkspaceRecords["agents"]["agentOf"]>>>;
 
 /** Discovery is per account. A restart or a later step must never substitute another account. */
@@ -85,8 +76,6 @@ export async function toolsAtStart(records: WorkspaceRecords, claim: Claim, agen
   await records.runs.pinTools(claim, result);
   return result;
 }
-
-const wrapper = z.object({ name: z.string(), arguments: z.record(z.string(), z.json()) });
 
 export function connectedTools(pinned: Array<Connected>, tools: Array<Connected>): ToolSet {
   const definitions = pinned.map(({ alias, server, name, description, inputSchema }) => ({
