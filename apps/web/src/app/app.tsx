@@ -23,12 +23,11 @@ import { AgentSettings } from "@/features/agents/screens/agent-settings";
 import { AgentsFrame, AllAgents } from "@/features/agents/screens/agents";
 import { McpServers } from "@/features/connections/screens/mcp-servers";
 import { Plugins } from "@/features/connections/screens/plugins";
-import { CompanyScreen, ContactScreen } from "@/features/customers/screens/customer";
-import {
-  CompaniesScreen,
-  ContactsScreen,
-  SalesTrash,
-} from "@/features/customers/screens/customers";
+import { CompaniesScreen } from "@/features/customers/screens/companies";
+import { CompanyScreen } from "@/features/customers/screens/company";
+import { ContactScreen } from "@/features/customers/screens/contact";
+import { ContactsScreen } from "@/features/customers/screens/contacts";
+import { SalesTrash } from "@/features/customers/screens/sales-trash";
 import { DealScreen } from "@/features/deals/screens/deal";
 import { DealsScreen } from "@/features/deals/screens/deals";
 import { FollowUpsScreen } from "@/features/deals/screens/follow-ups";

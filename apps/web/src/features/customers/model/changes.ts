@@ -2,15 +2,15 @@ import type { CompanyActivity, ContactActivity, CustomerKind, SalesKind } from "
 import { writeValue } from "@/features/sales-fields/model/fields";
 
 /** Such as “set the phone number to …”. */
-export const describeText = (
+export function describeText(
   what: string,
   { from, to }: { from: string | null; to: string | null },
-) =>
-  to === null
-    ? `removed the ${what} ${from ?? ""}`
-    : from === null
-      ? `set the ${what} to ${to}`
-      : `changed the ${what} from ${from} to ${to}`;
+): string {
+  if (to === null) {
+    return `removed the ${what} ${from ?? ""}`;
+  }
+  return from === null ? `set the ${what} to ${to}` : `changed the ${what} from ${from} to ${to}`;
+}
 
 type Common = Extract<CompanyActivity, ContactActivity>;
 export function describeCommon(line: Common, kind: SalesKind): string {
@@ -26,11 +26,12 @@ export function describeCommon(line: Common, kind: SalesKind): string {
     case "name":
       return `${who} renamed ${them} from “${line.from}” to “${line.to}”`;
     case "owner":
-      return line.to
-        ? line.from
-          ? `${who} changed the owner from ${line.from.name} to ${line.to.name}`
-          : `${who} made ${line.to.name} the owner`
-        : `${who} removed the owner ${line.from?.name ?? ""}`;
+      if (!line.to) {
+        return `${who} removed the owner ${line.from?.name ?? ""}`;
+      }
+      return line.from
+        ? `${who} changed the owner from ${line.from.name} to ${line.to.name}`
+        : `${who} made ${line.to.name} the owner`;
     case "owner_left":
       return `${line.who.name} left the workspace, so this ${kind} has no owner`;
     case "field": {
