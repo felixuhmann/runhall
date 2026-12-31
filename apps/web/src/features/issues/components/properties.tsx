@@ -23,19 +23,7 @@ import { useShell } from "@/hooks/use-shell";
 
 /** What is known about an issue beside its text. Each choice applies at once. */
 export function Properties({ issue, saveText }: { issue: Issue; saveText: SaveText }) {
-  const { workspace } = useShell();
-  const { assignee, agent } = issue;
-  const project = issue.projects.find(({ id }) => id === issue.assignment?.projectId);
-  const given = givenCustomerOf(issue, placesOf(issue));
-  /** An agent reads the issue at once, so what someone just wrote has to be there. */
-  const saveBefore = async (choose: () => void) => {
-    if (!saveText || (await saveText())) {
-      choose();
-    } else {
-      const key = issueKey(workspace.issuePrefix, issue.number);
-      toast.error(`The text of ${key} is not saved, so the agent did not start.`);
-    }
-  };
+  const { assignee } = issue;
   return (
     <section aria-label="Properties" className="grid content-start gap-1">
       <Property
@@ -62,30 +50,7 @@ export function Properties({ issue, saveText }: { issue: Issue; saveText: SaveTe
       >
         {(props) => <AssigneePicker {...props} former={assignee} />}
       </Property>
-      <Property
-        label="Agent"
-        issue={issue}
-        value={issue.agentId}
-        change={(from, to) => ({ property: "agent", from, to })}
-      >
-        {({ onChange, ...props }) => (
-          <AgentPicker
-            {...props}
-            current={agent}
-            responsible={assignee?.name}
-            onChange={(to, from) => {
-              const choose = () => {
-                onChange(to, from);
-              };
-              if (to === null) {
-                choose();
-              } else {
-                void saveBefore(choose);
-              }
-            }}
-          />
-        )}
-      </Property>
+      <AgentProperty issue={issue} saveText={saveText} />
       <Property
         label="Due"
         issue={issue}
@@ -106,25 +71,7 @@ export function Properties({ issue, saveText }: { issue: Issue; saveText: SaveTe
       >
         {(props) => <LabelPicker {...props} labels={issue.labels} />}
       </Property>
-      <Property
-        label="Project"
-        issue={issue}
-        value={issue.assignment}
-        change={(from, to) => ({ property: "project", from, to })}
-      >
-        {(props) => (
-          <>
-            <ProjectPicker {...props} projects={issue.projects} />
-            {project ? (
-              <IconLink
-                icon={ArrowUpRight}
-                label={`Open ${project.name}`}
-                to={projectPath(workspace.id, { kind: "project", id: project.id })}
-              />
-            ) : null}
-          </>
-        )}
-      </Property>
+      <ProjectProperty issue={issue} />
       {issue.assignment ? (
         <Property<Assignment>
           label="Milestone"
@@ -148,34 +95,7 @@ export function Properties({ issue, saveText }: { issue: Issue; saveText: SaveTe
           </>
         )}
       </Property>
-      {given && issue.customer ? (
-        <Fact label="Customer">
-          <span className="flex min-w-0 items-center">
-            <span
-              title={`The customer of its ${given.by}`}
-              className="flex min-w-0 items-center gap-1.5 px-2.5 leading-7"
-            >
-              <Building2 aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-              <span className="truncate">{issue.customer.name}</span>
-            </span>
-            <OpenCompany company={issue.customer} />
-          </span>
-        </Fact>
-      ) : (
-        <Property
-          label="Customer"
-          issue={issue}
-          value={issue.companyId}
-          change={(from, to) => ({ property: "customer", from, to })}
-        >
-          {(props) => (
-            <>
-              <CustomerPicker {...props} known={issue.customer} />
-              {issue.customer ? <OpenCompany company={issue.customer} /> : null}
-            </>
-          )}
-        </Property>
-      )}
+      <CustomerProperty issue={issue} />
       <Property
         label="Parent"
         issue={issue}
@@ -185,6 +105,104 @@ export function Properties({ issue, saveText }: { issue: Issue; saveText: SaveTe
         {(props) => <ParentPicker {...props} issue={issue} />}
       </Property>
     </section>
+  );
+}
+
+function AgentProperty({ issue, saveText }: { issue: Issue; saveText: SaveText }) {
+  const { workspace } = useShell();
+  /** An agent reads the issue at once, so what someone just wrote has to be there. */
+  const saveBefore = async (choose: () => void) => {
+    if (!saveText || (await saveText())) {
+      choose();
+    } else {
+      const key = issueKey(workspace.issuePrefix, issue.number);
+      toast.error(`The text of ${key} is not saved, so the agent did not start.`);
+    }
+  };
+  return (
+    <Property
+      label="Agent"
+      issue={issue}
+      value={issue.agentId}
+      change={(from, to) => ({ property: "agent", from, to })}
+    >
+      {({ onChange, ...props }) => (
+        <AgentPicker
+          {...props}
+          current={issue.agent}
+          responsible={issue.assignee?.name}
+          onChange={(to, from) => {
+            const choose = () => {
+              onChange(to, from);
+            };
+            if (to === null) {
+              choose();
+            } else {
+              void saveBefore(choose);
+            }
+          }}
+        />
+      )}
+    </Property>
+  );
+}
+
+function ProjectProperty({ issue }: { issue: Issue }) {
+  const { workspace } = useShell();
+  const project = issue.projects.find(({ id }) => id === issue.assignment?.projectId);
+  return (
+    <Property
+      label="Project"
+      issue={issue}
+      value={issue.assignment}
+      change={(from, to) => ({ property: "project", from, to })}
+    >
+      {(props) => (
+        <>
+          <ProjectPicker {...props} projects={issue.projects} />
+          {project ? (
+            <IconLink
+              icon={ArrowUpRight}
+              label={`Open ${project.name}`}
+              to={projectPath(workspace.id, { kind: "project", id: project.id })}
+            />
+          ) : null}
+        </>
+      )}
+    </Property>
+  );
+}
+
+/** Someone can only choose it where the project or the deal does not give it. */
+function CustomerProperty({ issue }: { issue: Issue }) {
+  const given = givenCustomerOf(issue, placesOf(issue));
+  return given && issue.customer ? (
+    <Fact label="Customer">
+      <span className="flex min-w-0 items-center">
+        <span
+          title={`The customer of its ${given.by}`}
+          className="flex min-w-0 items-center gap-1.5 px-2.5 leading-7"
+        >
+          <Building2 aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          <span className="truncate">{issue.customer.name}</span>
+        </span>
+        <OpenCompany company={issue.customer} />
+      </span>
+    </Fact>
+  ) : (
+    <Property
+      label="Customer"
+      issue={issue}
+      value={issue.companyId}
+      change={(from, to) => ({ property: "customer", from, to })}
+    >
+      {(props) => (
+        <>
+          <CustomerPicker {...props} known={issue.customer} />
+          {issue.customer ? <OpenCompany company={issue.customer} /> : null}
+        </>
+      )}
+    </Property>
   );
 }
 
