@@ -9,7 +9,7 @@ import { RowMenu } from "@/components/common/row-menu";
 import { customerPath } from "@/features/customers/model/customers";
 import { customerIcon } from "@/features/deals/parts/icons";
 import { issuePath } from "@/features/issues/model/issues";
-import { useRoutineAt } from "@/features/routines/model/routines";
+import { useRoutineLink } from "@/features/routines/model/routines";
 import type { RunBegan } from "@/features/routines/model/routines";
 import { ComesBack } from "@/features/routines/parts/comes-back";
 import { ThreadDialog } from "@/features/threads/parts/thread-forms";
@@ -40,7 +40,7 @@ export function ThreadBar({
   const { data: thread } = useQuery(threadQuery(workspace.id, conversationId));
   const organize = useOrganize(workspace.id);
   const [form, setForm] = useState<ThreadForm>();
-  const routineAt = useRoutineAt();
+  const routineLink = useRoutineLink();
   const bar = useRef<HTMLDivElement>(null);
   if (!thread) {
     // Keeps its height, so that the messages do not move.
@@ -90,7 +90,12 @@ export function ThreadBar({
           </LinkButton>
         )}
         {routine ? (
-          <LinkButton icon={Clock} variant="outline" size="sm" to={routineAt(routine.id)}>
+          <LinkButton
+            icon={Clock}
+            variant="outline"
+            size="sm"
+            to={routineLink(workspace.id, routine.id)}
+          >
             Open routine
           </LinkButton>
         ) : null}

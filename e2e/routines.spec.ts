@@ -59,10 +59,10 @@ for (const width of [1440, 390]) {
     const listed = threads(ana).getByRole("region", { name: "Routines" });
     await expect(listed.getByText("Fridays at 16:00")).toBeVisible();
     await routine.getByRole("switch", { name: "Weekly summary" }).click();
-    await expect(routine.getByText("Paused", { exact: true })).toBeVisible();
+    await expect(routine.getByText("Paused by you", { exact: true })).toBeVisible();
     await expect(listed.getByText("Paused", { exact: true })).toBeVisible();
     await listed.getByRole("switch", { name: "Weekly summary" }).click();
-    await expect(routine.getByText(/^Next run: /u)).toBeVisible();
+    await expect(routine.getByText(/^Next run /u)).toBeVisible();
 
     await routine.getByRole("button", { name: "Run now" }).click();
     await expect(routine.getByText("Done", { exact: true })).toBeVisible();
@@ -142,7 +142,7 @@ for (const width of [1440, 390]) {
 
     // Its time is still ahead, so a click takes that back.
     await routine.getByRole("switch", { name: "Look again" }).click();
-    await expect(routine.getByText(/^Next run: Tomorrow/u)).toBeVisible();
+    await expect(routine.getByText(/^Next run tomorrow/u)).toBeVisible();
     await expect(bar(ana)).toBeVisible();
   });
 }
@@ -218,7 +218,7 @@ test("a card that nobody answers expires, and the routine goes on alone once som
   const runNow = () => routine.getByRole("button", { name: "Run now" }).click();
 
   await runNow();
-  await expect(runs.first()).toContainText("Waiting for a person");
+  await expect(runs.first()).toContainText("Waits for you");
   const first = await runs.first().getByRole("link").getAttribute("href");
   await ana.goto(first ?? "");
   const card = ana.getByRole("group", { name: "Cleo: Hand over a task" });
@@ -230,7 +230,7 @@ test("a card that nobody answers expires, and the routine goes on alone once som
   await expect(runs.last()).toContainText("Nobody answered before the next run");
   await expect(card.getByRole("status")).toContainText("Expired");
   await expect(card.getByRole("button", { name: "Allow once" })).toHaveCount(0);
-  await expect(runs.first()).toContainText("Waiting for a person");
+  await expect(runs.first()).toContainText("Waits for you");
   await mira.getByRole("link", { name: "Inbox, 1 waiting" }).click();
   await expect(
     mira.getByRole("list", { name: "Waiting for you", exact: true }).getByRole("listitem"),
@@ -270,10 +270,11 @@ test("a run that Runhall missed is one line in the inbox of whoever asked for it
   await expect(ana.getByRole("heading", { name: "Inbox" }).first()).toBeVisible();
   await expect(ana.getByText("Missed a run")).toHaveCount(0);
 
+  // There is no chat beside the inbox, so its page opens.
   await mira.getByRole("link", { name: "Open routine" }).click();
-  const routine = mira.getByRole("complementary", { name: "Routine" });
-  await expect(routine.getByRole("list", { name: "Last runs" })).toContainText("Missed");
-  await expect(routine.getByText(/^Next run: /u)).toBeVisible();
+  await expect(mira.getByRole("heading", { name: "Report", level: 1 })).toBeVisible();
+  await expect(mira.getByRole("list", { name: "Runs" })).toContainText("Missed");
+  await expect(mira.getByText(/^Next run /u)).toBeVisible();
   await mira.goBack();
   await mira.getByRole("button", { name: "Mark as read" }).click();
   await expect(mira.getByText("Missed a run")).toHaveCount(0);
