@@ -8,7 +8,6 @@ export * from "./files/file.ts";
 export * from "./threads/conversation.ts";
 export * from "./limits.ts";
 export * from "./names.ts";
-export * from "./primitives.ts";
 export * from "./problem.ts";
 export * from "./accounts/account.ts";
 export * from "./agents/agent.ts";
@@ -57,7 +56,18 @@ export * from "./markdown-cost.ts";
 export * from "./mentions.ts";
 export * from "./pages/links.ts";
 export * from "./period.ts";
-export { email as emailAddress, id as uuid } from "./primitives.ts";
+/** The names of these are too general outside, so each one is listed. */
+export {
+  byId,
+  currency,
+  day,
+  email as emailAddress,
+  id as uuid,
+  lastSeen,
+  messageText,
+  oneLine,
+} from "./primitives.ts";
+export type { Currency } from "./primitives.ts";
 export * from "./projects/project.ts";
 export * from "./learning/recording.ts";
 export * from "./deals/renewal.ts";

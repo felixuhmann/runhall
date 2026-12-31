@@ -12,14 +12,14 @@ const projectMatch = projectName.extend({ summary: z.string().nullable() });
 const salesMatch = salesRef.extend({ company: customerName.nullable(), snippet });
 export type SalesMatch = z.infer<typeof salesMatch>;
 
-export const pageMatch = z.object({
+const pageMatch = z.object({
   id,
   title: z.string(),
   revision: z.int(),
   snippet,
 });
 
-export const threadMatch = z.object({
+const threadMatch = z.object({
   id,
   /** How it begins, or what the task was called. */
   title: z.string(),
