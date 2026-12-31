@@ -1,9 +1,10 @@
-import { changeDealInput } from "@company/shared";
+import { changeDealInput, uuid } from "@company/shared";
 import type { ChangeDealInput } from "@company/shared";
 import { z } from "zod";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { isProblem } from "../../../platform/problem.ts";
 import { applyEdits, explainRefusal } from "../../../platform/text-edits.ts";
+import { customerWith } from "../../customers/by-name.service.ts";
 import { labelsCalled } from "../../issues/filter-by-name.rules.ts";
 import { namedIds, valuesCalled } from "../../sales-fields/by-name.rules.ts";
 import { SET_FIELDS } from "../../sales-fields/sales-fields.text.ts";
@@ -15,7 +16,7 @@ import type { Approvable, Call } from "../../tools/tool.ts";
 import { problemsIn } from "../../tools/wording.text.ts";
 import { toDealChange } from "../activity.rules.ts";
 import { hundredths, isAmount, NO_CENTS } from "../amounts.rules.ts";
-import { dealWith, stageCalled, customerIds } from "../by-name.service.ts";
+import { contactsWith, dealWith, stageCalled } from "../by-name.service.ts";
 import { planDealChange, saveDealChange } from "../change.service.ts";
 import type { DealPlan } from "../change.service.ts";
 import { customersOf, names, properties, text } from "../deals.schemas.ts";
@@ -48,10 +49,15 @@ const set = (property: ChangeDealInput["property"], from: unknown, to: unknown) 
   to === undefined ? [] : [{ property, from, to }];
 type Given = z.output<typeof input>;
 
+/** The ID of now of a contact to take off. One that is not there is off already, so it is no mistake. */
+async function contactNow({ contacts }: WorkspaceRecords, given: string): Promise<string> {
+  const { data: id } = uuid.safeParse(given.trim());
+  return (id && (await contacts.now(id))?.id) ?? given.trim();
+}
+
 /** Whom and what the call names, or why something is not there. */
-async function meantBy(call: Call, given: Given) {
+async function findNamed(call: Call, given: Given) {
   const { records } = call;
-  const { addContacts = [], sentBy, mainContact } = given;
   const owner = given.owner ? await memberCalled(call, given.owner) : null;
   if (typeof owner === "string") {
     return owner;
@@ -70,32 +76,39 @@ async function meantBy(call: Call, given: Given) {
   if (typeof removed === "string") {
     return removed;
   }
-  /** The ID of now of a company or a contact. */
-  const idOf = await customerIds(records, {
-    company: given.customer,
-    contacts: [...addContacts, ...[sentBy, mainContact].flatMap((id) => id ?? [])],
-  });
-  if (typeof idOf === "string") {
-    return idOf;
+  const company =
+    given.customer === undefined ? null : await customerWith(records, "company", given.customer);
+  if (typeof company === "string") {
+    return company;
+  }
+  const { addContacts, sentBy, mainContact } = given;
+  const contacts = await contactsWith(records, { contacts: addContacts, sentBy, mainContact });
+  if (typeof contacts === "string") {
+    return contacts;
   }
   if (!isAmount(given.once) || !isAmount(given.monthly)) {
     return NO_CENTS;
   }
+  const removedIds = new Set<string>();
+  for (const id of given.removeContacts ?? []) {
+    removedIds.add(await contactNow(records, id));
+  }
   const values = valuesCalled(await records.fields.all(), "deal", given.fields ?? []);
-  return typeof values === "string" ? values : { owner, stage, added, removed, idOf, values };
+  return typeof values === "string"
+    ? values
+    : { owner, stage, added, removed, company, ...contacts, removedIds: [...removedIds], values };
 }
-type Meant = Exclude<Awaited<ReturnType<typeof meantBy>>, string>;
+type Named = Exclude<Awaited<ReturnType<typeof findNamed>>, string>;
 
 /** Everything that the agent wants, one change each, with the values of now as what it saw. */
-function changesOf(row: DealRow, given: Given, named: Meant, description: string): Array<unknown> {
-  const now = (id: string | null | undefined) => (typeof id === "string" ? named.idOf(id) : id);
-  const { name, customer, once, monthly, closesOn, source, sentBy, mainContact } = given;
+function changesOf(row: DealRow, given: Given, named: Named, description: string): Array<unknown> {
+  const { name, once, monthly, closesOn, source } = given;
   const starts = set("startsOn", row.startsOn, given.startsOn);
   const ends = set("endsOn", row.endsOn, given.endsOn);
   const isLater = given.endsOn === null || (given.endsOn ?? "") > (row.endsOn ?? "~");
   return [
     ...set("name", row.name, name),
-    ...set("company", row.company.id, now(customer)),
+    ...set("company", row.company.id, named.company?.id),
     ...set("stage", row.stage.id, named.stage?.id),
     ...(given.owner === undefined
       ? []
@@ -108,12 +121,12 @@ function changesOf(row: DealRow, given: Given, named: Meant, description: string
     ...set("project", row.project?.id ?? null, given.project?.trim() ?? given.project),
     ...set("willRenew", row.willRenew, given.willRenew),
     ...set("source", row.source, source),
-    ...set("sentBy", row.sentBy?.id ?? null, now(sentBy)),
+    ...set("sentBy", row.sentBy?.id ?? null, named.sentById),
     ...[
-      ...(given.addContacts ?? []).map((id) => ({ contactId: named.idOf(id), isOn: true })),
-      ...(given.removeContacts ?? []).map((id) => ({ contactId: id.trim(), isOn: false })),
+      ...named.contactIds.map((contactId) => ({ contactId, isOn: true })),
+      ...named.removedIds.map((contactId) => ({ contactId, isOn: false })),
     ].map((contact) => ({ property: "contact", ...contact })),
-    ...set("mainContact", row.mainContact?.id ?? null, now(mainContact)),
+    ...set("mainContact", row.mainContact?.id ?? null, named.mainContactId),
     ...named.added.map(({ id }) => ({ property: "label", labelId: id, isOn: true })),
     ...named.removed.map(({ id }) => ({ property: "label", labelId: id, isOn: false })),
     ...(given.addPages ?? []).map((pageId) => ({
@@ -162,7 +175,7 @@ async function fieldsOf(
   records: WorkspaceRecords,
   row: DealRow,
   plans: Array<DealPlan>,
-  owner: Meant["owner"],
+  owner: Named["owner"],
 ) {
   const events = plans.flatMap((plan) => plan.events);
   const customers = new Map<string, string>();
@@ -201,13 +214,13 @@ async function planChange(call: Call, given: Given): Promise<Approvable | string
     const why = explainRefusal(edited.refusal, "deal");
     return refused(edited.refusal.reason === "missing" ? `${why} Read the deal again.` : why);
   }
-  const meant = await meantBy(call, given);
-  if (typeof meant === "string") {
-    return refused(meant);
+  const named = await findNamed(call, given);
+  if (typeof named === "string") {
+    return refused(named);
   }
   const { data: changes, error } = z
     .array(changeDealInput)
-    .safeParse(changesOf(row, given, meant, edited.text));
+    .safeParse(changesOf(row, given, named, edited.text));
   if (error) {
     return refused(problemsIn(error));
   }
@@ -218,7 +231,14 @@ async function planChange(call: Call, given: Given): Promise<Approvable | string
   if (plans.length === 0) {
     return `“${row.name}” is already so. Nothing was changed.`;
   }
-  const { owner, stage, added, removed, values } = meant;
+  const { owner, stage, added, removed, values } = named;
+  const customers = [
+    named.company?.id,
+    named.sentById,
+    named.mainContactId,
+    ...named.contactIds,
+    ...named.removedIds,
+  ];
   const fields = await fieldsOf(records, row, plans, owner);
   const isText = plans.some(({ events }) => events.some(({ kind }) => kind === "description"));
   const said = [
@@ -231,12 +251,13 @@ async function planChange(call: Call, given: Given): Promise<Approvable | string
     content: isText
       ? { kind: "changes", fields, text: "Description", edits, skillIds: [] }
       : { kind: "fields", fields },
-    // The call names everything else by its ID.
+    // The other IDs of the call stay the same. A customer can be another one after a merge.
     plan: {
       ids: [
         ...[...(stage ? [stage] : []), ...added, ...removed].map(({ id }) => id),
         ...owners.flatMap((it) => it?.userId ?? []),
         ...values.flatMap(namedIds),
+        ...customers.flatMap((id) => id ?? []),
       ],
     },
     run: async () => {

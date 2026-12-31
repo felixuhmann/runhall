@@ -151,18 +151,15 @@ const runs = ({ startsOn, endsOn }: Pick<Winning, "startsOn" | "endsOn">) =>
 const overwriting = (before: string | undefined, now: string) =>
   before && before !== now ? `${before} → ${now || "None"}` : now;
 
-/** What the card says about the project of a won deal, and what it is called. */
+/** What the card says about the project of a won deal. */
 async function projectFields(
   records: WorkspaceRecords,
   row: DealRow,
   { project }: Winning,
   lead: string | null,
-): Promise<{ name: string | null; fields: Array<Field> }> {
+): Promise<Array<Field>> {
   if (project.kind === "none") {
-    return {
-      name: null,
-      fields: [{ name: "Project", value: overwriting(row.project?.name, "None") }],
-    };
+    return [{ name: "Project", value: overwriting(row.project?.name, "None") }];
   }
   const links = project.withLinks ? await records.deals.links(row.id) : [];
   const along =
@@ -174,35 +171,32 @@ async function projectFields(
     const name = known?.name ?? "";
     const gets = known?.company ? "" : `, which gets the customer ${row.company.name}`;
     const value = `${overwriting(row.project?.name, name)}${gets}`;
-    return { name, fields: [{ name: "Project", value }, ...along] };
+    return [{ name: "Project", value }, ...along];
   }
   const isDescribed = project.withDescription && row.description !== "";
-  return {
-    name: project.name,
-    fields: [
-      { name: "Project", value: overwriting(row.project?.name, `New: ${project.name}`) },
-      { name: "Lead", value: lead ?? noLead.project },
-      ...(project.targetOn ? [{ name: "Target", value: project.targetOn }] : []),
-      {
-        name: "Home page",
-        value: isDescribed
-          ? "A new page that begins with the description of the deal"
-          : "A new page that everyone can read",
-      },
-      ...along,
-    ],
-  };
+  return [
+    { name: "Project", value: overwriting(row.project?.name, `New: ${project.name}`) },
+    { name: "Lead", value: lead ?? noLead.project },
+    ...(project.targetOn ? [{ name: "Target", value: project.targetOn }] : []),
+    {
+      name: "Home page",
+      value: isDescribed
+        ? "A new page that begins with the description of the deal"
+        : "A new page that everyone can read",
+    },
+    ...along,
+  ];
 }
 
-/** What closes or reopens the deal, and what the agent then hears of it and of its project. */
+/** What closes or reopens the deal, and what the agent then hears of it and of the project it won. */
 const saving =
-  (call: Call, { id, name }: DealRow, data: CloseDealInput, said: string, project: string | null) =>
+  (call: Call, { id, name }: DealRow, data: CloseDealInput, said: string) =>
   async () => {
     const { records } = call;
     await setClosed(records, signerOf(call), id, data);
-    const now = (await records.deals.find(id))?.project ?? null;
+    const project = data.to === "won" ? (await records.deals.find(id))?.project : null;
     return saved({
-      text: `${said}${project && now ? ` Its project is “${now.name}” with the ID ${now.id}.` : ""}`,
+      text: `${said}${project ? ` Its project is “${project.name}” with the ID ${project.id}.` : ""}`,
       customer: { kind: "deal", id, name },
     });
   };
@@ -226,7 +220,6 @@ async function reopening(call: Call, row: DealRow): Promise<Approvable> {
       row,
       { to: "open", id: randomUUID() },
       `Reopened the deal “${row.name}” in ${row.stage.name}.`,
-      null,
     ),
   };
 }
@@ -252,7 +245,7 @@ async function losing(
         ...followUps,
       ],
     },
-    run: saving(call, row, data, `Marked the deal “${row.name}” as lost: ${reason}.`, null),
+    run: saving(call, row, data, `Marked the deal “${row.name}” as lost: ${reason}.`),
   };
 }
 
@@ -266,7 +259,7 @@ async function winning(
   const { records } = call;
   const currency = await records.workspaces.currency();
   const time = overwriting(runs(row), runs(data));
-  const place = await projectFields(records, row, data, lead?.name ?? null);
+  const project = await projectFields(records, row, data, lead?.name ?? null);
   const { customerFrom } = data;
   return {
     title: `Mark the deal “${row.name}” as won`,
@@ -280,7 +273,7 @@ async function winning(
           value: overwriting(formatValue(row, currency), formatValue(data, currency)),
         },
         ...(time === "" ? [] : [{ name: "Runs", value: time }]),
-        ...place.fields,
+        ...project,
         ...followUps,
         ...(customerFrom
           ? [
@@ -299,7 +292,7 @@ async function winning(
         ...(row.project ? [row.project.id] : []),
       ],
     },
-    run: saving(call, row, data, `Marked the deal “${row.name}” as won.`, place.name),
+    run: saving(call, row, data, `Marked the deal “${row.name}” as won.`),
   };
 }
 
@@ -321,7 +314,7 @@ async function whyNotClosed(
   records: WorkspaceRecords,
   row: DealRow,
   data: Winning | Losing,
-  given: Given,
+  projectId: string | undefined,
 ): Promise<string | null> {
   try {
     await checkClosing(records, row, data);
@@ -335,7 +328,7 @@ async function whyNotClosed(
     }
     return data.on > (await todayAt(records))
       ? "The day cannot be one to come."
-      : noProjectCalled(given.project?.id ?? "");
+      : noProjectCalled(projectId ?? "");
   }
 }
 
@@ -388,7 +381,7 @@ async function planClosing(call: Call, given: Given): Promise<Approvable | strin
   if (error || data.to === "open") {
     return refused(error ? problemsIn(error) : "");
   }
-  const why = await whyNotClosed(records, row, data, given);
+  const why = await whyNotClosed(records, row, data, given.project?.id);
   if (why !== null) {
     return refused(why);
   }

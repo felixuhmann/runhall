@@ -12,7 +12,7 @@ import type { ActivityTarget, LogActivityInput } from "@company/shared";
 import { z } from "zod";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { customerWith } from "../../customers/by-name.service.ts";
-import { customerIds, dealWith } from "../../deals/by-name.service.ts";
+import { contactsWith, dealWith } from "../../deals/by-name.service.ts";
 import { textNaming } from "../../tools/people.ts";
 import { prepared, refused, saved, signerOf } from "../../tools/plan.ts";
 import { writes } from "../../tools/tool.ts";
@@ -138,7 +138,7 @@ async function planLogged(
 
 async function planActivity(call: Call, given: Given): Promise<Approvable | string> {
   const { records } = call;
-  const { on, kind, contacts = [] } = given;
+  const { on, kind } = given;
   const row = await (on === "deal"
     ? dealWith(records, given.id)
     : customerWith(records, "company", given.id));
@@ -149,9 +149,9 @@ async function planActivity(call: Call, given: Given): Promise<Approvable | stri
   if (why) {
     return refused(why);
   }
-  const idOf = await customerIds(records, { contacts });
-  if (typeof idOf === "string") {
-    return refused(idOf);
+  const contacts = await contactsWith(records, { contacts: given.contacts });
+  if (typeof contacts === "string") {
+    return refused(contacts);
   }
   const written = await textNaming(call, given.text);
   if (typeof written === "string") {
@@ -170,7 +170,7 @@ async function planActivity(call: Call, given: Given): Promise<Approvable | stri
     body: written.body,
     ...(kind === "comment"
       ? { parentId: answer?.first.id ?? null }
-      : { day: given.day, contactIds: contacts.map(idOf) }),
+      : { day: given.day, contactIds: contacts.contactIds }),
     ...(kind === "email" && { messageId: given.messageId ?? null }),
   });
   if (error) {
@@ -181,7 +181,8 @@ async function planActivity(call: Call, given: Given): Promise<Approvable | stri
     place,
     said: withNames(data.body, written.nameOf),
     told: written.names.length > 0 ? ` and mentioned ${listOf(written.names)}` : "",
-    ids: written.ids,
+    // A customer can be another one of the same name after a merge.
+    ids: [row.id, ...contacts.contactIds, ...written.ids],
     save: (text: string) => async () => {
       await addActivity(records, signerOf(call), data);
       return saved({ text, customer: { ...about, name: row.name } });

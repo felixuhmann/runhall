@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 import { expect } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 import { z } from "zod";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import type { PlanPeriod, PlanUsage } from "../packages/shared/src/index.ts";
 import { databaseUrl, runSql } from "../scripts/fresh-database.mjs";
 import { linkFor } from "./mail.ts";
@@ -453,7 +453,7 @@ test("a routine from a thread on one's own computer waits for it, and nobody els
   await expect(sam.page.getByLabel("Message")).toBeVisible();
   await expect(sam.page.getByText("No threads yet")).toBeVisible();
   const target = { workspaceId: workspaceIn(workspace), agentId };
-  await expect(callApi(sam.page, endpoints.agentRoutines, target, null)).resolves.toEqual([]);
+  await expect(callApi(sam.page, api.routines.listOfAgent, target, null)).resolves.toEqual([]);
   await expect(sam.page.getByRole("region", { name: "Routines" })).toHaveCount(0);
 
   await computer.back();

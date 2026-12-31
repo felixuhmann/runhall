@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { AgentAccess, ChangeIssueInput, CreateIssueInput, Issue } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -188,7 +188,7 @@ describe.concurrent("an agent on an issue", () => {
     await addComment(jay, at, `${named(cleo)} ${calls([report], [flag])}`);
     const { target } = await onlyThread(at);
     await untilRun(jay, target, "complete");
-    const { news, issues } = await jay.ask(endpoints.inbox, { workspaceId }, null);
+    const { news, issues } = await jay.ask(api.inbox.list, { workspaceId }, null);
     expect({ news, heard: issues.flatMap(({ items }) => items) }).toMatchObject({
       news: [],
       heard: [{ kind: "comment", text: "Ready.", by: { name: "Cleo" } }],
@@ -207,7 +207,7 @@ describe.concurrent("an agent on an issue", () => {
     const flag = { name: "flag_result", input: { line: "FOR-1 is ready" } };
     await say(jay, target, calls([report], [flag]));
     await untilRun(jay, target, "complete");
-    const { news, issues } = await jay.ask(endpoints.inbox, { workspaceId }, null);
+    const { news, issues } = await jay.ask(api.inbox.list, { workspaceId }, null);
     expect(issues).toEqual([]);
     expect(news.flatMap(({ items }) => items)).toMatchObject([
       { kind: "flagged", line: "FOR-1 is ready" },

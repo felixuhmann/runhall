@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints, noDealFilter, todayIn } from "@company/shared";
+import { api, noDealFilter, todayIn } from "@company/shared";
 import type {
   ChangeFieldSettings,
   ImportInput,
@@ -234,7 +234,7 @@ describe("a file with contacts", () => {
       by: { name: "Ana" },
       file: "Clients and leads.csv",
     });
-    const inbox = await sam.ask(endpoints.inbox, { workspaceId }, null);
+    const inbox = await sam.ask(api.inbox.list, { workspaceId }, null);
     expect(JSON.stringify(inbox)).not.toContain("Ren Ito");
     await undo(workspaceId, done.id);
     const now = await ana.ask(api.contacts.read, { workspaceId, contactId: id }, null);

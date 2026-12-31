@@ -49,10 +49,10 @@ describe("the list of skills in the instructions", () => {
     const some = Array.from({ length: 155 }, (_, index) =>
       skill(String(index).padStart(64, "a"), "a < b \n".repeat(700)),
     );
-    const before = process.cpuUsage().user;
+    const start = process.threadCpuUsage();
     skillList(some);
     // Microseconds. It was more than a second.
-    expect(process.cpuUsage().user - before).toBeLessThan(400_000);
+    expect(process.threadCpuUsage(start).user).toBeLessThan(400_000);
   });
 
   it("leaves out the last ones beyond its limit and says how to find them", () => {

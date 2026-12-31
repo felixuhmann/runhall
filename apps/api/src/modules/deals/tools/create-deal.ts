@@ -3,6 +3,7 @@ import { NO_OWNER, createDealInput, dealSourceName } from "@company/shared";
 import type { CreateDealInput } from "@company/shared";
 import { z } from "zod";
 import type { WorkspaceRecords } from "../../../database/records.ts";
+import { customerWith } from "../../customers/by-name.service.ts";
 import { labelsCalled } from "../../issues/filter-by-name.rules.ts";
 import { namedIds, valuesCalled } from "../../sales-fields/by-name.rules.ts";
 import { setValues } from "../../sales-fields/sales-fields.service.ts";
@@ -13,7 +14,7 @@ import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { listOf, problemsIn, NOT_FOUND } from "../../tools/wording.text.ts";
 import { isAmount, NO_CENTS, hundredths } from "../amounts.rules.ts";
-import { dealWith, stageCalled, customerIds } from "../by-name.service.ts";
+import { contactsWith, dealWith, stageCalled } from "../by-name.service.ts";
 import { properties, names } from "../deals.schemas.ts";
 import type { DealRow } from "../deals.schemas.ts";
 import { addDeal } from "../deals.service.ts";
@@ -51,14 +52,13 @@ async function renewing(records: WorkspaceRecords, given: string) {
 type Renewal = Exclude<Awaited<ReturnType<typeof renewing>>, string>;
 
 /** Whom and what the call names, or why something is not there. */
-async function meantBy(call: Call, given: Given, renewal: Renewal | null) {
+async function findNamed(call: Call, given: Given, renewal: Renewal | null) {
   const { records } = call;
   const base = renewal?.input;
   const customer = given.customer ?? base?.companyId;
   if (customer === undefined) {
     return "Name the customer.";
   }
-  const { contacts = base?.contactIds ?? [], sentBy = null } = given;
   const called = given.owner ? await memberCalled(call, given.owner) : null;
   if (typeof called === "string") {
     return called;
@@ -73,12 +73,18 @@ async function meantBy(call: Call, given: Given, renewal: Renewal | null) {
   if (typeof labels === "string") {
     return labels;
   }
-  const wanted = { company: customer, contacts: sentBy ? [...contacts, sentBy] : contacts };
-  const idOf = await customerIds(records, wanted);
-  if (typeof idOf === "string") {
-    return idOf;
+  const company = await customerWith(records, "company", customer);
+  if (typeof company === "string") {
+    return company;
   }
-  if (base && idOf(customer) !== base.companyId) {
+  const contacts = await contactsWith(records, {
+    contacts: given.contacts ?? base?.contactIds,
+    sentBy: given.sentBy,
+  });
+  if (typeof contacts === "string") {
+    return contacts;
+  }
+  if (base && company.id !== base.companyId) {
     return "A renewal has the customer of the deal that it renews.";
   }
   if (!isAmount(given.once) || !isAmount(given.monthly)) {
@@ -93,26 +99,26 @@ async function meantBy(call: Call, given: Given, renewal: Renewal | null) {
     stage,
     labels,
     values,
-    companyId: idOf(customer),
-    contactIds: contacts.map(idOf),
-    sentById: sentBy === null ? null : idOf(sentBy),
+    company,
+    contactIds: contacts.contactIds,
+    sentById: contacts.sentById ?? null,
   };
 }
-type Meant = Exclude<Awaited<ReturnType<typeof meantBy>>, string>;
+type Named = Exclude<Awaited<ReturnType<typeof findNamed>>, string>;
 
 /** What a card says about the new deal, without what is empty. */
 async function fieldsOf(
   records: WorkspaceRecords,
   data: CreateDealInput,
-  { owner, stage, labels, values }: Meant,
-  { company, renewed }: { company: string | undefined; renewed: DealRow | undefined },
+  { owner, stage, labels, values, company }: Named,
+  renewed: DealRow | undefined,
 ) {
   const currency = await records.workspaces.currency();
   const contactCalled = async (id: string) => (await records.contacts.find(id))?.name;
   const people = await Promise.all(data.contactIds.map(contactCalled));
   const fields: Array<[string, string | null | undefined]> = [
     ["Renews", renewed?.name],
-    ["Customer", company],
+    ["Customer", company.name],
     ["Project", renewed?.project?.name],
     ["Stage", stage.name],
     ["Owner", owner?.name ?? NO_OWNER],
@@ -136,17 +142,17 @@ async function planNew(call: Call, given: Given): Promise<Approvable | string> {
   if (typeof renewal === "string") {
     return refused(renewal);
   }
-  const meant = await meantBy(call, given, renewal);
-  if (typeof meant === "string") {
-    return refused(meant);
+  const named = await findNamed(call, given, renewal);
+  if (typeof named === "string") {
+    return refused(named);
   }
-  const { owner, stage, labels, values, companyId, contactIds, sentById } = meant;
+  const { owner, stage, labels, values, company, contactIds, sentById } = named;
   const base = renewal?.input;
   const { data, error } = createDealInput.safeParse({
     id: base?.id ?? randomUUID(),
     name: given.name ?? base?.name ?? "",
     description: given.description ?? "",
-    companyId,
+    companyId: company.id,
     stageId: stage.id,
     ownerId: owner?.userId ?? null,
     once: given.once === undefined ? (base?.once ?? null) : hundredths(given.once),
@@ -160,16 +166,19 @@ async function planNew(call: Call, given: Given): Promise<Approvable | string> {
   if (error) {
     return refused(problemsIn(error));
   }
-  const company = (await records.companies.find(data.companyId))?.name;
   return {
     title: `Create the deal “${data.name}”`,
     content: {
       kind: "fields",
-      fields: await fieldsOf(records, data, meant, { company, renewed: renewal?.old }),
+      fields: await fieldsOf(records, data, named, renewal?.old),
     },
     plan: {
       ids: [
         data.stageId,
+        // One of the same name can be there instead, after a merge.
+        data.companyId,
+        ...data.contactIds,
+        ...(data.sentById ? [data.sentById] : []),
         ...(owner ? [owner.userId] : []),
         ...data.labelIds,
         ...values.flatMap(namedIds),
@@ -183,7 +192,7 @@ async function planNew(call: Call, given: Given): Promise<Approvable | string> {
       await setValues(records, data.id, values);
       const { id, name } = data;
       return saved({
-        text: `Created the deal “${name}” for “${company ?? data.companyId}” in ${stage.name}.`,
+        text: `Created the deal “${name}” for “${company.name}” in ${stage.name}.`,
         customer: { kind: "deal", id, name },
       });
     },

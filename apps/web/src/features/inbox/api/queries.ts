@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { queryOptions } from "@tanstack/react-query";
 import { withoutSeen, withoutSeenWork } from "@/features/inbox/model/inbox";
 import type { Seen, SeenWork } from "@/features/inbox/model/inbox";
@@ -14,7 +14,7 @@ export const inboxQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: [...threadsKey(workspaceId), "inbox"],
     queryFn: async ({ client, signal }) => {
-      const loaded = await call(endpoints.inbox, { workspaceId }, null, signal);
+      const loaded = await call(api.inbox.list, { param: { workspaceId } }, { signal });
       return withoutSeenWork(
         withoutSeen(loaded, client.getQueryData<Seen>(seenKey(workspaceId)) ?? {}),
         client.getQueryData<SeenWork>(seenWorkKey(workspaceId)) ?? {},

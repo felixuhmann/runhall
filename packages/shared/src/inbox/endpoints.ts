@@ -1,11 +1,11 @@
-import { nothing, workspacePath } from "../endpoint.ts";
-import type { Endpoints } from "../endpoint.ts";
-import { inbox } from "./inbox.ts";
+import { inWorkspace, workspacePath } from "../endpoint.ts";
+import type { Contracts } from "../endpoint.ts";
+import { inbox as inboxList } from "./inbox.ts";
 
-export const inboxEndpoints = {
+export const inbox = {
   /**
    * What waits for the caller: open cards of threads they own or that name them, and news of threads
    * they own. A snoozed thread stays out until its time comes.
    */
-  inbox: { method: "GET", path: `${workspacePath}/inbox`, input: nothing, output: inbox },
-} as const satisfies Endpoints;
+  list: { method: "GET", path: `${workspacePath}/inbox`, param: inWorkspace, response: inboxList },
+} as const satisfies Contracts;

@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { HistoryPlace } from "@company/shared";
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { threadsKey } from "@/features/threads/api/queries";
@@ -8,7 +8,8 @@ import { call } from "@/lib/api/call";
 export const agentRoutinesQuery = (workspaceId: string, agentId: string) =>
   queryOptions({
     queryKey: [...threadsKey(workspaceId), "routines", agentId],
-    queryFn: ({ signal }) => call(endpoints.agentRoutines, { workspaceId, agentId }, null, signal),
+    queryFn: ({ signal }) =>
+      call(api.routines.listOfAgent, { param: { workspaceId, agentId } }, { signal }),
     refetchInterval: 5000,
   });
 
@@ -16,7 +17,8 @@ export const agentRoutinesQuery = (workspaceId: string, agentId: string) =>
 export const routineQuery = (workspaceId: string, routineId: string) =>
   queryOptions({
     queryKey: [...threadsKey(workspaceId), "routine", routineId],
-    queryFn: ({ signal }) => call(endpoints.routine, { workspaceId, routineId }, null, signal),
+    queryFn: ({ signal }) =>
+      call(api.routines.read, { param: { workspaceId, routineId } }, { signal }),
     refetchInterval: 5000,
   });
 
@@ -24,7 +26,7 @@ export const routineQuery = (workspaceId: string, routineId: string) =>
 export const trashedRoutinesQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: [...threadsKey(workspaceId), "routines-trash"],
-    queryFn: ({ signal }) => call(endpoints.trashedRoutines, { workspaceId }, null, signal),
+    queryFn: ({ signal }) => call(api.routines.listTrash, { param: { workspaceId } }, { signal }),
     refetchInterval: 5000,
   });
 
@@ -32,7 +34,7 @@ export const trashedRoutinesQuery = (workspaceId: string) =>
 export const routinesQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: [...threadsKey(workspaceId), "all-routines"],
-    queryFn: ({ signal }) => call(endpoints.routines, { workspaceId }, null, signal),
+    queryFn: ({ signal }) => call(api.routines.list, { param: { workspaceId } }, { signal }),
     refetchInterval: 5000,
   });
 
@@ -40,7 +42,11 @@ export const historyQuery = (workspaceId: string, routineId: string) =>
   infiniteQueryOptions({
     queryKey: [...threadsKey(workspaceId), "routine-history", routineId],
     queryFn: ({ pageParam: before, signal }) =>
-      call(endpoints.routineHistory, { workspaceId, routineId }, { before }, signal),
+      call(
+        api.routines.readHistory,
+        { param: { workspaceId, routineId }, json: { before } },
+        { signal },
+      ),
     initialPageParam: null as HistoryPlace | null,
     getNextPageParam: ({ next }) => next,
     refetchInterval: 5000,

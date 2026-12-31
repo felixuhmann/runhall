@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { afterAll, describe, expect, it, vi } from "vite-plus/test";
 import { createRuntime } from "../src/app/create-runtime.ts";
 import { readInbox } from "../src/modules/inbox/inbox.service.ts";
@@ -30,7 +30,7 @@ import type { Person, Target } from "./harness.ts";
 import { HOUR, inTime, organize, pass, threadOf } from "./threads.ts";
 
 const inboxOf = (who: Person, { workspaceId }: { workspaceId: string }) =>
-  who.ask(endpoints.inbox, { workspaceId }, null);
+  who.ask(api.inbox.list, { workspaceId }, null);
 const waitingFor = async (who: Person, at: { workspaceId: string }) =>
   (await inboxOf(who, at)).waiting.map(({ card }) => card.id);
 const newsFor = async (who: Person, at: { workspaceId: string }) =>

@@ -55,15 +55,14 @@ const filterInWords = (
     followUp = [],
     fields = [],
   }: z.infer<typeof findDealsTool.input>,
-  found: Array<FoundDeal>,
+  /** Their names, once it is done. */
+  customers: Array<string> | undefined,
 ) => [
   ...state.map((value) => dealStateName[value]),
   ...renewal.map((value) => renewalWhenName[value]),
   ...said(owner, { me: "Me", none: NO_OWNER }),
   ...stage.map((name) => name.trim()),
-  ...customer.map(
-    (id) => found.find((deal) => deal.customer.id === id)?.customer.name ?? "A customer",
-  ),
+  ...(customers ?? customer.map(() => "A customer")),
   ...source.map((value) => (value === "none" ? "No source" : dealSourceName[value])),
   ...said(label, { none: NO_LABEL }),
   ...closes.map((value) => `${isNone(value) ? "" : "Closes: "}${closesInWords(value)}`),
@@ -82,7 +81,7 @@ export function dealLookup(toolName: string, input: unknown, output?: unknown): 
           kind: "customers",
           of: "deal",
           query: call.words ?? null,
-          filter: filterInWords(call, result?.deals ?? []),
+          filter: filterInWords(call, result?.ofCustomers),
           found: result?.total ?? null,
         }
       : null;

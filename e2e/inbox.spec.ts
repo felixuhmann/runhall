@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { BrowserContext, Page } from "@playwright/test";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import { allowError, callApi, heading, pickModel, test, workspaceIn } from "./person.ts";
 
 /** A public agent whose model makes the calls that a message names, and asks before it hands over. */
@@ -250,7 +250,7 @@ test("a result that comes in after the list was loaded is not read with the othe
     text: flag("The second is ready"),
   };
   await callApi(page, api.conversations.say, { workspaceId, conversationId }, message);
-  const inbox = () => callApi(page, endpoints.inbox, { workspaceId }, null);
+  const inbox = () => callApi(page, api.inbox.list, { workspaceId }, null);
   await expect.poll(async () => (await inbox()).news[0]?.items.length).toBe(2);
   await expect(happened).not.toContainText("The second is ready");
   await page.unroute("**/inbox");
@@ -268,7 +268,7 @@ async function several({ mira, ana, workspace }: { mira: Page; ana: Page; worksp
   for (const question of questions) {
     await ask(askMonth(question));
   }
-  const { waiting } = await callApi(mira, endpoints.inbox, { workspaceId }, null);
+  const { waiting } = await callApi(mira, api.inbox.list, { workspaceId }, null);
   expect(waiting.map(({ card }) => card.title)).toEqual(questions);
   await mira.goto(workspace + "/inbox");
   await expect(rail(mira, 3)).toBeVisible();

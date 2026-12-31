@@ -1,3 +1,1 @@
-import { z } from "zod";
-
-export const foundRoutines = z.object({ routines: z.array(z.unknown()) });
+export const NO_ROUTINE = "You have no routine with this ID. Look with find_routines.";
