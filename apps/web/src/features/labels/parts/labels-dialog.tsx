@@ -21,7 +21,6 @@ import { countCustomers } from "@/features/customers/model/names";
 import { dealsQuery } from "@/features/deals/api/queries";
 import { issuesQuery } from "@/features/issues/api/queries";
 import { useCreateLabel, useDeleteLabel, useRenameLabel } from "@/features/labels/api/mutations";
-import { useOnce } from "@/hooks/use-once";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 
@@ -113,12 +112,9 @@ function EditedLabel({ label: { id, name } }: { label: Label }) {
   const rename = useRenameLabel(workspace.id, id);
   const remove = useDeleteLabel(workspace.id, id);
   const input = renameLabelInput.safeParse({ name: text });
-  const once = useOnce();
   const save = () => {
     if (input.success && input.data.name !== name && !rename.isPending) {
-      once(() => {
-        rename.mutate(input.data);
-      });
+      rename.mutate(input.data);
     }
   };
   const problem = input.error?.issues[0]?.message ?? (rename.error && explain(rename.error));

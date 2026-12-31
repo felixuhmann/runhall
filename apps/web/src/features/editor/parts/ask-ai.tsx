@@ -21,7 +21,6 @@ import { Kbd } from "@/components/ui/kbd";
 import { Textarea } from "@/components/ui/textarea";
 import { useRewriteText } from "@/features/editor/api/mutations";
 import { passageIn, rangeIn, replacePassage } from "@/features/editor/model/passage";
-import { useOnce } from "@/hooks/use-once";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { lineDiff } from "@/lib/line-diff";
@@ -106,17 +105,14 @@ export function AskAi({
     onClose();
     editor.view.focus();
   };
-  const once = useOnce();
   const run = (wanted: string) => {
     if (passage && wanted.trim() && !isPending) {
-      once(() => {
-        request.current = new AbortController();
-        mutate({
-          text: passage.text,
-          instruction: wanted.trim(),
-          fits: (text) => replacePassage(editor.state, passage, text) !== null,
-          signal: request.current.signal,
-        });
+      request.current = new AbortController();
+      mutate({
+        text: passage.text,
+        instruction: wanted.trim(),
+        fits: (text) => replacePassage(editor.state, passage, text) !== null,
+        signal: request.current.signal,
       });
     }
   };
