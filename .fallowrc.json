@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/fallow/schema.json",
-  "entry": ["packages/computer/src/{server,main}.ts", "apps/api/src/infra/embedder-thread.ts"],
+  "entry": ["apps/api/src/infra/embedder-thread.ts"],
   "supportEntry": [
     "packages/computer/test/{docker-setup,measure,site}.{ts,mjs}",
     "apps/api/test/outside-worker.ts",
@@ -34,7 +34,7 @@
       {
         "name": "computer",
         "patterns": ["packages/computer/**"],
-        "publicFiles": ["packages/computer/src/contract.ts"]
+        "publicFiles": ["packages/computer/src/contract.ts", "packages/computer/src/container.ts"]
       },
       {
         "name": "runner-tests",

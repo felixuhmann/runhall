@@ -7,14 +7,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { test as base } from "vite-plus/test";
 import { WebSocket } from "ws";
 import { z } from "zod";
-import {
-  commandOutput,
-  CONTROL_PORT,
-  containerOptions,
-  defaultLimits,
-  page,
-  problem,
-} from "../src/contract.ts";
+import { containerOptions, defaultLimits } from "../src/container.ts";
+import { commandOutput, CONTROL_PORT, page, problem } from "../src/contract.ts";
 import type { PageAction, ScreenAction } from "../src/contract.ts";
 import { dockerSocket, IMAGE, LABEL, NETWORK } from "./docker-setup.ts";
 

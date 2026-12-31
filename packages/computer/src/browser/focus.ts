@@ -1,9 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Page } from "playwright-core";
 
-/** Include the pages behind popups. A person can switch back to one of them. */
-export const owners = new Map<Page, string>();
-
 /** Playwright emulates focus even in background tabs. Release it and check in a world
  * where the page cannot replace document.hasFocus. */
 async function hasFocus(page: Page) {

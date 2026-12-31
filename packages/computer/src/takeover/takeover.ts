@@ -1,15 +1,10 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import {
-  closePendingTabs,
-  dismissDialogs,
-  driveBrowser,
-  flushFields,
-  readVisiblePage,
-  recordVisiblePage,
-  showTab,
-} from "./browser.ts";
-import type { RecordingOwner, Takeover } from "./contract.ts";
-import { clearClipboard, releaseKeys } from "./desktop.ts";
+import { closePendingTabs } from "../browser/actions.ts";
+import { dismissDialogs, driveBrowser } from "../browser/browser.ts";
+import { flushFields, readVisiblePage, recordVisiblePage } from "../browser/demonstration.ts";
+import { showTab } from "../browser/tabs.ts";
+import type { RecordingOwner, Takeover } from "../contract.ts";
+import { clearClipboard, releaseKeys } from "../desktop/screen.ts";
 import {
   actionsFinished,
   currentDriver,
@@ -19,10 +14,10 @@ import {
   setDriver,
   setInput,
 } from "./driver.ts";
-import { Problem } from "./problem.ts";
-import { createQueue } from "./queue.ts";
+import { Problem } from "../problem.ts";
+import { createQueue } from "../queue.ts";
 import { beginRecording, deleteRecording, endRecording, runningRecording } from "./recording.ts";
-import { closeOtherViewers } from "./viewers.ts";
+import { closeOtherViewers } from "../desktop/viewers.ts";
 
 /**
  * Takeovers, hand-backs and recordings happen one after the other. A repeated request therefore finds

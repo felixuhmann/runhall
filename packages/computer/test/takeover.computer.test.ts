@@ -25,6 +25,14 @@ const problemOf = async (response: Response) => problem.parse(await response.jso
 
 const actionsOf = async (response: Response) => recording.parse(await response.json());
 
+/** What the status says about the last recording, also while it runs. */
+const recordingIn = async (computer: Computer) =>
+  status.parse(await (await computer.call("GET", "/status")).json()).recording;
+
+/** Ends it if it still runs, and returns what it has. */
+const stopRecording = (computer: Computer, id: string) =>
+  computer.call("POST", `/recordings/${id}/stop?person=mira&thread=a`);
+
 const answered = async (answer: Promise<Response>) => {
   const { status } = await answer;
   return { status, at: performance.now() };
@@ -365,8 +373,7 @@ describe.concurrent("recording", () => {
     await mira.write("2");
     await mira.pressKey(KEYS.enter);
     await vi.waitFor(async () => {
-      const { actions } = await actionsOf(await computer.call("GET", "/recordings/one"));
-      expect(actions.length).toBeGreaterThan(7);
+      expect((await recordingIn(computer))?.actions).toBeGreaterThan(7);
     }, 5000);
     const { state, actions } = await actionsOf(
       await computer.call("POST", "/recordings/one/stop?person=mira&thread=a"),
@@ -412,8 +419,9 @@ describe.concurrent("recording", () => {
     await mira.click([x - 250, y - 128]);
     await mira.write("jay");
     await computer.handBack("mira");
-    const frame = await actionsOf(await computer.call("GET", "/recordings/two"));
-    expect(frame.state).toBe("ended");
+    // Handing back ends it, before anyone stops it.
+    expect(await recordingIn(computer)).toMatchObject({ id: "two", state: "ended" });
+    const frame = await actionsOf(await stopRecording(computer, "two"));
     expect(frame.actions.at(-1)).toMatchObject({ kind: "type", value: "jay" });
   });
 
@@ -440,7 +448,7 @@ describe.concurrent("recording", () => {
     await mira.click(place(places, "submit"));
     await mira.click(place(places, "submit"));
     await computer.handBack("mira");
-    const { actions } = await actionsOf(await computer.call("GET", "/recordings/one"));
+    const { actions } = await actionsOf(await stopRecording(computer, "one"));
     expect(actions.filter(({ kind }) => kind === "type")).toMatchObject([
       { value: null },
       { value: null },
@@ -462,12 +470,13 @@ describe.concurrent("recording", () => {
     await computer.call("PUT", "/recordings/one?person=mira&thread=a");
     await mira.click(place(places, "more"));
     await vi.waitFor(async () => {
-      const { actions } = await actionsOf(await computer.call("GET", "/recordings/one?after=1"));
-      expect(actions).toEqual([
-        { kind: "click", target: { role: "a", name: "More" }, url: SITE + "/form" },
-        { kind: "navigate", url: SITE + "/" },
-      ]);
+      expect((await recordingIn(computer))?.actions).toBe(3);
     }, 5000);
+    const { actions } = await actionsOf(await stopRecording(computer, "one"));
+    expect(actions.slice(1)).toEqual([
+      { kind: "click", target: { role: "a", name: "More" }, url: SITE + "/form" },
+      { kind: "navigate", url: SITE + "/" },
+    ]);
     await computer.handBack("mira");
   });
 
@@ -524,12 +533,16 @@ describe.concurrent("recording", () => {
     );
     expect(JSON.stringify(kept)).not.toMatch(/hunter|pasted|482|913|4111/u);
 
-    const { recording: known } = status.parse(await (await computer.call("GET", "/status")).json());
-    expect(known).toMatchObject({ id: "one", state: "ended", actions: kept.actions.length });
+    expect(await recordingIn(computer)).toMatchObject({
+      id: "one",
+      state: "ended",
+      actions: kept.actions.length,
+    });
     await computer.call("DELETE", "/recordings/one?person=jay&thread=a");
-    expect((await computer.call("GET", "/recordings/one")).status).toBe(200);
+    expect((await stopRecording(computer, "one")).status).toBe(200);
     await computer.call("DELETE", "/recordings/one?person=mira&thread=a");
-    expect((await computer.call("GET", "/recordings/one")).status).toBe(404);
+    expect((await stopRecording(computer, "one")).status).toBe(404);
+    expect(await recordingIn(computer)).toBeNull();
   });
 
   test("it leaves out what was typed before it began, and a second stop does not end the next one", async ({
@@ -552,8 +565,7 @@ describe.concurrent("recording", () => {
     expect(actions.map(({ kind }) => kind)).toEqual(["navigate", "click"]);
     expect((await next).status).toBe(200);
     await second;
-    const two = await actionsOf(await computer.call("GET", "/recordings/two"));
-    expect(two.state).toBe("recording");
+    expect(await recordingIn(computer)).toMatchObject({ id: "two", state: "recording" });
   });
 
   test("what a page invents is dropped or cut", async ({ createComputer }) => {

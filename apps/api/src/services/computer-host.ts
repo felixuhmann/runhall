@@ -1,6 +1,6 @@
 import { networkInterfaces } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
-import { containerOptions, defaultLimits } from "@company/computer";
+import { containerOptions, defaultLimits } from "@company/computer/container";
 import type { WakeProblem } from "@company/shared";
 import {
   computerKey,
