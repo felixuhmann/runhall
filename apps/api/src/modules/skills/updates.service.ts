@@ -5,10 +5,10 @@ import { enter } from "../../database/gate.ts";
 import { Problem } from "../../platform/problem.ts";
 import { isScript, SkillError } from "./files.rules.ts";
 import { changedFiles, folderHash, writeFolder } from "./folder.rules.ts";
+import { readGitHub } from "./github.client.ts";
 import { SOURCE_CHECK_MS } from "./limits.rules.ts";
 import type { GitHub, Pinned, Target } from "./skills.service.ts";
 import { shared, editable, readSkill, orRefuse, describe, existing } from "./skills.service.ts";
-import { readGitHub } from "./sources.rules.ts";
 import { folderOf, oldVersion, versionOf, saveVersion } from "./versions.service.ts";
 
 /** The folder of an installed skill at one commit, or at the newest one of its branch. */
