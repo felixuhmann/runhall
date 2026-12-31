@@ -80,6 +80,8 @@ export default defineConfig({
     ],
   },
   test: {
+    // A test that checks nothing fails, also when the check sits in a callback that never ran.
+    expect: { requireAssertions: true },
     include: ["apps/**/*.test.ts", "packages/**/*.test.ts", "scripts/**/*.test.ts"],
     exclude: [
       "**/node_modules/**",
