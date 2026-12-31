@@ -4,7 +4,7 @@ import { described } from "../routines/routines.repository.ts";
 import { FIRST_WORDS } from "../threads/threads.repository.ts";
 
 /** Where an entry of the inbox belongs. */
-export interface InboxThread {
+interface InboxThread {
   id: string;
   agentId: string;
   name: string;
@@ -23,7 +23,7 @@ export type NewsRow = { thread: InboxThread; at: Date } & (
   | { kind: "flagged"; agent: Named; line: string; reason: null }
   | { kind: "paused"; agent: Named; line: null; reason: string }
 );
-export type EntryRow = ({ kind: "request"; requestId: string } & Placed) | NewsRow;
+type EntryRow = ({ kind: "request"; requestId: string } & Placed) | NewsRow;
 
 /** The thread `c` by its title, or by how its first message begins. */
 const THREAD = Prisma.sql`

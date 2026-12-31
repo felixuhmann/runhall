@@ -4,7 +4,7 @@ import type { RunEvent, Saved } from "../runs/history.rules.ts";
 import { withoutReasoning } from "../runs/reasoning.rules.ts";
 
 /** The tool with which an agent changes its note about a person. */
-export const REMEMBER = "remember";
+const REMEMBER = "remember";
 
 /** What the model gets back. `revision` is that of the note afterwards, and 0 while there is none. */
 export const remembered = z.object({ isSaved: z.boolean(), revision: z.int(), text: z.string() });

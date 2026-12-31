@@ -144,7 +144,7 @@ export function groupsOf(routines: Array<ListedRoutine>) {
 export const needAttention = <It extends Pick<ListedRoutine, "trouble">>(routines: Array<It>) =>
   routines.filter(({ trouble }) => trouble.length > 0);
 
-export const runStates: Record<RoutineRunState, string> = {
+const runStates: Record<RoutineRunState, string> = {
   working: "Working",
   waits: "Waits for a person",
   done: "Done",
@@ -201,7 +201,7 @@ export function happenedText(run: PastRun, pausedBecause: Routine["pausedBecause
 }
 
 /** Why its run failed. A model that someone picks in the thread of a run is not there in the next one. */
-export const failureText = (reason: PauseReason) =>
+const failureText = (reason: PauseReason) =>
   reason === "model_removed"
     ? "The model of its agent was removed, or its computer was disconnected. Choose a model in the settings of the agent, or ask the agent to run it in the workspace."
     : pauseText(reason, "Try again");

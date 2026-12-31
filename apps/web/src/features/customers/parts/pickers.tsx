@@ -57,7 +57,7 @@ import {
   useChange,
 } from "@/lib/queries";
 
-export const relationshipOptions = relationship.options.map((value) => ({
+const relationshipOptions = relationship.options.map((value) => ({
   value,
   label: relationshipName[value],
   icon: <RelationshipIcon relationship={value} />,

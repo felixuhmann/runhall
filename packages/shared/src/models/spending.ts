@@ -4,7 +4,7 @@ import { budget, personBudget, uuid as id } from "../threads/conversation.ts";
 /** A calendar month in UTC, such as 2026-12. */
 const month = z.string().regex(/^\d{4}-(?:0[1-9]|1[0-2])$/u);
 
-export const usage = z.object({
+const usage = z.object({
   /** In US dollars, of the requests whose cost was reported. */
   cost: z.number(),
   tokensIn: z.number(),

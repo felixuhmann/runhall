@@ -156,7 +156,7 @@ export async function computer(origin: string) {
       run(host, resolve(host.data, "devices", requestId), version, { say, signal, harnesses }),
   };
 }
-export type Computer = Awaited<ReturnType<typeof computer>>;
+type Computer = Awaited<ReturnType<typeof computer>>;
 
 export const allow = (
   who: Person,

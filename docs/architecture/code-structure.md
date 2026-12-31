@@ -132,11 +132,11 @@ New packages are `diff` for the comparison of lines in the web app and `jose` fo
 
 ## How the rules are kept
 
-`.fallowrc.json` gets a zone for each role, and `scripts/test/rules.ts` proves that a wrong import fails. Every file needs a zone, so a file like `issues/helpers.ts` fails too. The zones of a part change in the commit that moves it.
+`.fallowrc.json` gets a zone for each role, and `scripts/test/rules.ts` proves that a wrong import fails. Every file needs a zone, so a file like `issues/helpers.ts` fails too. `scripts/test/layers.ts` refuses a file of a feature that is in none of its six folders, which a zone cannot say. The zones of a part change in the commit that moves it.
 
 ### What still breaks a layer
 
-`.fallow-baseline.json` lists the 123 imports that broke a layer when the files had moved, as pairs of files. `pnpm run layers` lets only these pass. Any other fails, also in the same file, and so does an entry whose import is gone. GitHub also refuses a new entry. After repairing one, take out its line, or let `pnpm exec fallow config baselines prune --only-analyses dead-code --dead-code-baseline .fallow-baseline.json` do it.
+`.fallow-baseline.json` lists the 123 imports that broke a layer when the files had moved, as pairs of files. `pnpm run layers` lets only these pass. Any other fails, also in the same file, and so does an entry whose import is gone. It prints how many entries are left, and a review looks at that number. No tool can compare them, because a file that moves counts as a new entry. After repairing one, take out its line, or let `pnpm exec fallow config baselines prune --only-analyses dead-code --dead-code-baseline .fallow-baseline.json` do it.
 
 A new name from a file that is listed for it already does not fail, because an entry is a pair of files.
 
@@ -185,14 +185,14 @@ A rule that a tool can check is not left to a review. On 31 December we tried ne
 
 **At the end, when the large files are split**
 
-| Limit                                                                                                | Above it today  |
-| ---------------------------------------------------------------------------------------------------- | --------------- |
-| 100 lines for a function                                                                             | 149             |
-| 500 lines for a file, without tests, generated files and `components/ui`                             | 36              |
-| Complexity of 20                                                                                     | 91              |
-| No imports in a circle, also of types                                                                | 86              |
-| No condition inside a condition (`a ? b : c ? d : e`)                                                | 303             |
-| No pull request makes a function harder to read. Until the limits hold it is only a note at the line | 5 of the last 8 |
+| Limit                                                                                                         | Above it today  |
+| ------------------------------------------------------------------------------------------------------------- | --------------- |
+| 100 lines for a function                                                                                      | 149             |
+| 500 lines for a file, without tests, generated files and `components/ui`                                      | 36              |
+| Complexity of 20                                                                                              | 91              |
+| No imports in a circle, also of types                                                                         | 86              |
+| No condition inside a condition (`a ? b : c ? d : e`)                                                         | 303             |
+| No pull request takes a function above a cognitive complexity of 25. Until then it is only a note at the line | 5 of the last 8 |
 
 The last commit of the move sorts all imports and Tailwind classes. Only the formatter writes it.
 
@@ -244,7 +244,7 @@ Moves and changes are separate commits. A move commit holds only what a script w
 | 1    | Checks that need no change in the app                                                                        | Begun |
 | 2    | The open work on [routines](routines.md) lands                                                               | Done  |
 | 3    | Files move to their new folders, and the zones with them. Then the formatter sorts                           | Done  |
-| 4    | Dead code goes, the lint rules from "After the move, before files are split" come, with their findings fixed | Open  |
+| 4    | Dead code goes, the lint rules from "After the move, before files are split" come, with their findings fixed | Begun |
 | 5    | Runner: layers, masking in one place, then ChatGPT, Codex and Claude                                         | Begun |
 | 6    | The contract for each area, and the routes for each area                                                     | Open  |
 | 7    | API: one file for each agent tool, pure rules out of services, Zod out of services, clients of their own     | Open  |
@@ -252,3 +252,5 @@ Moves and changes are separate commits. A move commit holds only what a script w
 | 9    | CSS: three files and the building blocks                                                                     | Open  |
 | 10   | The limits from "At the end"                                                                                 | Open  |
 | 11   | AGENTS.md and these documents describe only the new structure                                                | Open  |
+
+**Step 4.** Dead code is gone, and `pnpm run verify` fails when new comes in, also for what our own packages export. In a pull request, a function that is new or got harder to read gets a note at its line from a cognitive complexity of 25. The lint rules are still open.

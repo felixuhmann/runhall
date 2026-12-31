@@ -211,7 +211,7 @@ export const comment = activityLine.extend({
 });
 export type IssueComment = z.infer<typeof comment>;
 const named = z.object({ id, name: z.string() });
-export const issueActivity = z.discriminatedUnion("kind", [
+const issueActivity = z.discriminatedUnion("kind", [
   activityLine.extend({ kind: z.literal("created") }),
   activityLine.extend({ kind: z.literal("title"), from: z.string(), to: z.string() }),
   activityLine.extend({ kind: z.literal("text") }),
@@ -260,7 +260,6 @@ const issueRelation = z.object({
   side: issueSide,
   issue: issueSummary.pick({ id: true, number: true, title: true, status: true, assignee: true }),
 });
-export type IssueRelation = z.infer<typeof issueRelation>;
 
 export const issue = issueSummary.extend({
   agent: namedAgent.nullable(),

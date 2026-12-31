@@ -19,7 +19,7 @@ const LIST_TIMEOUT = 5000;
 
 export type ModelFetch = ReturnType<typeof createModelFetch>;
 
-export interface ModelEndpoint {
+interface ModelEndpoint {
   address: string;
   key: string | null;
 }
@@ -188,7 +188,7 @@ const modelList = z.object({
   ),
 });
 
-export interface ListedModel {
+interface ListedModel {
   name: string;
   title: string | null;
   contextWindow: number | null;

@@ -7,7 +7,7 @@ const tool = z.object({ name: z.string().min(1).max(256), fingerprint: z.string(
 export const chosenTools = z.array(tool.extend({ serverId: id }));
 export type ChosenTools = z.infer<typeof chosenTools>;
 
-export const toolOwner = z.discriminatedUnion("kind", [
+const toolOwner = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("me") }),
   z.object({ kind: z.literal("workspace") }),
   z.object({ kind: z.literal("agent"), agentId: id }),
@@ -36,7 +36,7 @@ export const serverHeaders = z
   .refine((headers) => Object.keys(headers).length <= 8);
 /** `agentId` names the only agent that works with it. Null makes it one for every agent. */
 export const serverInput = server.extend({ headers: serverHeaders, agentId: id.nullable() });
-export const accountTarget = z.object({ owner: toolOwner, revision: id.nullable() });
+const accountTarget = z.object({ owner: toolOwner, revision: id.nullable() });
 export const toolSignInInput = accountTarget.extend({
   label,
   requestId: id,

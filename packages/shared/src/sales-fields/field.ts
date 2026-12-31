@@ -11,7 +11,7 @@ export const fieldTypeName: Record<FieldType, string> = {
 };
 
 const name = oneLine("Enter a name.").max(40, "Use 40 characters or fewer.");
-export const fieldChoice = z.object({ id, name: z.string() });
+const fieldChoice = z.object({ id, name: z.string() });
 export type FieldChoice = z.infer<typeof fieldChoice>;
 /** What a team wants to know about each company, contact or deal besides the usual. */
 export const salesField = z.object({

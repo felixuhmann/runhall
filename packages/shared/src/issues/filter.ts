@@ -64,7 +64,7 @@ export const issueOrder = z.enum(["priority", "manual", "newest", "due"]);
 export type IssueOrder = z.infer<typeof issueOrder>;
 export const issueLayout = z.enum(["list", "board"]);
 export type IssueLayout = z.infer<typeof issueLayout>;
-export const issueArrangement = z.object({
+const issueArrangement = z.object({
   /** An issue has to fit all of them, such as that of a view and that of the person. */
   filters: z.array(issueFilter),
   group: issueGroup,
@@ -171,7 +171,7 @@ function isDue({ dueOn, status }: Due, when: IssueFilter["due"][number], today: 
 
 /** Where an issue stands by its due day. What is closed is due no more. */
 export const dueGroup = z.enum(["overdue", "today", "tomorrow", "week", "later", NONE, "closed"]);
-export type DueGroup = z.infer<typeof dueGroup>;
+type DueGroup = z.infer<typeof dueGroup>;
 export const dueGroupName: Record<DueGroup, string> = {
   overdue: "Overdue",
   today: "Today",

@@ -9,7 +9,7 @@ import type { Person } from "./harness.ts";
 
 export const url = "https://shop.example/order";
 
-export const typing = (name: string, value: string | null): RecordedAction => ({
+const typing = (name: string, value: string | null): RecordedAction => ({
   kind: "type",
   url,
   target: { role: "input", name },
@@ -38,7 +38,7 @@ export async function shop(model = "follows") {
     take: { ...thread, recordingId: randomUUID() },
   };
 }
-export type Shop = Awaited<ReturnType<typeof shop>>;
+type Shop = Awaited<ReturnType<typeof shop>>;
 
 /** What a model on a device gives to `save_draft`. */
 export const savedDraft = {

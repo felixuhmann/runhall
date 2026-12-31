@@ -105,13 +105,12 @@ export const whens = z
   .max(MOST_STARTS, `A routine has at most ${MOST_STARTS} times.`);
 
 const name = personName.shape.name;
-export const routineName = name;
 /** How many more times it runs by time. Null when nothing but a person or its agent ends it. */
 const runsLeft = z.int().min(0).max(1000).nullable();
 const instruction = z.string().trim().min(1, "Say what to do.").max(10_000);
 
 /** `finished` is one whose work is over. Only one that is on has a next time. */
-export const routineState = z.enum(["on", "paused", "finished"]);
+const routineState = z.enum(["on", "paused", "finished"]);
 export type RoutineState = z.infer<typeof routineState>;
 /** What can happen to one. `stop` ends it, because its work is over or nobody wants it any more. */
 export const routineChange = z.enum(["pause", "resume", "stop"]);
@@ -143,14 +142,14 @@ export type RoutineSummary = z.infer<typeof routineSummary>;
  * skipped, because no other one makes up for it: the last run still worked, or it failed and its plan
  * did not work yet, or its person had no access to the agent.
  */
-export const missedBecause = z.enum(["off", "away", "busy", "working", "failed", "access"]);
+const missedBecause = z.enum(["off", "away", "busy", "working", "failed", "access"]);
 export type MissedBecause = z.infer<typeof missedBecause>;
 /**
  * What no thread can say about a time. It was skipped because the last run still worked, or for the
  * reason why the plan of its person does not work yet. A run expired when the next one came before
  * anyone answered, and it failed when nobody continued it.
  */
-export const routineOutcome = z.discriminatedUnion("kind", [
+const routineOutcome = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("missed"), because: missedBecause }),
   z.object({ kind: z.literal("skipped"), reason: pauseReason.nullable() }),
   z.object({ kind: z.literal("expired") }),
@@ -169,7 +168,7 @@ export const routineRunState = z.enum([
   "failed",
 ]);
 export type RoutineRunState = z.infer<typeof routineRunState>;
-export const routineRun = z.object({
+const routineRun = z.object({
   id: uuid,
   /** Null for a time that brought no run. */
   conversationId: uuid.nullable(),
@@ -246,7 +245,7 @@ export const routine = listedRoutine.extend({
 export type Routine = z.infer<typeof routine>;
 
 /** A run as the history shows it. */
-export const pastRun = routineRun.extend({
+const pastRun = routineRun.extend({
   /** What it had to say, in one line. */
   line: z.string().nullable(),
   /** How long its agent was at it, without the time that it waited for an answer or a task. */

@@ -1,6 +1,7 @@
 import { pageTextInput } from "@company/shared";
 import type { PageTextInput, SavePageInput } from "@company/shared";
 import { codeOf } from "@/lib/api/call";
+import type { Draft } from "@/lib/leaving";
 
 const PAUSE = 2000;
 /** Someone who never pauses still gets saved this often. */
@@ -23,7 +24,7 @@ export type SaveState =
  * answer may still have arrived, so it goes out again as it was before anything newer. The server
  * answers a repeated save the same way, and the writer never seems to compete with themselves.
  */
-export class Autosave<Saved extends PageTextInput & { revision: number }> {
+export class Autosave<Saved extends PageTextInput & { revision: number }> implements Draft {
   state: SaveState = { kind: "saved", at: null };
   readonly #listeners = new Set<() => void>();
   readonly #read: () => PageTextInput | undefined;

@@ -3,12 +3,15 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-const withoutCode = (text: string) => text.replaceAll(/^```.*?^```/gmsu, "");
+const withoutBlocks = (text: string) => text.replaceAll(/^```.*?^```/gmsu, "");
+/** Code in a line ends with as many backticks as it began with, in the same paragraph. */
+const withoutCode = (text: string) =>
+  withoutBlocks(text).replaceAll(/(?<!`)(`+)(?!`)(?:(?!\n\n).)+?(?<!`)\1(?!`)/gsu, "");
 
 /** The anchors GitHub gives the headings of a file. */
 function readAnchors(file: string) {
   const anchors = new Set<string>();
-  for (const [, heading = ""] of withoutCode(readFileSync(file, "utf8")).matchAll(
+  for (const [, heading = ""] of withoutBlocks(readFileSync(file, "utf8")).matchAll(
     /^#{1,6} (.+)$/gmu,
   )) {
     const slug = heading
@@ -34,16 +37,19 @@ function anchorsOf(file: string) {
 }
 
 const broken: Array<string> = [];
-const files = execFileSync("git", ["ls-files", "*.md"], { encoding: "utf8" }).trim().split("\n");
+const files = execFileSync("git", ["ls-files", "-z", "*.md"], { encoding: "utf8" })
+  .split("\0")
+  .filter(Boolean);
 for (const file of files) {
   for (const [, link = ""] of withoutCode(readFileSync(file, "utf8")).matchAll(
-    /\]\(([^)\s]+)\)/gu,
+    // With or without a title behind it, as in [text](file.md "Title")
+    /\]\(([^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/gu,
   )) {
     if (/^[a-z]+:/u.test(link)) {
       continue;
     }
     const [path, anchor] = link.split("#");
-    const target = path ? join(dirname(file), path) : file;
+    const target = path ? join(dirname(file), decodeURIComponent(path)) : file;
     if (
       !existsSync(target) ||
       (anchor && target.endsWith(".md") && !anchorsOf(target).has(anchor))

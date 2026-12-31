@@ -82,7 +82,7 @@ export const inviteeInput = joinInput.extend({ name, password: newPassword });
  * Who can create an account. `first` lasts until someone confirms an address and becomes the admin.
  * After that it is `invited`, or `open` if the admin chooses so.
  */
-export const signUps = z.enum(["first", "invited", "open"]);
+const signUps = z.enum(["first", "invited", "open"]);
 export type SignUps = z.infer<typeof signUps>;
 export const signUpPolicy = z.object({ signUps });
 export const installation = z.object({ openSignUps: z.boolean() });
@@ -186,7 +186,7 @@ export const saveReadRoleInput = z.object({
 });
 
 /** Whoever sends this always stays a reader, and so does the workspace owner. */
-export const pageAccessInput = z.discriminatedUnion("kind", [
+const pageAccessInput = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("everyone") }),
   z.object({
     kind: z.literal("selected"),
@@ -226,7 +226,7 @@ export const searchInput = z.object({
   query: z.string().trim().min(1).max(200).regex(printable, UNPRINTABLE),
 });
 
-export const pageAccess = z.discriminatedUnion("kind", [
+const pageAccess = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("everyone") }),
   z.object({
     kind: z.literal("selected"),
@@ -269,8 +269,7 @@ export type CustomerKind = z.infer<typeof customerKind>;
 export const customerName = z.object({ id, name: z.string() });
 export type CustomerName = z.infer<typeof customerName>;
 /** Names either of the two. */
-export const customerRef = customerName.extend({ kind: customerKind });
-export type CustomerRef = z.infer<typeof customerRef>;
+const customerRef = customerName.extend({ kind: customerKind });
 export const salesKind = z.enum([...customerKind.options, "deal"]);
 export type SalesKind = z.infer<typeof salesKind>;
 export const salesRef = customerName.extend({ kind: salesKind });
@@ -285,7 +284,7 @@ export const relationshipName: Record<Relationship, string> = {
 };
 export type SalesRef = z.infer<typeof salesRef>;
 /** What people write about and agents work on. A contact has none of its own. */
-export const aboutKind = salesKind.exclude(["contact"]);
+const aboutKind = salesKind.exclude(["contact"]);
 export const aboutSales = customerName.extend({ kind: aboutKind });
 export type AboutSales = z.infer<typeof aboutSales>;
 
@@ -351,7 +350,7 @@ export const modelInput = z.object({ name: modelName });
 /** A model of a connection. The owner picks one as the default, and each agent can have its own. */
 export const pickedModel = z.object({ connectionId: id, model: modelName });
 /** What a thread runs on and keeps. `"deviceId" in` tells them apart, so neither may have more keys. */
-export const threadModel = z.union([pickedModel.strict(), deviceModel.strict()]);
+const threadModel = z.union([pickedModel.strict(), deviceModel.strict()]);
 export type ThreadModel = z.infer<typeof threadModel>;
 /** The same for the same model of the same connection or device. */
 export const modelKey = (model: ThreadModel) =>
@@ -421,7 +420,7 @@ export const modelSettings = z.object({
   default: pickedModel.nullable(),
 });
 /** Why an endpoint or a model failed its test. The endpoint's own words can repeat the key, so they stay out. */
-export const modelFailureReason = z.enum([
+const modelFailureReason = z.enum([
   "address_refused",
   "unreachable",
   "key_refused",
@@ -431,7 +430,7 @@ export const modelFailureReason = z.enum([
   "timed_out",
   "endpoint_error",
 ]);
-export const modelFailure = z.object({
+const modelFailure = z.object({
   /** Absent when the endpoint itself failed. */
   model: z.string().optional(),
   reason: modelFailureReason,
@@ -443,7 +442,7 @@ export const connectionResult = z.discriminatedUnion("saved", [
   z.object({ saved: z.literal(false), failure: modelFailure }),
 ]);
 
-export const QUESTION_LENGTH = 10_000;
+const QUESTION_LENGTH = 10_000;
 /** Empty for a message of files alone. */
 export const messageText = z
   .string()
@@ -454,7 +453,7 @@ export const messageText = z
 export const words = (missing: string) => messageText.refine((text) => text !== "", missing);
 const saysSomething = (text: string, files: Array<unknown>) => text !== "" || files.length > 0;
 
-export const INSTRUCTIONS_LENGTH = 20_000;
+const INSTRUCTIONS_LENGTH = 20_000;
 /** The constructor, because the compiler targets a version without the flag. */
 const oneEmoji = new RegExp(String.raw`^\p{RGI_Emoji}$`, "v");
 const agentFace = z.string().regex(oneEmoji, "Choose one emoji.");
@@ -483,14 +482,14 @@ const roleIds = z.array(id).max(100);
  * The roles a public agent reads with, and the roles whose people may edit it. Whoever holds every
  * role in `reads` can use it, so everyone can when there is none.
  */
-export const agentRoles = z.object({ reads: roleIds, edits: roleIds });
+const agentRoles = z.object({ reads: roleIds, edits: roleIds });
 /** `base` is what the person saw, so that the choice of someone else is never lost unseen. */
 export const setAgentRolesInput = agentRoles.extend({ base: agentRoles });
 /**
  * A private agent works with the access of whoever talks to it. A public one works with its own
  * roles. The kind never changes.
  */
-export const agentAccess = z.discriminatedUnion("kind", [
+const agentAccess = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("private") }),
   agentRoles.extend({ kind: z.literal("public") }),
 ]);
@@ -643,11 +642,10 @@ export const routineStart = z.enum(["time", "hand"]);
 export type RoutineStart = z.infer<typeof routineStart>;
 /** What stands for a routine wherever its name shows. */
 export const routineRef = z.object({ id, name: z.string() });
-export type RoutineRef = z.infer<typeof routineRef>;
 /** A skill, in the version that a run works with. */
 const runSkill = z.object({ id, name: z.string(), version: versionNumber });
 /** What a step looked at. `found` is null until it is known. A page or thread is null until it opens. */
-export const lookup = z.discriminatedUnion("kind", [
+const lookup = z.discriminatedUnion("kind", [
   /** `found` counts pages, and `inSales` companies, contacts and deals. */
   z.object({
     kind: z.literal("search"),
@@ -878,7 +876,7 @@ const startedSkills = z.array(runSkill);
  * said it, `to` whoever a note is for, and `names` of the conversation has their names. When an agent
  * wrote into the thread, `for` is the person it works for. Otherwise it is null.
  */
-export const conversationEvent = z.discriminatedUnion("kind", [
+const conversationEvent = z.discriminatedUnion("kind", [
   z.object({ position, kind: z.literal("task"), text: z.string(), by: id, for: id, files }),
   /**
    * A routine began the thread with this instruction and for this time, or came back to it. A person can
@@ -996,7 +994,7 @@ export const conversationEvent = z.discriminatedUnion("kind", [
     sharedBy: id,
   }),
 ]);
-export const runStatus = z.enum(["queued", "running", "complete", "stopped", "paused"]);
+const runStatus = z.enum(["queued", "running", "complete", "stopped", "paused"]);
 export const isUnderWay = (status: z.infer<typeof runStatus>) =>
   status === "queued" || status === "running";
 /** A thread can wait for its next run, or for a person who decides about a card. */
@@ -1032,7 +1030,7 @@ export const run = z.object({
     .object({ usd: z.number().nullable(), tokens: z.number(), isAtLeast: z.boolean() })
     .nullable(),
 });
-export const task = z.object({
+const task = z.object({
   id,
   step: position,
   title: z.string(),
@@ -1059,7 +1057,7 @@ export const task = z.object({
 });
 export type Task = z.infer<typeof task>;
 
-export const allowance = z.enum(["once", "thread", "routine", "always"]);
+const allowance = z.enum(["once", "thread", "routine", "always"]);
 /**
  * Something an agent waits for a person with. What it asks or wants to do is `requestContent`, which
  * never changes. The first decision counts, and everyone sees whose it was.
@@ -1200,7 +1198,7 @@ export const decideInput = z.discriminatedUnion("decision", [
 ]);
 export type DecideInput = z.infer<typeof decideInput>;
 
-export const toolRule = z.enum(["on", "ask", "off"]);
+const toolRule = z.enum(["on", "ask", "off"]);
 export type ToolRule = z.infer<typeof toolRule>;
 /** A tool of an agent that people can change. */
 export const agentTool = z.object({
@@ -1442,7 +1440,6 @@ export type ReaderNames = z.infer<typeof readerNames>;
 export type Change = z.infer<typeof change>;
 export type Reply = z.infer<typeof reply>;
 export type ConversationEvent = z.infer<typeof conversationEvent>;
-export type SharePreviewInput = z.infer<typeof sharePreviewInput>;
 export type SharePreview = z.infer<typeof sharePreview>;
 export type ShareInput = z.infer<typeof shareInput>;
 export type RunStatus = z.infer<typeof runStatus>;
@@ -1481,7 +1478,6 @@ export type SavePageInput = z.infer<typeof savePageInput>;
 export type CompleteInput = z.infer<typeof completeInput>;
 export type RewriteInput = z.infer<typeof rewriteInput>;
 export type WrittenText = z.infer<typeof writtenText>;
-export type PageAccess = z.infer<typeof pageAccess>;
 export type PageListItem = z.infer<typeof pageListItem>;
 export type Page = z.infer<typeof page>;
 export type TrashedPage = z.infer<typeof trashedPage>;
@@ -1508,7 +1504,7 @@ export type JoinPreview = z.infer<typeof joinPreview>;
  * Every expected failure. `not_found` is the same answer for a missing record, another workspace's
  * record and a workspace the caller does not belong to.
  */
-export const problemCode = z.enum([
+const problemCode = z.enum([
   "invalid",
   "unauthenticated",
   "forbidden",

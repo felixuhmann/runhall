@@ -9,7 +9,7 @@ const request = z.object({
   messages: z.array(z.object({ role: z.string(), content: z.json() })),
   tools: z.array(z.object({ name: z.string() }).loose()).default([]),
 });
-export type Asked = z.infer<typeof request>;
+type Asked = z.infer<typeof request>;
 
 type Call = [tool: string, input: object];
 /** What an answer uses. No field holds what is in another one. */

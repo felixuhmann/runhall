@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from "react-router";
 import { requestPath, wants } from "@/features/inbox/model/inbox";
 
 /** Whether this browser tells this person about new requests, or why it cannot. */
-export type NotifyState = "on" | "off" | "blocked" | "unsupported";
+type NotifyState = "on" | "off" | "blocked" | "unsupported";
 
 const settingKey = (userId: string) => `runhall-notify-${userId}`;
 const listeners = new Set<() => void>();

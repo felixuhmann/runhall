@@ -17,7 +17,7 @@ import { CUSTOMER_GONE, describeCustomer, formatDay, listOf } from "@/features/i
 import { codeOf } from "@/lib/api/call";
 import { explain } from "@/lib/messages";
 
-export const projectViews = ["all", "mine", "at-risk", "trash"] as const;
+const projectViews = ["all", "mine", "at-risk", "trash"] as const;
 export type ProjectView = (typeof projectViews)[number];
 export const projectViewName: Record<ProjectView, string> = {
   all: "All",
