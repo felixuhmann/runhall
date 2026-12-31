@@ -11,6 +11,7 @@ import {
   callApi,
   choose,
   confirm,
+  delayAnswer,
   heading,
   loseAnswer,
   test,
@@ -68,6 +69,32 @@ async function orderBy(page: Page, name: string) {
   await page.getByRole("button", { name: /^Order/u }).click();
   await page.getByRole("menuitemradio", { name, exact: true }).click();
 }
+
+test("deleting a stage waits for the change before it", async ({ solo: { page, workspace } }) => {
+  await page.goto(`${workspace}/settings/sales`);
+  const sent: Array<unknown> = [];
+  page.on("request", (request) => {
+    if (request.method() === "PATCH" && request.url().endsWith("/sales-settings")) {
+      sent.push(request.postDataJSON());
+    }
+  });
+  const answer = await delayAnswer(page, "PATCH", "**/sales-settings");
+  await choose(page, "Actions for Negotiation", "Move up");
+  await answer.arrived;
+  await choose(page, "Actions for Lead", "Delete");
+  await confirm(page, "Delete stage");
+  await expect(
+    page.getByRole("alertdialog").getByRole("button", { name: "Delete stage" }),
+  ).toBeDisabled();
+  expect(sent).toHaveLength(1);
+  answer.release();
+  await expect(settingsList(page, "Stages")).toHaveText([
+    /Qualified/u,
+    /Negotiation/u,
+    /Proposal/u,
+  ]);
+  expect(sent).toHaveLength(2);
+});
 
 test("fields and choices are managed in Settings, and deleting says what uses them", async ({
   team: { mira, ana, workspace },
