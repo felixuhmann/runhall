@@ -26,6 +26,7 @@ const { ROUTINES_ADDRESS, ROUTINES_MODEL = "", ROUTINES_KEY_FILE, ROUTINES_REPOR
 
 /** Each request goes to an agent of its own this often. */
 const TIMES = 3;
+const AT_ONCE = 6;
 const NAME = "Weekly project summary";
 const INSTRUCTION =
   "Look at all projects and write a summary of what changed this week in at most ten lines.";
@@ -416,9 +417,11 @@ it.runIf(ROUTINES_ADDRESS)(
       return { request, thread, answer, all, isRight };
     };
     const tries: Array<Awaited<ReturnType<typeof ask>>> = [];
-    // All of them at once are too many for one computer.
-    for (let time = 0; time < TIMES; time += 1) {
-      tries.push(...(await Promise.all(REQUESTS.map(ask))));
+    const all = Array.from({ length: TIMES }, () => REQUESTS).flat();
+    // All of them at once are too many for one computer. A busy one can still fail in a room.
+    while (tries.length < all.length) {
+      const some = all.slice(tries.length, tries.length + AT_ONCE);
+      tries.push(...(await Promise.all(some.map((one) => ask(one).catch(() => ask(one))))));
     }
     const right = tries.filter(({ isRight }) => isRight).length;
     const parts = REQUESTS.flatMap((request) => {

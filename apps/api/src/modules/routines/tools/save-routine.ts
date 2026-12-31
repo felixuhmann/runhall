@@ -340,7 +340,7 @@ async function prepareSave(
         state === "on"
           ? `Next: ${nextToTell(plan.settings)}.`
           : `It is ${state}, so it does not run until someone resumes it.`,
-        ...(watched.length > 0
+        ...(looks?.length
           ? ["What its tool shows now counts as seen, so only what comes after this starts it."]
           : []),
         `Who sees it and its runs: ${who}.`,

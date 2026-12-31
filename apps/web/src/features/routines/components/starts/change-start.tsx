@@ -78,7 +78,8 @@ export function ChangeStartFields({
         />
       </div>
       <FieldDescription>
-        What it shows when you save counts as seen. Only what is new after that starts a run.
+        What it shows when you first save this counts as seen. Only what is new after that starts a
+        run.
       </FieldDescription>
     </>
   );

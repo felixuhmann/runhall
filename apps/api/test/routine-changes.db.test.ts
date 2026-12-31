@@ -414,9 +414,10 @@ describe.concurrent("nothing is lost and nothing comes twice", () => {
     const [first] = await watches(id);
     const asked = at.sent();
     at.comes("mail-2");
-    await tell(at.mira, at, [
+    const [change] = await tell(at.mira, at, [
       save({ routineId: id, instruction: "Look well.", when: [at.watching(30)] }),
     ]);
+    expect(change?.text).not.toContain("counts as seen");
     // Known already, so a server that is away now stops nobody from changing the rest.
     expect(at.sent()).toBe(asked);
     const [kept] = await watches(id);
