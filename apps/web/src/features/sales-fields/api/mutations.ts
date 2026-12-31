@@ -1,7 +1,7 @@
 import { api } from "@company/shared";
 import type { ChangeSalesSettingsInput } from "@company/shared";
 import { call } from "@/lib/api/call";
-import { useChange } from "@/lib/api/use-change";
+import { useChange, useConfirmedChange } from "@/lib/api/use-change";
 
 const queueOf = (workspaceId: string) => `sales settings of ${workspaceId}`;
 
@@ -20,9 +20,10 @@ type Deletion = Extract<
 >;
 
 /** Deletes a stage, a field or one of its choices, after the changes before it. */
-export const useDeleteFromSettings = (workspaceId: string, input: Deletion) =>
-  useChange(
+export const useDeleteFromSettings = <Input extends Deletion>(workspaceId: string, input: Input) =>
+  useConfirmedChange(
     workspaceId,
-    () => call(api.salesFields.changeSettings, { param: { workspaceId }, json: input }),
+    (json: Input) => call(api.salesFields.changeSettings, { param: { workspaceId }, json }),
+    input,
     queueOf(workspaceId),
   );

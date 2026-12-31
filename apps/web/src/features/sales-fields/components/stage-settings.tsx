@@ -154,12 +154,15 @@ function DeleteStage({
   const [chosen, setChosen] = useState<string>();
   const others = stages.filter((stage) => stage.id !== id);
   const before = stages[stages.findIndex((stage) => stage.id === id) - 1];
-  const to = others.find((stage) => stage.id === chosen) ?? before ?? others[0];
+  const next = others.find((stage) => stage.id === chosen) ?? before ?? others[0];
   const remove = useDeleteFromSettings(workspace.id, {
     change: "deleteStage",
     id,
-    to: count > 0 ? (to?.id ?? null) : null,
+    to: count > 0 ? (next?.id ?? null) : null,
   });
+  const { sent } = remove;
+  // The order can change while this waits. What was confirmed stays on the screen.
+  const to = sent ? others.find((stage) => stage.id === sent.to) : next;
   return (
     <Confirm
       isOpen
@@ -175,7 +178,12 @@ function DeleteStage({
         count > 0 && to ? (
           <div className="flex flex-wrap items-center gap-2 p-1 text-sm">
             Move {count === 1 ? "it" : "them"} to
-            <StagePicker stages={others} value={to.id} onChange={setChosen} />
+            <StagePicker
+              stages={others}
+              value={to.id}
+              onChange={setChosen}
+              isLocked={remove.isPending}
+            />
           </div>
         ) : null
       }
