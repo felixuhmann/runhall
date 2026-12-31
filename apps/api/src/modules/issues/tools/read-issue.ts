@@ -67,13 +67,14 @@ export const readIssue = reads({
       const othersAt = (wanted: IssueSide) =>
         relations.flatMap(({ side, ...issue }) => (side === wanted ? [issue] : []));
       const subIssues = othersAt("child");
-      const facts = await placeFacts(records, [row]);
+      const projects = await records.projects.choices();
+      const facts = await placeFacts(records, projects, [row]);
       return {
         ...forModel({
           issue: row,
           agent: row.agent?.name ?? null,
           labels: await records.labels.all(),
-          projects: facts.projects,
+          projects,
           deal: [...facts.places.deals.values()][0] ?? null,
           customer: customerIn(row, facts),
         }),

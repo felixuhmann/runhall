@@ -49,7 +49,7 @@ async function placeCalled(
     return deal;
   }
   const named = { assignment, dealId: deal?.id ?? null, companyId: idOfCustomer(given.customer) };
-  const facts = await placeFacts(records, [named, ...(parent ? [parent] : [])]);
+  const facts = await placeFacts(records, projects, [named, ...(parent ? [parent] : [])]);
   const found = placeOfNew(
     { assignment, deal: given.deal === undefined ? undefined : deal, customer: given.customer },
     parent,

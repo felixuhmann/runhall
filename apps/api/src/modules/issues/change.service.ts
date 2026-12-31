@@ -10,7 +10,7 @@ import { Problem } from "../../platform/problem.ts";
 import { checkAgent } from "../agents/agents.service.ts";
 import { nextRevision } from "../pages/pages.rules.ts";
 import type { WorkEvent } from "./activity.schemas.ts";
-import { opensAgain, plannedValues, wishedBy } from "./change.rules.ts";
+import { opensAgain, plannedValues, statusAfter, wishedBy } from "./change.rules.ts";
 import type { Wished } from "./change.rules.ts";
 import type { IssueRow, Target } from "./issues.service.ts";
 import {
@@ -19,7 +19,9 @@ import {
   describeNow,
   liveIssue,
   placeFacts,
+  placesAmong,
 } from "./issues.service.ts";
+import type { PlaceFacts } from "./place.rules.ts";
 import { relationAt } from "./relations.rules.ts";
 import { checkRelation, saveRelation } from "./relations.service.ts";
 
@@ -28,21 +30,30 @@ import { checkRelation, saveRelation } from "./relations.service.ts";
  * change. Needs the lock of the issue and its row as it is under that lock, so of two changes the
  * second sees the first. A new assignee has to be a member, and a new label has to exist. A new
  * parent or relation also needs what `closesLoop` needs, and an issue has one original at most.
+ * `known` are the facts of its place now and of the wished one, from a caller that has them.
  */
-export async function plannedChange(records: WorkspaceRecords, row: IssueRow, wished: Wished) {
+export async function plannedChange(
+  records: WorkspaceRecords,
+  row: IssueRow,
+  wished: Wished,
+  known: PlaceFacts | null = null,
+) {
   const { relation, labelIds, assignment, dealId, companyId } = wished;
-  const { status, assigneeId } = { ...row, ...wished };
+  const { assigneeId } = { ...row, ...wished };
   const isPlaced = [assignment, dealId, companyId].some((value) => value !== undefined);
+  const candidates = [row, { ...row, ...wished }];
   const facts = {
     isRelated:
       relation !== undefined &&
       (await records.relations.isRelated(relationAt(row.number, relation.side, relation.number))),
     isMember:
       assigneeId === null ||
-      !opensAgain(row.status, status) ||
+      !opensAgain(row.status, statusAfter(row, wished)) ||
       (await records.members.find(assigneeId)) !== null,
     labels: labelIds ? await records.labels.all() : [],
-    place: isPlaced ? await placeFacts(records, [row, { ...row, ...wished }]) : null,
+    place: isPlaced
+      ? (known ?? (await placeFacts(records, await records.projects.choices(), candidates)))
+      : null,
   };
   return { row, ...plannedValues(row, wished, facts) };
 }
@@ -165,7 +176,10 @@ export const changeProperty = (
     const change = partOf(input);
     const isGiven =
       change?.property === "customer" &&
-      givenCustomerOf(row, (await placeFacts(entry.records, [row])).places) !== null;
+      givenCustomerOf(
+        row,
+        await placesAmong(entry.records, await entry.records.projects.choices(), [row]),
+      ) !== null;
     return {
       ...(change && wishedBy(change, row, isGiven)),
       // The last one to choose a place wins.

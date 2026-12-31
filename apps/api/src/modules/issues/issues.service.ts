@@ -1,5 +1,5 @@
 import { byId } from "@company/shared";
-import type { Issue, IssueSummary, TrashedIssue } from "@company/shared";
+import type { Issue, IssueSummary, Places, ProjectChoice, TrashedIssue } from "@company/shared";
 import type { Actor, Runtime } from "../../app/runtime.ts";
 import { byPerson } from "../../database/actors.ts";
 import type { Signer } from "../../database/actors.ts";
@@ -55,38 +55,43 @@ export const toSummary = ({
 
 const idsIn = (ids: Array<string | null | undefined>) => new Set(ids.flatMap((id) => id ?? []));
 
-/**
- * What is there of these places: all projects, the deals, and the companies that can count as the
- * customer in one of them.
- */
+/** What gives an issue in one of these places its customer: all projects, and of the deals theirs. */
+export async function placesAmong(
+  { deals }: WorkspaceRecords,
+  projects: Array<ProjectChoice>,
+  candidates: Array<Pick<Place, "dealId">>,
+): Promise<Places> {
+  const known = [];
+  for (const id of idsIn(candidates.map(({ dealId }) => dealId))) {
+    known.push((await deals.choice(id)) ?? []);
+  }
+  return { projects: byId(projects), deals: byId(known.flat()) };
+}
+
+/** What is there of these places, with every company that can count as the customer in one of them. */
 export async function placeFacts(
   records: WorkspaceRecords,
+  projects: Array<ProjectChoice>,
   candidates: Array<Place>,
 ): Promise<PlaceFacts> {
-  const projects = await records.projects.choices();
-  const deals = [];
-  for (const id of idsIn(candidates.map(({ dealId }) => dealId))) {
-    deals.push((await records.deals.choice(id)) ?? []);
-  }
-  const places = { projects: byId(projects), deals: byId(deals.flat()) };
-  const companies = [];
-  for (const id of idsIn([
-    ...candidates.map(({ companyId }) => companyId),
-    ...candidates.map(
-      ({ assignment }) => places.projects.get(assignment?.projectId ?? "")?.companyId,
-    ),
+  const places = await placesAmong(records, projects, candidates);
+  const ids = idsIn([
+    ...candidates.flatMap(({ assignment, companyId }) => [
+      companyId,
+      places.projects.get(assignment?.projectId ?? "")?.companyId,
+    ]),
     ...[...places.deals.values()].map(({ companyId }) => companyId),
-  ])) {
-    companies.push((await records.companies.find(id)) ?? []);
-  }
-  return { projects, places, companies: byId(companies.flat()) };
+  ]);
+  const companies = ids.size > 0 ? await records.companies.named([...ids]) : [];
+  return { projects, places, companies: byId(companies) };
 }
 
 export async function describeIssue(
   { records }: Pick<Entry, "records">,
   row: IssueRow,
 ): Promise<Issue> {
-  const facts = await placeFacts(records, [row]);
+  const projects = await records.projects.choices();
+  const facts = await placeFacts(records, projects, [row]);
   return {
     ...toSummary(row),
     agent: row.agent,
@@ -98,7 +103,7 @@ export async function describeIssue(
       at: row.savedAt.toISOString(),
     },
     labels: await records.labels.all(),
-    projects: facts.projects,
+    projects,
     deal: [...facts.places.deals.values()][0] ?? null,
     customer: customerIn(row, facts),
     activity: await records.workEvents.activity(row.id),

@@ -70,7 +70,8 @@ export function createIssue(
     }
     const labelIds = [...new Set(input.labelIds)];
     await checkLabels(entry.records, labelIds);
-    const companyId = customerOfNew(input, await placeFacts(entry.records, [input]));
+    const projects = await entry.records.projects.choices();
+    const companyId = customerOfNew(input, await placeFacts(entry.records, projects, [input]));
     if (input.parent !== null) {
       await checkOther(entry.records, input.parent);
     }
