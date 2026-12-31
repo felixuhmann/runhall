@@ -13,6 +13,7 @@ import {
   modelServer,
   person,
   pickModel,
+  read,
   say,
   startApp,
   untilRun,
@@ -331,7 +332,9 @@ async function room(jay: Person) {
       question,
       model: real,
     });
-    return { target, first: await untilRun(jay, target, "complete", 300_000) };
+    // One that does not end counts by what it did until then, and does not end the others.
+    const first = await untilRun(jay, target, "complete", 300_000).catch(() => read(jay, target));
+    return { target, first };
   };
   const routinesOf = async (at: { workspaceId: string; agentId: string }) => {
     const all = await jay.ask(api.routines.listOfAgent, at, null);
@@ -425,7 +428,7 @@ it.runIf(ROUTINES_ADDRESS)(
         `To ${request.kind}. Right ${own.filter(({ isRight }) => isRight).length} of ${TIMES} times.`,
         ...own.map(
           ({ isRight, answer, thread, all }) =>
-            `${isRight ? "Right" : "**Wrong**"}. **Did:** ${didIn(thread).join(" ") || "nothing"} **Routines:** ${all.map(inWords).join(" · ") || "none"} **Answer:** ${answer}`,
+            `${isRight ? "Right" : "**Wrong**"}. **Did:** ${didIn(thread).join(" ") || "nothing"} **Routines:** ${all.map(inWords).join(" · ") || "none"} **Answer:** ${answer}${thread.run.status === "complete" ? "" : ` The run is ${thread.run.status}.`}`,
         ),
       ];
     });
