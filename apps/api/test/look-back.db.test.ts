@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { api } from "@company/shared";
 import type { Budget, PickedModel } from "@company/shared";
-import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { beforeAll, describe, expect, it, onTestFinished } from "vite-plus/test";
 import {
   modelServer,
   read,
@@ -84,6 +84,10 @@ function holdLookBack(words: string) {
     (request) => isLookBack({ body: request }) && JSON.stringify(request).includes(words),
     () => promise,
   );
+  // One that a failed test leaves behind would keep the worker from all that come after it.
+  onTestFinished(() => {
+    resolve();
+  });
   return resolve;
 }
 
