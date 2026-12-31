@@ -8,17 +8,9 @@ import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loaded } from "@/components/common/feedback";
-import { FirstOptions } from "@/components/common/first-options";
 import { CancelButton } from "@/components/common/form-dialog";
+import { SearchList, SearchOption } from "@/components/common/search-list";
 import { Button } from "@/components/ui/button";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
 import {
   Dialog,
   DialogContent,
@@ -96,8 +88,6 @@ function Others({
   const { workspace } = useShell();
   const companies = useQuery({ ...companiesQuery(workspace.id), enabled: kind === "company" });
   const contacts = useQuery({ ...contactsQuery(workspace.id), enabled: kind === "contact" });
-  const [text, setText] = useState("");
-  const wanted = text.trim().toLowerCase();
   const all =
     kind === "company"
       ? companies.data?.map(({ id, name, domain }) => ({ id, name, note: domain ?? "" }))
@@ -106,35 +96,33 @@ function Others({
           name,
           note: [company?.name, email].filter(Boolean).join(" · "),
         }));
-  const fitting =
-    all?.filter(
-      ({ id, name, note }) => id !== without && `${name} ${note}`.toLowerCase().includes(wanted),
-    ) ?? [];
   const Icon = customerIcon[kind];
   return (
-    <Command shouldFilter={false} label={manyCustomers[kind]}>
-      <CommandInput value={text} onValueChange={setText} placeholder={`Find a ${kind}…`} />
-      <CommandList>
-        <CommandEmpty>{all ? `No other ${kind} matches.` : "Loading…"}</CommandEmpty>
-        <CommandGroup>
-          <FirstOptions options={fitting}>
-            {({ id, name, note }) => (
-              <CommandItem
-                key={id}
-                value={id}
-                onSelect={() => {
-                  onChoose({ id, name });
-                }}
-              >
-                <Icon aria-hidden />
-                <span className="truncate">{name}</span>
-                <span className="truncate text-muted-foreground">{note}</span>
-              </CommandItem>
-            )}
-          </FirstOptions>
-        </CommandGroup>
-      </CommandList>
-    </Command>
+    <SearchList
+      label={manyCustomers[kind]}
+      placeholder={`Find a ${kind}…`}
+      empty={() => (all ? `No other ${kind} matches.` : "Loading…")}
+      find={(wanted) =>
+        all?.filter(
+          ({ id, name, note }) =>
+            id !== without && `${name} ${note}`.toLowerCase().includes(wanted),
+        ) ?? []
+      }
+    >
+      {({ id, name, note }) => (
+        <SearchOption
+          key={id}
+          value={id}
+          icon={<Icon aria-hidden />}
+          note={note}
+          onChoose={() => {
+            onChoose({ id, name });
+          }}
+        >
+          {name}
+        </SearchOption>
+      )}
+    </SearchList>
   );
 }
 

@@ -1,20 +1,13 @@
 import type { Objective, ProjectSummary } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Box, Plus, RotateCcw, X } from "lucide-react";
+import { Box, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
-import { ErrorText, Loading, SmallError } from "@/components/common/feedback";
+import { SmallError } from "@/components/common/feedback";
 import { RowMenu } from "@/components/common/row-menu";
+import { SearchBox, SearchDialog, SearchOption } from "@/components/common/search-list";
 import { SideSection } from "@/components/common/side-section";
-import {
-  Command,
-  CommandDialog,
-  CommandEmpty,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useRemoveFromObjective } from "@/features/projects/api/mutations";
 import { projectsQuery } from "@/features/projects/api/queries";
@@ -152,45 +145,42 @@ function AddProject({
   onClose: () => void;
 }) {
   const { workspace } = useShell();
-  const { data, error, isFetching, refetch } = useQuery(projectsQuery(workspace.id));
+  const query = useQuery(projectsQuery(workspace.id));
   const [text, setText] = useState("");
-  const others = data?.filter(({ id }) => !without.has(id)) ?? [];
+  const others = query.data?.filter(({ id }) => !without.has(id)) ?? [];
   const wanted = text.trim().toLowerCase();
   const found = others.filter(({ name }) => name.toLowerCase().includes(wanted));
   return (
-    <CommandDialog open onOpenChange={onClose} title="Add project" description="Choose a project.">
-      {data ? (
-        <Command shouldFilter={false} label="Add project">
-          <CommandInput value={text} onValueChange={setText} placeholder="Find a project…" />
-          <CommandList>
-            <CommandEmpty>
-              {others.length > 0 ? "No project matches." : "No more projects to add."}
-            </CommandEmpty>
-            {found.map(({ id, name }) => (
-              <CommandItem
-                key={id}
-                value={id}
-                onSelect={() => {
-                  onClose();
-                  onPick(id);
-                }}
-              >
-                <Box aria-hidden />
-                <span className="truncate">{name}</span>
-              </CommandItem>
-            ))}
-          </CommandList>
-        </Command>
-      ) : error ? (
-        <div className="grid justify-items-start gap-3 p-4">
-          <ErrorText>The projects did not load.</ErrorText>
-          <PendingButton icon={RotateCcw} pending={isFetching} onClick={() => void refetch()}>
-            Try again
-          </PendingButton>
-        </div>
-      ) : (
-        <Loading />
+    <SearchDialog
+      title="Add project"
+      description="Choose a project."
+      query={query}
+      failed="The projects did not load."
+      onClose={onClose}
+    >
+      {() => (
+        <SearchBox
+          label="Add project"
+          placeholder="Find a project…"
+          text={text}
+          onText={setText}
+          empty={others.length > 0 ? "No project matches." : "No more projects to add."}
+        >
+          {found.map(({ id, name }) => (
+            <SearchOption
+              key={id}
+              value={id}
+              icon={<Box aria-hidden />}
+              onChoose={() => {
+                onClose();
+                onPick(id);
+              }}
+            >
+              {name}
+            </SearchOption>
+          ))}
+        </SearchBox>
       )}
-    </CommandDialog>
+    </SearchDialog>
   );
 }

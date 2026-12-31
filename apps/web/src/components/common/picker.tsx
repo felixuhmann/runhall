@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { usePick } from "@/hooks/use-pick";
 import { formatDay } from "@/lib/format/time";
 import { FormField } from "./form-field.tsx";
 
@@ -46,20 +47,10 @@ export function Picker<Value extends string | null>({
   isPlain = false,
   onOpen,
 }: PickerProps<Value> & { label: string; options: Array<Option<Value>> }) {
-  const [seen, setSeen] = useState(value);
-  const [isOpen, setIsOpen] = useState(false);
+  const { isOpen, seen, onOpenChange, choose } = usePick(value, onChange, onOpen);
   const current = options.find((option) => option.value === value);
   return (
-    <DropdownMenu
-      open={isOpen}
-      onOpenChange={(next) => {
-        setIsOpen(next);
-        if (next) {
-          setSeen(value);
-          onOpen?.();
-        }
-      }}
-    >
+    <DropdownMenu open={isOpen} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger
         render={<Button {...pickerTrigger(label, current?.label ?? "", isPlain)} />}
       >
@@ -67,14 +58,7 @@ export function Picker<Value extends string | null>({
         <span className="truncate">{current?.label}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-56">
-        <DropdownMenuRadioGroup
-          value={seen}
-          onValueChange={(next: Value) => {
-            if (next !== seen) {
-              onChange(next, seen);
-            }
-          }}
-        >
+        <DropdownMenuRadioGroup value={seen} onValueChange={choose}>
           {options.map((option) => (
             <DropdownMenuRadioItem key={option.value} value={option.value} closeOnClick>
               {option.icon}
@@ -97,28 +81,14 @@ export function DayPicker({
   isPlain = false,
   onOpen,
 }: PickerProps<string | null> & { label: string; question?: string; none?: string }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const [seen, setSeen] = useState(value);
   const [day, setDay] = useState("");
+  const { isOpen, seen, onOpenChange, choose } = usePick(value, onChange, () => {
+    setDay(value ?? "");
+    onOpen?.();
+  });
   const name = value ? formatDay(value, true) : none;
-  const choose = (next: string | null) => {
-    setIsOpen(false);
-    if (next !== seen) {
-      onChange(next, seen);
-    }
-  };
   return (
-    <Popover
-      open={isOpen}
-      onOpenChange={(next) => {
-        setIsOpen(next);
-        if (next) {
-          setSeen(value);
-          setDay(value ?? "");
-          onOpen?.();
-        }
-      }}
-    >
+    <Popover open={isOpen} onOpenChange={onOpenChange}>
       <PopoverTrigger render={<Button {...pickerTrigger(label, name, isPlain)} />}>
         <Calendar aria-hidden />
         <span className="truncate">{name}</span>

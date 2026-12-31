@@ -5,6 +5,7 @@ import { TextField } from "@/components/common/text-field";
 import { Button } from "@/components/ui/button";
 import type { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { usePick } from "@/hooks/use-pick";
 import { pickerTrigger } from "./picker.tsx";
 import type { PickerProps } from "./picker.tsx";
 
@@ -37,30 +38,16 @@ export function TypedPicker<Value>({
   /** Whether it can take two lines. */
   isLong?: boolean;
 }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const [seen, setSeen] = useState(value);
   const [text, setText] = useState("");
   const [problem, setProblem] = useState<string>();
   const name = value === null ? "None" : show(value);
-  const choose = (next: Value | null) => {
-    setIsOpen(false);
-    if (next !== seen) {
-      onChange(next, seen);
-    }
-  };
+  const { isOpen, seen, onOpenChange, choose } = usePick(value, onChange, () => {
+    setText(value === null ? "" : start(value));
+    setProblem(undefined);
+    onOpen?.();
+  });
   return (
-    <Popover
-      open={isOpen}
-      onOpenChange={(next) => {
-        setIsOpen(next);
-        if (next) {
-          setSeen(value);
-          setText(value === null ? "" : start(value));
-          setProblem(undefined);
-          onOpen?.();
-        }
-      }}
-    >
+    <Popover open={isOpen} onOpenChange={onOpenChange}>
       <PopoverTrigger render={<Button {...pickerTrigger(label, name, isPlain)} />}>
         {isPlain ? null : icon}
         <span
