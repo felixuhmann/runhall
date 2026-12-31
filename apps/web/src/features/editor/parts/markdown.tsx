@@ -1,0 +1,116 @@
+import { isQuickToRender, limitDepth, withNames } from "@company/shared";
+import { useMemo } from "react";
+import type { ReactNode } from "react";
+import ReactMarkdown from "react-markdown";
+import type { Components } from "react-markdown";
+import { Link } from "react-router";
+import remarkGfm from "remark-gfm";
+import { Boundary } from "@/components/common/boundary";
+import { LiveName } from "@/features/editor/parts/live-name";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { remarkCallouts } from "@/lib/callouts";
+import type { Named } from "@/features/comments/model/comments";
+import { pathOf, targetOf } from "@/features/editor/model/live-links";
+import { isOutside } from "@/features/pages/model/pages";
+
+function OutsideLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noreferrer">
+      {children}
+    </a>
+  );
+}
+
+const nameIn = (people: Array<Named>) => (id: string) => people.find((it) => it.id === id)?.name;
+
+const componentsFor = (workspaceId: string, people: Array<Named>): Components => ({
+  a: ({ href = "", children }) => {
+    const target = targetOf(href);
+    if (target) {
+      return (
+        <Link to={pathOf(workspaceId, target)}>
+          {children === href ? <LiveName target={target} /> : children}
+        </Link>
+      );
+    }
+    const person = people.find(({ kind, id }) => href === `${kind}:${id}`);
+    if (person) {
+      return <span className="font-medium">@{person.name}</span>;
+    }
+    return isOutside(href) ? <OutsideLink href={href}>{children}</OutsideLink> : children;
+  },
+  code: ({ className, children }) => (
+    <code className={className}>
+      {typeof children === "string" ? withNames(children, nameIn(people)) : children}
+    </code>
+  ),
+  img: ({ src, alt }) =>
+    typeof src === "string" && isOutside(src) ? (
+      <OutsideLink href={src}>Image: {alt || src}</OutsideLink>
+    ) : (
+      alt
+    ),
+  h1: "h2",
+  h2: "h3",
+  h3: "h4",
+  h4: "h5",
+  h5: "h6",
+  table: ({ children }) => (
+    <div className="typeset-scroll wrap-normal">
+      <table>{children}</table>
+    </div>
+  ),
+});
+
+const NOBODY: Array<Named> = [];
+
+/**
+ * What a page says. HTML in the text shows as text. An image becomes a link, because loading it
+ * would tell its host who reads the page. Headings start below the title of the page.
+ */
+export function Markdown({
+  workspaceId,
+  text,
+  people = NOBODY,
+}: {
+  workspaceId: string;
+  text: string;
+  /** Whom `<person:ID>` and `<agent:ID>` stand for in a comment. */
+  people?: Array<Named>;
+}) {
+  const components = useMemo(() => componentsFor(workspaceId, people), [workspaceId, people]);
+  const isQuick = useMemo(() => isQuickToRender(text), [text]);
+  const asWritten = () => <AsWritten text={withNames(text, nameIn(people))} />;
+  if (!isQuick) {
+    return asWritten();
+  }
+  return (
+    <Boundary resetKey={text} fallback={asWritten}>
+      <div className="typeset min-w-0 wrap-anywhere">
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm, remarkCallouts]}
+          rehypePlugins={[limitDepth]}
+          // The components above decide what each address may do.
+          urlTransform={(address) => address}
+          components={components}
+        >
+          {text}
+        </ReactMarkdown>
+      </div>
+    </Boundary>
+  );
+}
+
+/** For text that would freeze or crash the browser as Markdown. */
+function AsWritten({ text }: { text: string }) {
+  return (
+    <>
+      <Alert role="note">
+        <AlertDescription>
+          The formatting of this text is too complex to show, so it appears as it was written.
+        </AlertDescription>
+      </Alert>
+      <p className="whitespace-pre-wrap wrap-anywhere">{text}</p>
+    </>
+  );
+}

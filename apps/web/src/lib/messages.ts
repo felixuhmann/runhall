@@ -31,7 +31,7 @@ import {
   reasonOf,
   requestsOf,
   triesLeftIn,
-} from "./api.ts";
+} from "@/lib/api/call";
 
 const usedUp = (reason: BudgetUsedUp) =>
   reason.kind === "budget_used_up"

@@ -1,0 +1,82 @@
+import { endpoints } from "@company/shared";
+import type { ActivityTarget, ChangeActivityInput, Issue, LogActivityInput } from "@company/shared";
+import { useQueryClient } from "@tanstack/react-query";
+import { useShell } from "@/hooks/use-shell";
+import { call } from "@/lib/api/call";
+import { issueScope, reloadWorkspace, saveInIssue } from "@/lib/queries";
+
+/** Where someone comments, and how it is saved there. */
+export interface CommentPlace {
+  what: "issue" | ActivityTarget["kind"];
+  /** What saves in one place goes one after another. */
+  scope: string;
+  add: (comment: { id: string; parentId: string | null; body: string }) => Promise<void>;
+  edit: (id: string, body: string) => Promise<void>;
+  remove: (id: string) => Promise<void>;
+  follow: (following: boolean) => Promise<void>;
+}
+
+export function useIssueComments(number: number): CommentPlace {
+  const { workspace } = useShell();
+  const client = useQueryClient();
+  const target = { workspaceId: workspace.id, number: String(number) };
+  const save = async (send: () => Promise<Issue>) => {
+    await saveInIssue(client, workspace.id, number, send);
+  };
+  return {
+    what: "issue",
+    scope: issueScope(workspace.id, number),
+    add: (comment) => save(() => call(endpoints.createComment, target, comment)),
+    edit: (commentId, body) =>
+      save(() => call(endpoints.editComment, { ...target, commentId }, { body })),
+    remove: (commentId) =>
+      save(() => call(endpoints.deleteComment, { ...target, commentId }, null)),
+    follow: (following) => save(() => call(endpoints.followIssue, target, { following })),
+  };
+}
+
+type Logged = Exclude<LogActivityInput, { kind: "comment" }>;
+export interface SalesPlace extends CommentPlace {
+  about: ActivityTarget;
+  log: (activity: Omit<Logged, "about" | "messageId">) => Promise<void>;
+  change: (id: string, to: Extract<ChangeActivityInput, { kind: "logged" }>) => Promise<void>;
+}
+
+/** The same below a company or a deal, where people also log calls, meetings and emails. */
+export function useSalesComments(about: ActivityTarget): SalesPlace {
+  const { workspace } = useShell();
+  const client = useQueryClient();
+  const target = { workspaceId: workspace.id };
+  // The other one of the two, its contacts and every list show some of it too.
+  const save = async <Answer>(send: () => Promise<Answer>) => {
+    try {
+      await send();
+    } finally {
+      await reloadWorkspace(client, workspace.id);
+    }
+  };
+  const change = (activityId: string, to: ChangeActivityInput) =>
+    save(() => call(endpoints.changeActivity, { ...target, activityId }, to));
+  return {
+    what: about.kind,
+    about,
+    scope: `${about.kind} ${workspace.id} ${about.id}`,
+    add: (comment) =>
+      save(() => call(endpoints.logActivity, target, { kind: "comment", about, ...comment })),
+    log: ({ kind, ...logged }) =>
+      save(() =>
+        call(
+          endpoints.logActivity,
+          target,
+          kind === "email"
+            ? { kind, about, ...logged, messageId: null }
+            : { kind, about, ...logged },
+        ),
+      ),
+    edit: (id, body) => change(id, { kind: "comment", body }),
+    change,
+    remove: (activityId) =>
+      save(() => call(endpoints.deleteActivity, { ...target, activityId }, null)),
+    follow: (following) => save(() => call(endpoints.followSales, target, { about, following })),
+  };
+}

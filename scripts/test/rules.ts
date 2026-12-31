@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { writeFileSync, unlinkSync } from "node:fs";
+import { mkdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 const id = "probe-" + randomUUID();
 const probes = [
@@ -12,9 +12,46 @@ const probes = [
 const probesIn = ({ dir, role = "" }: { dir: string; role?: string }) =>
   probes.map((code, index) => ({ file: `${dir}/${index}-${id}${role}.ts`, code }));
 const issues = "apps/api/src/modules/issues";
-const allowed = [{ dir: issues, role: ".repository" }, { dir: "apps/api/src/database" }].flatMap(
-  probesIn,
+
+// Two features of the web app that exist only while this runs, with one file in every layer.
+const web = "apps/web/src";
+const a = `features/${id}-a`;
+const b = `features/${id}-b`;
+const layers = ["screens", "components", "hooks", "parts", "api", "model"];
+const targets = [a, b].flatMap((feature) =>
+  layers.map((layer) => ({
+    file: `${web}/${feature}/${layer}/target.ts`,
+    code: "export const target = 1",
+  })),
 );
+const importing = ([from, to]: [string, string], index: number) => ({
+  file: `${web}/${from}/${index}-web-${id}.ts`,
+  code: `export { target } from "@/${to}/target"`,
+});
+const mayImport: Array<[string, string]> = [
+  [`${a}/screens`, `${b}/components`],
+  [`${a}/components`, `${a}/hooks`],
+  [`${a}/components`, `${b}/parts`],
+  [`${a}/parts`, `${b}/parts`],
+  [`${a}/parts`, `${b}/api`],
+  [`${a}/api`, `${b}/model`],
+  ["app", `${b}/screens`],
+];
+const mayNotImport: Array<[string, string]> = [
+  [`${a}/components`, `${b}/components`],
+  [`${a}/hooks`, `${b}/hooks`],
+  [`${a}/parts`, `${a}/components`],
+  [`${a}/api`, `${a}/parts`],
+  [`${a}/model`, `${a}/api`],
+  ["components/common", `${a}/parts`],
+  ["hooks", `${a}/model`],
+  ["lib", `${a}/model`],
+];
+
+const allowed = [
+  ...[{ dir: issues, role: ".repository" }, { dir: "apps/api/src/database" }].flatMap(probesIn),
+  ...mayImport.map(importing),
+];
 const forbidden = [
   ...[
     { dir: issues, role: ".routes" },
@@ -24,8 +61,10 @@ const forbidden = [
     { dir: "apps/api/src/modules/tools" },
     { dir: "apps/api/src/app" },
     { dir: "apps/api/src/platform" },
-    { dir: "apps/web/src" },
+    { dir: `${web}/lib` },
+    { dir: `${web}/${a}/api` },
   ].flatMap(probesIn),
+  ...mayNotImport.map(importing),
   // The two coding tools of the runner know nothing of each other.
   {
     file: "apps/runner/src/harnesses/codex/" + id + ".ts",
@@ -34,7 +73,12 @@ const forbidden = [
 ];
 const written: Array<string> = [];
 try {
-  for (const { file, code } of [...allowed, ...forbidden]) {
+  for (const feature of [a, b]) {
+    for (const layer of layers) {
+      mkdirSync(`${web}/${feature}/${layer}`, { recursive: true });
+    }
+  }
+  for (const { file, code } of [...targets, ...allowed, ...forbidden]) {
     writeFileSync(file, code, { flag: "wx" });
     written.push(file);
   }
@@ -50,5 +94,8 @@ try {
 } finally {
   for (const file of written) {
     unlinkSync(file);
+  }
+  for (const feature of [a, b]) {
+    rmSync(`${web}/${feature}`, { recursive: true, force: true });
   }
 }

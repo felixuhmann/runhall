@@ -1,6 +1,6 @@
 # The structure of the code
 
-**Approved by the founder on 31 December 2026. The work is under way, and the [table below](code-structure.md#order-of-the-work) marks what is done.** What a person or an agent can do stays the same. Only the place and the shape of the code change. Until a part has moved, the rules in [AGENTS.md](../../AGENTS.md) for the folders of today hold there.
+**Approved by the founder on 31 December 2026. The work is under way, and the [table below](code-structure.md#order-of-the-work) marks what is done.** What a person or an agent can do stays the same. Only the place and the shape of the code change. All files are in their new folders. What still breaks a layer stands in `.fallowrc.json` and `vite.config.ts` with the work that ends it.
 
 The idea is the same everywhere: **a folder for each business area, and inside it one file for each layer, with the layer in the name of the file.** Whoever changes issues opens one folder and sees all of it.
 
@@ -219,14 +219,14 @@ Each is reproduced first and fixed in a commit of its own, with a test.
 
 ## Order of the work
 
-Moves and changes are separate commits. A move commit holds only what a script wrote: the moved files, their imports, the zones and the paths in the documents. API, shared code and web app move in one pull request, with one commit for each, and the commit of the formatter is in it, too. The files move once, after the work on routines, when no other branch is open. So nobody has to follow, and the script stays out of the repo.
+Moves and changes are separate commits. A move commit holds only what a script wrote: the moved files, their imports, the zones and the paths in the documents. API, shared code and web app moved in one pull request, when no other branch was open. So nobody had to follow, and the script stayed out of the repo.
 
 | Step | What                                                                                                         | State |
 | ---- | ------------------------------------------------------------------------------------------------------------ | ----- |
 | 0    | The checks that nothing changed, and this plan                                                               | Done  |
 | 1    | Checks that need no change in the app                                                                        | Begun |
 | 2    | The open work on [routines](routines.md) lands                                                               | Done  |
-| 3    | Files move to their new folders, and the zones with them. Then the formatter sorts                           | Open  |
+| 3    | Files move to their new folders, and the zones with them. Then the formatter sorts                           | Done  |
 | 4    | Dead code goes, the lint rules from "After the move, before files are split" come, with their findings fixed | Open  |
 | 5    | Runner: layers, masking in one place, then ChatGPT, Codex and Claude                                         | Begun |
 | 6    | The contract for each area, and the routes for each area                                                     | Open  |

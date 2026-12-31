@@ -8,6 +8,53 @@ const shadcn = [
   "apps/web/src/typeset.css",
 ];
 
+/** Features whose server calls and mixed files are not split yet. Each split removes its line. */
+const unsplit = [
+  "account",
+  "agents",
+  "chat",
+  "comments",
+  "computers",
+  "connections",
+  "customers",
+  "deals",
+  "devices",
+  "editor",
+  "inbox",
+  "issues",
+  "labels",
+  "models",
+  "pages",
+  "projects",
+  "requests",
+  "routines",
+  "sales-fields",
+  "sales-import",
+  "sales-reports",
+  "skills",
+  "threads",
+  "usage",
+  "views",
+  "workspace",
+];
+
+/** What no file of a feature imports. */
+const everywhere = [
+  {
+    regex: "^@/features/[^/]+/screens/[^/]+$",
+    message: "A screen is only for the router. Move what others need to parts/ or components/.",
+  },
+  { regex: String.raw`^\.\./`, message: "Write an import of another folder with @/." },
+];
+const query = "@tanstack/react-query";
+/** A later block replaces the options of an earlier one, so each block names all of them. */
+const bans = (
+  paths: Array<{ name: string; importNames?: Array<string>; message: string }>,
+): ["error", { paths: typeof paths; patterns: typeof everywhere }] => [
+  "error",
+  { paths, patterns: everywhere },
+];
+
 export default defineConfig({
   resolve: { tsconfigPaths: true },
   fmt: {
@@ -74,10 +121,86 @@ export default defineConfig({
       {
         // The frame, the chat and the editor have a look of their own.
         files: [
-          "apps/web/src/components/{shell,chat,editor}/**/*.tsx",
-          "apps/web/src/routes/shell.tsx",
+          "apps/web/src/app/shell/**/*.tsx",
+          "apps/web/src/features/{chat,editor,requests,threads}/**/*.tsx",
+          // Building blocks give the shadcn components their look for the whole app.
+          "apps/web/src/components/common/**/*.tsx",
+          // These two belong to the chat and the sidebar.
+          "apps/web/src/features/models/parts/model-picker.tsx",
+          "apps/web/src/features/pages/components/page-tree.tsx",
+          // Until step blocks: the panels of the sidebar.
+          "apps/web/src/features/inbox/components/inbox-panel.tsx",
+          "apps/web/src/features/issues/components/issues-panel.tsx",
+          "apps/web/src/features/projects/components/projects-panel.tsx",
         ],
         rules: { "shadcn/no-arbitrary-values": "off", "shadcn/no-restyle": "off" },
+      },
+      {
+        files: ["apps/web/src/features/**/*.{ts,tsx}"],
+        rules: { "no-restricted-imports": bans([]) },
+      },
+      {
+        // The interface says what it needs. Only api/ knows how the server and the cache work.
+        files: ["apps/web/src/features/*/{screens,components,hooks,parts}/**/*.{ts,tsx}"],
+        rules: {
+          "no-restricted-imports": bans([
+            {
+              name: "@/lib/api/call",
+              importNames: ["call"],
+              message: "Put the request in api/ of the feature.",
+            },
+            {
+              name: query,
+              importNames: ["useMutation", "useQueryClient"],
+              message: "Put the change in api/ of the feature.",
+            },
+          ]),
+        },
+      },
+      {
+        files: ["apps/web/src/features/*/api/**/*.ts"],
+        rules: {
+          "no-restricted-imports": bans([
+            { name: "sonner", message: "Whoever asks for the change says what came of it." },
+            {
+              name: "react-router",
+              importNames: ["useNavigate"],
+              message: "Whoever asks for the change decides where to go next.",
+            },
+          ]),
+        },
+      },
+      {
+        files: ["apps/web/src/features/*/model/**/*.ts"],
+        rules: {
+          "no-restricted-imports": bans([
+            ...["react", "react-router", query, "sonner"].map((name) => ({
+              name,
+              message: "model/ holds plain functions.",
+            })),
+            {
+              name: "nuqs",
+              importNames: ["useQueryState", "useQueryStates"],
+              message: "Hooks of the address belong in hooks/ or parts/.",
+            },
+          ]),
+        },
+      },
+      {
+        files: unsplit.map((feature) => `apps/web/src/features/${feature}/**/*.{ts,tsx}`),
+        rules: { "no-restricted-imports": bans([]) },
+      },
+      {
+        files: [
+          // Until step shared-ui: each uses a part of another screen.
+          "apps/web/src/features/account/screens/sign-in.tsx",
+          "apps/web/src/features/agents/components/tool-list.tsx",
+          "apps/web/src/features/pages/screens/page-history.tsx",
+          "apps/web/src/features/projects/screens/project.tsx",
+          // Stays: the example file is a test of the shared package.
+          "apps/web/src/features/sales-import/model/sales-export.test.ts",
+        ],
+        rules: { "no-restricted-imports": "off" },
       },
     ],
   },

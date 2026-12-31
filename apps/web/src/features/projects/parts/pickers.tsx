@@ -1,0 +1,34 @@
+import { leadName, noLead } from "@company/shared";
+import type { ProjectKind, ProjectStatus } from "@company/shared";
+import { useQuery } from "@tanstack/react-query";
+import { Picker, assigneeOptions } from "@/features/issues/parts/pickers";
+import type { PickerProps } from "@/features/issues/parts/pickers";
+import { projectStatusOptions } from "@/features/projects/parts/project-status";
+import { useShell } from "@/hooks/use-shell";
+import { peopleQuery } from "@/lib/queries";
+
+export const ProjectStatusPicker = ({
+  kind,
+  ...props
+}: PickerProps<ProjectStatus> & { kind: ProjectKind }) => (
+  <Picker label="Status" options={projectStatusOptions(kind)} {...props} />
+);
+
+export function LeadPicker({
+  kind,
+  former,
+  ...props
+}: PickerProps<string | null> & {
+  kind: ProjectKind;
+  former?: { userId: string; name: string } | null;
+}) {
+  const { workspace } = useShell();
+  const { data } = useQuery(peopleQuery(workspace.id));
+  return (
+    <Picker
+      label={leadName[kind]}
+      options={assigneeOptions(data?.members ?? [], { former, nobody: noLead[kind] })}
+      {...props}
+    />
+  );
+}
