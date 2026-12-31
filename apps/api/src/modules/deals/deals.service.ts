@@ -287,7 +287,7 @@ export async function planDealChange(
         throw new Problem("deal_closed");
       }
       const next = await stageWith(records, to);
-      return plan({ stageId: to }, { from: row.stage.name, to: next.name });
+      return plan({ stageId: to }, { from: row.stage, to: next });
     }
     case "owner":
       await checkOwner(records, to);
