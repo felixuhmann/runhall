@@ -72,9 +72,11 @@ test("Enter twice sends one invitation, makes one page and asks AI once", async 
   await linkFor(email);
 
   await page.goto(workspace + "/brain");
+  // The page that opens here takes the focus for its title.
+  await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeFocused();
   await button(page, "New page").first().focus();
   await pressTwice(page);
-  await expect(box(page, "Title")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Untitled", level: 1 })).toBeVisible();
   expect(sent("/pages")).toBe(1);
 
   const { id } = await callApi(
@@ -106,7 +108,7 @@ test("Enter twice runs a routine once, without an error", async ({ solo: { page,
   await page.getByRole("link", { name: "Figures", exact: true }).first().click();
   await button(page, "Run now").focus();
   await pressTwice(page);
-  await expect(page.getByText(/Done/u).first()).toBeVisible();
+  await expect(page.getByRole("list", { name: "Last runs" })).toContainText("Done");
   expect(sent("/runs")).toBe(1);
 });
 
