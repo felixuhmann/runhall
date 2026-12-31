@@ -15,7 +15,7 @@ import { pickedModel } from "../models/picked-model.rules.ts";
 import { distinct, rolesOf, sameRoles } from "./agents.rules.ts";
 import type { Records, AgentRow, Target } from "./agents.service.ts";
 import { checkRoles, toAgent, editable, existing } from "./agents.service.ts";
-import { isSameWork, saveVersion, sameTools } from "./versions.service.ts";
+import { hasSameName, isSameWork, saveVersion, sameTools } from "./versions.service.ts";
 
 /**
  * A skill that is switched on now has to be there for the agent. One that was on stays, also when
@@ -32,9 +32,6 @@ async function checkSkills(
     throw new Problem("skill_gone");
   }
 }
-
-const hasSameName = (row: AgentRow, { name, face }: Pick<AgentInput, "name" | "face">) =>
-  row.actor.name === name && row.actor.face === face;
 
 /**
  * Anyone creates either kind. Whoever creates a public agent chooses its roles freely, but not so
@@ -87,15 +84,8 @@ export async function changeAgent(
   input: AgentInput,
 ) {
   await checkSkills(entry, row, input.skillIds, row.newest.skillIds);
-  await entry.records.agents.rename(row.id, input);
-  await saveVersion(entry, { id: authorId }, row, {
-    ...input,
-    tools: chosenTools.parse(row.newest.tools),
-  });
-  await entry.records.workspaces.record(authorId, {
-    kind: "agent.changed",
-    detail: { agentId: row.id, name: input.name },
-  });
+  const told = { ...input, tools: chosenTools.parse(row.newest.tools) };
+  await saveVersion(entry, authorId, row, told, input);
 }
 
 export function saveAgent(
@@ -136,7 +126,7 @@ export async function switchSkill(
     });
   }
   await checkSkills(entry, row, skillIds, held);
-  await saveVersion(entry, actor, row, {
+  await saveVersion(entry, actor.id, row, {
     instructions,
     skillIds,
     model: pickedModel(row.newest),
@@ -177,15 +167,11 @@ export function setAgentTools(
         }
         seen.add(key);
       }
-      await saveVersion(entry, actor, row, {
+      await saveVersion(entry, actor.id, row, {
         instructions: row.newest.instructions,
         skillIds: row.newest.skillIds,
         model: pickedModel(row.newest),
         tools,
-      });
-      await entry.records.workspaces.record(actor.id, {
-        kind: "agent.changed",
-        detail: { agentId, name: row.actor.name ?? "" },
       });
       return toAgent(entry, await existing(entry, agentId), actor);
     },

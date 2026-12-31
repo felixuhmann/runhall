@@ -1,5 +1,5 @@
 import { chosenTools } from "@company/shared";
-import type { Agent, AgentVersion } from "@company/shared";
+import type { Agent, AgentInput, AgentVersion } from "@company/shared";
 import type { Actor, Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
 import { Problem } from "../../platform/problem.ts";
@@ -8,6 +8,8 @@ import type { Told } from "./agents.repository.ts";
 import { sameIds } from "./agents.rules.ts";
 import type { VersionRow, Records, AgentRow, Target } from "./agents.service.ts";
 import { existing, toVersion, editable, toAgent } from "./agents.service.ts";
+
+type Named = Pick<AgentInput, "name" | "face">;
 
 export const isSameWork = (
   row: VersionRow,
@@ -21,18 +23,33 @@ export const isSameWork = (
 export const sameTools = (row: VersionRow, tools: Told["tools"]) =>
   JSON.stringify(chosenTools.parse(row.tools)) === JSON.stringify(tools);
 
-/** Adds a version unless the newest one already says this. */
+export const hasSameName = (row: AgentRow, { name, face }: Named) =>
+  row.actor.name === name && row.actor.face === face;
+
+/**
+ * Saves what an agent is told from now on as a version, and records the change. Without a new `named`
+ * it keeps its name and face. Does nothing when the agent is like this already. Needs `editable`.
+ */
 export async function saveVersion(
-  { records }: Records,
-  actor: Pick<Actor, "id">,
+  { records: { agents, workspaces } }: Records,
+  authorId: string,
   row: AgentRow,
   told: Told,
-) {
-  if (isSameWork(row.newest, told) && sameTools(row.newest, told.tools)) {
-    return;
+  named?: Named,
+): Promise<void> {
+  const isRenamed = named !== undefined && !hasSameName(row, named);
+  if (isRenamed) {
+    await agents.rename(row.id, named);
   }
-  if (!(await records.agents.saveVersion(actor.id, row.id, row.newest.number + 1, told))) {
+  const isNew = !isSameWork(row.newest, told) || !sameTools(row.newest, told.tools);
+  if (isNew && !(await agents.saveVersion(authorId, row.id, row.newest.number + 1, told))) {
     throw new Problem("model_removed");
+  }
+  if (isNew || isRenamed) {
+    await workspaces.record(authorId, {
+      kind: "agent.changed",
+      detail: { agentId: row.id, name: named?.name ?? row.actor.name ?? "" },
+    });
   }
 }
 
@@ -70,11 +87,7 @@ export function restoreAgent(
       if (row.newest.number !== base) {
         throw new Problem("changed_elsewhere");
       }
-      await saveVersion(entry, actor, row, told);
-      await entry.records.workspaces.record(actor.id, {
-        kind: "agent.changed",
-        detail: { agentId, name: row.actor.name ?? "" },
-      });
+      await saveVersion(entry, actor.id, row, told);
     }
     return toAgent(entry, await existing(entry, agentId), actor);
   });
