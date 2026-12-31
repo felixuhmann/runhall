@@ -83,4 +83,5 @@ app link mira@forma.example
 - A workspace endpoint goes through `enter()` in `apps/api/src/services/gate.ts`. Missing, foreign and revoked workspaces must give the same answer.
 - A screen that acts on a workspace takes its ID from the URL, so two tabs can stay in two workspaces.
 - Break the rule you added and watch its test fail before you trust it.
+- A browser test fails when one of its pages throws or logs an error, or gets an answer with 500 or higher. One that causes this on purpose names it with `allowError` from `e2e/person.ts`.
 - Add or update the feature’s file in the [map](features/README.md).

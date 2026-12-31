@@ -1,7 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { EventEmitter, once } from "node:events";
 import { expect, test as base } from "@playwright/test";
-import type { APIRequestContext, Browser, Page, PlaywrightWorkerArgs } from "@playwright/test";
+import type {
+  APIRequestContext,
+  Browser,
+  BrowserContext,
+  Page,
+  PlaywrightWorkerArgs,
+} from "@playwright/test";
 import type { z } from "zod";
 import { endpoints } from "../packages/shared/src/index.ts";
 import type {
@@ -25,6 +31,24 @@ export interface Person {
   page: Page;
 }
 
+/** The address of a page or a request as errors name it. Links in emails carry a long token. */
+const withoutQuery = (url: string) => url.replace(ORIGIN, "").replace(/\?.*$/u, "");
+
+/**
+ * The browser itself logs each request that was refused or cut off. The journeys cause many of them on
+ * purpose, and none is a crash. An answer with 500 or higher is not among them.
+ */
+const REFUSED_OR_CUT_OFF =
+  /^Failed to load resource: (?:net::ERR_|the server responded with a status of 4\d\d )/u;
+
+const allowances = new WeakMap<BrowserContext, Array<string>>();
+
+/** Lets the windows of this person report an error that the test causes on purpose. Its first line ends so. */
+export function allowError(page: Page, ending: string) {
+  const context = page.context();
+  allowances.set(context, [...(allowances.get(context) ?? []), ending]);
+}
+
 type Account = Awaited<ReturnType<typeof newAccount>>;
 
 export const test = base.extend<
@@ -37,11 +61,44 @@ export const test = base.extend<
   },
   { accounts: { mira: Account; ana: Account } }
 >({
-  /** Closes the windows of a test when it ends. They would go on working and slow down the next ones. */
+  /**
+   * Closes the windows of a test when it ends. They would go on working and slow down the next ones.
+   * Fails the test if one of its pages threw an error that nothing caught, or logged one.
+   */
   closesWindows: [
     async ({ browser }, provide) => {
+      const errors: Array<{ context: BrowserContext; text: string }> = [];
+      const listen = (context: BrowserContext) => {
+        const report = (page: Page | null, text: string) => {
+          const place = page ? withoutQuery(page.url()) : "a page that is gone";
+          errors.push({ context, text: `On ${place}: ${text}` });
+        };
+        context.on("weberror", (event) => {
+          const error = event.error();
+          report(event.page(), "Uncaught " + (error.stack || String(error)));
+        });
+        context.on("console", (message) => {
+          if (message.type() === "error" && !REFUSED_OR_CUT_OFF.test(message.text())) {
+            const text = message.text();
+            // Only the browser leaves out what its error is about. Ours come with the lines of code.
+            const about = text.startsWith("Failed to load resource")
+              ? " at " + withoutQuery(message.location().url)
+              : "";
+            report(message.page(), text + about);
+          }
+        });
+      };
+      browser.on("context", listen);
       await provide(undefined);
+      browser.off("context", listen);
+      // Read before the windows close, which may break off a request.
+      const unexpected = errors.flatMap(({ context, text }) =>
+        allowances.get(context)?.some((ending) => text.split("\n", 1)[0]?.endsWith(ending))
+          ? []
+          : [text],
+      );
       await Promise.all(browser.contexts().map((context) => context.close()));
+      expect([...new Set(unexpected)], "Errors on the pages of this test").toEqual([]);
     },
     { auto: true },
   ],
