@@ -70,7 +70,7 @@ async function desk() {
   const [northstar, halden] = [await company("Northstar"), await company("Halden Inc.")];
   const project = async (name: string, companyId: string | null) => {
     const { id } = await owner.ask(
-      endpoints.createProject,
+      api.projects.create,
       { workspaceId },
       {
         id: randomUUID(),
@@ -119,7 +119,7 @@ async function desk() {
   const issueNow = (number: number) =>
     owner.ask(api.issues.read, { workspaceId, number: String(number) }, null);
   const projectNow = (projectId: string) =>
-    owner.ask(endpoints.project, { workspaceId, projectId }, null);
+    owner.ask(api.projects.read, { workspaceId, projectId }, null);
   const cardOf = async (target: Target) => {
     const { id } = await onlyCard(target);
     return {
@@ -367,7 +367,7 @@ describe.concurrent("tools for the customer of work", () => {
       ],
     });
     await owner.ask(
-      endpoints.changeProject,
+      api.projects.change,
       { workspaceId, projectId: pilot },
       { property: "customer", from: northstar, to: null },
     );

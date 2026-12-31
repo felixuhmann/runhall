@@ -15,7 +15,7 @@ import { learningEndpoints } from "./learning/endpoints.ts";
 import { modelsEndpoints } from "./models/endpoints.ts";
 import { pagesEndpoints } from "./pages/endpoints.ts";
 import { instant } from "./primitives.ts";
-import { projectsEndpoints } from "./projects/endpoints.ts";
+import { projects, objectives } from "./projects/endpoints.ts";
 import { routinesEndpoints } from "./routines/endpoints.ts";
 import { runsEndpoints } from "./runs/endpoints.ts";
 import { salesActivity } from "./sales-activity/endpoints.ts";
@@ -41,6 +41,8 @@ export const api = {
   files,
   issues,
   labels,
+  objectives,
+  projects,
   salesActivity,
   salesFields,
   salesImports,
@@ -61,7 +63,6 @@ export const endpoints = {
   ...learningEndpoints,
   ...modelsEndpoints,
   ...pagesEndpoints,
-  ...projectsEndpoints,
   ...routinesEndpoints,
   ...runsEndpoints,
   ...skillsEndpoints,

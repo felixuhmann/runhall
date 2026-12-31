@@ -428,7 +428,7 @@ describe.concurrent("an agent on an issue", () => {
       const id = randomUUID();
       const rest = { summary: null, leadId: null, startOn: null, targetOn: null, companyId: null };
       await mira.ask(
-        endpoints.createProject,
+        api.projects.create,
         { workspaceId },
         { ...rest, id, name, status: "backlog" },
       );
@@ -437,7 +437,7 @@ describe.concurrent("an agent on an issue", () => {
     const [mobile, web] = [await project("Mobile"), await project("Web")];
     const milestoneId = randomUUID();
     await mira.ask(
-      endpoints.changeProject,
+      api.projects.change,
       { workspaceId, projectId: mobile },
       {
         property: "milestone",

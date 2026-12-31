@@ -162,7 +162,7 @@ describe.concurrent("an agent closes deals", () => {
     expect(now).toMatchObject({ state: "won", closedOn: today, endsOn: "2028-01-31" });
     expect(now.activity.at(-1)).toMatchObject({ kind: "won", by: { name: "Research" } });
     const project = await owner.ask(
-      endpoints.project,
+      api.projects.read,
       { workspaceId, projectId: now.project!.id },
       null,
     );
@@ -222,7 +222,7 @@ describe.concurrent("an agent closes deals", () => {
     const card = await onlyCard(target);
     const projectId = randomUUID();
     await owner.ask(
-      endpoints.createProject,
+      api.projects.create,
       { workspaceId },
       {
         id: projectId,

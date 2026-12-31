@@ -88,13 +88,13 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
     targetOn: "2031-03-05",
   });
   const target = { workspaceId: workspaceIn(workspace), projectId: project.id };
-  await callApi(page, endpoints.changeProject, target, {
+  await callApi(page, api.projects.change, target, {
     property: "milestone",
     id: crypto.randomUUID(),
     from: null,
     to: { name: LONG, dueOn: "2031-03-05" },
   });
-  await callApi(page, endpoints.changeProject, target, {
+  await callApi(page, api.projects.change, target, {
     property: "link",
     to: { kind: "web", url: "https://example.com/" + LONG, title: LONG },
   });

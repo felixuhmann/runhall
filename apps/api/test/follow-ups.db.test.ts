@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type {
   Assignment,
   ChangeIssueInput,
@@ -64,7 +64,7 @@ async function team() {
   };
   const addProject = async (name: string, companyId: string | null) => {
     const { id } = await ana.ask(
-      endpoints.createProject,
+      api.projects.create,
       { workspaceId },
       {
         id: randomUUID(),
@@ -215,7 +215,7 @@ it("keeps both when one of them gets another customer later, and the project dec
   const issue = await add({ dealId: portal.id, assignment: within(pilot) });
   const milestoneId = randomUUID();
   await ana.ask(
-    endpoints.changeProject,
+    api.projects.change,
     { workspaceId, projectId: pilot },
     {
       property: "milestone",

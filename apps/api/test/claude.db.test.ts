@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { claude } from "../../runner/src/harnesses/claude/index.ts";
 import { startAnthropic } from "../../runner/test/anthropic.ts";
@@ -139,16 +139,8 @@ describe.concurrent("the tools of Runhall", { timeout: 120_000 }, () => {
       companyId: null,
     };
     const [id, projectId] = [randomUUID(), randomUUID()];
-    await mira.ask(
-      endpoints.createObjective,
-      { workspaceId },
-      { id, name: "Ten teams", ...values },
-    );
-    await mira.ask(
-      endpoints.createProject,
-      { workspaceId },
-      { id: projectId, name: "App", ...values },
-    );
+    await mira.ask(api.objectives.create, { workspaceId }, { id, name: "Ten teams", ...values });
+    await mira.ask(api.projects.create, { workspaceId }, { id: projectId, name: "App", ...values });
     const changes = [
       { property: "status", to: "completed" },
       { property: "project", projectId, isServed: true },

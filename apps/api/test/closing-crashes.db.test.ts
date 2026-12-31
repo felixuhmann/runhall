@@ -108,7 +108,7 @@ it(
       return {
         state: deal.state,
         project: deal.project?.name,
-        projects: (await owner.ask(endpoints.projects, { workspaceId }, null)).map(
+        projects: (await owner.ask(api.projects.list, { workspaceId }, null)).map(
           ({ name }) => name,
         ),
         isMoved: assignment !== null && assignment.projectId === deal.project?.id,

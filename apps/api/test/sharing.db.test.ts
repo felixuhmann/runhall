@@ -330,7 +330,7 @@ describe.concurrent("sharing an Only me thread", () => {
     const access = { kind: "selected" as const, readerIds: [], roleIds: [] };
     const { id: pageId } = await addPage(mira, workspaceId, { title: "Pay bands", access });
     const { id: projectId, home } = await mira.ask(
-      endpoints.createProject,
+      api.projects.create,
       { workspaceId },
       {
         id: randomUUID(),

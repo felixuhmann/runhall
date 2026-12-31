@@ -67,7 +67,7 @@ const addContact = (workspaceId: string, input: Partial<CreateContactInput> = {}
   );
 const addProject = (workspaceId: string, input: Partial<CreateProjectInput> = {}) =>
   owner.ask(
-    endpoints.createProject,
+    api.projects.create,
     { workspaceId },
     {
       id: randomUUID(),
@@ -453,7 +453,7 @@ describe.concurrent("Trash", () => {
     const app = await addProject(workspaceId);
     const goal = randomUUID();
     await owner.ask(
-      endpoints.createObjective,
+      api.objectives.create,
       { workspaceId },
       {
         id: goal,

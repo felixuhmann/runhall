@@ -78,7 +78,7 @@ async function team() {
     outcome(ana.call(api.deals.change, at(dealId), input));
   const addProject = async (name: string, companyId: string | null) => {
     const { id } = await ana.ask(
-      endpoints.createProject,
+      api.projects.create,
       { workspaceId },
       {
         id: randomUUID(),
@@ -98,7 +98,7 @@ async function team() {
   const issue = ({ number }: { number: number }) =>
     ana.ask(api.issues.read, { workspaceId, number: String(number) }, null);
   const project = (projectId: string) =>
-    ana.ask(endpoints.project, { workspaceId, projectId }, null);
+    ana.ask(api.projects.read, { workspaceId, projectId }, null);
   const news = async (who: Person) =>
     (await who.ask(endpoints.inbox, { workspaceId }, null)).sales.flatMap(({ items }) =>
       items.map(({ kind, by, ...item }) => [

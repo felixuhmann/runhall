@@ -101,7 +101,7 @@ for (const width of [1280, 390]) {
       milestones.push(milestoneId);
       const to = { name, dueOn: `2027-01-0${index + 1}` };
       const input = { property: "milestone", id: milestoneId, from: null, to } as const;
-      await callApi(mira, endpoints.changeProject, target, input);
+      await callApi(mira, api.projects.change, target, input);
     }
     const [beta = "", stores = ""] = milestones;
     const within = (milestoneId: string) => ({ assignment: { projectId: id, milestoneId } });
@@ -150,7 +150,7 @@ test("a home page that someone may not open is not in their project", async ({
     { title: secret, body: secret, parentId: null, access: closed },
   );
   const link = { property: "link", to: { kind: "page", pageId } } as const;
-  await callApi(mira, endpoints.changeProject, target, link);
+  await callApi(mira, api.projects.change, target, link);
   await callApi(
     mira,
     endpoints.setPageAccess,
@@ -212,9 +212,9 @@ test("a project is planned with the keyboard", async ({ team: { mira, ana, works
   await choose(mira, "Actions for Beta", "Edit");
   // Ana is faster, and Mira sees that before she saves over it.
   const target = { workspaceId: workspaceIn(workspace), projectId: id };
-  const { milestoneDetails } = await callApi(ana, endpoints.project, target, null);
+  const { milestoneDetails } = await callApi(ana, api.projects.read, target, null);
   const [beta] = milestoneDetails;
-  await callApi(ana, endpoints.changeProject, target, {
+  await callApi(ana, api.projects.change, target, {
     property: "milestone",
     id: beta?.id ?? "",
     from: { name: "Beta", dueOn: "2027-01-05" },
@@ -291,7 +291,7 @@ test("a new issue keeps its words when its project goes to Trash", async ({
     await button(mira, "New issue").first().click();
     await dialog(mira).getByLabel("Title").fill(title);
     await expect(button(mira, "Project: Mobile launch")).toBeVisible();
-    await callApi(ana, endpoints.trashProject, { workspaceId, projectId: id }, null);
+    await callApi(ana, api.projects.trash, { workspaceId, projectId: id }, null);
     await expect(dialog(mira).getByRole("alert")).toContainText(
       "Someone moved the project to Trash.",
     );
@@ -311,8 +311,7 @@ test("nobody saves over a change of a project that they have not seen", async ({
 }) => {
   const { id } = await addProject(mira, workspace, { summary: "One" });
   const target = { workspaceId: workspaceIn(workspace), projectId: id };
-  const change = (input: ChangeProjectInput) =>
-    callApi(ana, endpoints.changeProject, target, input);
+  const change = (input: ChangeProjectInput) => callApi(ana, api.projects.change, target, input);
   const alert = dialog(mira).getByRole("alert");
   await mira.goto(`${workspace}/projects/${id}`);
   await button(mira, "Edit summary").click();
@@ -364,7 +363,7 @@ test("nobody saves over a change of a project that they have not seen", async ({
   await expect(button(mira, "Save")).toHaveCount(0);
   await dialog(mira).getByLabel("Name").press("Enter");
   await expect(dialog(mira)).toBeVisible();
-  const { milestoneDetails } = await callApi(ana, endpoints.project, target, null);
+  const { milestoneDetails } = await callApi(ana, api.projects.read, target, null);
   expect(milestoneDetails).toEqual([]);
   await button(mira, "Cancel").click();
   await button(mira, "Leave without saving").click();
@@ -379,7 +378,7 @@ test("nobody saves over a change of a project that they have not seen", async ({
   await button(mira, "Add link").click();
   await expect(alert).toHaveText("This address is already linked as “User guide”.");
   await expect(dialog(mira).getByLabel("Title")).toHaveValue("Manual");
-  const { links } = await callApi(ana, endpoints.project, target, null);
+  const { links } = await callApi(ana, api.projects.read, target, null);
   expect(links).toMatchObject([link]);
 });
 
@@ -509,7 +508,7 @@ test("an issue leads to the other issues once its project is in Trash", async ({
   const trail = mira.getByRole("navigation", { name: "breadcrumb" });
   await expect(trail).toContainText("Mobile launch");
   const target = { workspaceId: workspaceIn(workspace), projectId: id };
-  await callApi(ana, endpoints.trashProject, target, null);
+  await callApi(ana, api.projects.trash, target, null);
   await expect(trail).toContainText("All");
   // A new issue made here does not go into the project in Trash either.
   await mira.keyboard.press("c");

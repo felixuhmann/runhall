@@ -53,23 +53,23 @@ const draft = (input: Partial<CreateProjectInput> = {}): CreateProjectInput => (
   ...input,
 });
 const send = (author: Person, workspaceId: string, input: CreateProjectInput) =>
-  author.call(endpoints.createProject, { workspaceId }, input);
+  author.call(api.projects.create, { workspaceId }, input);
 const add = (author: Person, workspaceId: string, input: Partial<CreateProjectInput> = {}) =>
-  author.ask(endpoints.createProject, { workspaceId }, draft(input));
+  author.ask(api.projects.create, { workspaceId }, draft(input));
 const read = (reader: Person, workspaceId: string, projectId: string) =>
-  reader.ask(endpoints.project, { workspaceId, projectId }, null);
+  reader.ask(api.projects.read, { workspaceId, projectId }, null);
 const change = (
   editor: Person,
   workspaceId: string,
   projectId: string,
   input: ChangeProjectInput,
-) => editor.call(endpoints.changeProject, { workspaceId, projectId }, input);
+) => editor.call(api.projects.change, { workspaceId, projectId }, input);
 const list = (reader: Person, workspaceId: string) =>
-  reader.ask(endpoints.projects, { workspaceId }, null);
+  reader.ask(api.projects.list, { workspaceId }, null);
 const trash = (editor: Person, workspaceId: string, projectId: string) =>
-  editor.ask(endpoints.trashProject, { workspaceId, projectId }, null);
+  editor.ask(api.projects.trash, { workspaceId, projectId }, null);
 const restore = (editor: Person, workspaceId: string, projectId: string) =>
-  editor.ask(endpoints.restoreProject, { workspaceId, projectId }, null);
+  editor.ask(api.projects.restore, { workspaceId, projectId }, null);
 const listPages = (reader: Person, workspaceId: string) =>
   reader.ask(endpoints.pages, { workspaceId }, null);
 const said = (activity: Array<ProjectActivity>) =>
@@ -113,7 +113,7 @@ describe("one home", () => {
     });
     const [first, second] = await waiting;
     expect([first.status, second.status]).toEqual([200, 200]);
-    const project = endpoints.createProject.output.parse(await first.json());
+    const project = api.projects.create.response.parse(await first.json());
     await expect(second.json()).resolves.toEqual(project);
     expect(project).toMatchObject({
       id: input.id,
@@ -242,9 +242,9 @@ describe("a link", () => {
     expect(shown.links.map(({ title }) => title)).toEqual(["Finance", "Open", "Plan"]);
     expect(said(shown.activity)).toEqual([{ kind: "created", by: "Ana" }]);
 
-    const forSam = await sam.call(endpoints.project, { workspaceId, projectId: id }, null);
+    const forSam = await sam.call(api.projects.read, { workspaceId, projectId: id }, null);
     const text = await forSam.text();
-    expect(endpoints.project.output.parse(JSON.parse(text))).toEqual({
+    expect(api.projects.read.response.parse(JSON.parse(text))).toEqual({
       ...shown,
       links: shown.links.filter(({ title }) => title !== "Finance"),
     });
@@ -422,7 +422,7 @@ describe("Trash", () => {
       outcome(change(ana, workspaceId, id, status("backlog", "planned"))),
     ).resolves.toEqual(missing);
     expect((await list(ana, workspaceId)).map((project) => project.id)).toEqual([other.id]);
-    await expect(ana.ask(endpoints.trashedProjects, { workspaceId }, null)).resolves.toEqual([
+    await expect(ana.ask(api.projects.listTrash, { workspaceId }, null)).resolves.toEqual([
       { id, name: "Mobile launch", kind: "project", daysLeft: 30 },
     ]);
     await restore(ana, workspaceId, id);
@@ -439,10 +439,10 @@ describe("Trash", () => {
     const { id: projectId } = await add(ana, forma);
     const there = { workspaceId: juniper, projectId };
     for (const answer of [
-      ana.call(endpoints.project, there, null),
-      ana.call(endpoints.changeProject, there, status("backlog", "planned")),
-      ana.call(endpoints.trashProject, there, null),
-      ana.call(endpoints.restoreProject, there, null),
+      ana.call(api.projects.read, there, null),
+      ana.call(api.projects.change, there, status("backlog", "planned")),
+      ana.call(api.projects.trash, there, null),
+      ana.call(api.projects.restore, there, null),
     ]) {
       await expect(outcome(answer)).resolves.toEqual(missing);
     }

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { asCodex, command, forever, script } from "../../runner/test/desk.ts";
 import type { OpenAiAnswer } from "../../runner/test/openai.ts";
@@ -166,13 +166,9 @@ describe.concurrent("Codex", { timeout: 120_000 }, () => {
       targetOn: null,
     };
     const [id, projectId] = [randomUUID(), randomUUID()];
+    await mira.ask(api.objectives.create, { workspaceId }, { id, name: "Ten teams", ...values });
     await mira.ask(
-      endpoints.createObjective,
-      { workspaceId },
-      { id, name: "Ten teams", ...values },
-    );
-    await mira.ask(
-      endpoints.createProject,
+      api.projects.create,
       { workspaceId },
       { id: projectId, name: "App", companyId: null, ...values },
     );

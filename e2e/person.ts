@@ -392,7 +392,7 @@ export async function addIssue(
 export const addProject = (page: Page, workspace: string, more: Partial<CreateProjectInput> = {}) =>
   callApi(
     page,
-    endpoints.createProject,
+    api.projects.create,
     { workspaceId: workspaceIn(workspace) },
     {
       id: randomUUID(),
@@ -503,7 +503,7 @@ export async function addObjective(
   const workspaceId = workspaceIn(workspace);
   const objective = await callApi(
     page,
-    endpoints.createObjective,
+    api.objectives.create,
     { workspaceId },
     {
       id: randomUUID(),
@@ -519,7 +519,7 @@ export async function addObjective(
   for (const projectId of projectIds) {
     await callApi(
       page,
-      endpoints.changeObjective,
+      api.objectives.change,
       { workspaceId, objectiveId: objective.id },
       { property: "project", projectId, isServed: true },
     );

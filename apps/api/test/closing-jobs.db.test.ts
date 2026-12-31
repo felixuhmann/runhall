@@ -138,7 +138,7 @@ it.runIf(TASKS_ADDRESS)(
     expect.soft(yes.cards).toBe(1);
     const won = await named("Customer portal");
     expect.soft(won).toMatchObject({ state: "won", closedOn: today });
-    const projects = await owner.ask(endpoints.projects, address, null);
+    const projects = await owner.ask(api.projects.list, address, null);
     expect.soft(projects).toHaveLength(1);
     expect.soft(projects[0]).toMatchObject({
       lead: { userId: owner.id },

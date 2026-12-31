@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, dayAfter, endpoints, todayIn } from "@company/shared";
+import { api, dayAfter, todayIn } from "@company/shared";
 import type { CreateDealInput, CreateProjectInput } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { addComment, addIssue, untilRead } from "./harness.ts";
@@ -52,7 +52,7 @@ it.runIf(TASKS_ADDRESS)(
       { companyId }: Customer,
       input: Pick<CreateProjectInput, "name" | "leadId" | "targetOn">,
     ) =>
-      owner.ask(endpoints.createProject, address, {
+      owner.ask(api.projects.create, address, {
         id: randomUUID(),
         summary: null,
         status: "in_progress",
@@ -257,7 +257,7 @@ it.runIf(TASKS_ADDRESS)(
       "I just told Lea from Brightwater on the phone that their website comes two weeks after the present target. Please log the call and move the target of the project.",
     );
     const { targetOn } = await owner.ask(
-      endpoints.project,
+      api.projects.read,
       { workspaceId, projectId: website.id },
       null,
     );

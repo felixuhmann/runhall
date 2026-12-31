@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { CreateProjectInput, ProjectKind } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { allow, calls, jay, onlyCard, owner, team } from "./cards.ts";
@@ -61,8 +61,8 @@ async function desk() {
       ...input,
     } satisfies CreateProjectInput;
     return kind === "project"
-      ? owner.ask(endpoints.createProject, { workspaceId }, values)
-      : owner.ask(endpoints.createObjective, { workspaceId }, values);
+      ? owner.ask(api.projects.create, { workspaceId }, values)
+      : owner.ask(api.objectives.create, { workspaceId }, values);
   };
   return {
     ...rest,
@@ -72,9 +72,9 @@ async function desk() {
     start,
     run: async (...tools: Array<Call>) => results(await start(...tools)),
     objective: (objectiveId: string) =>
-      owner.ask(endpoints.objective, { workspaceId, objectiveId }, null),
+      owner.ask(api.objectives.read, { workspaceId, objectiveId }, null),
     updates: (projectId: string) =>
-      owner.ask(endpoints.projectUpdates, { workspaceId, projectId }, null),
+      owner.ask(api.projects.listUpdates, { workspaceId, projectId }, null),
   };
 }
 
@@ -89,7 +89,7 @@ describe.concurrent("tools for objectives", () => {
       name: "create_project",
       input: { kind: "objective", name: "Ten teams", lead: "Jay" },
     });
-    const [{ id } = { id: "" }] = await owner.ask(endpoints.objectives, { workspaceId }, null);
+    const [{ id } = { id: "" }] = await owner.ask(api.objectives.list, { workspaceId }, null);
     const { events } = await read(owner, made);
     expect(events.flatMap((it) => (it.kind === "result" ? [it.change] : []))).toEqual([
       {
@@ -194,7 +194,7 @@ describe.concurrent("tools for objectives", () => {
     expect(listed).toBe("- **App** · In progress · At risk · 0 of 0 issues");
     expect(opened).toContain("**At risk** · Research\n\nThe store takes a week.");
     // An Only me thread stays closed to others, and the update does not.
-    const mine = await owner.ask(endpoints.projects, { workspaceId }, null);
+    const mine = await owner.ask(api.projects.list, { workspaceId }, null);
     expect(mine[0]?.latest).toMatchObject({ health: "at_risk", by: { name: "Research" } });
   });
 
@@ -205,9 +205,9 @@ describe.concurrent("tools for objectives", () => {
     const target = await ask(calls(post("project", app.id)), agentId, owner, false);
     await untilRun(owner, target, "complete");
     const asked = { workspaceId, projectId: app.id };
-    const [forJay] = await jay.ask(endpoints.projectUpdates, asked, null);
+    const [forJay] = await jay.ask(api.projects.listUpdates, asked, null);
     expect(forJay).toMatchObject({ by: { name: "Notes" }, thread: null });
-    const [forOwner] = await owner.ask(endpoints.projectUpdates, asked, null);
+    const [forOwner] = await owner.ask(api.projects.listUpdates, asked, null);
     expect(forOwner?.thread).toEqual({ agentId, conversationId: target.conversationId });
   });
 

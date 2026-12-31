@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import {
   addCompany,
   addContact,
@@ -90,7 +90,7 @@ test("the customer of a project covers the one that is set on an issue", async (
   const { northstar, halden, pilot, within } = await setUp(mira, workspace);
   await callApi(
     mira,
-    endpoints.changeProject,
+    api.projects.change,
     { workspaceId: workspaceIn(workspace), projectId: pilot.id },
     { property: "customer", from: null, to: northstar.id },
   );

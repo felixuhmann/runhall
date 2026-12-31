@@ -209,12 +209,12 @@ const inputs = (
     ["views.rename", { name: "Taken" }],
     ["views.update", { kind: "issue", revision: 1, settings: viewOf({ layout: "board" }) }],
     ["issues.change", { property: "priority", from: "none", to: "high" }],
-    ["createProject", newProject()],
-    ["changeProject", { property: "name", from: "Salaries", to: "Taken" }],
-    ["postProjectUpdate", newUpdate()],
-    ["createObjective", newProject()],
-    ["changeObjective", { property: "name", from: "Salaries", to: "Taken" }],
-    ["postObjectiveUpdate", newUpdate()],
+    ["projects.create", newProject()],
+    ["projects.change", { property: "name", from: "Salaries", to: "Taken" }],
+    ["projects.postUpdate", newUpdate()],
+    ["objectives.create", newProject()],
+    ["objectives.change", { property: "name", from: "Salaries", to: "Taken" }],
+    ["objectives.postUpdate", newUpdate()],
     ["companies.create", newCompany()],
     ["companies.change", { property: "name", from: "Salaries", to: "Taken" }],
     ["contacts.create", newContact()],
@@ -366,12 +366,8 @@ async function world() {
   const view = newView();
   await owner.ask(api.views.create, { workspaceId }, view);
   const project = newProject();
-  await owner.ask(endpoints.createProject, { workspaceId }, project);
-  const { id: objectiveId } = await owner.ask(
-    endpoints.createObjective,
-    { workspaceId },
-    newProject(),
-  );
+  await owner.ask(api.projects.create, { workspaceId }, project);
+  const { id: objectiveId } = await owner.ask(api.objectives.create, { workspaceId }, newProject());
   const [company, contact] = [newCompany(), newContact()];
   await owner.ask(api.companies.create, { workspaceId }, company);
   await owner.ask(api.contacts.create, { workspaceId }, contact);

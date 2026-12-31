@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import {
   db,
@@ -45,12 +45,12 @@ it(
       companyId: null,
     };
     await owner.ask(
-      endpoints.createProject,
+      api.projects.create,
       { workspaceId },
       { id: projectId, name: "App", ...values },
     );
     await owner.ask(
-      endpoints.createObjective,
+      api.objectives.create,
       { workspaceId },
       { id: objectiveId, name: "Ten teams", ...values },
     );
@@ -93,10 +93,10 @@ it(
     });
 
     const state = async () => {
-      const objectives = await owner.ask(endpoints.objectives, { workspaceId }, null);
+      const objectives = await owner.ask(api.objectives.list, { workspaceId }, null);
       const pages = await owner.ask(endpoints.pages, { workspaceId }, null);
-      const { projects } = await owner.ask(endpoints.objective, { workspaceId, objectiveId }, null);
-      const updates = await owner.ask(endpoints.projectUpdates, { workspaceId, projectId }, null);
+      const { projects } = await owner.ask(api.objectives.read, { workspaceId, objectiveId }, null);
+      const updates = await owner.ask(api.projects.listUpdates, { workspaceId, projectId }, null);
       const { events } = await read(owner, target);
       return {
         objectives: objectives.map(({ name }) => name),

@@ -94,30 +94,30 @@ async function fill(mira: Page, ana: Page, workspace: string) {
   });
   await addProject(mira, workspace, { name: LONG });
   const onProject = { ...at, projectId: project.id };
-  await callApi(mira, endpoints.changeProject, onProject, {
+  await callApi(mira, api.projects.change, onProject, {
     property: "milestone",
     id: randomUUID(),
     from: null,
     to: { name: "Beta", dueOn: DAY },
   });
-  await callApi(mira, endpoints.changeProject, onProject, {
+  await callApi(mira, api.projects.change, onProject, {
     property: "link",
     to: { kind: "web", url: "https://example.com/plan", title: "Plan" },
   });
   const update = { id: randomUUID(), health: "at_risk" as const, body: "The **test** is late." };
-  await callApi(mira, endpoints.postProjectUpdate, onProject, update);
+  await callApi(mira, api.projects.postUpdate, onProject, update);
   const objective = await addObjective(mira, workspace, [project.id], {
     summary: LONG,
     targetOn: DAY,
   });
   await callApi(
     mira,
-    endpoints.postObjectiveUpdate,
+    api.objectives.postUpdate,
     { ...at, objectiveId: objective.id },
     { ...update, id: randomUUID(), health: "on_track" },
   );
   const oldProject = await addProject(mira, workspace, { name: "Old project" });
-  await callApi(mira, endpoints.trashProject, { ...at, projectId: oldProject.id }, null);
+  await callApi(mira, api.projects.trash, { ...at, projectId: oldProject.id }, null);
 
   const company = await addCompany(mira, workspace, {
     name: "Northstar",

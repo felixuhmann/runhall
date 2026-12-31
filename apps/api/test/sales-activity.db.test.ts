@@ -381,7 +381,7 @@ describe("one activity", () => {
     await write(jay, at, comment(at.company, "New customer."));
     await write(jay, at, comment(at.deal, "They like it."));
     await write(jay, at, logged(at.deal, "2026-01-03", { contactIds: [at.ren] }));
-    const { id: projectId } = await jay.ask(endpoints.createProject, place, {
+    const { id: projectId } = await jay.ask(api.projects.create, place, {
       id: randomUUID(),
       name: "Pilot",
       summary: null,
@@ -392,7 +392,7 @@ describe("one activity", () => {
       companyId: at.company.id,
     });
     await jay.ask(
-      endpoints.postProjectUpdate,
+      api.projects.postUpdate,
       { ...place, projectId },
       { id: randomUUID(), health: "on_track", body: "Kickoff went well." },
     );

@@ -102,7 +102,7 @@ async function team() {
   const addProject = async (name: string, companyId: string) => {
     const values = { summary: null, leadId: null, startOn: null, targetOn: null };
     const { id } = await ana.ask(
-      endpoints.createProject,
+      api.projects.create,
       { workspaceId },
       { id: randomUUID(), name, status: "backlog", companyId, ...values },
     );
@@ -304,7 +304,7 @@ describe.concurrent("two companies that become one", () => {
       threads: [{ agent: { name: "Cleo" } }],
     });
     expect(merged.activity.at(-1)).toMatchObject({ kind: "merged", name: "Kestrel" });
-    const projects = await sam.ask(endpoints.projects, { workspaceId }, null);
+    const projects = await sam.ask(api.projects.list, { workspaceId }, null);
     expect(projects.map(({ company }) => company?.id)).toEqual([stays, stays]);
     const { issues } = await sam.ask(api.issues.list, { workspaceId }, { since: null });
     expect(issues.map(({ companyId }) => companyId)).toEqual([stays, stays]);

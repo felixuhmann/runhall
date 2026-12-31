@@ -137,7 +137,7 @@ async function office() {
   };
   const project = async (name: string) => {
     const id = called(randomUUID(), name);
-    await owner.ask(endpoints.createProject, at, {
+    await owner.ask(api.projects.create, at, {
       id,
       name,
       summary: null,

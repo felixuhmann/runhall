@@ -76,7 +76,7 @@ it.runIf(TASKS_ADDRESS)(
       const id = randomUUID();
       const none = { summary: null, leadId: null, startOn: null, targetOn: null };
       await owner.ask(
-        endpoints.createProject,
+        api.projects.create,
         { workspaceId },
         { id, name, status: "in_progress", companyId, ...none },
       );

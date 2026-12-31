@@ -15,12 +15,12 @@ const within = (projectId: string, milestoneId: string | null = null) => ({
 /** The office with what a person can do to its projects. */
 async function projectOffice() {
   const { owner, workspaceId, ...rest } = await office();
-  const projects = () => owner.ask(endpoints.projects, { workspaceId }, null);
+  const projects = () => owner.ask(api.projects.list, { workspaceId }, null);
   const project = (projectId: string) =>
-    owner.ask(endpoints.project, { workspaceId, projectId }, null);
+    owner.ask(api.projects.read, { workspaceId, projectId }, null);
   const add = (name: string, input: Partial<CreateProjectInput> = {}) =>
     owner.ask(
-      endpoints.createProject,
+      api.projects.create,
       { workspaceId },
       {
         id: randomUUID(),
@@ -37,7 +37,7 @@ async function projectOffice() {
   const milestone = async (projectId: string, name: string, dueOn: string) => {
     const id = randomUUID();
     await owner.ask(
-      endpoints.changeProject,
+      api.projects.change,
       { workspaceId, projectId },
       { property: "milestone", id, from: null, to: { name, dueOn } },
     );
@@ -141,7 +141,7 @@ it.runIf(TASKS_ADDRESS)(
     await ask(
       "We want ten paying teams by 31 March 2027. Please make that an objective that I own. Mobile and Website both serve it.",
     );
-    const made = await owner.ask(endpoints.objectives, { workspaceId }, null);
+    const made = await owner.ask(api.objectives.list, { workspaceId }, null);
     expect
       .soft(made)
       .toMatchObject([

@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import { say, withDesk } from "./desk.ts";
 import {
   addObjective,
@@ -97,7 +97,7 @@ for (const width of [1280, 390]) {
     const workspaceId = workspaceIn(workspace);
     await callApi(
       mira,
-      endpoints.postProjectUpdate,
+      api.projects.postUpdate,
       { workspaceId, projectId: old.id },
       { id: crypto.randomUUID(), health: "off_track", body: "It ended badly." },
     );
@@ -172,13 +172,13 @@ test("an update is written with the keyboard, and its words are not lost", async
   await button(mira, "Keep editing").click();
 
   // Ana puts the project into Trash meanwhile. The words stay until it is back.
-  await callApi(ana, endpoints.trashProject, target, null);
+  await callApi(ana, api.projects.trash, target, null);
   await button(mira, "Post update").click();
   await expect(dialog(mira).getByRole("alert")).toHaveText(
     "Someone moved this project to Trash. Your update was not posted.",
   );
   await expect(dialog(mira).getByLabel("Update")).toHaveValue("The bank says no.");
-  await callApi(ana, endpoints.restoreProject, target, null);
+  await callApi(ana, api.projects.restore, target, null);
   await button(mira, "Post update").press("Enter");
   await expect(dialog(mira)).toHaveCount(0);
   await expect(button(mira, "Write update")).toBeFocused();
@@ -257,7 +257,7 @@ test("the updates load again only when there is a newer one", async ({
   const project = await addProject(mira, workspace, { name: "Billing v2" });
   const target = { workspaceId: workspaceIn(workspace), projectId: project.id };
   const post = (body: string) =>
-    callApi(mira, endpoints.postProjectUpdate, target, {
+    callApi(mira, api.projects.postUpdate, target, {
       id: crypto.randomUUID(),
       health: "on_track",
       body,

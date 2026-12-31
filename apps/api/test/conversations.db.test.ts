@@ -1042,22 +1042,22 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
       companyId: null,
     };
     const { id: projectId } = await owner.ask(
-      endpoints.createProject,
+      api.projects.create,
       { workspaceId: place },
       { ...plan, id: randomUUID() },
     );
     const { id: objectiveId } = await owner.ask(
-      endpoints.createObjective,
+      api.objectives.create,
       { workspaceId: place },
       { ...plan, id: randomUUID() },
     );
     await owner.ask(
-      endpoints.changeObjective,
+      api.objectives.change,
       { workspaceId: place, objectiveId },
       { property: "project", projectId, isServed: true },
     );
     await owner.ask(
-      endpoints.postProjectUpdate,
+      api.projects.postUpdate,
       { workspaceId: place, projectId },
       { id: randomUUID(), health: "at_risk", body: "We wait." },
     );

@@ -78,7 +78,7 @@ describe.concurrent("search", () => {
       const projectId = randomUUID();
       const days = { startOn: null, targetOn: null, companyId: null };
       await ana.ask(
-        endpoints.createProject,
+        api.projects.create,
         { workspaceId },
         { id: projectId, name, summary, leadId: null, status: "backlog", ...days },
       );
@@ -97,7 +97,7 @@ describe.concurrent("search", () => {
     for (const query of ["biling", "customers", "purchases and money"]) {
       expect((await projectsFor(query))[0]).toBe("Billing v2");
     }
-    await ana.ask(endpoints.changeProject, billing, {
+    await ana.ask(api.projects.change, billing, {
       property: "name",
       from: "Billing v2",
       to: "Invoices",
@@ -108,9 +108,9 @@ describe.concurrent("search", () => {
     await expect(
       ana.ask(api.search.find, { workspaceId: await found(ana) }, { query: "invoices" }),
     ).resolves.toMatchObject({ projects: [] });
-    await ana.ask(endpoints.trashProject, billing, null);
+    await ana.ask(api.projects.trash, billing, null);
     await expect(projectsFor('"invoices"')).resolves.toEqual([]);
-    await ana.ask(endpoints.restoreProject, billing, null);
+    await ana.ask(api.projects.restore, billing, null);
     await expect(projectsFor('"invoices"')).resolves.toEqual(["Invoices"]);
   });
 

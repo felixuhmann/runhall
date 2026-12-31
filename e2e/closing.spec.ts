@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import type { Winning } from "../packages/shared/src/index.ts";
 import {
   addCompany,
@@ -94,7 +94,7 @@ test("two people win a deal at once, and there is one project with all that goes
   await expect(main(mira)).not.toContainText("Ask Ren about the board");
   const projects = await callApi(
     mira,
-    endpoints.projects,
+    api.projects.list,
     { workspaceId: workspaceIn(workspace) },
     null,
   );

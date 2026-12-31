@@ -328,10 +328,10 @@ test("an issue added in a view belongs there, and what is gone can be removed", 
   }
 
   const target = { workspaceId, projectId: project.id };
-  await callApi(mira, endpoints.trashProject, target, null);
+  await callApi(mira, api.projects.trash, target, null);
   await expect(numbers(mira)).toHaveCount(0);
   await expect(mira.getByText("Project: Unavailable project")).toBeVisible();
-  await callApi(mira, endpoints.restoreProject, target, null);
+  await callApi(mira, api.projects.restore, target, null);
   await expect(numbers(mira)).toHaveCount(1);
 
   // A deleted label leaves the view, and stays in an address that is no view.
