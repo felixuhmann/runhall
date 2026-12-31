@@ -12,8 +12,8 @@ import { INVITATION_DAYS, invitationExpiry, isLive } from "./invitations.rules.t
 import { roleOf } from "./workspaces.rules.ts";
 import { describe } from "./workspaces.service.ts";
 
-type MemberRow = Awaited<ReturnType<WorkspaceRecords["members"]>>[number];
-type InvitationRow = Awaited<ReturnType<WorkspaceRecords["invitations"]>>[number];
+type MemberRow = Awaited<ReturnType<WorkspaceRecords["members"]["list"]>>[number];
+type InvitationRow = Awaited<ReturnType<WorkspaceRecords["invitations"]["list"]>>[number];
 
 const toMember = (workspace: { ownerId: string }, row: MemberRow): Member => ({
   userId: row.userId,
@@ -37,8 +37,8 @@ export function listPeople(
   workspaceId: string,
 ): Promise<People> {
   return enter(database, { userId: actor.id, workspaceId }, async ({ records, workspace }) => {
-    const members = await records.members();
-    const invitations = await records.invitations();
+    const members = await records.members.list();
+    const invitations = await records.invitations.list();
     const readRoles = await records.readRoles.all();
     return {
       seats: { used: members.length + invitations.filter(isLive).length, limit: SEAT_LIMIT },
@@ -51,9 +51,9 @@ export function listPeople(
 
 /** Someone who can no longer invite must not have a way back in, so their open invitations end too. */
 async function withdrawInvitations(records: WorkspaceRecords, actor: Actor, senderId: string) {
-  for (const { id, email } of await records.invitationsFrom(senderId)) {
-    await records.removeInvitation(id);
-    await records.record(actor.id, {
+  for (const { id, email } of await records.invitations.from(senderId)) {
+    await records.invitations.remove(id);
+    await records.workspaces.record(actor.id, {
       kind: "invitation.revoked",
       detail: { invitationId: id, email },
     });
@@ -70,7 +70,7 @@ export function changeRole(
     database,
     { userId: actor.id, workspaceId: target.workspaceId, action: "people.manage", lock: true },
     async ({ records, workspace }) => {
-      const member = await records.member(target.userId);
+      const member = await records.members.find(target.userId);
       if (!member) {
         throw new Problem("not_found");
       }
@@ -80,8 +80,8 @@ export function changeRole(
       if (member.role === role) {
         return toMember(workspace, member);
       }
-      const changed = await records.setRole(member.userId, role);
-      await records.record(actor.id, {
+      const changed = await records.members.setRole(member.userId, role);
+      await records.workspaces.record(actor.id, {
         kind: "member.role_changed",
         detail: { userId: member.userId, from: member.role, to: role },
       });
@@ -111,7 +111,7 @@ export function removeMember(
       await withdrawInvitations(records, actor, target.userId);
       // Their notes end with the membership. If they come back, no thread knows them either.
       await records.actingAs(target.userId, async () => {
-        await records.runs.clearNotes(null);
+        await records.events.clearNotes(null);
         await records.computers.endCommands({ privateTo: target.userId }, oldestCommand());
       });
       await records.issues.unassign(target.userId);
@@ -119,11 +119,11 @@ export function removeMember(
       await records.companies.releaseOwner(target.userId);
       await records.contacts.releaseOwner(target.userId);
       await records.deals.releaseOwner(target.userId);
-      const { count } = await records.removeMember(target.userId);
+      const { count } = await records.members.remove(target.userId);
       if (count === 0) {
         throw new Problem("not_found");
       }
-      await records.record(actor.id, {
+      await records.workspaces.record(actor.id, {
         kind: "member.removed",
         detail: { userId: target.userId },
       });
@@ -142,16 +142,16 @@ export function transferOwnership(
     { userId: actor.id, workspaceId: target.workspaceId, action: "workspace.transfer", lock: true },
     async (entry) => {
       const { records } = entry;
-      const next = await records.member(target.userId);
+      const next = await records.members.find(target.userId);
       if (!next) {
         throw new Problem("not_found");
       }
       if (next.userId === actor.id) {
         return describe(entry);
       }
-      await records.setRole(next.userId, "admin");
-      await records.edit({ ownerId: next.userId });
-      await records.record(actor.id, {
+      await records.members.setRole(next.userId, "admin");
+      await records.workspaces.edit({ ownerId: next.userId });
+      await records.workspaces.record(actor.id, {
         kind: "ownership.transferred",
         detail: { from: actor.id, to: next.userId },
       });
@@ -177,7 +177,7 @@ export async function sendPasswordReset(
     database,
     { userId: actor.id, workspaceId: target.workspaceId, action: "people.manage" },
     async ({ records }) => {
-      const member = await records.member(target.userId);
+      const member = await records.members.find(target.userId);
       if (!member) {
         throw new Problem("not_found");
       }
@@ -202,24 +202,24 @@ async function sendInvitation(
     async (entry) => {
       const { records } = entry;
       const { email, role } = await choose(records);
-      const members = await records.members();
+      const members = await records.members.list();
       if (members.some(({ user }) => user.email === email)) {
         throw new Problem("already_member");
       }
-      const others = (await records.invitations()).filter(
+      const others = (await records.invitations.list()).filter(
         (row) => isLive(row) && row.email !== email,
       );
       if (members.length + others.length >= SEAT_LIMIT) {
         throw new Problem("seats_full");
       }
-      const saved = await records.saveInvitation({
+      const saved = await records.invitations.save({
         email,
         role,
         tokenHash: hashToken(token),
         invitedBy: actor.id,
         expiresAt: invitationExpiry(),
       });
-      await records.record(actor.id, {
+      await records.workspaces.record(actor.id, {
         kind: "invitation.sent",
         detail: { invitationId: saved.id, email: saved.email, role: saved.role },
       });
@@ -256,7 +256,7 @@ export const resendInvitation = (
   invitationId: string,
 ) =>
   sendInvitation(runtime, actor, workspaceId, async (records) => {
-    const invitation = await records.invitation({ id: invitationId });
+    const invitation = await records.invitations.find({ id: invitationId });
     if (!invitation) {
       throw new Problem("not_found");
     }
@@ -273,12 +273,12 @@ export function revokeInvitation(
     database,
     { userId: actor.id, workspaceId, action: "people.manage", lock: true },
     async ({ records }) => {
-      const invitation = await records.invitation({ id: invitationId });
+      const invitation = await records.invitations.find({ id: invitationId });
       if (!invitation) {
         throw new Problem("not_found");
       }
-      await records.removeInvitation(invitation.id);
-      await records.record(actor.id, {
+      await records.invitations.remove(invitation.id);
+      await records.workspaces.record(actor.id, {
         kind: "invitation.revoked",
         detail: { invitationId: invitation.id, email: invitation.email },
       });
@@ -289,7 +289,7 @@ export function revokeInvitation(
 
 /** Needs either workspace lock, so that nobody named here can go in between. */
 export async function checkPeople(records: WorkspaceRecords, named: Array<string>) {
-  const members = new Set((await records.members()).map(({ userId }) => userId));
+  const members = new Set((await records.members.list()).map(({ userId }) => userId));
   if (!named.every((id) => members.has(id))) {
     throw new Problem("invalid");
   }

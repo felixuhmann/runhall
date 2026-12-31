@@ -35,7 +35,7 @@ async function namesIn(
   if (!readers) {
     return "everyone";
   }
-  const people = (await members()).filter(({ userId }) => readers.readerIds.includes(userId));
+  const people = (await members.list()).filter(({ userId }) => readers.readerIds.includes(userId));
   const roles = (await readRoles.all()).filter(({ id }) => readers.roleIds.includes(id));
   return { people: people.map(({ user }) => user.name), roles: roles.map(({ name }) => name) };
 }
@@ -110,7 +110,7 @@ export const writingTools = {
       const { records, agentId, run, job, step, toolCallId } = call;
       const key = { agentId, userId: run.forId };
       await records.notes.lock(key);
-      return (await records.runs.isCleared(job.conversationId, step, toolCallId))
+      return (await records.events.isCleared(job.conversationId, step, toolCallId))
         ? CLEARED
         : editNote(records, key, input.edits);
     },

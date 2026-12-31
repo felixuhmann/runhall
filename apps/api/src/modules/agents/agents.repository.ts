@@ -1,8 +1,11 @@
-import type { Prisma, Transaction } from "@company/db";
+import { Prisma } from "@company/db";
+import type { Transaction } from "@company/db";
+import type { AboutSales } from "@company/shared";
 import { actorFields } from "../../database/actors.ts";
 import { unlessModelRemoved } from "../models/picked-model.rules.ts";
 import type { PickedModel } from "../models/picked-model.rules.ts";
-import { SETTLES_AT } from "../threads/threads.repository.ts";
+import { salesOf, SETTLES_AT } from "../threads/threads.repository.ts";
+import type { ThreadRow } from "../threads/threads.repository.ts";
 
 /** The roles a public agent reads with, and the roles whose people can change it. */
 interface AgentRoles {
@@ -50,6 +53,11 @@ export interface Told {
   model: PickedModel | null;
   skillIds: Array<string>;
 }
+
+export type NamedAgent = ThreadRow["agent"];
+
+export const asAgent = Prisma.sql`
+  json_build_object('id', agent."id", 'name', agent."name", 'face', agent."face")`;
 
 /**
  * The agents of one workspace that the acting person can use or edit, inside one transaction.
@@ -282,5 +290,55 @@ export function agentRecords(tx: Transaction, workspaceId: string) {
 
     /** Its versions, shares and threads go with it. What it did keeps its name. */
     remove: (id: string) => tx.agent.deleteMany({ where: { workspaceId, id } }),
+
+    /**
+     * Who a run works as, on the version it began with, and whose words began it. Undefined for whoever cannot open the thread any more.
+     */
+    agentOf: async (runId: string) => {
+      const [found] = await tx.$queryRaw<
+        Array<{
+          id: string;
+          kind: "private" | "public";
+          name: string;
+          instructions: string;
+          version: number;
+          tools: unknown;
+          connected: unknown;
+          forId: string;
+          person: string;
+          beganAt: Date;
+          workspace: string;
+          /** The key of the issue that the thread is the work on, unless that is in Trash. */
+          issue: string | null;
+          /** The same for a company or a deal. */
+          sales: AboutSales | null;
+        }>
+      >`
+        SELECT c."agent_id" AS "id", c."agent_kind"::text AS "kind", a."name", v."instructions", v."number" AS version, v.tools, r.connected, r."for_id" AS "forId",
+          u."name" AS "person", r."created_at" AS "beganAt",
+          w."name" AS "workspace", w."issue_prefix" || '-' || i."number" AS "issue",
+          ${salesOf("c")} AS "sales"
+        FROM "run" r
+        JOIN "conversation" c ON c."workspace_id" = r."workspace_id" AND c."id" = r."conversation_id"
+        JOIN "agent_version" v
+          ON v."workspace_id" = r."workspace_id" AND v."agent_id" = c."agent_id" AND v."number" = r."agent_version"
+        JOIN "actor" a ON a."workspace_id" = r."workspace_id" AND a."id" = c."agent_id"
+        JOIN "user" u ON u."id" = r."for_id"
+        JOIN "workspace" w ON w."id" = r."workspace_id"
+        LEFT JOIN "issue" i ON i."workspace_id" = c."workspace_id" AND i."number" = c."issue_number"
+          AND i."trashed_at" IS NULL
+        WHERE r."workspace_id" = ${workspaceId}::uuid AND r."id" = ${runId}::uuid`;
+      return found;
+    },
+
+    /** What the agents on issues are called now, also those that whoever acts cannot use. */
+    onIssues: async () => {
+      const rows = await tx.$queryRaw<Array<{ agent: NamedAgent }>>`
+        SELECT ${asAgent} AS "agent" FROM "actor" agent
+        WHERE agent."workspace_id" = ${workspaceId}::uuid AND agent."id" IN (
+          SELECT "agent_id" FROM "issue" WHERE "workspace_id" = ${workspaceId}::uuid
+        ) ORDER BY agent."name", agent."id"`;
+      return rows.map(({ agent }) => agent);
+    },
   };
 }

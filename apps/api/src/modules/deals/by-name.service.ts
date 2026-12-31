@@ -42,7 +42,7 @@ export async function ownersCalled(
   names: Array<string>,
 ) {
   const me = "userId" in reader ? reader.userId : reader.privateTo;
-  const members = (await records.members()).map(({ userId, user }) => ({
+  const members = (await records.members.list()).map(({ userId, user }) => ({
     userId,
     name: user.name,
   }));

@@ -27,7 +27,7 @@ export async function planSalesSettings(
     case "currency":
       return differs(workspace.currency, input.from, input.to)
         ? async () => {
-            await records.edit({ currency: input.to });
+            await records.workspaces.edit({ currency: input.to });
           }
         : null;
     case "addStage":

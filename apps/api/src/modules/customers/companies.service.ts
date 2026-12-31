@@ -49,7 +49,7 @@ export async function liveCompany(
 
 /** What happened to a company, its deals and its projects, and what was written about them. */
 export async function activityOfCompany(
-  { companies, deals, projects, salesActivity, workspace }: WorkspaceRecords,
+  { companies, deals, projects, salesActivity, workspaces }: WorkspaceRecords,
   id: string,
 ): Promise<Array<CompanyLine>> {
   return inOrder(
@@ -63,7 +63,7 @@ export async function activityOfCompany(
         await projects.updatesFor(id),
       ),
     ],
-    (await workspace())?.timeZone ?? "UTC",
+    (await workspaces.find())?.timeZone ?? "UTC",
   );
 }
 

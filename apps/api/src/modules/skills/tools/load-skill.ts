@@ -67,11 +67,11 @@ async function loadServerSkill(
 }
 
 async function loadSkill(
-  { skills }: WorkspaceRecords,
+  { runSkills, skillFiles }: WorkspaceRecords,
   { job: { runId }, loads, reader, serverAccess }: RunContext,
   { name, file, from }: z.output<typeof loadSkillTool.input>,
 ): Promise<z.output<typeof loadSkillTool.output> | string> {
-  const known = await skills.ofRun(runId);
+  const known = await runSkills.ofRun(runId);
   const found = known.find((skill) => skill.name === name.trim().toLowerCase());
   if (!found) {
     const names = known.filter(({ listed }) => listed !== null).map((skill) => skill.name);
@@ -82,11 +82,11 @@ async function loadSkill(
     ].join(" ");
   }
   const skill = loads
-    ? (loads.find(({ id }) => id === found.id) ?? (await skills.usedBy(runId, found.id)))
-    : await skills.pin(runId, found.id);
+    ? (loads.find(({ id }) => id === found.id) ?? (await runSkills.usedBy(runId, found.id)))
+    : await runSkills.pin(runId, found.id);
   loads?.push(skill);
   if (file === undefined || file === "SKILL.md") {
-    const folder = await skills.load(skill);
+    const folder = await runSkills.load(skill);
     return loadedSkill(
       skill,
       folder,
@@ -94,7 +94,7 @@ async function loadSkill(
       loads ? [] : skillNotes(folder.requires, serverAccess, "agentId" in reader),
     );
   }
-  const bytes = await skills.file(skill.id, skill.version, file);
+  const bytes = await skillFiles.find(skill.id, skill.version, file);
   if (!bytes) {
     return `The skill ${skill.name} has no file named ${file}. Load it without file to see its files.`;
   }

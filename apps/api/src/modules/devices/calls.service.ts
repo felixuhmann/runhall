@@ -6,7 +6,8 @@ import type { Reader } from "../../database/actors.ts";
 import { enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import type { Job } from "../../platform/queue.ts";
-import type { Claim, RunKey } from "../runs/runs.repository.ts";
+import type { RunKey } from "../runs/events.repository.ts";
+import type { Claim } from "../runs/runs.repository.ts";
 import { looksSame, macCard, macResultOf } from "./call-card.rules.ts";
 import type { MacAsk, MacResult } from "./calls.schemas.ts";
 import {
@@ -20,7 +21,7 @@ import {
 } from "./calls.text.ts";
 import type { deviceTurns, Word } from "./turns.service.ts";
 
-type Pending = Awaited<ReturnType<WorkspaceRecords["runs"]["pending"]>>[number];
+type Pending = Awaited<ReturnType<WorkspaceRecords["events"]["pending"]>>[number];
 type MacCard = Awaited<ReturnType<WorkspaceRecords["requests"]["onMac"]>>[number];
 type Result = Pick<MacResult, "status" | "text">;
 type Asks = Extract<Word, { kind: "asks" }>;
@@ -44,11 +45,11 @@ const markOf = ({ step, toolCallId }: Pick<Pending, "step" | "toolCallId">) => (
 });
 
 /** The allowed cards without a result, each with the mark of the call that used it, if one has. */
-async function allowedCards({ requests, runs }: WorkspaceRecords, conversationId: string) {
+async function allowedCards({ requests, events }: WorkspaceRecords, conversationId: string) {
   const cards = [];
   for (const card of await requests.onMac(conversationId)) {
     if (card.state === "allowed") {
-      cards.push({ ...card, used: (await runs.sent(conversationId, card))?.detail ?? null });
+      cards.push({ ...card, used: (await events.sent(conversationId, card))?.detail ?? null });
     }
   }
   return cards;
@@ -62,7 +63,7 @@ const cardFor = async (records: WorkspaceRecords, conversationId: string, call: 
 
 /** Ends an allowed card. Words alone say that no call has used it. */
 async function endCard(
-  { runs, requests }: WorkspaceRecords,
+  { events, requests }: WorkspaceRecords,
   key: RunKey,
   { id: requestId, step, call, toolCallId, decidedBy: by }: MacCard,
   output: MacResult | string,
@@ -73,14 +74,14 @@ async function endCard(
   }
   const hasRun = status !== "not_run";
   const content = { requestId, step, call, toolCallId, tool: MAC, by, hasRun, output };
-  await runs.append(key, { kind: "made", content });
+  await events.append(key, { kind: "made", content });
 }
 
 /** Saves what became of a call, and the same on the card that allowed it. Needs `hold`. */
 async function endCall(records: WorkspaceRecords, key: RunKey, call: Pending, result: Result) {
   const { step, toolCallId, input } = call;
   const output = macResultOf(macCall.parse(input), result);
-  await records.runs.append(key, {
+  await records.events.append(key, {
     kind: "result",
     content: { step, toolCallId, tool: MAC, output, waitsFor: null },
   });
@@ -113,7 +114,7 @@ export async function dropAllowed(
 export async function leaveDevice(records: WorkspaceRecords, key: RunKey) {
   for (const { id, ...card } of await records.requests.close(key.conversationId, "mac")) {
     const content = { requestId: id, ...card, because: "device_changed" as const };
-    await records.runs.append(key, { kind: "closed", content });
+    await records.events.append(key, { kind: "closed", content });
   }
   await dropAllowed(records, key);
 }
@@ -123,9 +124,9 @@ export async function leaveDevice(records: WorkspaceRecords, key: RunKey) {
  * said before still counts, also when no worker has read it. Needs `hold`.
  */
 export async function stopMacCalls(records: WorkspaceRecords, key: RunKey, text: string) {
-  const { runs, turns } = records;
-  const calls = (await runs.pending(key.runId)).filter(({ toolName }) => toolName === MAC);
-  const privateTo = calls.length > 0 && (await runs.thread(key.conversationId))?.privateTo;
+  const { events, threads, turns } = records;
+  const calls = (await events.pending(key.runId)).filter(({ toolName }) => toolName === MAC);
+  const privateTo = calls.length > 0 && (await threads.thread(key.conversationId))?.privateTo;
   const parts = privateTo ? await records.actingAs(privateTo, () => turns.left(key)) : [];
   const done = new Map(parts.flatMap((it) => (it.kind === "did" ? [[it.callId, it]] : [])));
   for (const call of calls) {
@@ -146,7 +147,7 @@ async function answer(
   pending: Pending,
   { sha, stamp, folder }: Asks,
 ): Promise<boolean> {
-  const { runs, requests, threads, devices } = records;
+  const { events, requests, threads, devices } = records;
   const { conversationId } = claim;
   const { step, call, toolCallId, input, seen } = pending;
   // A worker that was lost can have said yes already.
@@ -167,7 +168,7 @@ async function answer(
   if (allowed?.input.stamp === stamp) {
     if (await turns.decide(records, toolCallId, { isAllowed: true, message: "" })) {
       const card = { step: allowed.step, toolCallId: allowed.toolCallId };
-      await runs.append(claim, { kind: "sent", content: { ...card, detail: markOf(pending) } });
+      await events.append(claim, { kind: "sent", content: { ...card, detail: markOf(pending) } });
     }
     return false;
   }
@@ -181,7 +182,7 @@ async function answer(
     const text = FILE_CHANGED;
     await endCard(records, claim, outdated, macResultOf(asked, { status: "not_run", text }));
   }
-  const decided = await runs.decidedSince(conversationId, seen);
+  const decided = await events.decidedSince(conversationId, seen);
   const cards = (await requests.onMac(conversationId, decided)).filter(isSame);
   const declined = cards.find(({ state }) => state === "declined" || state === "closed");
   let open: Pick<MacCard, "id" | "step" | "call"> | undefined = cards.find(
@@ -194,7 +195,7 @@ async function answer(
     return true;
   }
   if (!open) {
-    const personId = (await runs.thread(conversationId))?.privateTo;
+    const personId = (await threads.thread(conversationId))?.privateTo;
     const device = personId && (await records.actingAs(personId, () => devices.find(deviceId)));
     if (!device) {
       return false;
@@ -215,7 +216,7 @@ async function answer(
   }
   const text = macWaiting(open, folder);
   const waitsFor = { requestId: open.id, step: open.step, call: open.call, tool: MAC };
-  await runs.append(claim, {
+  await events.append(claim, {
     kind: "result",
     content: { step, toolCallId, tool: MAC, output: text, waitsFor },
   });

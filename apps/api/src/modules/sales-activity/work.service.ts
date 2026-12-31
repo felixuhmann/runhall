@@ -28,7 +28,7 @@ export async function logActivity(
     const work = { on: about, title: `Work on ${name}` };
     const send = await reachAgents(runtime, entry, actor, work, agentIds);
     const { activity, told } = await addActivity(records, byPerson(actor), input);
-    const names = await records.runs.names(named.map((it) => it.id));
+    const names = await records.actors.names(named.map((it) => it.id));
     const words = withNames(body, (each) => names.get(each));
     const what =
       kind === "comment" ? (input.parentId === null ? "Comment" : "Reply") : loggedKindName[kind];
