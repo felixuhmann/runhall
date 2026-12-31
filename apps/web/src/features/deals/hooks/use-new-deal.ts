@@ -34,9 +34,9 @@ export function useNewDeal({ start, pathOf, onClose }: NewDeal) {
   const { workspace } = useShell();
   const navigate = useNavigate();
   const { data: { stages } = { stages: [] } } = useQuery(dealsQuery(workspace.id));
-  const { data: labels = [] } = useQuery(labelsQuery(workspace.id));
-  const { data: companies = [] } = useQuery(companiesQuery(workspace.id));
-  const { data: contacts = [] } = useQuery(contactsQuery(workspace.id));
+  const { data: labels } = useQuery(labelsQuery(workspace.id));
+  const { data: companies } = useQuery(companiesQuery(workspace.id));
+  const { data: contacts } = useQuery(contactsQuery(workspace.id));
   const [text, setText] = useState({ name: "", description: "" });
   const [chosen, setChosen] = useState(() => newDeal({ ...start, stageId: "", companyId: "" }));
   const [stageId, setStageId] = useState(start.stageId);
@@ -66,10 +66,13 @@ export function useNewDeal({ start, pathOf, onClose }: NewDeal) {
   });
   const written = Object.values(text).join("\n\n");
   const draft = useFormDraft(written.trim() !== "", written, create.isPending);
-  const company = companies.find(({ id }) => id === companyId) ?? null;
+  const company = companies?.find(({ id }) => id === companyId) ?? null;
   const stage = stages.find(({ id }) => id === stageId) ?? stages[0];
   const mainId = contactId === undefined ? company?.mainContact?.id : contactId;
-  const contact = contacts.find(({ id }) => id === mainId) ?? null;
+  const contact = contacts?.find(({ id }) => id === mainId) ?? null;
+  const isCompanyLoading = companyId !== null && !companies;
+  const isContactLoading = typeof mainId === "string" && !contacts;
+  const areLabelsLoading = chosen.labelIds.length > 0 && !labels;
   const chooseCompany = (id: string | null) => {
     setCompanyId(id);
     setContactId(undefined);
@@ -89,7 +92,7 @@ export function useNewDeal({ start, pathOf, onClose }: NewDeal) {
     stages,
     stage,
     setStageId,
-    company,
+    company: isCompanyLoading ? { id: companyId, name: "Loading companies…" } : company,
     companyId,
     chooseCompany,
     addCompany: (name: string) => {
@@ -103,15 +106,21 @@ export function useNewDeal({ start, pathOf, onClose }: NewDeal) {
       );
     },
     companyError: createCompany.error,
-    contact,
+    contact: isContactLoading ? { id: mainId, name: "Loading contacts…" } : contact,
     setContactId,
-    labels,
+    labels: labels ?? [],
     isPending: create.isPending || createCompany.isPending,
     submit: () => {
       if (createCompany.isPending) {
         return;
       }
-      if (!company || !stage) {
+      if (!stage || isCompanyLoading || isContactLoading || areLabelsLoading) {
+        create.setProblem({
+          form: "What you can choose from is still loading. Try again in a moment.",
+        });
+        return;
+      }
+      if (!company) {
         create.setProblem({
           ...(text.name.trim() ? null : { name: "Enter a name." }),
           form: "Choose the customer. A deal always has one.",
@@ -125,7 +134,7 @@ export function useNewDeal({ start, pathOf, onClose }: NewDeal) {
         companyId: company.id,
         contactIds: contact ? [contact.id] : [],
         // Someone can delete a label while this is open.
-        labelIds: chosen.labelIds.filter((id) => labels.some((label) => label.id === id)),
+        labelIds: chosen.labelIds.filter((id) => labels?.some((label) => label.id === id)),
       });
     },
   };

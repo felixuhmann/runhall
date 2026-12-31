@@ -10,6 +10,7 @@ import {
   callApi,
   choose,
   confirm,
+  delayAnswer,
   heading,
   loseAnswer,
   test,
@@ -213,6 +214,38 @@ test("everything about a deal is changed on its page", async ({
   await expect(heading(ana, "Customer portal is in Trash")).toBeVisible();
   await button(ana, "Restore Customer portal").click();
   await expect(heading(ana, "Customer portal")).toBeVisible();
+});
+
+test("a new deal says that its customer still loads, and does not ask for another", async ({
+  solo: { page, workspace },
+}) => {
+  const { id } = await addCompany(page, workspace);
+  const ren = await addContact(page, workspace, { company: { kind: "known", id } });
+  await callApi(
+    page,
+    api.companies.change,
+    { workspaceId: workspaceIn(workspace), companyId: id },
+    { property: "mainContact", from: null, to: ren.id },
+  );
+  await page.goto(`${workspace}/settings`);
+  const companies = await delayAnswer(page, "GET", "**/companies");
+  const contacts = await delayAnswer(page, "GET", "**/contacts");
+  await page.goto(`${workspace}/sales/deals?company=${id}`);
+  await button(page, "New deal").first().click();
+  await dialog(page).getByLabel("Name").fill("Customer portal");
+  await expect(button(page, "Customer: Loading companies…")).toBeVisible();
+  await button(page, "Create deal").click();
+  await expect(dialog(page).getByRole("alert")).toContainText("still loading");
+  companies.release();
+  await expect(button(page, "Customer: Northstar")).toBeVisible();
+  await expect(button(page, "Main contact: Loading contacts…")).toBeVisible();
+  contacts.release();
+  await expect(button(page, "Main contact: Ren Ito")).toBeVisible();
+  await button(page, "Create deal").click();
+  // The message about it is an entry of a list too.
+  await expect(
+    page.getByRole("link", { name: "Northstar Mira Klein Customer portal", exact: false }),
+  ).toHaveCount(1);
 });
 
 test("an amount that someone types stays when somebody else moves the deal to Trash", async ({
