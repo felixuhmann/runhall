@@ -57,7 +57,7 @@ export const activityOfDeal = async (
 ): Promise<Array<DealLine>> =>
   inOrder(
     [...(await deals.activity(id)), ...toWritten(await salesActivity.of({ kind: "deal", id }))],
-    (await workspaces.find())?.timeZone ?? "UTC",
+    await workspaces.timeZone(),
   );
 export async function describeDeal(
   records: WorkspaceRecords,
@@ -113,7 +113,7 @@ async function stageWith({ stages }: WorkspaceRecords, id: string) {
 
 /** The day it is for the team. */
 export const todayAt = async ({ workspaces }: WorkspaceRecords) =>
-  todayIn((await workspaces.find())?.timeZone ?? "UTC", new Date());
+  todayIn(await workspaces.timeZone(), new Date());
 
 /**
  * Makes a deal, or finds what the same request made before. It looks for that first, because what it

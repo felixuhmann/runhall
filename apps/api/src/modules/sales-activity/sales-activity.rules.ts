@@ -12,8 +12,6 @@ import type {
 import { ofComments } from "../issues/comments.rules.ts";
 import type { CommentLine } from "../issues/comments.rules.ts";
 
-/** A company or a deal by its name of now. */
-
 /** Something written about a company or a deal, also once it was deleted. */
 export type WrittenRow = CommentLine & {
   about: AboutSales;

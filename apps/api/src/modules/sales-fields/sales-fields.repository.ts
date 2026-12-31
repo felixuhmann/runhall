@@ -1,14 +1,10 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
+import type { FieldUse, FieldValue, SalesField, SalesKind } from "@company/shared";
 import type { Signer } from "../../database/actors.ts";
 import { purgeExpired } from "../customers/sales-rows.repository.ts";
-import type {
-  ChoiceRow,
-  FieldKind,
-  FieldRow,
-  StoredValue,
-  UseRow,
-} from "./sales-fields.schemas.ts";
+
+type Choice = SalesField["choices"][number];
 
 /** The value `v` as JSON, with this for a choice. */
 const valueWith = (choice: Prisma.Sql) => Prisma.sql`CASE
@@ -16,10 +12,10 @@ const valueWith = (choice: Prisma.Sql) => Prisma.sql`CASE
   WHEN v."number" IS NOT NULL THEN to_jsonb(v."number")
   WHEN v."day" IS NOT NULL THEN to_jsonb(to_char(v."day", 'YYYY-MM-DD'))
   ELSE to_jsonb(${choice}) END`;
-const idOf = (kind: FieldKind) => Prisma.raw(`"${kind}_id"`);
+const idOf = (kind: SalesKind) => Prisma.raw(`"${kind}_id"`);
 
 /** The values of the row with this alias by the ID of their field, for a query of such rows. */
-export const fieldsOf = (kind: FieldKind, alias: string) => {
+export const fieldsOf = (kind: SalesKind, alias: string) => {
   const row = Prisma.raw(alias);
   return Prisma.sql`(
     SELECT coalesce(jsonb_object_agg(v."field_id", ${valueWith(Prisma.sql`v."choice_id"`)}), '{}')
@@ -30,7 +26,7 @@ export const fieldsOf = (kind: FieldKind, alias: string) => {
 
 /** What the team wants to know about companies, contacts and deals. Whoever writes needs the workspace alone. */
 export function salesFieldRecords(tx: Transaction, workspaceId: string) {
-  const addChoice = async (fieldId: string, { id, name }: ChoiceRow) => {
+  const addChoice = async (fieldId: string, { id, name }: Choice) => {
     await tx.$executeRaw`
       INSERT INTO "sales_field_choice" ("workspace_id", "id", "field_id", "name", "position")
       SELECT ${workspaceId}::uuid, ${id}::uuid, ${fieldId}::uuid, ${name}, coalesce(max("position") + 1, 0)
@@ -42,14 +38,14 @@ export function salesFieldRecords(tx: Transaction, workspaceId: string) {
     await tx.salesField.updateMany({ where: { workspaceId, id }, data: { isChanged: true } });
   };
   /** The values of this field, each with what has it. */
-  const usesOf = ({ id, kind }: FieldRow) => Prisma.sql`
+  const usesOf = ({ id, kind }: SalesField) => Prisma.sql`
     FROM "sales_field_value" v
     JOIN ${Prisma.raw(`"${kind}"`)} t ON t."workspace_id" = v."workspace_id" AND t."id" = v.${idOf(kind)}
     LEFT JOIN "sales_field_choice" c ON c."workspace_id" = v."workspace_id" AND c."id" = v."choice_id"
     WHERE v."workspace_id" = ${workspaceId}::uuid AND v."field_id" = ${id}::uuid`;
   return {
     /** From the first to the last of each kind. */
-    all: () => tx.$queryRaw<Array<FieldRow>>`
+    all: () => tx.$queryRaw<Array<SalesField>>`
       SELECT f."id", f."kind"::text AS "kind", f."name", f."type"::text AS "type", (
         SELECT coalesce(json_agg(
           json_build_object('id', c."id", 'name', c."name") ORDER BY c."position", c."id"
@@ -60,7 +56,7 @@ export function salesFieldRecords(tx: Transaction, workspaceId: string) {
       ORDER BY f."kind", f."position", f."id"`,
 
     /** After the others of its kind. */
-    add: async ({ id, kind, name, type, choices }: FieldRow) => {
+    add: async ({ id, kind, name, type, choices }: SalesField) => {
       await tx.$executeRaw`
         INSERT INTO "sales_field" ("workspace_id", "id", "kind", "name", "type", "position")
         SELECT ${workspaceId}::uuid, ${id}::uuid, ${kind}::"sales_kind", ${name},
@@ -88,7 +84,7 @@ export function salesFieldRecords(tx: Transaction, workspaceId: string) {
     },
 
     /** After the others of its field. */
-    addChoice: async (fieldId: string, choice: ChoiceRow) => {
+    addChoice: async (fieldId: string, choice: Choice) => {
       await addChoice(fieldId, choice);
       await markChanged(fieldId);
     },
@@ -105,13 +101,13 @@ export function salesFieldRecords(tx: Transaction, workspaceId: string) {
     },
 
     /** How many have a value, for each choice when it has choices. */
-    uses: (field: FieldRow) => tx.$queryRaw<Array<UseRow>>`
+    uses: (field: SalesField) => tx.$queryRaw<Array<FieldUse>>`
       SELECT c."id" AS "choiceId", count(*) FILTER (WHERE t."trashed_at" IS NULL)::int AS "count",
         count(*) FILTER (WHERE t."trashed_at" > now() - interval '30 days')::int AS "inTrash"
       ${usesOf(field)} GROUP BY c."id"`,
 
     /** The field with all its values, or only this choice of it. What is not in Trash says so. */
-    remove: async ({ id: actorId, runId }: Signer, field: FieldRow, choice: ChoiceRow | null) => {
+    remove: async ({ id: actorId, runId }: Signer, field: SalesField, choice: Choice | null) => {
       const { id, name, type, kind } = field;
       await purgeExpired(tx, workspaceId);
       await tx.$executeRaw`
@@ -132,8 +128,8 @@ export function salesFieldRecords(tx: Transaction, workspaceId: string) {
     /** Null takes the value away. */
     set: async (
       ofId: string,
-      { id: fieldId, kind, type }: Pick<FieldRow, "id" | "kind" | "type">,
-      value: StoredValue | null,
+      { id: fieldId, kind, type }: Pick<SalesField, "id" | "kind" | "type">,
+      value: FieldValue | null,
     ) => {
       const of = { workspaceId, fieldId, [`${kind}Id`]: ofId };
       await tx.salesFieldValue.deleteMany({ where: of });
