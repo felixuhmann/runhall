@@ -9,13 +9,15 @@
     "dev": "node --env-file-if-exists=.env node_modules/turbo/bin/turbo run dev dev:worker --env-mode=loose",
     "build": "turbo run build",
     "catalog": "node scripts/docs/catalog.ts",
+    "links": "node scripts/docs/links.ts",
     "db:generate": "pnpm --filter @company/db generate",
     "check": "vp check && tsc --noEmit && turbo run typecheck && vp test run && fallow architecture --fail-on-findings",
     "test:rules": "node scripts/test/rules.ts",
+    "test:runner": "vp test run --config vitest.runner.config.ts",
     "test:db": "node --env-file-if-exists=.env node_modules/vite-plus/bin/vp test run --config vitest.db.config.ts",
     "test:crashes": "FULL_CRASH_TEST=1 node --env-file-if-exists=.env node_modules/vite-plus/bin/vp test run --config vitest.db.config.ts crashes.db --reporter=default --no-file-parallelism",
     "test:computer": "node --env-file-if-exists=.env node_modules/vite-plus/bin/vp test run --config vitest.computer.config.ts",
-    "verify": "pnpm run catalog && pnpm run check && pnpm run test:rules",
+    "verify": "pnpm run catalog && pnpm run links && pnpm run check && pnpm run test:rules",
     "test:e2e": "playwright test --project=journeys",
     "test:speed": "playwright test --project=speed"
   },
@@ -31,7 +33,7 @@
     "pg": "8.23.1",
     "turbo": "2.11.17",
     "typescript": "~7.0.0",
-    "vite-plus": "1.11.1",
+    "vite-plus": "1.12.0",
     "zod": "4.6.7"
   },
   "engines": {

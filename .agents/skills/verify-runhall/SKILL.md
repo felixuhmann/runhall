@@ -15,6 +15,7 @@ Automated checks come first. Then drive what changed the way a person would, usi
 | The worker, its queue or its steps     | `pnpm run test:crashes`  | 50 runs of 40 steps while workers are killed                |
 | Screens or routing                     | `pnpm run test:e2e`      | The journeys in `e2e/` on a build, in real Chromium         |
 | How issues are listed                  | `pnpm run test:speed`    | 5,000 issues open and change in time. Run nothing beside it |
+| `apps/runner`                          | `pnpm run test:runner`   | Both harnesses, signing in, masking and limits              |
 | `apps/runner`                          | `pnpm run test:db`       | Connecting, going offline, updating, turns, removing itself |
 | `packages/computer` or `computer-*.ts` | `pnpm run test:computer` | Sleep, updates, Stop, limits and removal in real Docker     |
 
