@@ -27,10 +27,11 @@ export function EditSkill({
   draft: ReturnType<typeof useVersionedDraft<Skill, SkillValues>>;
 }) {
   const { workspace } = useShell();
-  const { from, values, isUnsaved, write, forget } = draft;
+  const { from, values, isUnsaved, write, forget, settle } = draft;
   const [reason, setReason] = useState("");
-  const change = useSaveSkill(workspace.id, skill.id, () => {
-    forget();
+  const change = useSaveSkill(workspace.id, skill.id, (saved, input) => {
+    // A file can still be read while the rest is saved.
+    settle(saved, input);
     setReason("");
   });
   // While it saves, a newer version is most likely this one.

@@ -351,6 +351,36 @@ test("knows its own save when the skill loads before the answer", async ({
   await expect(page.getByRole("button", { name: "Edit a.txt" })).toBeVisible();
 });
 
+test("keeps a file that was still being read when the skill was saved", async ({
+  solo: { page, workspace },
+}) => {
+  const { target, path } = await addSkill(page, workspace, "notes", "First");
+  await page.goto(path);
+  await page.evaluate(() => {
+    const { arrayBuffer } = Blob.prototype;
+    Blob.prototype.arrayBuffer = async function read() {
+      await new Promise((resolve) => {
+        window.addEventListener("go-on", resolve, { once: true });
+      });
+      return arrayBuffer.call(this);
+    };
+  });
+  await page.getByLabel("Instructions", { exact: true }).fill("Second");
+  await page
+    .getByLabel("Upload files")
+    .setInputFiles({ name: "late.txt", mimeType: "text/plain", buffer: Buffer.from("Late") });
+  const { arrived, release } = await delayAnswer(page, "PATCH", "**/skills/" + target.skillId);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await arrived;
+  await page.evaluate(() => window.dispatchEvent(new Event("go-on")));
+  await expect(page.getByText("late.txt")).toBeVisible();
+  release();
+  await expect(page.getByText("Saved as version 2.")).toBeVisible();
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Saved as version 3.")).toBeVisible();
+  await expect(page.getByText("late.txt")).toBeVisible();
+});
+
 test("shows what was saved when nothing loads after it", async ({ solo: { page, workspace } }) => {
   const { target, path } = await addSkill(page, workspace, "notes", "First");
   await page.goto(path);
