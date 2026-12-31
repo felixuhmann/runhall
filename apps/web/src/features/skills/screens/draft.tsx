@@ -446,6 +446,7 @@ function Actions({ actions }: { actions: Recording["actions"] }) {
       <ol className="grid gap-2 wrap-anywhere">
         {actions.map(({ url, text }, index) => (
           // Two actions can be the same, and their order never changes.
+          // oxlint-disable-next-line react/no-array-index-key
           <li key={index} className="grid gap-1">
             {url !== actions[index - 1]?.url && !text.startsWith("Open ") ? (
               <span className="text-muted-foreground">{url}</span>

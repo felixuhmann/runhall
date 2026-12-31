@@ -175,7 +175,7 @@ function Options<Item extends { id: string }>({
     >
       {items.map((item) => (
         // The text field keeps the focus and handles the keys.
-        // oxlint-disable-next-line jsx-a11y/click-events-have-key-events
+        // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus
         <div
           key={item.id}
           id={optionId(item)}
