@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import { createServer as createSocketServer } from "node:net";
 import type { Server } from "node:net";
 import type { Transaction } from "@company/db";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { ModelFailure } from "@company/shared";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -43,12 +43,12 @@ afterEach(() => {
 });
 
 const list = (reader: Person, workspaceId: string) =>
-  reader.ask(endpoints.modelSettings, { workspaceId }, null);
+  reader.ask(api.models.readSettings, { workspaceId }, null);
 
-type SaveInput = z.input<typeof endpoints.saveConnection.input>;
+type SaveInput = z.input<typeof api.models.saveConnection.json>;
 
 const save = (actor: Person, params: Target, input: Partial<SaveInput> = {}) =>
-  actor.call(endpoints.saveConnection, params, {
+  actor.call(api.models.saveConnection, params, {
     name: "Scripted",
     address: modelServer.address,
     key: null,
@@ -57,9 +57,9 @@ const save = (actor: Person, params: Target, input: Partial<SaveInput> = {}) =>
 
 type Target = Record<"workspaceId" | "connectionId", string>;
 const add = (actor: Person, params: Target, name: string) =>
-  actor.call(endpoints.addModel, params, { name });
+  actor.call(api.models.add, params, { name });
 const remove = (actor: Person, params: Target, name: string) =>
-  actor.ask(endpoints.removeModel, params, { name });
+  actor.ask(api.models.remove, params, { name });
 
 const failed = (failure: ModelFailure) => [200, JSON.stringify({ saved: false, failure })];
 
@@ -136,7 +136,7 @@ describe("connecting models", () => {
     });
 
     const picked = { connectionId: keyed, model: "needs-key" };
-    await owner.ask(endpoints.setDefaultModel, { workspaceId }, picked);
+    await owner.ask(api.models.setDefault, { workspaceId }, picked);
     await expect(list(owner, workspaceId)).resolves.toEqual({
       connections,
       default: picked,
@@ -164,7 +164,7 @@ describe("connecting models", () => {
   it("offers the suitable models an endpoint lists, and learns how much they read", async () => {
     const workspaceId = await found(owner);
     const connectionId = await connectModels(owner, workspaceId, { models: [] });
-    const offered = await owner.ask(endpoints.offeredModels, { workspaceId, connectionId }, null);
+    const offered = await owner.ask(api.models.listOffered, { workspaceId, connectionId }, null);
     expect(offered.slice(0, 2)).toEqual([
       { name: "works", title: "Scripted: Works" },
       { name: "needs-key", title: null },
@@ -188,7 +188,7 @@ describe("connecting models", () => {
     const address = modelServer.unlisted;
     const connectionId = await connectModels(owner, workspaceId, { address });
     await expect(
-      owner.ask(endpoints.offeredModels, { workspaceId, connectionId }, null),
+      owner.ask(api.models.listOffered, { workspaceId, connectionId }, null),
     ).resolves.toEqual([]);
     expect((await stored(workspaceId)).models).toMatchObject([
       { name: "works", contextWindow: null },
@@ -263,7 +263,7 @@ describe("changing a connection", () => {
     const workspaceId = await found(owner);
     const connectionId = await connectModels(owner, workspaceId);
     const picked = { connectionId, model: "works" };
-    await owner.ask(endpoints.setDefaultModel, { workspaceId }, picked);
+    await owner.ask(api.models.setDefault, { workspaceId }, picked);
 
     const input = { connectionId, key: MODEL_KEY, models: ["needs-key"] };
     await connectModels(owner, workspaceId, input);
@@ -272,12 +272,8 @@ describe("changing a connection", () => {
     await remove(owner, { workspaceId, connectionId }, "works");
     expect((await list(owner, workspaceId)).default).toBeNull();
 
-    await owner.ask(
-      endpoints.setDefaultModel,
-      { workspaceId },
-      { connectionId, model: "needs-key" },
-    );
-    await owner.ask(endpoints.removeConnection, { workspaceId, connectionId }, null);
+    await owner.ask(api.models.setDefault, { workspaceId }, { connectionId, model: "needs-key" });
+    await owner.ask(api.models.removeConnection, { workspaceId, connectionId }, null);
     await expect(list(owner, workspaceId)).resolves.toEqual({
       connections: [],
       default: null,
@@ -293,7 +289,7 @@ describe("changing a connection", () => {
       { connectionId: foreign, model: "works" },
     ]) {
       await expect(
-        outcome(owner.call(endpoints.setDefaultModel, { workspaceId }, ask)),
+        outcome(owner.call(api.models.setDefault, { workspaceId }, ask)),
       ).resolves.toEqual(problem(404, "not_found"));
     }
   });
@@ -343,7 +339,7 @@ describe("changing a connection", () => {
     const connectionId = await connectModels(owner, workspaceId, { key: MODEL_KEY });
     const rotated = await person("Owner", startApp({ encryptionSecret: "another".repeat(8) }));
     await join(owner, workspaceId, rotated);
-    await owner.ask(endpoints.transferOwnership, { workspaceId }, { userId: rotated.id });
+    await owner.ask(api.workspaces.transferOwnership, { workspaceId }, { userId: rotated.id });
     await expect(outcome(save(rotated, { workspaceId, connectionId }))).resolves.toEqual(
       problem(409, "key_required"),
     );
@@ -375,7 +371,7 @@ describe("a model that is not suitable", () => {
   ])("%s gives a reason and leaves the working connection alone", async (model, failure) => {
     const workspaceId = await found(owner);
     const connectionId = await connectModels(owner, workspaceId, { key: "sk-wrong" });
-    await owner.ask(endpoints.setDefaultModel, { workspaceId }, { connectionId, model: "works" });
+    await owner.ask(api.models.setDefault, { workspaceId }, { connectionId, model: "works" });
     const before = await stored(workspaceId);
     await expect(outcome(add(owner, { workspaceId, connectionId }, model))).resolves.toEqual(
       failed({ model, ...failure }),
@@ -469,21 +465,17 @@ describe("a key", () => {
         () => add(owner, params, "needs-key"),
         () => add(owner, params, "fails"),
         () => add(owner, params, "breaks-off"),
-        () => owner.call(endpoints.offeredModels, params, null),
+        () => owner.call(api.models.listOffered, params, null),
         () => save(owner, params, { ...input, address: "https://127.0.0.1" }),
         () => save(owner, params, { address: modelServer.unlisted }),
-        () => owner.call(endpoints.modelSettings, { workspaceId }, null),
+        () => owner.call(api.models.readSettings, { workspaceId }, null),
         () =>
-          owner.call(
-            endpoints.setDefaultModel,
-            { workspaceId },
-            { connectionId, model: "needs-key" },
-          ),
+          owner.call(api.models.setDefault, { workspaceId }, { connectionId, model: "needs-key" }),
       ]) {
         answers.push(await outcome(request()));
       }
       rows.push(await stored(workspaceId));
-      answers.push(await outcome(owner.call(endpoints.removeConnection, params, null)));
+      answers.push(await outcome(owner.call(api.models.removeConnection, params, null)));
       rows.push(await stored(workspaceId));
     });
     expect(modelServer.requests.slice(requests).map((sent) => sent.authorization)).toEqual(
@@ -568,17 +560,13 @@ describe("managing models", () => {
     const attempts = (actor: Person) =>
       Promise.all(
         [
-          actor.call(endpoints.modelSettings, { workspaceId }, null),
+          actor.call(api.models.readSettings, { workspaceId }, null),
           save(actor, params),
           add(actor, params, "works"),
-          actor.call(endpoints.offeredModels, params, null),
-          actor.call(endpoints.removeModel, params, { name: "needs-key" }),
-          actor.call(
-            endpoints.setDefaultModel,
-            { workspaceId },
-            { connectionId, model: "needs-key" },
-          ),
-          actor.call(endpoints.removeConnection, params, null),
+          actor.call(api.models.listOffered, params, null),
+          actor.call(api.models.remove, params, { name: "needs-key" }),
+          actor.call(api.models.setDefault, { workspaceId }, { connectionId, model: "needs-key" }),
+          actor.call(api.models.removeConnection, params, null),
         ].map((request) => outcome(request)),
       );
     const refused = Array.from({ length: 7 }, () => problem(403, "forbidden"));
@@ -589,7 +577,7 @@ describe("managing models", () => {
     await expect(stored(workspaceId)).resolves.toEqual(before);
     expect(modelServer.requests).toHaveLength(requests);
 
-    await owner.ask(endpoints.transferOwnership, { workspaceId }, { userId: admin.id });
+    await owner.ask(api.workspaces.transferOwnership, { workspaceId }, { userId: admin.id });
     await expect(attempts(owner)).resolves.toEqual(refused);
     await connectModels(admin, workspaceId, { connectionId, models: ["needs-key"] });
     expect((await list(admin, workspaceId)).connections).toMatchObject([
@@ -604,7 +592,7 @@ describe("managing models", () => {
     const elsewhere = await found(outsider);
     await expect(
       outcome(
-        outsider.call(endpoints.removeConnection, { workspaceId: elsewhere, connectionId }, null),
+        outsider.call(api.models.removeConnection, { workspaceId: elsewhere, connectionId }, null),
       ),
     ).resolves.toEqual(problem(404, "not_found"));
     await connectModels(outsider, elsewhere, { connectionId });
@@ -691,12 +679,12 @@ describe("the budget of a provider", () => {
     await connectModels(owner, workspaceId, { name: "Local" });
     const target = { workspaceId, connectionId };
     const budget = { unit: "usd" as const, amount: 12.5 };
-    await expect(outcome(admin.call(endpoints.setBudget, target, { budget }))).resolves.toEqual(
+    await expect(outcome(admin.call(api.models.setBudget, target, { budget }))).resolves.toEqual(
       problem(403, "forbidden"),
     );
     await expect(budgets(workspaceId)).resolves.toEqual([null, null]);
 
-    await expect(owner.ask(endpoints.setBudget, target, { budget })).resolves.toMatchObject({
+    await expect(owner.ask(api.models.setBudget, target, { budget })).resolves.toMatchObject({
       id: connectionId,
       budget,
     });
@@ -710,7 +698,7 @@ describe("the budget of a provider", () => {
     // Another name or key is still the same provider.
     await save(owner, target, { name: "Renamed" });
     await expect(budgets(workspaceId)).resolves.toEqual([budget, null]);
-    await owner.ask(endpoints.setBudget, target, { budget: null });
+    await owner.ask(api.models.setBudget, target, { budget: null });
     await expect(budgets(workspaceId)).resolves.toEqual([null, null]);
   });
 
@@ -719,7 +707,7 @@ describe("the budget of a provider", () => {
     const connectionId = await connectModels(owner, workspaceId, { models: ["works"] });
     const target = { workspaceId, connectionId };
     const set = (unit: "usd" | "tokens", amount: number) =>
-      outcome(owner.call(endpoints.setBudget, target, { budget: { unit, amount } }));
+      outcome(owner.call(api.models.setBudget, target, { budget: { unit, amount } }));
     await expect(set("tokens", 5000)).resolves.toEqual(problem(409, "changed_elsewhere"));
     expect((await set("usd", 5))[0]).toBe(200);
     for (const [unit, amount] of [

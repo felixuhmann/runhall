@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { CreateIssueInput } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import { addComment, addIssue, read, untilRead } from "./harness.ts";
@@ -147,7 +147,7 @@ it.runIf(TASKS_ADDRESS)(
     for (const question of jobs) {
       await ask(question);
     }
-    const { issues: left } = await owner.ask(endpoints.issues, { workspaceId }, { since: null });
+    const { issues: left } = await owner.ask(api.issues.list, { workspaceId }, { since: null });
     expect(left).toHaveLength(issues.length + 1);
     for (const { number } of left) {
       const { title, status, priority, assignee, dueOn, body } = await issue(number);
@@ -189,7 +189,7 @@ it.runIf(TASKS_ADDRESS)(
   async () => {
     const { owner, ana, ben, workspaceId, ask, issue } = await office();
     const label = (name: string) =>
-      owner.ask(endpoints.createLabel, { workspaceId }, { id: randomUUID(), name });
+      owner.ask(api.labels.create, { workspaceId }, { id: randomUUID(), name });
     const legal = await label("Legal");
     await label("Bug");
     const issues: Array<Partial<CreateIssueInput>> = [
@@ -232,7 +232,7 @@ it.runIf(TASKS_ADDRESS)(
       const { number } = await addIssue(owner, workspaceId, { title, body });
       const place = { workspaceId, number: String(number) };
       await (comment === undefined
-        ? owner.ask(endpoints.changeIssue, place, { property: "agent", from: null, to: agents[by] })
+        ? owner.ask(api.issues.change, place, { property: "agent", from: null, to: agents[by] })
         : addComment(owner, { workspaceId, number }, `<agent:${agents[by]}> ${comment}`));
     }
     let reported = 0;
@@ -295,7 +295,7 @@ it.runIf(TASKS_ADDRESS)(
       (await issue(number)).relations.map(({ side }) => side).toSorted();
     await expect.soft(sidesOf(1)).resolves.toEqual(["blocks", "child", "child"]);
     await expect.soft(sidesOf(2)).resolves.toEqual(["blocked_by"]);
-    const { issues } = await owner.ask(endpoints.issues, { workspaceId }, { since: null });
+    const { issues } = await owner.ask(api.issues.list, { workspaceId }, { since: null });
     expect.soft(issues).toHaveLength(4);
     console.info(JSON.stringify(issues));
     const answer = await ask("What is FOR-2 waiting for, and how far is that?");

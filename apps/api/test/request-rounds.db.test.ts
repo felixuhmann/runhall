@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Allowance } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import { allow, calls, decide, jay, onlyCard, owner, team } from "./cards.ts";
@@ -86,7 +86,7 @@ async function play({ isRepeated, allowance, acts }: ReturnType<typeof planOf>) 
     off: () => setRule("off", "ask", agentId, "edit_page"),
     rename: () =>
       owner.ask(
-        endpoints.savePage,
+        api.pages.save,
         { workspaceId, pageId },
         { title: "New report", body: "Draft", baseRevision: 1 },
       ),
@@ -131,7 +131,7 @@ async function play({ isRepeated, allowance, acts }: ReturnType<typeof planOf>) 
       acts.map(({ act }) => act),
     ),
   ).toContain(isDone);
-  const { body } = await owner.ask(endpoints.page, { workspaceId, pageId }, null);
+  const { body } = await owner.ask(api.pages.read, { workspaceId, pageId }, null);
   expect(body).toBe(isDone ? `Draft\n${words}` : "Draft");
   // The model knows how it ended.
   const last = JSON.stringify(requestsAbout(words).at(-1)?.body);

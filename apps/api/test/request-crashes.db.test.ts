@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { DecideInput } from "@company/shared";
 import { beforeAll, expect, it, vi } from "vite-plus/test";
 import {
@@ -31,7 +31,7 @@ async function asked(tool: { name: string; input: object }) {
   const target = { workspaceId, conversationId: randomUUID() };
   const agentId = randomUUID();
   await owner.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     {
       skillIds: [],
@@ -43,13 +43,13 @@ async function asked(tool: { name: string; input: object }) {
     },
   );
   await owner.ask(
-    endpoints.setAgentTool,
+    api.agentTools.set,
     { workspaceId, agentId, tool: "delegate" },
     { rule: "ask", base: "on" },
   );
   const worker = await startWorkerProcess();
   const question = "Calls: " + JSON.stringify([tool]);
-  await owner.ask(endpoints.ask, target, {
+  await owner.ask(api.conversations.ask, target, {
     files: [],
     skills: [],
     agentId,
@@ -60,7 +60,7 @@ async function asked(tool: { name: string; input: object }) {
   await worker.end("SIGKILL");
   const requestId = requests[0]?.id ?? "";
   const decide = (input: DecideInput, who: Pick<Person, "ask"> = owner) =>
-    who.ask(endpoints.decide, { workspaceId, requestId }, input);
+    who.ask(api.requests.decide, { workspaceId, requestId }, input);
   return { target, workspaceId, decide };
 }
 

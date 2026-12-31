@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { DEVICE_CODE_TRIES, DEVICE_REQUEST_MINUTES, runnerFile } from "@company/shared";
-import type { endpoints } from "@company/shared";
+import type { api } from "@company/shared";
 import type { z } from "zod";
 import type { Actor, Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
@@ -23,16 +23,19 @@ export interface RunnerFiles {
   package: Uint8Array<ArrayBuffer>;
 }
 
-type Input<Name extends keyof typeof endpoints> = z.output<(typeof endpoints)[Name]["input"]>;
-type Output<Name extends keyof typeof endpoints> = z.output<(typeof endpoints)[Name]["output"]>;
+type Devices = typeof api.devices;
+type Input<Name extends "request" | "allow"> = z.output<Devices[Name]["json"]>;
+type Output<Name extends "request" | "readRequest" | "readState" | "list"> = z.output<
+  Devices[Name]["response"]
+>;
 
 /** Everyone can ask, so this keeps strangers from filling the table. */
 const OPEN_REQUESTS = 500;
 
 export async function requestDevice(
   { database, baseUrl }: Runtime,
-  input: Input<"requestDevice">,
-): Promise<Output<"requestDevice">> {
+  input: Input<"request">,
+): Promise<Output<"request">> {
   const [id, code] = [randomUUID(), newCode()];
   const isAdded = await database.devices.addRequest(
     { id, ...input, codeHash: hashCode(id, code) },
@@ -47,7 +50,7 @@ export async function requestDevice(
 export async function readDeviceRequest(
   { database }: Runtime,
   requestId: string,
-): Promise<Output<"deviceRequest">> {
+): Promise<Output<"readRequest">> {
   const request = await database.devices.request(requestId, DEVICE_CODE_TRIES);
   if (!request) {
     throw new Problem("not_found");
@@ -65,10 +68,7 @@ export const deviceOf = ({ database }: Runtime, key: string) =>
   database.devices.ofKey(hashToken(key));
 
 /** What a computer hears while its person has not decided yet, and after. */
-export async function readDeviceState(
-  runtime: Runtime,
-  key: string,
-): Promise<Output<"deviceState">> {
+export async function readDeviceState(runtime: Runtime, key: string): Promise<Output<"readState">> {
   if (await runtime.database.devices.isWaiting(hashToken(key), DEVICE_CODE_TRIES)) {
     return { state: "waiting" };
   }
@@ -83,7 +83,7 @@ export async function allowDevice(
   { database }: Runtime,
   actor: Actor,
   workspaceId: string,
-  { requestId, code, userId }: Input<"allowDevice">,
+  { requestId, code, userId }: Input<"allow">,
 ): Promise<null> {
   const triesLeft = await enter(
     database,
@@ -116,7 +116,7 @@ export function listDevices(
   actor: Actor,
   workspaceId: string,
   runnerVersion: string,
-): Promise<Output<"devices">> {
+): Promise<Output<"list">> {
   const program = `npx --yes --package=${baseUrl}${runnerFile(runnerVersion, "tgz")} runhall`;
   return enter(database, { userId: actor.id, workspaceId }, async ({ records }) => ({
     devices: (await records.devices.all()).map(({ seenAt, ...device }) => ({

@@ -9,6 +9,7 @@ import {
 import { z } from "zod";
 import type { Runtime } from "../../app/runtime.ts";
 import { Problem } from "../../platform/problem.ts";
+import { callbackPath } from "./connections.rules.ts";
 
 const down = () => new Problem("server_unavailable");
 const missing = () => new Problem("sign_in_failed");
@@ -114,8 +115,6 @@ export function requestedScopes(challenge: string) {
   const request = /\bscope="([^"]+)"/iu.exec(challenge)?.[1];
   return scopeList.safeParse(request?.split(" ").filter(Boolean)).data;
 }
-
-export const callbackPath = "/api/tool-oauth/callback";
 
 export async function authorize(
   runtime: Runtime,

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { SpendingInput, Usage } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import {
@@ -66,7 +66,7 @@ async function team() {
     const agentId = randomUUID();
     const made = { name, face: "📊", instructions: "Help.", model: null, skillIds: [] };
     await who.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       { ...made, access: { kind: "private" } },
     );
@@ -76,7 +76,7 @@ async function team() {
     const roleId = randomUUID();
     const memberIds = holders.map(({ id }) => id);
     await mira.ask(
-      endpoints.saveReadRole,
+      api.people.saveReadRole,
       { workspaceId, roleId },
       { name, unrestricted: false, memberIds },
     );
@@ -84,12 +84,12 @@ async function team() {
   };
   const asking = (who: Person, input: Partial<SpendingInput> = {}) =>
     outcome(
-      who.call(endpoints.spending, { workspaceId }, { month: null, whose: EVERYONE, ...input }),
+      who.call(api.spending.read, { workspaceId }, { month: null, whose: EVERYONE, ...input }),
     );
   const spending = (who: Person, input: Partial<SpendingInput> = {}) =>
-    who.ask(endpoints.spending, { workspaceId }, { month: null, whose: EVERYONE, ...input });
+    who.ask(api.spending.read, { workspaceId }, { month: null, whose: EVERYONE, ...input });
   const own = (who: Person, month: string | null = null) =>
-    who.ask(endpoints.ownUsage, { workspaceId }, { month });
+    who.ask(api.spending.readOwn, { workspaceId }, { month });
   return { workspaceId, hosted, add, agent, role, asking, spending, own };
 }
 
@@ -201,11 +201,11 @@ describe("spending", () => {
     await add(sam, "2026-12-03", { cost: 2 }, { ...removed, connectionName: "Gone" });
     await add(sam, "2026-12-03", { cost: 5 }, { agentId: deleted, connectionName: "Before" });
     await add(sam, "2026-12-03", { cost: 4 }, { agentId: kept });
-    await sam.ask(endpoints.deleteAgent, { workspaceId, agentId: deleted }, null);
+    await sam.ask(api.agents.delete, { workspaceId, agentId: deleted }, null);
     // Ana left too, and used nothing in the last 12 months.
     await add(ana, "2025-12-31", { cost: 9 });
     for (const { id: userId } of [sam, ana]) {
-      await mira.ask(endpoints.removeMember, { workspaceId, userId }, null);
+      await mira.ask(api.people.remove, { workspaceId, userId }, null);
     }
     await on(NOW, async () => {
       const { report, people, withoutRole } = await spending(mira);
@@ -243,7 +243,7 @@ describe("spending", () => {
     const { workspaceId, hosted, add, spending } = await team();
     await setPersonBudget(ana, workspaceId, sam, { unit: "usd", amount: 20 });
     await mira.ask(
-      endpoints.setBudget,
+      api.models.setBudget,
       { workspaceId, connectionId: hosted },
       { budget: { unit: "usd", amount: 50 } },
     );
@@ -302,7 +302,7 @@ describe("your usage", () => {
 
       // What everyone used of the provider counts, so it stops Sam too.
       await mira.ask(
-        endpoints.setBudget,
+        api.models.setBudget,
         { workspaceId, connectionId: hosted },
         { budget: { unit: "usd", amount: 12 } },
       );

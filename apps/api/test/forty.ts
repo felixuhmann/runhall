@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
-import { endpoints, monthAfter, todayIn } from "@company/shared";
+import { api, monthAfter, todayIn } from "@company/shared";
 import { FORTY } from "../../../packages/shared/test/forty-deals.ts";
 import { db } from "./harness.ts";
 import type { Person } from "./harness.ts";
@@ -23,7 +23,7 @@ export async function addForty(
 ) {
   const companyId = randomUUID();
   await author.ask(
-    endpoints.createCompany,
+    api.companies.create,
     { workspaceId },
     {
       id: companyId,
@@ -35,7 +35,7 @@ export async function addForty(
       labelIds: [],
     },
   );
-  const { stages } = await author.ask(endpoints.deals, { workspaceId }, null);
+  const { stages } = await author.ask(api.deals.list, { workspaceId }, null);
   const ids = new Map(FORTY.map(({ name }) => [name, randomUUID()]));
   const idOf = (name: string) => known(ids.get(name));
   const today = todayIn("UTC", new Date());

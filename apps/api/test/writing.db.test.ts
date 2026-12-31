@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { serve } from "@hono/node-server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -44,12 +44,12 @@ async function pageWith(model: string | null) {
 type Place = Awaited<ReturnType<typeof pageWith>>;
 
 const usedIn = async ({ workspaceId }: Place) =>
-  (await owner.ask(endpoints.modelSettings, { workspaceId }, null)).connections[0]?.used;
+  (await owner.ask(api.models.readSettings, { workspaceId }, null)).connections[0]?.used;
 
 const complete = (place: Place, before: string) =>
-  member.ask(endpoints.completeText, place, { before, after: "" });
+  member.ask(api.pages.complete, place, { before, after: "" });
 const rewrite = (place: Place, text: string) =>
-  outcome(member.call(endpoints.rewriteText, place, { text, instruction: "Make it shorter" }));
+  outcome(member.call(api.pages.rewrite, place, { text, instruction: "Make it shorter" }));
 
 describe.concurrent("writing with the default model", () => {
   it("suggests how a text goes on and counts what it used", async () => {
@@ -97,7 +97,7 @@ describe.concurrent("writing with the default model", () => {
     await expect(rewrite(place, question)).resolves.toEqual(refusedFor(member));
     await expect(complete(place, question)).resolves.toEqual({ text: "" });
     expect(requestsAbout(question)).toHaveLength(0);
-    await owner.ask(endpoints.rewriteText, place, { text: question, instruction: "Shorter" });
+    await owner.ask(api.pages.rewrite, place, { text: question, instruction: "Shorter" });
   });
 
   it.each(["says-nothing", "ends-with-length", "refuses-401"])(
@@ -111,7 +111,7 @@ describe.concurrent("writing with the default model", () => {
 
   it("is closed to people who cannot open the page", async () => {
     const place = await pageWith("writer");
-    await owner.ask(endpoints.setPageAccess, place, {
+    await owner.ask(api.pages.setAccess, place, {
       access: { kind: "selected", readerIds: [owner.id], roleIds: [] },
       base: { kind: "everyone" },
     });
@@ -119,7 +119,7 @@ describe.concurrent("writing with the default model", () => {
     const missing = problem(404, "not_found");
     await expect(rewrite(place, question)).resolves.toEqual(missing);
     await expect(
-      outcome(member.call(endpoints.completeText, place, { before: question, after: "" })),
+      outcome(member.call(api.pages.complete, place, { before: question, after: "" })),
     ).resolves.toEqual(missing);
     expect(requestsAbout(question)).toHaveLength(0);
   });

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { allow, calls, jay, owner, team } from "./cards.ts";
@@ -89,12 +89,12 @@ async function office() {
   const company = async (name: string) => {
     const id = called(randomUUID(), name);
     const input = { id, name, website: null, about: null, relationship: "prospect" as const };
-    await owner.ask(endpoints.createCompany, at, { ...input, ownerId: owner.id, labelIds: [] });
+    await owner.ask(api.companies.create, at, { ...input, ownerId: owner.id, labelIds: [] });
     return id;
   };
   const contact = async (name: string, companyId: string) => {
     const id = called(randomUUID(), name);
-    await owner.ask(endpoints.createContact, at, {
+    await owner.ask(api.contacts.create, at, {
       id,
       name,
       role: "Buyer",
@@ -107,13 +107,13 @@ async function office() {
     });
     return id;
   };
-  const { stages } = await owner.ask(endpoints.deals, at, null);
+  const { stages } = await owner.ask(api.deals.list, at, null);
   for (const { id, name } of stages) {
     called(id, "stage " + name);
   }
   const deal = async (name: string, companyId: string, contactIds: Array<string> = []) => {
     const id = called(randomUUID(), name);
-    await owner.ask(endpoints.createDeal, at, {
+    await owner.ask(api.deals.create, at, {
       id,
       name,
       description: "Everything about " + name,
@@ -137,7 +137,7 @@ async function office() {
   };
   const project = async (name: string) => {
     const id = called(randomUUID(), name);
-    await owner.ask(endpoints.createProject, at, {
+    await owner.ask(api.projects.create, at, {
       id,
       name,
       summary: null,
@@ -150,7 +150,7 @@ async function office() {
     return id;
   };
   const label = { id: called(randomUUID(), "Urgent"), name: "Urgent" };
-  await owner.ask(endpoints.createLabel, at, label);
+  await owner.ask(api.labels.create, at, label);
   const northstar = await company("Northstar");
   const lumen = await company("Lumen");
   const ren = await contact("Ren Ito", northstar);
@@ -159,7 +159,7 @@ async function office() {
   const portal = await deal("Portal", northstar, [ren]);
   const hosting = await deal("Hosting", northstar, [ren]);
   const gone = await issue("Old invoice");
-  await owner.ask(endpoints.trashIssue, { ...at, number: gone }, null);
+  await owner.ask(api.issues.trash, { ...at, number: gone }, null);
   const asked = await desk.ask(calls(call("list_agents", {})));
   const other = asked.conversationId;
   // Nobody can settle a thread while an agent works on it or on a task of it.
@@ -466,7 +466,7 @@ async function say({ workspaceId, agentId }: Office, all: Array<Call>) {
   const rows = ["Name,E-Mail", "Eva Holm,eva@lumen.example", "Max Mohr,max@mohr.example"];
   const { id } = await owner.upload(workspaceId, FILE, rows.join("\n"));
   const question = calls(...all);
-  await owner.ask(endpoints.ask, target, {
+  await owner.ask(api.conversations.ask, target, {
     agentId,
     question,
     shared: true,

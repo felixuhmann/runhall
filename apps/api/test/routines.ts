@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints, nextTime } from "@company/shared";
+import { api, endpoints, nextTime } from "@company/shared";
 import type { RoutineChange, RoutineRunState, When } from "@company/shared";
 import { afterAll, expect, vi } from "vite-plus/test";
 import { createRuntime } from "../src/app/create-runtime.ts";
@@ -78,7 +78,7 @@ export async function office() {
     const agentId = randomUUID();
     const access = kind === "public" ? { kind, reads: [], edits: [] } : { kind };
     const input = { skillIds: [], name, face: "🛟", instructions: "Help.", model, access };
-    await mira.ask(endpoints.createAgent, { workspaceId, agentId }, input);
+    await mira.ask(api.agents.create, { workspaceId, agentId }, input);
     return agentId;
   };
   const agentId = await hire("Cleo");
@@ -104,7 +104,13 @@ export async function ask(
 ): Promise<Target> {
   const target = { workspaceId, conversationId: randomUUID() };
   const question = `${words}\nCalls: ${JSON.stringify(calls)}`;
-  await who.ask(endpoints.ask, target, { files: [], skills: [], agentId, shared, question });
+  await who.ask(api.conversations.ask, target, {
+    files: [],
+    skills: [],
+    agentId,
+    shared,
+    question,
+  });
   return target;
 }
 
@@ -275,13 +281,13 @@ export async function connectMail(who: Person, { workspaceId, agentId }: Place) 
   const serverId = randomUUID();
   const key = `company-${serverId}`;
   const server = { workspaceId, serverId };
-  await who.ask(endpoints.addServer, server, {
+  await who.ask(api.toolServers.add, server, {
     name: "Mail",
     address: `${modelServer.origin}/mail`,
     agentId: null,
     headers: {},
   });
-  await who.ask(endpoints.connectAccount, server, {
+  await who.ask(api.toolServers.connect, server, {
     owner: { kind: "workspace" },
     returnTo: `/w/${workspaceId}/connections/mcp-servers`,
     revision: null,
@@ -290,10 +296,10 @@ export async function connectMail(who: Person, { workspaceId, agentId }: Place) 
     method: { kind: "key", key },
   });
   const place = { workspaceId, agentId };
-  const [saved] = await who.ask(endpoints.agentServers, place, null);
+  const [saved] = await who.ask(api.toolServers.listOfAgent, place, null);
   const tools = (saved?.accounts[0]?.tools ?? []).map((tool) => ({ ...tool, serverId }));
-  const { newest } = await who.ask(endpoints.agent, place, null);
-  await who.ask(endpoints.setAgentTools, place, { base: newest.number, tools });
+  const { newest } = await who.ask(api.agents.read, place, null);
+  await who.ask(api.toolServers.setToolsOfAgent, place, { base: newest.number, tools });
   return {
     server,
     sent: () => modelServer.mail.calls.filter(({ account }) => account === key).length,
@@ -347,14 +353,14 @@ export const allow = (
   { workspaceId }: Pick<Office, "workspaceId">,
   requestId: string,
   allowance: "once" | "always" | "routine" = "once",
-) => who.ask(endpoints.decide, { workspaceId, requestId }, { decision: "allow", allowance });
+) => who.ask(api.requests.decide, { workspaceId, requestId }, { decision: "allow", allowance });
 export const askFirst = (at: Office, tool: string) =>
-  at.mira.ask(endpoints.setAgentTool, { ...at.agentOf(), tool }, { rule: "ask", base: "on" });
+  at.mira.ask(api.agentTools.set, { ...at.agentOf(), tool }, { rule: "ask", base: "on" });
 
 /** Takes the model of the agent away, so that each run fails before it asks one. */
 export const loseModel = (at: Office) =>
   at.mira.ask(
-    endpoints.removeModel,
+    api.models.remove,
     { workspaceId: at.workspaceId, connectionId: at.model.connectionId },
     { name: at.model.model },
   );

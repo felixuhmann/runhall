@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import type { z } from "zod";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import type { changeIssueInput, createIssueInput } from "../packages/shared/src/index.ts";
 import { addIssue, callApi, choose, heading, test, workspaceIn } from "./person.ts";
 
@@ -32,7 +32,7 @@ const change = (
 ) =>
   callApi(
     page,
-    endpoints.changeIssue,
+    api.issues.change,
     { workspaceId: workspaceIn(workspace), number: String(number) },
     input,
   );
@@ -250,7 +250,7 @@ test("a title comes before the names of labels where a row has little room", asy
   for (const name of ["Customer support", "Website"]) {
     const input = { id: randomUUID(), name };
     labelIds.push(input.id);
-    await callApi(page, endpoints.createLabel, { workspaceId: workspaceIn(workspace) }, input);
+    await callApi(page, api.labels.create, { workspaceId: workspaceIn(workspace) }, input);
   }
   const title = "Answer everyone who asked about the new prices";
   await seed(
@@ -328,12 +328,7 @@ test("a parent in Trash goes away also while the list is old", async ({
   await ana.goto(workspace + "/issues/2");
   await expect(button(ana, "Parent: FOR-1 Launch")).toBeVisible();
   await ana.route("**/issues/list", (route) => route.abort());
-  await callApi(
-    mira,
-    endpoints.trashIssue,
-    { workspaceId: workspaceIn(workspace), number: "1" },
-    null,
-  );
+  await callApi(mira, api.issues.trash, { workspaceId: workspaceIn(workspace), number: "1" }, null);
   await expect(button(ana, "Parent: No parent")).toBeVisible();
   await expect(ana.getByRole("link", { name: "Open FOR-1" })).toHaveCount(0);
 });
@@ -349,7 +344,7 @@ test("a sub-issue that someone writes survives when its parent goes to Trash", a
   const back = dialog.getByRole("button", { name: "Restore FOR-1" });
   await dialog.getByLabel("Title").fill("Keep the refund");
   await dialog.getByLabel("Description").fill("Before Friday.");
-  await callApi(mira, endpoints.trashIssue, target, null);
+  await callApi(mira, api.issues.trash, target, null);
   await back.click();
   await expect(back).toHaveCount(0);
   await expect(dialog.getByLabel("Description")).toHaveValue("Before Friday.");
@@ -358,7 +353,7 @@ test("a sub-issue that someone writes survives when its parent goes to Trash", a
 
   await button(ana, "Add sub-issue").click();
   await dialog.getByLabel("Title").fill("Ask again");
-  await callApi(mira, endpoints.trashIssue, target, null);
+  await callApi(mira, api.issues.trash, target, null);
   await expect(back).toBeVisible();
   await ana.keyboard.press("Escape");
   await button(ana, "Leave without saving").click();
@@ -445,7 +440,7 @@ test("a card and a selection that leave Duplicate lose their originals", async (
   }
   const originals = async (number: number) => {
     const target = { workspaceId: workspaceIn(workspace), number: String(number) };
-    const { status, pointsTo } = await callApi(page, endpoints.issue, target, null);
+    const { status, pointsTo } = await callApi(page, api.issues.read, target, null);
     return [status, pointsTo.map((other) => other.number)];
   };
   const card = (key: string) =>
@@ -484,7 +479,7 @@ test("a sub-issue starts with labels, and C adds an ordinary issue", async ({
 }) => {
   await seed(mira, workspace, { title: "Invoice", priority: "high" });
   const workspaceId = workspaceIn(workspace);
-  await callApi(mira, endpoints.createLabel, { workspaceId }, { id: randomUUID(), name: "Bug" });
+  await callApi(mira, api.labels.create, { workspaceId }, { id: randomUUID(), name: "Bug" });
   await mira.goto(workspace + "/issues/1");
   await button(mira, "Add sub-issue").click();
   const dialog = mira.getByRole("dialog", { name: "New sub-issue of FOR-1" });
@@ -505,7 +500,7 @@ test("a sub-issue starts with labels, and C adds an ordinary issue", async ({
   const isGone = mira.waitForResponse(
     (response) => response.url().endsWith("/issues/2") && response.status() === 404,
   );
-  await callApi(ana, endpoints.trashIssue, { workspaceId, number: "2" }, null);
+  await callApi(ana, api.issues.trash, { workspaceId, number: "2" }, null);
   await isGone;
   await expect(plain.getByLabel("Title")).toHaveValue("Buy stamps");
   await plain.getByRole("button", { name: "Create issue" }).click();

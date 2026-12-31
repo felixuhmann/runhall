@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { dayAfter, endpoints, todayIn } from "@company/shared";
+import { api, dayAfter, todayIn } from "@company/shared";
 import type { CreateDealInput } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { addIssue, read } from "./harness.ts";
@@ -13,12 +13,12 @@ it.runIf(TASKS_ADDRESS)(
     const { owner, ana, workspaceId, agentId, done } = await office();
     const address = { workspaceId };
     const today = todayIn("Europe/Vienna", new Date());
-    const list = async () => (await owner.ask(endpoints.deals, address, null)).deals;
+    const list = async () => (await owner.ask(api.deals.list, address, null)).deals;
     const named = async (name: string) => (await list()).find((it) => it.name === name);
-    const { stages } = await owner.ask(endpoints.deals, address, null);
+    const { stages } = await owner.ask(api.deals.list, address, null);
     const addCustomer = async (name: string, contact: string) => {
       const [companyId, contactId] = [randomUUID(), randomUUID()];
-      await owner.ask(endpoints.createCompany, address, {
+      await owner.ask(api.companies.create, address, {
         id: companyId,
         name,
         website: null,
@@ -27,7 +27,7 @@ it.runIf(TASKS_ADDRESS)(
         ownerId: null,
         labelIds: [],
       });
-      await owner.ask(endpoints.createContact, address, {
+      await owner.ask(api.contacts.create, address, {
         id: contactId,
         name: contact,
         role: null,
@@ -45,7 +45,7 @@ it.runIf(TASKS_ADDRESS)(
       name: string,
       values: Partial<CreateDealInput>,
     ) =>
-      owner.ask(endpoints.createDeal, address, {
+      owner.ask(api.deals.create, address, {
         id: randomUUID(),
         name,
         description: "",
@@ -80,7 +80,7 @@ it.runIf(TASKS_ADDRESS)(
     ] as const) {
       const deal = await addDeal(halden, name, { monthly: 45_000 });
       await owner.ask(
-        endpoints.closeDeal,
+        api.deals.close,
         { workspaceId, dealId: deal.id },
         {
           to: "won",
@@ -101,7 +101,7 @@ it.runIf(TASKS_ADDRESS)(
     /** Allows each card, until nothing waits any more. */
     const ask = async (question: string) => {
       const target = { workspaceId, conversationId: randomUUID() };
-      await owner.ask(endpoints.ask, target, {
+      await owner.ask(api.conversations.ask, target, {
         question,
         agentId,
         shared: true,
@@ -118,13 +118,13 @@ it.runIf(TASKS_ADDRESS)(
         }
         cards.push(card.id);
         const content = await owner.ask(
-          endpoints.requestContent,
+          api.requests.readContent,
           { workspaceId, requestId: card.id },
           null,
         );
         console.info(JSON.stringify(content));
         await owner.ask(
-          endpoints.decide,
+          api.requests.decide,
           { workspaceId, requestId: card.id },
           { decision: "allow", allowance: "once" },
         );
@@ -138,17 +138,17 @@ it.runIf(TASKS_ADDRESS)(
     expect.soft(yes.cards).toBe(1);
     const won = await named("Customer portal");
     expect.soft(won).toMatchObject({ state: "won", closedOn: today });
-    const projects = await owner.ask(endpoints.projects, address, null);
+    const projects = await owner.ask(api.projects.list, address, null);
     expect.soft(projects).toHaveLength(1);
     expect.soft(projects[0]).toMatchObject({
       lead: { userId: owner.id },
       company: { name: "Northstar" },
     });
-    const { issues } = await owner.ask(endpoints.issues, address, { since: null });
+    const { issues } = await owner.ask(api.issues.list, address, { since: null });
     const work = issues.filter((it) => it.assignment?.projectId === projects[0]?.id);
     expect.soft(work.some(({ title }) => /login/iu.test(title))).toBe(true);
     expect.soft(work.some(({ title }) => /invoice/iu.test(title))).toBe(true);
-    const { activity } = await owner.ask(endpoints.deal, { workspaceId, dealId: portal.id }, null);
+    const { activity } = await owner.ask(api.deals.read, { workspaceId, dealId: portal.id }, null);
     expect.soft(activity.filter((it) => it.kind === "logged")).toHaveLength(1);
 
     const due = await ask("Which contracts do we have to renew soon?");
@@ -170,7 +170,7 @@ it.runIf(TASKS_ADDRESS)(
     );
     expect.soft(no.cards).toBe(1);
     expect.soft(await named("Care plan")).toMatchObject({ state: "lost", lostReason: "price" });
-    const reference = await owner.ask(endpoints.issue, { workspaceId, number: "2" }, null);
+    const reference = await owner.ask(api.issues.read, { workspaceId, number: "2" }, null);
     expect.soft(reference.status).toBe("canceled");
 
     const why = await ask("Which deals did we lose, and why?");
@@ -181,7 +181,7 @@ it.runIf(TASKS_ADDRESS)(
     expect.soft(await named("Care plan")).toMatchObject({ state: "open", lostReason: null });
 
     await owner.ask(
-      endpoints.setAgentTool,
+      api.agentTools.set,
       { workspaceId, agentId, tool: "close_deal" },
       { rule: "on", base: "ask" },
     );

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { conversation as conversationContract, endpoints, isUnderWay } from "@company/shared";
+import { api, conversation as conversationContract, endpoints, isUnderWay } from "@company/shared";
 import type { Conversation, ConversationList } from "@company/shared";
 import { beforeAll, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -242,7 +242,7 @@ describe.concurrent("asking", () => {
     const workspaceId = await team("researcher");
     const target = { workspaceId, conversationId: randomUUID() };
     const send = async (asker: Person, question: string) =>
-      asker.call(endpoints.ask, target, await askingHelper(asker, workspaceId, question));
+      asker.call(api.conversations.ask, target, await askingHelper(asker, workspaceId, question));
     const twice = await Promise.all([send(member, "Which one?"), send(member, "Which one?")]);
     expect(twice.map(({ status }) => status)).toEqual([200, 200]);
     await untilRun(member, target, "complete");
@@ -263,9 +263,9 @@ describe.concurrent("asking", () => {
     const target = await askNew(member, workspaceId, "Who sees this?");
     const { run } = await read(member, target);
     for (const refused of [
-      owner.call(endpoints.conversation, target, null),
-      owner.call(endpoints.conversationStream, target, null),
-      owner.call(endpoints.stopRun, target, { runId: run.id }),
+      owner.call(api.conversations.read, target, null),
+      owner.call(api.conversations.stream, target, null),
+      owner.call(api.runs.stop, target, { runId: run.id }),
     ]) {
       await expect(outcome(refused)).resolves.toEqual(problem(404, "not_found"));
     }
@@ -278,7 +278,11 @@ describe.concurrent("asking", () => {
       const target = { workspaceId, conversationId: randomUUID() };
       await expect(
         outcome(
-          member.call(endpoints.ask, target, await askingHelper(member, workspaceId, question)),
+          member.call(
+            api.conversations.ask,
+            target,
+            await askingHelper(member, workspaceId, question),
+          ),
         ),
       ).resolves.toEqual(problem(400, "invalid"));
     }
@@ -290,10 +294,10 @@ describe.concurrent("asking", () => {
     const held = holdAfter(question, "step 1");
     const target = await askNew(member, workspaceId, question);
     await held.entered;
-    const [connection] = (await owner.ask(endpoints.modelSettings, { workspaceId }, null))
+    const [connection] = (await owner.ask(api.models.readSettings, { workspaceId }, null))
       .connections;
     await owner.ask(
-      endpoints.removeConnection,
+      api.models.removeConnection,
       { workspaceId, connectionId: connection?.id ?? "" },
       null,
     );
@@ -302,11 +306,13 @@ describe.concurrent("asking", () => {
     expect(run.reason).toBe("model_removed");
 
     await expect(
-      member.ask(endpoints.ask, target, await askingHelper(member, workspaceId, question)),
+      member.ask(api.conversations.ask, target, await askingHelper(member, workspaceId, question)),
     ).resolves.toMatchObject({ run });
     const other = { workspaceId, conversationId: randomUUID() };
     await expect(
-      outcome(member.call(endpoints.ask, other, await askingHelper(member, workspaceId, "Why?"))),
+      outcome(
+        member.call(api.conversations.ask, other, await askingHelper(member, workspaceId, "Why?")),
+      ),
     ).resolves.toEqual(problem(409, "model_removed"));
     expect((await stored(workspaceId)).conversations).toHaveLength(1);
   });
@@ -408,11 +414,11 @@ describe.concurrent("leaving and returning", () => {
       updates += 1;
       first?.release();
       if (updates === 2) {
-        await owner.ask(endpoints.removeMember, { workspaceId, userId: member.id }, null);
+        await owner.ask(api.people.remove, { workspaceId, userId: member.id }, null);
         second?.release();
       }
     }
-    await expect(outcome(member.call(endpoints.conversation, target, null))).resolves.toEqual(
+    await expect(outcome(member.call(api.conversations.read, target, null))).resolves.toEqual(
       problem(404, "not_found"),
     );
     const { conversations, runs, log } = await stored(workspaceId);
@@ -456,7 +462,7 @@ describe("asking when the database refuses", () => {
         );
       });
       const target = { workspaceId, conversationId: randomUUID() };
-      const response = await member.call(endpoints.ask, target, asked);
+      const response = await member.call(api.conversations.ask, target, asked);
       await unrestricted((tx) => tx.$executeRawUnsafe(`DROP FUNCTION ${name} CASCADE`));
 
       expect(response.status).toBe(500);
@@ -482,7 +488,7 @@ describe("access that ends between two steps", () => {
         await untilBlocked(tx);
         await (what === "stops the run"
           ? stop(member, target)
-          : owner.ask(endpoints.removeMember, { workspaceId, userId: member.id }, null));
+          : owner.ask(api.people.remove, { workspaceId, userId: member.id }, null));
       });
       await vi.waitFor(() =>
         expect(jobsOf(target)).resolves.toMatchObject([{ state: "completed" }]),
@@ -552,7 +558,7 @@ describe.concurrent("stopping", () => {
     const next = "And now, " + workspaceId;
     const held = holdAfter(next, "Done");
     await say(member, target, next);
-    const late = await member.ask(endpoints.stopRun, target, { runId: run.id });
+    const late = await member.ask(api.runs.stop, target, { runId: run.id });
     expect(late.run.status).toMatch(/queued|running/u);
     held.release();
     expect((await untilRun(member, target, "complete")).earlier).toEqual([run]);
@@ -648,7 +654,9 @@ describe.concurrent("a follow-up", () => {
       say(member, target, "Third?"),
     ]);
     await expect(
-      outcome(member.call(endpoints.say, target, { files: [], skills: [], id, text: "Fourth?" })),
+      outcome(
+        member.call(api.conversations.say, target, { files: [], skills: [], id, text: "Fourth?" }),
+      ),
     ).resolves.toEqual(problem(409, "already_created"));
     held.release();
     const complete = await untilRun(member, target, "complete");
@@ -705,14 +713,14 @@ describe.concurrent("a follow-up", () => {
     const workspaceId = await team("researcher");
     const target = await askNew(member, workspaceId, "Is there a model?");
     const complete = await untilRun(member, target, "complete");
-    const { connections } = await owner.ask(endpoints.modelSettings, { workspaceId }, null);
+    const { connections } = await owner.ask(api.models.readSettings, { workspaceId }, null);
     await owner.ask(
-      endpoints.removeConnection,
+      api.models.removeConnection,
       { workspaceId, connectionId: connections[0]?.id ?? "" },
       null,
     );
     const input = { files: [], skills: [], id: randomUUID(), text: "And now?" };
-    await expect(outcome(member.call(endpoints.say, target, input))).resolves.toEqual(
+    await expect(outcome(member.call(api.conversations.say, target, input))).resolves.toEqual(
       problem(409, "model_removed"),
     );
     await expect(read(member, target)).resolves.toEqual({ ...complete, model: null });
@@ -735,7 +743,7 @@ describe.concurrent("a follow-up", () => {
 
 const list = async (asker: Person, workspaceId: string, after: ConversationList["next"] = null) =>
   asker.ask(
-    endpoints.conversations,
+    api.threads.list,
     { workspaceId },
     { agentId: await helperOf(asker, workspaceId), place: "active", after },
   );
@@ -916,7 +924,7 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
   const parent = await addPage(member, workspaceId);
   const roleId = randomUUID();
   await owner.ask(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId },
     { name: "Finance", unrestricted: false, memberIds: [member.id] },
   );
@@ -929,7 +937,7 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
   const agentId = randomUUID();
   const { skillId } = await addSkill(owner, workspaceId, "payroll", { files: { "a.md": "A" } });
   await owner.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     {
       skillIds: [skillId],
@@ -940,19 +948,19 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
       access: { kind: "private" },
     },
   );
-  await owner.ask(endpoints.shareAgent, { workspaceId, agentId }, { userIds: [member.id] });
+  await owner.ask(api.agents.share, { workspaceId, agentId }, { userIds: [member.id] });
   const note = { text: "Likes short answers", baseRevision: 0 };
-  await member.ask(endpoints.saveNote, { workspaceId, agentId }, note);
+  await member.ask(api.agents.saveNote, { workspaceId, agentId }, note);
   const question =
     'Calls: [{"name":"delegate","input":{"tasks":[{"title":"Check","task":"Check."}]}}]';
   await untilRun(member, await askNew(member, workspaceId, question, agentId), "complete");
   const delegate = { workspaceId, agentId, tool: "delegate" };
-  await owner.ask(endpoints.setAgentTool, delegate, { rule: "ask", base: "on" });
+  await owner.ask(api.agentTools.set, delegate, { rule: "ask", base: "on" });
   const asks = await askNew(member, workspaceId, question, agentId);
   await untilRun(member, asks, "complete");
   for (const { id: requestId } of (await read(member, asks)).requests) {
     const always = { decision: "allow", allowance: "always" } as const;
-    await member.ask(endpoints.decide, { workspaceId, requestId }, always);
+    await member.ask(api.requests.decide, { workspaceId, requestId }, always);
   }
   await untilRun(member, asks, "complete");
   const file = await member.upload(workspaceId, "wages.csv", "1");
@@ -960,9 +968,9 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
   await untilRun(member, sent, "complete");
   // This one waits to be sent.
   await member.upload(workspaceId, "draft.csv", "1");
-  await member.ask(endpoints.wakeComputer, { workspaceId, agentId }, null);
+  await member.ask(api.computers.wake, { workspaceId, agentId }, null);
   const helpdesk = { workspaceId, agentId: randomUUID() };
-  await owner.ask(endpoints.createAgent, helpdesk, {
+  await owner.ask(api.agents.create, helpdesk, {
     skillIds: [],
     name: "Helpdesk",
     face: "🛟",
@@ -978,15 +986,15 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
     files: [],
     skills: [],
   };
-  await member.ask(endpoints.ask, thread, words);
+  await member.ask(api.conversations.ask, thread, words);
   await untilRun(member, thread, "complete");
-  const { revision: base } = await member.ask(endpoints.thread, thread, null);
-  await member.ask(endpoints.organize, thread, { action: "settle", base });
+  const { revision: base } = await member.ask(api.threads.read, thread, null);
+  await member.ask(api.threads.organize, thread, { action: "settle", base });
   const routineId = await addRoutine(member, helpdesk);
   await member.ask(endpoints.startRoutine, { workspaceId, routineId }, { runId: randomUUID() });
   await untilLast(member, helpdesk, routineId, "done");
   await owner.ask(
-    endpoints.installSkills,
+    api.skills.install,
     { workspaceId },
     {
       from: upload(pluginFiles("post", { stamps: "Go" }, ["mailbox"])),
@@ -997,8 +1005,8 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
   );
   for (const place of [workspaceId, other]) {
     const label = { id: randomUUID(), name: "Wages" };
-    await owner.ask(endpoints.createLabel, { workspaceId: place }, label);
-    await owner.ask(endpoints.createView, { workspaceId: place }, newView());
+    await owner.ask(api.labels.create, { workspaceId: place }, label);
+    await owner.ask(api.views.create, { workspaceId: place }, newView());
     const issue = {
       title: "Pay Jay",
       body: "",
@@ -1012,22 +1020,22 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
       companyId: null,
     };
     const { number } = await owner.ask(
-      endpoints.createIssue,
+      api.issues.create,
       { workspaceId: place },
       { ...issue, id: randomUUID(), parent: null },
     );
     await owner.ask(
-      endpoints.createIssue,
+      api.issues.create,
       { workspaceId: place },
       { ...issue, id: randomUUID(), parent: number },
     );
     await owner.ask(
-      endpoints.changeIssue,
+      api.issues.change,
       { workspaceId: place, number: String(number) },
       { property: "priority", from: "none", to: "high" },
     );
     await owner.ask(
-      endpoints.createComment,
+      api.issues.comment,
       { workspaceId: place, number: String(number) },
       { id: randomUUID(), parentId: null, body: "Paid?" },
     );
@@ -1042,28 +1050,28 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
       companyId: null,
     };
     const { id: projectId } = await owner.ask(
-      endpoints.createProject,
+      api.projects.create,
       { workspaceId: place },
       { ...plan, id: randomUUID() },
     );
     const { id: objectiveId } = await owner.ask(
-      endpoints.createObjective,
+      api.objectives.create,
       { workspaceId: place },
       { ...plan, id: randomUUID() },
     );
     await owner.ask(
-      endpoints.changeObjective,
+      api.objectives.change,
       { workspaceId: place, objectiveId },
       { property: "project", projectId, isServed: true },
     );
     await owner.ask(
-      endpoints.postProjectUpdate,
+      api.projects.postUpdate,
       { workspaceId: place, projectId },
       { id: randomUUID(), health: "at_risk", body: "We wait." },
     );
     const companyId = randomUUID();
     const { id: contactId } = await owner.ask(
-      endpoints.createContact,
+      api.contacts.create,
       { workspaceId: place },
       {
         id: randomUUID(),
@@ -1078,20 +1086,20 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
       },
     );
     await owner.ask(
-      endpoints.changeCompany,
+      api.companies.change,
       { workspaceId: place, companyId },
       { property: "mainContact", from: null, to: contactId },
     );
     await owner.ask(
-      endpoints.changeCompany,
+      api.companies.change,
       { workspaceId: place, companyId },
       { property: "label", labelId: label.id, isOn: true },
     );
-    const { stages } = await owner.ask(endpoints.deals, { workspaceId: place }, null);
+    const { stages } = await owner.ask(api.deals.list, { workspaceId: place }, null);
     const dealId = randomUUID();
     const [fieldId, choiceId] = [randomUUID(), randomUUID()];
     await owner.ask(
-      endpoints.changeSalesSettings,
+      api.salesFields.changeSettings,
       { workspaceId: place },
       {
         change: "addField",
@@ -1103,7 +1111,7 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
       },
     );
     await owner.ask(
-      endpoints.createDeal,
+      api.deals.create,
       { workspaceId: place },
       {
         id: dealId,
@@ -1122,12 +1130,12 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
       },
     );
     await owner.ask(
-      endpoints.changeDeal,
+      api.deals.change,
       { workspaceId: place, dealId },
       { property: "field", fieldId, from: null, to: choiceId },
     );
     await owner.ask(
-      endpoints.allowDevice,
+      api.devices.allow,
       { workspaceId: place },
       { ...(await askingComputer()), userId: owner.id },
     );
@@ -1138,20 +1146,20 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
   const before = Object.entries(await stored(workspaceId));
   expect(before.filter(([, rows]) => !rows || (Array.isArray(rows) && !rows.length))).toEqual([]);
 
-  await owner.ask(endpoints.deleteWorkspace, { workspaceId }, null);
+  await owner.ask(api.workspaces.delete, { workspaceId }, null);
   const after = Object.entries(await stored(workspaceId));
   expect(after.filter(([, rows]) => rows && !(Array.isArray(rows) && !rows.length))).toEqual([]);
   await expect(stored(other)).resolves.toEqual(untouched);
 
   const gone = problem(404, "not_found");
-  await expect(outcome(member.call(endpoints.workspace, { workspaceId }, null))).resolves.toEqual(
+  await expect(outcome(member.call(api.workspaces.read, { workspaceId }, null))).resolves.toEqual(
     gone,
   );
   await expect(
-    outcome(member.call(endpoints.previewInvitation, {}, { workspaceId, token })),
+    outcome(member.call(api.accounts.previewInvitation, {}, { workspaceId, token })),
   ).resolves.toEqual(gone);
   // Repeating it after a lost answer changes nothing.
-  await expect(
-    outcome(owner.call(endpoints.deleteWorkspace, { workspaceId }, null)),
-  ).resolves.toEqual(gone);
+  await expect(outcome(owner.call(api.workspaces.delete, { workspaceId }, null))).resolves.toEqual(
+    gone,
+  );
 });

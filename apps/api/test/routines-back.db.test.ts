@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { ThreadModel } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { bareDevice, listen, stepOf, untilOffered } from "./devices.ts";
@@ -145,7 +145,10 @@ describe.concurrent("an agent that comes back once", () => {
     const model: ThreadModel = { deviceId: device.requestId, harness: "scripted", model: "bare" };
     const target = { workspaceId: at.workspaceId, conversationId: randomUUID() };
     const asked = { files: [], skills: [], agentId: at.agentId, shared: false, model };
-    await at.jay.ask(endpoints.ask, target, { ...asked, question: "Look again in an hour." });
+    await at.jay.ask(api.conversations.ask, target, {
+      ...asked,
+      question: "Look again in an hour.",
+    });
     const first = await line.begin();
     const input = { name: "Look again", instruction: PLAIN, when: [onceIn(60)] };
     first.say(2, stepOf("", { callId: "one", tool: "save_routine", input }));
@@ -225,7 +228,7 @@ describe.concurrent("a routine with a number of runs", () => {
     await untilRuns(at.jay, at, id, ["waits", "waits"]);
     const { workspaceId } = at;
     const answer = { decision: "answer" as const, answers: ["May"] };
-    await at.jay.ask(endpoints.decide, { workspaceId, requestId }, answer);
+    await at.jay.ask(api.requests.decide, { workspaceId, requestId }, answer);
     await untilRuns(at.jay, at, id, ["waits", "done"]);
     const { requests } = await read(at.jay, target);
     expect(requests.map(({ state }) => state)).toEqual(["answered", "open"]);
@@ -245,7 +248,7 @@ describe.concurrent("a routine with a number of runs", () => {
     const month = `June ${randomUUID()}`;
     const held = holdAnswer(month);
     const answer = { decision: "answer" as const, answers: [month] };
-    await at.jay.ask(endpoints.decide, { workspaceId, requestId }, answer);
+    await at.jay.ask(api.requests.decide, { workspaceId, requestId }, answer);
     await held.entered;
     await untilRuns(at.jay, at, id, ["done", "working"]);
     await stop(at.jay, target);
@@ -310,7 +313,7 @@ describe.concurrent("the thread to which a routine comes back", () => {
     const held = holdAnswer(words);
     await say(at.jay, target, `${words}\n${doing({ name: "find_routines", input: {} })}`);
     await held.entered;
-    await at.mira.ask(endpoints.removeModel, { workspaceId, connectionId }, { name });
+    await at.mira.ask(api.models.remove, { workspaceId, connectionId }, { name });
     held.release();
     await untilRun(at.jay, target, "paused");
     await bringForward(id);
@@ -326,7 +329,7 @@ describe.concurrent("the thread to which a routine comes back", () => {
   it("keeps an open card, whose work stays that of its person", async () => {
     const at = await office();
     await at.mira.ask(
-      endpoints.setAgentTool,
+      api.agentTools.set,
       { ...at.agentOf(), tool: "write_page" },
       { rule: "ask", base: "on" },
     );
@@ -349,7 +352,7 @@ describe.concurrent("the thread to which a routine comes back", () => {
 
     // What goes on after it is still what Jay asked for, so it may add a routine.
     await at.jay.ask(
-      endpoints.decide,
+      api.requests.decide,
       { workspaceId: at.workspaceId, requestId: card?.id ?? "" },
       { decision: "allow", allowance: "once" },
     );

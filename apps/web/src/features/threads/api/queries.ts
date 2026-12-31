@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { ConversationsInput, ThreadPlace } from "@company/shared";
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { call } from "@/lib/api/call";
@@ -16,7 +16,11 @@ export const conversationsQuery = (
   infiniteQueryOptions({
     queryKey: [...threadsKey(workspaceId), "list", agentId, place],
     queryFn: ({ pageParam: after, signal }) =>
-      call(endpoints.conversations, { workspaceId }, { agentId, place, after }, signal),
+      call(
+        api.threads.list,
+        { param: { workspaceId }, json: { agentId, place, after } },
+        { signal },
+      ),
     initialPageParam: null as ConversationsInput["after"],
     getNextPageParam: ({ next }) => next,
     // Rows move as things happen and as time passes, so the parts already loaded go out of date.
@@ -26,7 +30,8 @@ export const conversationsQuery = (
 export const threadQuery = (workspaceId: string, conversationId: string) =>
   queryOptions({
     queryKey: [...threadsKey(workspaceId), "one", conversationId],
-    queryFn: ({ signal }) => call(endpoints.thread, { workspaceId, conversationId }, null, signal),
+    queryFn: ({ signal }) =>
+      call(api.threads.read, { param: { workspaceId, conversationId } }, { signal }),
     refetchInterval: 5000,
   });
 
@@ -35,7 +40,7 @@ export const threadPeopleQuery = (workspaceId: string, conversationId: string) =
   queryOptions({
     queryKey: [...threadsKey(workspaceId), "people", conversationId],
     queryFn: ({ signal }) =>
-      call(endpoints.threadPeople, { workspaceId, conversationId }, null, signal),
+      call(api.threads.listPeople, { param: { workspaceId, conversationId } }, { signal }),
   });
 
 /**
@@ -46,7 +51,11 @@ export const sharePreviewQuery = (workspaceId: string, conversationId: string, a
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "share-preview", conversationId, agentId],
     queryFn: ({ signal }) =>
-      call(endpoints.sharePreview, { workspaceId, conversationId }, { agentId }, signal),
+      call(
+        api.threads.previewShare,
+        { param: { workspaceId, conversationId }, json: { agentId } },
+        { signal },
+      ),
     staleTime: Infinity,
     gcTime: 0,
   });

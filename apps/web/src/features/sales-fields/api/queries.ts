@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { queryOptions } from "@tanstack/react-query";
 import { call } from "@/lib/api/call";
 import { workspaceKey } from "@/lib/api/keys";
@@ -7,7 +7,8 @@ import { workspaceKey } from "@/lib/api/keys";
 export const fieldUsesQuery = (workspaceId: string, fieldId: string) =>
   queryOptions({
     queryKey: [...salesFieldsKey(workspaceId), fieldId],
-    queryFn: ({ signal }) => call(endpoints.fieldUses, { workspaceId, fieldId }, null, signal),
+    queryFn: ({ signal }) =>
+      call(api.salesFields.countUses, { param: { workspaceId, fieldId } }, { signal }),
     gcTime: 0,
   });
 
@@ -16,6 +17,6 @@ const salesFieldsKey = (workspaceId: string) => [...workspaceKey(workspaceId), "
 export const salesFieldsQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: salesFieldsKey(workspaceId),
-    queryFn: ({ signal }) => call(endpoints.salesFields, { workspaceId }, null, signal),
+    queryFn: ({ signal }) => call(api.salesFields.list, { param: { workspaceId } }, { signal }),
     refetchInterval: 5000,
   });

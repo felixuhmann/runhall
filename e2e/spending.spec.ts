@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page, Route } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import { addAgent, callApi, choose, pickModel, test, workspaceIn } from "./person.ts";
 
 /** What the scripted models report for a request. */
@@ -23,11 +23,11 @@ test("the owner sees what everyone used, by person and by role", async ({
   team: { mira, ana, workspace },
 }) => {
   const workspaceId = workspaceIn(workspace);
-  const { members } = await callApi(mira, endpoints.people, { workspaceId }, null);
+  const { members } = await callApi(mira, api.people.list, { workspaceId }, null);
   const memberIds = members.flatMap(({ name, userId }) => (name === "Ana Rivera" ? [userId] : []));
   for (const name of ["Sales", "Finance"]) {
     const role = { name, unrestricted: false, memberIds };
-    await callApi(mira, endpoints.saveReadRole, { workspaceId, roleId: randomUUID() }, role);
+    await callApi(mira, api.people.saveReadRole, { workspaceId, roleId: randomUUID() }, role);
   }
   const hosted = await pickModel(mira, workspace, "steps-0", "Hosted");
   await ask(ana, await addAgent(ana, workspace, "Helper", hosted));
@@ -79,12 +79,12 @@ test("everyone finds their own usage behind their picture", async ({
   await ask(ana, await addAgent(ana, workspace, "Helper", hosted));
   await ask(mira, await addAgent(mira, workspace, "Of Mira", hosted));
   const workspaceId = workspaceIn(workspace);
-  const { members } = await callApi(mira, endpoints.people, { workspaceId }, null);
+  const { members } = await callApi(mira, api.people.list, { workspaceId }, null);
   const userId = members.find(({ name }) => name === "Ana Rivera")?.userId ?? "";
   const budget = { unit: "tokens", amount: 100 } as const;
-  await callApi(mira, endpoints.setPersonBudget, { workspaceId, userId }, { budget });
+  await callApi(mira, api.spending.setPersonBudget, { workspaceId, userId }, { budget });
   const target = { workspaceId, connectionId: hosted.connectionId };
-  await callApi(mira, endpoints.setBudget, target, { budget: { unit: "tokens", amount: 1 } });
+  await callApi(mira, api.models.setBudget, target, { budget: { unit: "tokens", amount: 1 } });
 
   await choose(ana, "Ana Rivera", "Your usage");
   await expect(ana.getByRole("heading", { name: "Your usage" })).toBeVisible();

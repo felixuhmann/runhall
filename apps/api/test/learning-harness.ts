@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { ConversationEvent } from "@company/shared";
 import { say, stored, untilRun } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
@@ -35,7 +35,7 @@ export async function tell(asker: Person, target: Target, text: string) {
 }
 
 export const undo = (asker: Person, target: Target, position: number | undefined) =>
-  asker.call(endpoints.undoLesson, { ...target, position: String(position) }, null);
+  asker.call(api.learning.undoLesson, { ...target, position: String(position) }, null);
 
 /** Every skill stored under a name, whoever may see it. */
 export const skillsNamed = async (workspaceId: string, name: string) =>

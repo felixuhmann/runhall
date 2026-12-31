@@ -1,7 +1,7 @@
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { BEATS, beatsIn } from "../../runner/test/desk.ts";
 import type { Act, Same } from "../../runner/test/desk.ts";
@@ -199,7 +199,7 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 120_000 }, (
     expect([second, third].map((asked) => asked.split("picture kept").length - 1)).toEqual([1, 2]);
     expect(it.begun).toHaveLength(1);
     await vi.waitFor(async () => {
-      const used = await mira.ask(endpoints.planUsage, { workspaceId }, { period: "7d" });
+      const used = await mira.ask(api.devices.readPlanUsage, { workspaceId }, { period: "7d" });
       expect(used.rows).toMatchObject([{ input: 3 * 40, output: 3 * 6 }]);
     });
   });

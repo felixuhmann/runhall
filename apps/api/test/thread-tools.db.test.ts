@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { CreateAgentInput, PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -85,7 +85,7 @@ async function team() {
   ) => {
     const agentId = randomUUID();
     await owner.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         skillIds: [],
@@ -104,7 +104,13 @@ async function team() {
     { agentId = research, shared = true, who = owner }: Partial<Asked> = {},
   ): Promise<Target> => {
     const target = { workspaceId, conversationId: randomUUID() };
-    await who.ask(endpoints.ask, target, { files: [], skills: [], question, agentId, shared });
+    await who.ask(api.conversations.ask, target, {
+      files: [],
+      skills: [],
+      question,
+      agentId,
+      shared,
+    });
     return target;
   };
   /** A thread that was asked something and is idle again. */
@@ -127,7 +133,7 @@ async function team() {
 async function roleOf(member: Person, workspaceId: string) {
   const roleId = randomUUID();
   await owner.ask(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId },
     { name: "Legal", unrestricted: false, memberIds: [member.id] },
   );
@@ -467,7 +473,7 @@ it("starts a thread that belongs to the person the agent works for and does not 
     const listed = async (who: Person) =>
       (
         await who.ask(
-          endpoints.conversations,
+          api.threads.list,
           { workspaceId },
           { agentId: finance, place: "active", after: null },
         )
@@ -477,7 +483,7 @@ it("starts a thread that belongs to the person the agent works for and does not 
       owners: [{ userId: jay.id, name: "Jay" }],
     });
     expect((await listed(owner))?.id).toBe(shared ? thread.id : undefined);
-    const { status } = await owner.call(endpoints.conversation, started, null);
+    const { status } = await owner.call(api.conversations.read, started, null);
     expect(status).toBe(shared ? 200 : 404);
     await expect(runsOf(target)).resolves.toHaveLength(1);
     expect((await read(jay, target)).events.some(({ kind }) => kind === "results")).toBe(false);
@@ -506,7 +512,7 @@ it("lets a thread that an agent started go on after Stop of its starter", async 
 });
 
 const threadsWith = async (who: Person, workspaceId: string, query: string) =>
-  (await who.ask(endpoints.search, { workspaceId }, { query })).threads;
+  (await who.ask(api.search.find, { workspaceId }, { query })).threads;
 
 it("finds threads by whose turn it is and by where they stand, as the lists say", async () => {
   const { workspaceId, finance, earlier, ask, use } = await team();
@@ -584,7 +590,7 @@ describe("the search", () => {
     const target = await ask(calls(card));
     const [request] = (await untilRun(owner, target, "complete")).requests;
     await jay.ask(
-      endpoints.decide,
+      api.requests.decide,
       { workspaceId, requestId: request?.id ?? "" },
       { decision: "answer", answers: ["The wombat committee"] },
     );
@@ -601,7 +607,7 @@ describe("the search", () => {
   it("never finds or shows what an agent noted about a person", async () => {
     const { workspaceId, research, finance, ask, use } = await team();
     const address = { workspaceId, agentId: research };
-    await owner.ask(endpoints.saveNote, address, { text: "Quokka", baseRevision: 0 });
+    await owner.ask(api.agents.saveNote, address, { text: "Quokka", baseRevision: 0 });
     // A refused change gives the agent the whole note back.
     const forget = { name: "remember", input: { edits: [{ old: "None", new: "" }] } };
     const target = await ask(calls(forget));
@@ -613,7 +619,7 @@ describe("the search", () => {
     expect(JSON.stringify((await kept()).map(({ content }) => content))).toContain("Quokka");
     for (const isCleared of [false, true]) {
       if (isCleared) {
-        await owner.ask(endpoints.saveNote, address, { text: "", baseRevision: 1 });
+        await owner.ask(api.agents.saveNote, address, { text: "", baseRevision: 1 });
       }
       expect(JSON.stringify((await kept()).map(({ words }) => words))).not.toContain("Quokka");
       for (const who of [owner, jay]) {
@@ -652,7 +658,7 @@ describe("the search", () => {
     const [handed] = await threadsWith(owner, workspaceId, "handed over");
     expect(handed?.id).toBe(reading.conversationId);
     await expect(
-      owner.ask(endpoints.search, { workspaceId }, { query: '"zwieback"' }),
+      owner.ask(api.search.find, { workspaceId }, { query: '"zwieback"' }),
     ).resolves.toMatchObject({ pages: [{ id: page.id }], threads: [] });
   });
 
@@ -676,7 +682,7 @@ describe("the search", () => {
     const task = matches.find(({ isTask }) => isTask);
     expect(task).toMatchObject({ title: "Check the axles", agent: { id: finance } });
 
-    await owner.ask(endpoints.deleteAgent, { workspaceId, agentId: research }, null);
+    await owner.ask(api.agents.delete, { workspaceId, agentId: research }, null);
     await expect(threadsWith(jay, workspaceId, "axles")).resolves.toEqual([
       { ...task, snippet: expect.any(Array) },
     ]);

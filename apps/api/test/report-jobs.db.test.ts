@@ -1,4 +1,4 @@
-import { endpoints, formatMoney, salesReport, todayIn } from "@company/shared";
+import { api, formatMoney, salesReport, todayIn } from "@company/shared";
 import type { LostReason } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { addForty } from "./forty.ts";
@@ -29,7 +29,7 @@ it.runIf(TASKS_ADDRESS)(
     };
 
     // The only one whose numbers move with the calendar. The function itself is counted by hand.
-    const { deals } = await owner.ask(endpoints.deals, { workspaceId }, null);
+    const { deals } = await owner.ask(api.deals.list, { workspaceId }, null);
     const quarter = salesReport(
       deals,
       { period: "quarter", owner: [] },

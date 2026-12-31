@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { queryOptions } from "@tanstack/react-query";
 import { call } from "@/lib/api/call";
 import { workspaceKey } from "@/lib/api/keys";
@@ -9,7 +9,7 @@ export const dealsKey = (workspaceId: string) => [...workspaceKey(workspaceId), 
 export const dealsQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: dealsKey(workspaceId),
-    queryFn: ({ signal }) => call(endpoints.deals, { workspaceId }, null, signal),
+    queryFn: ({ signal }) => call(api.deals.list, { param: { workspaceId } }, { signal }),
     refetchInterval: 5000,
   });
 
@@ -17,12 +17,12 @@ export const dealsQuery = (workspaceId: string) =>
 export const dealQuery = (workspaceId: string, dealId: string) =>
   queryOptions({
     queryKey: [...dealsKey(workspaceId), dealId],
-    queryFn: ({ signal }) => call(endpoints.deal, { workspaceId, dealId }, null, signal),
+    queryFn: ({ signal }) => call(api.deals.read, { param: { workspaceId, dealId } }, { signal }),
     refetchInterval: 5000,
   });
 
 /** The deal as it is now, when somebody else changed it meanwhile and it can still be read. */
 export const newerDeal = async (error: unknown, workspaceId: string, dealId: string) =>
   codeOf(error) === "changed_elsewhere"
-    ? await call(endpoints.deal, { workspaceId, dealId }, null).catch(() => null)
+    ? await call(api.deals.read, { param: { workspaceId, dealId } }).catch(() => null)
     : null;

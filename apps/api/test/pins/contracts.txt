@@ -74,7 +74,7 @@
 /api/workspaces/:workspaceId/conversations/:conversationId/computer/recordings/:recordingId DELETE in b1cd4929e2550e57 out 96da8704150da086
 /api/workspaces/:workspaceId/conversations/:conversationId/computer/recordings/:recordingId POST in b1cd4929e2550e57 out ec1c5a9300d6d2ea
 /api/workspaces/:workspaceId/conversations/:conversationId/computer/recordings/:recordingId PUT in b1cd4929e2550e57 out 96da8704150da086
-/api/workspaces/:workspaceId/conversations/:conversationId/computer/screen GET in b1cd4929e2550e57 out b1cd4929e2550e57
+/api/workspaces/:workspaceId/conversations/:conversationId/computer/screen GET in b1cd4929e2550e57 out 042593f8c06f3af1
 /api/workspaces/:workspaceId/conversations/:conversationId/events/:position/undo POST in b1cd4929e2550e57 out 511f170d2d97cf1e
 /api/workspaces/:workspaceId/conversations/:conversationId/messages POST in d62d73507cece5fb out 511f170d2d97cf1e
 /api/workspaces/:workspaceId/conversations/:conversationId/organize POST in 4cc273f00a900506 out 514338177d599849

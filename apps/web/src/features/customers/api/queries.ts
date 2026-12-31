@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { CustomerKind } from "@company/shared";
 import { queryOptions } from "@tanstack/react-query";
 import { call } from "@/lib/api/call";
@@ -8,7 +8,7 @@ export const companiesKey = (workspaceId: string) => [...workspaceKey(workspaceI
 export const companiesQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: companiesKey(workspaceId),
-    queryFn: ({ signal }) => call(endpoints.companies, { workspaceId }, null, signal),
+    queryFn: ({ signal }) => call(api.companies.list, { param: { workspaceId } }, { signal }),
     refetchInterval: 5000,
   });
 
@@ -16,14 +16,15 @@ export const companiesQuery = (workspaceId: string) =>
 export const companyQuery = (workspaceId: string, companyId: string) =>
   queryOptions({
     queryKey: [...companiesKey(workspaceId), companyId],
-    queryFn: ({ signal }) => call(endpoints.company, { workspaceId, companyId }, null, signal),
+    queryFn: ({ signal }) =>
+      call(api.companies.read, { param: { workspaceId, companyId } }, { signal }),
     refetchInterval: 5000,
   });
 
 export const contactsQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "contacts"],
-    queryFn: ({ signal }) => call(endpoints.contacts, { workspaceId }, null, signal),
+    queryFn: ({ signal }) => call(api.contacts.list, { param: { workspaceId } }, { signal }),
     refetchInterval: 5000,
   });
 
@@ -31,7 +32,8 @@ export const contactsQuery = (workspaceId: string) =>
 export const contactQuery = (workspaceId: string, contactId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "contact", contactId],
-    queryFn: ({ signal }) => call(endpoints.contact, { workspaceId, contactId }, null, signal),
+    queryFn: ({ signal }) =>
+      call(api.contacts.read, { param: { workspaceId, contactId } }, { signal }),
     refetchInterval: 5000,
   });
 
@@ -45,17 +47,20 @@ export const mergeQuery = (
     queryKey: [...workspaceKey(workspaceId), "merge", kind, id, otherId],
     queryFn: ({ signal }) =>
       kind === "company"
-        ? call(endpoints.previewCompanyMerge, { workspaceId, companyId: id, otherId }, null, signal)
+        ? call(
+            api.companies.previewMerge,
+            { param: { workspaceId, companyId: id, otherId } },
+            { signal },
+          )
         : call(
-            endpoints.previewContactMerge,
-            { workspaceId, contactId: id, otherId },
-            null,
-            signal,
+            api.contacts.previewMerge,
+            { param: { workspaceId, contactId: id, otherId } },
+            { signal },
           ),
   });
 
 export const trashedCustomersQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "customers-trash"],
-    queryFn: ({ signal }) => call(endpoints.trashedCustomers, { workspaceId }, null, signal),
+    queryFn: ({ signal }) => call(api.customers.listTrash, { param: { workspaceId } }, { signal }),
   });

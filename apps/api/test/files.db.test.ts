@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints, FILE_SIZE_LIMIT } from "@company/shared";
+import { api, FILE_SIZE_LIMIT } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import {
   askNew,
@@ -36,12 +36,12 @@ async function team() {
   const [agentId, payroll] = [randomUUID(), randomUUID()];
   const about = { face: "🛟", instructions: "Help.", model, skillIds: [] };
   await mira.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     { ...about, name: "Helpdesk", access: { kind: "public", reads: [], edits: [] } },
   );
   await mira.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId: payroll },
     { ...about, name: "Payroll", access: { kind: "private" } },
   );
@@ -54,10 +54,10 @@ const sayWith = (
   text: string,
   files: ReadonlyArray<string>,
   id: string = randomUUID(),
-) => who.call(endpoints.say, target, { id, text, skills: [], files: [...files] });
+) => who.call(api.conversations.say, target, { id, text, skills: [], files: [...files] });
 
 const download = (who: Person, workspaceId: string, fileId: string) =>
-  who.call(endpoints.downloadFile, { workspaceId, fileId }, null);
+  who.call(api.files.download, { workspaceId, fileId }, null);
 
 describe.concurrent("a file", () => {
   it("goes with a message, and comes back byte for byte", async () => {
@@ -106,7 +106,7 @@ describe.concurrent("a file", () => {
     await expect(
       outcome(
         mira.call(
-          endpoints.editWorkspace,
+          api.workspaces.edit,
           { workspaceId },
           {
             name: "x".repeat(1024 * 1024),
@@ -148,7 +148,7 @@ describe.concurrent("a file", () => {
     expect((await download(ana, workspaceId, first.id)).status).toBe(404);
     const shared = { workspaceId, conversationId: randomUUID() };
     const input = { agentId, shared: true, question: "Shared?", skills: [], files: [first.id] };
-    await mira.ask(endpoints.ask, shared, input);
+    await mira.ask(api.conversations.ask, shared, input);
     expect((await download(ana, workspaceId, first.id)).status).toBe(200);
 
     const onlyMe = await askNew(mira, workspaceId, "Only me?", agentId, [], [second.id]);
@@ -175,7 +175,7 @@ describe.concurrent("a file", () => {
     const upload = async () => (await mira.upload(workspaceId, "report.pdf", "x")).id;
     const target = { workspaceId, conversationId: randomUUID() };
     const files = [await upload(), await upload()];
-    await mira.ask(endpoints.ask, target, {
+    await mira.ask(api.conversations.ask, target, {
       agentId,
       shared: true,
       question: "Two?",
@@ -184,7 +184,7 @@ describe.concurrent("a file", () => {
     });
     await untilRun(mira, target, "complete");
     const third = await upload();
-    await mira.ask(endpoints.say, target, {
+    await mira.ask(api.conversations.say, target, {
       id: randomUUID(),
       text: "@Ana look",
       skills: [],
@@ -194,7 +194,12 @@ describe.concurrent("a file", () => {
     const fourth = await upload();
     const id = randomUUID();
     for (const _ of [1, 2]) {
-      await mira.ask(endpoints.say, target, { id, text: "Next", skills: [], files: [fourth] });
+      await mira.ask(api.conversations.say, target, {
+        id,
+        text: "Next",
+        skills: [],
+        files: [fourth],
+      });
     }
     await expect(outcome(sayWith(mira, target, "Next", [], id))).resolves.toEqual(
       problem(409, "already_created"),
@@ -218,7 +223,9 @@ describe.concurrent("a file", () => {
     const targets = [randomUUID(), randomUUID()].map((it) => ({ workspaceId, conversationId: it }));
     const { sending } = await unrestricted(async (tx) => {
       await tx.$queryRaw`SELECT 1 FROM "file" WHERE "id" = ${id}::uuid FOR UPDATE`;
-      const requests = targets.map((target) => outcome(mira.call(endpoints.ask, target, input)));
+      const requests = targets.map((target) =>
+        outcome(mira.call(api.conversations.ask, target, input)),
+      );
       await untilBlocked(tx, 2);
       return { sending: requests };
     });
@@ -247,7 +254,7 @@ describe.concurrent("a file", () => {
         skills: [],
         files: [id],
       };
-      const request = outcome(mira.call(endpoints.ask, target, input));
+      const request = outcome(mira.call(api.conversations.ask, target, input));
       await untilBlocked(tx);
       return { sending: request };
     });
@@ -261,7 +268,7 @@ describe.concurrent("a file", () => {
     const target = await askNew(mira, workspaceId, "", payroll, [], [first.id]);
     await untilRun(mira, target, "complete");
     const { conversations } = await mira.ask(
-      endpoints.conversations,
+      api.threads.list,
       { workspaceId },
       { agentId: payroll, place: "active", after: null },
     );
@@ -269,7 +276,7 @@ describe.concurrent("a file", () => {
 
     const next = await mira.upload(workspaceId, "hours.csv", "2");
     const words = { id: randomUUID(), text: "", skills: [], files: [next.id] };
-    await mira.ask(endpoints.say, target, words);
+    await mira.ask(api.conversations.say, target, words);
     const { events } = await untilRun(mira, target, "complete");
     expect(events).toContainEqual(expect.objectContaining({ text: "", files: [next] }));
     const names = [first, next].map(({ id, name }) => `inputs/${id.slice(0, 8)}/${name} (1 bytes)`);
@@ -284,7 +291,7 @@ describe.concurrent("a file", () => {
     const { workspaceId, agentId } = await team();
     const target = { workspaceId, conversationId: randomUUID() };
     const input = { agentId, shared: true, question: "Shared?", skills: [], files: [] };
-    await mira.ask(endpoints.ask, target, input);
+    await mira.ask(api.conversations.ask, target, input);
     await untilRun(mira, target, "complete");
     const { id } = await mira.upload(workspaceId, "a.csv", "1");
     for (const words of [
@@ -292,12 +299,14 @@ describe.concurrent("a file", () => {
       { text: " ", files: [] },
     ]) {
       await expect(
-        outcome(mira.call(endpoints.say, target, { id: randomUUID(), skills: [], ...words })),
+        outcome(
+          mira.call(api.conversations.say, target, { id: randomUUID(), skills: [], ...words }),
+        ),
       ).resolves.toEqual(problem(400, "invalid"));
     }
     const next = { workspaceId, conversationId: randomUUID() };
     await expect(
-      outcome(mira.call(endpoints.ask, next, { ...input, question: "" })),
+      outcome(mira.call(api.conversations.ask, next, { ...input, question: "" })),
     ).resolves.toEqual(problem(400, "invalid"));
     expect((await download(ana, workspaceId, id)).status).toBe(404);
   });
@@ -307,12 +316,12 @@ describe.concurrent("a file", () => {
     const target = { workspaceId, conversationId: randomUUID() };
     const { id } = await mira.upload(workspaceId, "a.csv", "1");
     const input = { agentId: payroll, shared: false, question: "Once?", skills: [], files: [id] };
-    const conversation = await mira.ask(endpoints.ask, target, input);
+    const conversation = await mira.ask(api.conversations.ask, target, input);
     // The answer can have begun by now.
-    const { events } = await mira.ask(endpoints.ask, target, input);
+    const { events } = await mira.ask(api.conversations.ask, target, input);
     expect(events[0]).toEqual(conversation.events[0]);
     await expect(
-      outcome(mira.call(endpoints.ask, target, { ...input, files: [] })),
+      outcome(mira.call(api.conversations.ask, target, { ...input, files: [] })),
     ).resolves.toEqual(problem(409, "already_created"));
   });
 });

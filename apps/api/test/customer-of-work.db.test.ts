@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { byId, customerOf, endpoints } from "@company/shared";
+import { api, byId, customerOf } from "@company/shared";
 import type {
   Assignment,
   ChangeIssueInput,
@@ -27,7 +27,7 @@ async function team() {
   await join(ana, workspaceId, sam);
   const company = async (name: string) => {
     const { id } = await ana.ask(
-      endpoints.createCompany,
+      api.companies.create,
       { workspaceId },
       {
         id: randomUUID(),
@@ -43,7 +43,7 @@ async function team() {
   };
   const project = (name: string, input: Partial<CreateProjectInput> = {}) =>
     ana.ask(
-      endpoints.createProject,
+      api.projects.create,
       { workspaceId },
       {
         id: randomUUID(),
@@ -62,25 +62,25 @@ async function team() {
   const plain = await project("Plain");
   const add = (input: Partial<CreateIssueInput> = {}) => addIssue(ana, workspaceId, input);
   const read = ({ number }: Pick<Issue, "number">) =>
-    ana.ask(endpoints.issue, { workspaceId, number: String(number) }, null);
+    ana.ask(api.issues.read, { workspaceId, number: String(number) }, null);
   const change = ({ number }: Pick<Issue, "number">, input: ChangeIssueInput, who = sam) =>
-    who.call(endpoints.changeIssue, { workspaceId, number: String(number) }, input);
+    who.call(api.issues.change, { workspaceId, number: String(number) }, input);
   const move = (issue: Issue, from: Project | null, to: Project | null) =>
     change(issue, { property: "project", from: within(from), to: within(to) });
   const give = (issue: Issue, from: string | null, to: string | null) =>
     change(issue, { property: "customer", from, to });
   const changeProject = ({ id }: Project, input: ChangeProjectInput) =>
-    sam.call(endpoints.changeProject, { workspaceId, projectId: id }, input);
+    sam.call(api.projects.change, { workspaceId, projectId: id }, input);
   const list = (since: string | null = null) =>
-    sam.ask(endpoints.issues, { workspaceId }, { since });
+    sam.ask(api.issues.list, { workspaceId }, { since });
   const trash = (kind: "company" | "project", id: string) =>
     kind === "company"
-      ? ana.ask(endpoints.trashCompany, { workspaceId, companyId: id }, null)
-      : ana.ask(endpoints.trashProject, { workspaceId, projectId: id }, null);
+      ? ana.ask(api.companies.trash, { workspaceId, companyId: id }, null)
+      : ana.ask(api.projects.trash, { workspaceId, projectId: id }, null);
   const restore = (kind: "company" | "project", id: string) =>
     kind === "company"
-      ? ana.ask(endpoints.restoreCompany, { workspaceId, companyId: id }, null)
-      : ana.ask(endpoints.restoreProject, { workspaceId, projectId: id }, null);
+      ? ana.ask(api.companies.restore, { workspaceId, companyId: id }, null)
+      : ana.ask(api.projects.restore, { workspaceId, projectId: id }, null);
   return {
     workspaceId,
     northstar,
@@ -211,7 +211,7 @@ describe("the customer of an issue", () => {
     expect(await read(issue)).toEqual(issue);
     const both = (companyId: string) =>
       ana.call(
-        endpoints.createIssue,
+        api.issues.create,
         { workspaceId },
         {
           id: randomUUID(),
@@ -284,7 +284,7 @@ describe("the customer of a project", () => {
     expect(pilot.company).toEqual(northstar);
     await changeProject(pilot, { property: "customer", from: northstar.id, to: halden.id });
     await changeProject(pilot, { property: "customer", from: halden.id, to: null });
-    const after = await ana.ask(endpoints.project, { workspaceId, projectId: pilot.id }, null);
+    const after = await ana.ask(api.projects.read, { workspaceId, projectId: pilot.id }, null);
     expect(after.company).toBeNull();
     expect(saidOf(after)).toEqual([
       ["Northstar", "Halden Studio"],
@@ -298,7 +298,7 @@ describe("the customer of a project", () => {
       await add({ assignment: within(pilot) }),
       await add({ companyId: northstar.id }),
     ];
-    const projectNow = () => ana.ask(endpoints.project, { workspaceId, projectId: pilot.id }, null);
+    const projectNow = () => ana.ask(api.projects.read, { workspaceId, projectId: pilot.id }, null);
     const before = await list();
     await trash("company", northstar.id);
     expect((await projectNow()).company).toBeNull();

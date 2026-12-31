@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { ChangeIssueInput, IssueActivity } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import {
@@ -32,12 +32,12 @@ async function team() {
 }
 
 const send = (author: Person, workspaceId: string, name: string, id: string = randomUUID()) =>
-  author.call(endpoints.createLabel, { workspaceId }, { id, name });
+  author.call(api.labels.create, { workspaceId }, { id, name });
 const label = (workspaceId: string, name: string) =>
-  ana.ask(endpoints.createLabel, { workspaceId }, { id: randomUUID(), name });
+  ana.ask(api.labels.create, { workspaceId }, { id: randomUUID(), name });
 const add = (workspaceId: string, labelIds: Array<string> = []) =>
   ana.ask(
-    endpoints.createIssue,
+    api.issues.create,
     { workspaceId },
     {
       id: randomUUID(),
@@ -56,18 +56,18 @@ const add = (workspaceId: string, labelIds: Array<string> = []) =>
   );
 const at = (workspaceId: string, number: number) => ({ workspaceId, number: String(number) });
 const read = (workspaceId: string, number: number) =>
-  ana.ask(endpoints.issue, at(workspaceId, number), null);
+  ana.ask(api.issues.read, at(workspaceId, number), null);
 const change = (editor: Person, workspaceId: string, number: number, input: ChangeIssueInput) =>
-  editor.call(endpoints.changeIssue, at(workspaceId, number), input);
+  editor.call(api.issues.change, at(workspaceId, number), input);
 const swap = (from: string | null, to: string | null) => ({ property: "label", from, to }) as const;
 const list = (workspaceId: string, since: string | null = null) =>
-  sam.ask(endpoints.issues, { workspaceId }, { since });
+  sam.ask(api.issues.list, { workspaceId }, { since });
 const rename = (workspaceId: string, labelId: string, name: string) =>
-  ana.call(endpoints.renameLabel, { workspaceId, labelId }, { name });
+  ana.call(api.labels.rename, { workspaceId, labelId }, { name });
 const remove = (workspaceId: string, labelId: string) =>
-  ana.call(endpoints.deleteLabel, { workspaceId, labelId }, null);
+  ana.call(api.labels.delete, { workspaceId, labelId }, null);
 const trash = (workspaceId: string, number: number) =>
-  ana.ask(endpoints.trashIssue, at(workspaceId, number), null);
+  ana.ask(api.issues.trash, at(workspaceId, number), null);
 
 const said = (activity: Array<IssueActivity>) =>
   activity.flatMap((line) =>
@@ -166,7 +166,7 @@ describe("the labels of a workspace", () => {
     expect(labels).toEqual([design]);
     expect(issues.map(({ labelIds }) => labelIds)).toEqual([[design.id], [design.id]]);
     expect(said((await read(workspaceId, 1)).activity)).toEqual(["-Bug"]);
-    const back = await ana.ask(endpoints.restoreIssue, at(workspaceId, 3), null);
+    const back = await ana.ask(api.issues.restore, at(workspaceId, 3), null);
     expect(back.labelIds).toEqual([]);
     expect(said(back.activity)).toEqual(["trashed", "restored"]);
     // Its name is free again.
@@ -274,7 +274,7 @@ describe("labels on an issue", () => {
     const issue = await add(workspaceId, [bug.id]);
     expect(issue).toMatchObject({ labelIds: [bug.id], labels: [bug], activity: [{}] });
     const gone = { ...issue, id: randomUUID(), assigneeId: null, labelIds: [randomUUID()] };
-    await expect(outcome(ana.call(endpoints.createIssue, { workspaceId }, gone))).resolves.toEqual(
+    await expect(outcome(ana.call(api.issues.create, { workspaceId }, gone))).resolves.toEqual(
       problem(400, "invalid"),
     );
     await expect(add(workspaceId)).resolves.toMatchObject({ number: issue.number + 1 });

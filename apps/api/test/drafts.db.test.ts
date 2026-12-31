@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeAll, expect, it, vi } from "vite-plus/test";
 import { giveComputer } from "./control-server.ts";
 import {
@@ -88,14 +88,14 @@ it("asks one question at most and uses the answer", async () => {
   });
   const answers = await Promise.all(
     ["The office", "The office"].map((answer) =>
-      owner.ask(endpoints.answerDraft, take, { answer }),
+      owner.ask(api.recordings.answerDraft, take, { answer }),
     ),
   );
   expect(answers.map(({ draft }) => draft.state)).not.toContain("asking");
   // The model asks again, and nobody sees that.
   const { body } = await untilDraft(owner, take, "ready");
   expect(body).toContain("- The person said: The office");
-  await owner.ask(endpoints.answerDraft, take, { answer: "Another one" });
+  await owner.ask(api.recordings.answerDraft, take, { answer: "Another one" });
   await expect(untilDraft(owner, take, "ready")).resolves.toMatchObject({ body });
   expect(requestsAbout(customer)).toHaveLength(2);
   await expect(tokensUsed(workspaceId)).resolves.toBe(before + 2 * ONE_REQUEST);
@@ -107,7 +107,7 @@ it("leaves the draft as it is when its person skips the question", async () => {
   const customer = "Ask me " + randomUUID();
   await teach(place, customer);
   await untilDraft(owner, take, "asking");
-  const { draft } = await owner.ask(endpoints.answerDraft, take, { answer: " " });
+  const { draft } = await owner.ask(api.recordings.answerDraft, take, { answer: " " });
   expect(draft).toMatchObject({ state: "ready", name: "send-order-fur-buro" });
   expect(requestsAbout(customer)).toHaveLength(1);
 });
@@ -122,7 +122,7 @@ it("tries again when the model fails or gives no skill, and then lets its person
   });
   expect(requestsAbout(customer)).toHaveLength(3);
   await expect(tokensUsed(workspaceId)).resolves.toBe(before + 3 * ONE_REQUEST);
-  expect(await owner.ask(endpoints.retryDraft, take, null)).toMatchObject({
+  expect(await owner.ask(api.recordings.retryDraft, take, null)).toMatchObject({
     draft: { state: "writing" },
   });
   await untilDraft(owner, take, "failed");
@@ -143,14 +143,14 @@ it("says why there is no draft when the model or the budget is gone", async () =
   });
   await setBudget(owner, workspaceId, null);
   await setPersonBudget(owner, workspaceId, owner, { unit: "usd", amount: 0.0001 });
-  await owner.ask(endpoints.retryDraft, take, null);
+  await owner.ask(api.recordings.retryDraft, take, null);
   await expect(untilDraft(owner, take, "failed")).resolves.toMatchObject({
     problem: usedUpBy(owner),
   });
   await setPersonBudget(owner, workspaceId, owner, null);
   const { connectionId, model: name } = await providerModel(owner, take);
-  await owner.ask(endpoints.removeModel, { workspaceId, connectionId }, { name });
-  await owner.ask(endpoints.retryDraft, take, null);
+  await owner.ask(api.models.remove, { workspaceId, connectionId }, { name });
+  await owner.ask(api.recordings.retryDraft, take, null);
   await expect(untilDraft(owner, take, "failed")).resolves.toMatchObject({
     problem: "model_removed",
   });
@@ -163,7 +163,7 @@ it("ends the request and keeps nothing when its person discards the recording", 
   const held = holdRequest(customer);
   await teach(place, customer);
   await held;
-  await owner.ask(endpoints.discardRecording, take, null);
+  await owner.ask(api.recordings.discard, take, null);
   await vi.waitFor(() => expect(requestsAbout(customer)).toMatchObject([{ isCancelled: true }]), {
     timeout: 10_000,
   });
@@ -174,8 +174,7 @@ it("can be written again after its person lost the agent and got it back", async
   const { owner, computer, workspaceId, agentId } = await shop();
   const alex = await person("Alex");
   await join(owner, workspaceId, alex);
-  const share = () =>
-    owner.ask(endpoints.shareAgent, { workspaceId, agentId }, { userIds: [alex.id] });
+  const share = () => owner.ask(api.agents.share, { workspaceId, agentId }, { userIds: [alex.id] });
   await share();
   await giveComputer({ workspaceId, agentId, userId: alex.id }, computer.port);
   const thread = await askNew(alex, workspaceId, "Begin", agentId);
@@ -185,17 +184,17 @@ it("can be written again after its person lost the agent and got it back", async
   const held = holdRequest(customer);
   await teach({ owner: alex, computer, take }, customer);
   await held;
-  await owner.ask(endpoints.stopSharingAgent, { workspaceId, agentId, userId: alex.id }, null);
+  await owner.ask(api.agents.stopSharing, { workspaceId, agentId, userId: alex.id }, null);
   await vi.waitFor(() => expect(requestsAbout(customer)).toMatchObject([{ isCancelled: true }]), {
     timeout: 10_000,
   });
-  expect((await alex.call(endpoints.recording, take, null)).status).toBe(404);
+  expect((await alex.call(api.recordings.read, take, null)).status).toBe(404);
   await share();
   await vi.waitFor(async () => {
-    const { draft } = await alex.ask(endpoints.recording, take, null);
+    const { draft } = await alex.ask(api.recordings.read, take, null);
     expect(draft).toEqual({ state: "failed", problem: "model_failed" });
   });
-  await alex.ask(endpoints.retryDraft, take, null);
+  await alex.ask(api.recordings.retryDraft, take, null);
   await untilDraft(alex, take, "ready");
 });
 
@@ -213,7 +212,7 @@ it("drops what comes back for an attempt that is over", async () => {
   await teach(place, customer);
   await vi.waitFor(() => expect(requestsAbout(customer)).toHaveLength(1), { timeout: 10_000 });
   await sleep(1000);
-  const { draft } = await owner.ask(endpoints.recording, take, null);
+  const { draft } = await owner.ask(api.recordings.read, take, null);
   expect(draft).toEqual({ state: "writing" });
 });
 
@@ -225,7 +224,7 @@ it("becomes a skill and deletes the recording, once when the request is repeated
   // Larger than any other request may be.
   const file = { path: "a.md", content: btoa("A".repeat(600_000)), isExecutable: false };
   const input = { ...skill(), files: [file] };
-  const saved = await owner.ask(endpoints.saveDraft, take, input);
+  const saved = await owner.ask(api.recordings.saveDraft, take, input);
   expect(saved).toMatchObject({
     id: input.skillId,
     name: "send-order",
@@ -234,20 +233,20 @@ it("becomes a skill and deletes the recording, once when the request is repeated
     newest: { body: "1. Send it.", files: [{ path: "a.md" }] },
   });
   await expect(recordingsLeft(take.recordingId)).resolves.toBe(0);
-  await expect(owner.ask(endpoints.saveDraft, take, input)).resolves.toEqual(saved);
-  const other = await owner.call(endpoints.saveDraft, take, { ...input, body: "2. Wait." });
+  await expect(owner.ask(api.recordings.saveDraft, take, input)).resolves.toEqual(saved);
+  const other = await owner.call(api.recordings.saveDraft, take, { ...input, body: "2. Wait." });
   expect(await other.json()).toEqual({ error: "already_created" });
-  await expect(owner.ask(endpoints.skills, { workspaceId }, null)).resolves.toHaveLength(1);
+  await expect(owner.ask(api.skills.list, { workspaceId }, null)).resolves.toHaveLength(1);
 });
 
 it("stays with its recording when the skill cannot be added", async () => {
   const place = await quietShop();
   const { owner, take, workspaceId } = place;
   const { skillId, ...taken } = skill();
-  await owner.ask(endpoints.createSkill, { workspaceId, skillId }, taken);
+  await owner.ask(api.skills.create, { workspaceId, skillId }, taken);
   await teach(place);
   await untilDraft(owner, take, "ready");
-  const saved = await owner.call(endpoints.saveDraft, take, skill());
+  const saved = await owner.call(api.recordings.saveDraft, take, skill());
   expect(await saved.json()).toEqual({ error: "skill_exists" });
   await untilDraft(owner, take, "ready");
 });
@@ -260,9 +259,9 @@ it("lets nobody else answer, repeat or save it", async () => {
   await teach(place, "Ask me");
   await untilDraft(owner, take, "asking");
   const answers = [
-    await other.call(endpoints.answerDraft, take, { answer: "Mine" }),
-    await other.call(endpoints.retryDraft, take, null),
-    await other.call(endpoints.saveDraft, take, skill()),
+    await other.call(api.recordings.answerDraft, take, { answer: "Mine" }),
+    await other.call(api.recordings.retryDraft, take, null),
+    await other.call(api.recordings.saveDraft, take, skill()),
   ];
   expect(answers.map(({ status }) => status)).toEqual([404, 404, 404]);
   await untilDraft(owner, take, "asking");

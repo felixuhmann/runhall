@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { PickedModel } from "@company/shared";
 import { beforeAll, expect, it } from "vite-plus/test";
 import { onlyCard } from "./cards.ts";
@@ -21,7 +21,13 @@ beforeAll(async () => {
 
 const ask = async (agentId: string, question: string, skills: Array<string> = []) => {
   const target = { workspaceId, conversationId: randomUUID() };
-  await jay.ask(endpoints.ask, target, { agentId, shared: false, question, files: [], skills });
+  await jay.ask(api.conversations.ask, target, {
+    agentId,
+    shared: false,
+    question,
+    files: [],
+    skills,
+  });
   await untilRun(jay, target, "complete");
   return target;
 };
@@ -36,14 +42,14 @@ it("starting a skill brings back a snoozed or settled thread, and one that is go
     const { place } = await organize(jay, target, move);
     expect(place.kind).not.toBe("active");
     const say = { id: randomUUID(), text: `/${name} ${tag}`, files: [], skills: [skill.skillId] };
-    await mira.ask(endpoints.archiveSkill, skill, null);
-    await expect(outcome(jay.call(endpoints.say, target, say))).resolves.toEqual(
+    await mira.ask(api.skills.archive, skill, null);
+    await expect(outcome(jay.call(api.conversations.say, target, say))).resolves.toEqual(
       problem(409, "skill_gone"),
     );
     expect((await threadOf(jay, target)).place).toEqual(place);
 
-    await mira.ask(endpoints.unarchiveSkill, skill, null);
-    await jay.ask(endpoints.say, target, say);
+    await mira.ask(api.skills.unarchive, skill, null);
+    await jay.ask(api.conversations.say, target, say);
     expect((await threadOf(jay, target)).place).toEqual({ kind: "active" });
     await untilRun(jay, target, "complete");
     expect(JSON.stringify(requestsOf(tag).at(-1))).toContain("Chosen method");
@@ -82,7 +88,7 @@ it("a skill that a person starts can have the agent settle the thread, and Ask s
   ]);
 
   const tool = { workspaceId, agentId, tool: "organize_thread" };
-  await jay.ask(endpoints.setAgentTool, tool, { rule: "ask", base: "on" });
+  await jay.ask(api.agentTools.set, tool, { rule: "ask", base: "on" });
   const asking = await ask(agentId, `/${name} for July`, [skillId]);
   expect((await threadOf(jay, asking)).place).toEqual({ kind: "active" });
   await expect(onlyCard(asking, jay)).resolves.toMatchObject({
@@ -105,7 +111,13 @@ it("a thread that an agent starts or writes into has the skills of its own agent
   const lead = await addAgent(jay, workspaceId, model, [], "public");
   const share = async (agentId: string, question: string, skills: Array<string>) => {
     const target = { workspaceId, conversationId: randomUUID() };
-    await jay.ask(endpoints.ask, target, { files: [], agentId, shared: true, question, skills });
+    await jay.ask(api.conversations.ask, target, {
+      files: [],
+      agentId,
+      shared: true,
+      question,
+      skills,
+    });
     return { target, thread: await untilRun(jay, target, "complete") };
   };
   const { target: idle } = await share(finance, "Who? Continue.", []);
@@ -154,7 +166,7 @@ it("a thread is found by the name of a skill that started it, never by the text 
   const { conversationId } = await ask(agentId, question, [skillId]);
   expect(JSON.stringify(requestsOf(kind).at(-1))).toContain(loaded);
   const threads = async (query: string) =>
-    (await jay.ask(endpoints.search, { workspaceId }, { query })).threads.map(({ id }) => id);
+    (await jay.ask(api.search.find, { workspaceId }, { query })).threads.map(({ id }) => id);
   for (const query of [`/weekly-${kind}`, `weekly-${kind}`, `"weekly ${kind}"`]) {
     await expect(threads(query)).resolves.toEqual([conversationId]);
   }

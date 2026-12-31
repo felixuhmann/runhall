@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { AskInput, CompanyInput, SayInput, ThreadModel } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
@@ -28,7 +28,8 @@ export function useAsk(
   const client = useQueryClient();
   const { id: conversationId, renewIfTaken } = useRetryId();
   return useMutation({
-    mutationFn: (input: AskInput) => call(endpoints.ask, { workspaceId, conversationId }, input),
+    mutationFn: (input: AskInput) =>
+      call(api.conversations.ask, { param: { workspaceId, conversationId }, json: input }),
     onSuccess: (conversation) => {
       client.setQueryData(conversationQuery(workspaceId, conversationId).queryKey, conversation);
       return onAsked(conversationId);
@@ -60,11 +61,10 @@ export function useSay(
   const { id, renew, renewIfTaken } = useRetryId();
   return useMutation({
     mutationFn: (words: Pick<SayInput, "text" | "files" | "skills" | "mention">) =>
-      call(
-        endpoints.say,
-        { workspaceId, conversationId },
-        { id, ...words, ...(model && { model }) },
-      ),
+      call(api.conversations.say, {
+        param: { workspaceId, conversationId },
+        json: { id, ...words, ...(model && { model }) },
+      }),
     onSuccess: (update) => {
       renew();
       showConversation(client, workspaceId, update);
@@ -95,7 +95,10 @@ export function useContinueOnCompany(
   const { id, renewIfTaken } = useRetryId();
   return useMutation({
     mutationFn: (input: Omit<CompanyInput, "id">) =>
-      call(endpoints.continueOnCompany, { workspaceId, conversationId }, { id, ...input }),
+      call(api.threads.continueOnCompany, {
+        param: { workspaceId, conversationId },
+        json: { id, ...input },
+      }),
     onSuccess: (update) => {
       showConversation(client, workspaceId, update);
       onContinued();
@@ -122,7 +125,8 @@ export function useContinueOnCompany(
 export function useStopRun(workspaceId: string, conversationId: string, runId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => call(endpoints.stopRun, { workspaceId, conversationId }, { runId }),
+    mutationFn: () =>
+      call(api.runs.stop, { param: { workspaceId, conversationId }, json: { runId } }),
     onSuccess: (stopped) => {
       showConversation(client, workspaceId, stopped);
     },
@@ -136,8 +140,8 @@ export function useStopRun(workspaceId: string, conversationId: string, runId: s
 export function useSteerTask(workspaceId: string, conversationId: string, taskId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (action: "stopTask" | "continueTask") =>
-      call(endpoints[action], { workspaceId, conversationId, taskId }, null),
+    mutationFn: (action: "stop" | "continue") =>
+      call(api.tasks[action], { param: { workspaceId, conversationId, taskId } }),
     onSuccess: (update) => {
       showConversation(client, workspaceId, update);
     },
@@ -147,7 +151,8 @@ export function useSteerTask(workspaceId: string, conversationId: string, taskId
 export function useStopCommand(workspaceId: string, conversationId: string, commandId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => call(endpoints.stopCommand, { workspaceId, conversationId, commandId }, null),
+    mutationFn: () =>
+      call(api.commands.stop, { param: { workspaceId, conversationId, commandId } }),
     onSuccess: (command) => {
       client.setQueryData(commandQuery(workspaceId, conversationId, commandId).queryKey, command);
     },
@@ -158,11 +163,9 @@ export function useStopCommand(workspaceId: string, conversationId: string, comm
 export function useUndoLesson(workspaceId: string, conversationId: string, position: number) {
   const client = useQueryClient();
   return useChange(workspaceId, async () => {
-    const undone = await call(
-      endpoints.undoLesson,
-      { workspaceId, conversationId, position: String(position) },
-      null,
-    );
+    const undone = await call(api.learning.undoLesson, {
+      param: { workspaceId, conversationId, position: String(position) },
+    });
     addToThread(client, workspaceId, undone);
   });
 }
@@ -184,7 +187,10 @@ export function useReadThread(workspaceId: string, conversationId: string) {
         // The inbox can know of something that is not on this screen yet.
         const { queryKey } = conversationQuery(workspaceId, conversationId);
         await client.refetchQueries({ queryKey }, { throwOnError: true });
-        await call(endpoints.readThread, { workspaceId, conversationId }, { through });
+        await call(api.threads.markRead, {
+          param: { workspaceId, conversationId },
+          json: { through },
+        });
         await client.invalidateQueries({ queryKey: inboxQuery(workspaceId).queryKey });
       }
     };

@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import {
   addAgent,
   callApi,
@@ -25,7 +25,7 @@ async function agents(page: Page, workspace: string) {
   const model = await pickModel(page, workspace, "obeys");
   for (const name of ["Helpdesk", "Office"]) {
     const target = { workspaceId: workspaceIn(workspace), agentId: crypto.randomUUID() };
-    await callApi(page, endpoints.createAgent, target, {
+    await callApi(page, api.agents.create, target, {
       name,
       face: "🛟",
       instructions: "Say “Done.”",
@@ -126,7 +126,7 @@ test("a page that closes while someone looks takes its message out until they de
   solo: { page, workspace },
 }) => {
   const target = { workspaceId: workspaceIn(workspace) };
-  const { id: pageId } = await callApi(page, endpoints.createPage, target, {
+  const { id: pageId } = await callApi(page, api.pages.create, target, {
     title: "Pay bands",
     body: "",
     parentId: null,
@@ -143,7 +143,7 @@ test("a page that closes while someone looks takes its message out until they de
 
   await callApi(
     page,
-    endpoints.setPageAccess,
+    api.pages.setAccess,
     { ...target, pageId },
     { base: { kind: "everyone" }, access: { kind: "selected", readerIds: [], roleIds: [] } },
   );
@@ -163,7 +163,7 @@ test("what reads otherwise with another agent stays out until someone looks", as
   solo: { page, workspace },
 }) => {
   const target = { workspaceId: workspaceIn(workspace) };
-  const { id: pageId } = await callApi(page, endpoints.createPage, target, {
+  const { id: pageId } = await callApi(page, api.pages.create, target, {
     title: "Pay bands",
     body: "",
     parentId: null,
@@ -177,7 +177,7 @@ test("what reads otherwise with another agent stays out until someone looks", as
   await expect(rows(page).first()).toContainText("Pay bands");
   await callApi(
     page,
-    endpoints.setPageAccess,
+    api.pages.setAccess,
     { ...target, pageId },
     { base: { kind: "everyone" }, access: { kind: "selected", readerIds: [], roleIds: [] } },
   );
@@ -198,13 +198,13 @@ test("the dialog and the copy say what is true of a renamed agent without a mode
   await pickAgent(page, "Office");
   await expect(dialog(page)).toContainText("Everyone who can use Office");
   const target = { workspaceId: workspaceIn(workspace) };
-  const listed = await callApi(page, endpoints.agents, target, null);
+  const listed = await callApi(page, api.agents.list, target, null);
   const office = listed.find(({ name }) => name === "Office");
   // The list of agents stays as old as it was when the dialog opened.
   await page.route("**/agents", (route) => route.fulfill({ json: listed }));
   await callApi(
     page,
-    endpoints.saveAgent,
+    api.agents.save,
     { ...target, agentId: office?.id ?? "" },
     {
       name: "Reception",
@@ -232,7 +232,7 @@ test("three hundred messages leave the buttons in view on a phone, and none is c
   await expect(page.getByText("Nothing to say.")).toBeVisible();
   await page.route("**/share/preview", async (route) => {
     const response = await route.fetch();
-    const preview = endpoints.sharePreview.output.parse(await response.json());
+    const preview = api.threads.previewShare.response.parse(await response.json());
     const messages = Array.from({ length: 300 }, (_, position) => ({
       ...preview.messages[position % 2],
       ...(position === 0 && { text: "WWWWWWWWW ".repeat(11).trim() }),

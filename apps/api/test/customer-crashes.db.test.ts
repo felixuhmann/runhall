@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import {
   db,
@@ -23,7 +23,7 @@ it(
     const workspaceId = await found(owner);
     const agentId = randomUUID();
     await owner.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         skillIds: [],
@@ -37,12 +37,12 @@ it(
     const companyId = randomUUID();
     const values = { website: null, about: null, ownerId: null, labelIds: [] };
     await owner.ask(
-      endpoints.createCompany,
+      api.companies.create,
       { workspaceId },
       { id: companyId, name: "Harbor", relationship: "prospect", ...values },
     );
     await owner.ask(
-      endpoints.setAgentTool,
+      api.agentTools.set,
       { workspaceId, agentId, tool: "move_to_trash" },
       { rule: "on", base: "ask" },
     );
@@ -76,7 +76,7 @@ it(
       { name: "move_to_trash", input: { kind: "company", id: companyId } },
     ];
     const target = { workspaceId, conversationId: randomUUID() };
-    await owner.ask(endpoints.ask, target, {
+    await owner.ask(api.conversations.ask, target, {
       skills: [],
       agentId,
       shared: true,
@@ -85,9 +85,9 @@ it(
     });
 
     const state = async () => {
-      const companies = await owner.ask(endpoints.companies, { workspaceId }, null);
-      const contacts = await owner.ask(endpoints.contacts, { workspaceId }, null);
-      const trashed = await owner.ask(endpoints.trashedCustomers, { workspaceId }, null);
+      const companies = await owner.ask(api.companies.list, { workspaceId }, null);
+      const contacts = await owner.ask(api.contacts.list, { workspaceId }, null);
+      const trashed = await owner.ask(api.customers.listTrash, { workspaceId }, null);
       const { events } = await read(owner, target);
       return {
         companies: companies.map(({ name }) => name),

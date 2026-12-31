@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Transaction } from "@company/db";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { startDeviceProcess, untilOffered } from "./devices.ts";
 import { found, helperOf, modelServer, stored } from "./harness.ts";
 import type { Person } from "./harness.ts";
@@ -16,7 +16,7 @@ export async function crashDesk(mira: Person, origin: string) {
   await untilOffered(mira, workspaceId);
   const ask = async (question: string, model = "follows") => {
     const target = { workspaceId, conversationId: randomUUID() };
-    await mira.ask(endpoints.ask, target, {
+    await mira.ask(api.conversations.ask, target, {
       agentId,
       shared: false,
       question,

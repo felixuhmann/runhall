@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { claude } from "../../runner/src/harnesses/claude/index.ts";
 import { startAnthropic } from "../../runner/test/anthropic.ts";
@@ -62,7 +62,7 @@ describe.concurrent("a call of Claude Code on the Mac", { timeout: 120_000 }, ()
     const { workspaceId } = it;
     const contents = await Promise.all(
       (await it.cards(target)).map(({ id: requestId }) =>
-        it.mira.ask(endpoints.requestContent, { workspaceId, requestId }, null),
+        it.mira.ask(api.requests.readContent, { workspaceId, requestId }, null),
       ),
     );
     // The harness of this test works somewhere else than the runner says.
@@ -139,16 +139,8 @@ describe.concurrent("the tools of Runhall", { timeout: 120_000 }, () => {
       companyId: null,
     };
     const [id, projectId] = [randomUUID(), randomUUID()];
-    await mira.ask(
-      endpoints.createObjective,
-      { workspaceId },
-      { id, name: "Ten teams", ...values },
-    );
-    await mira.ask(
-      endpoints.createProject,
-      { workspaceId },
-      { id: projectId, name: "App", ...values },
-    );
+    await mira.ask(api.objectives.create, { workspaceId }, { id, name: "Ten teams", ...values });
+    await mira.ask(api.projects.create, { workspaceId }, { id: projectId, name: "App", ...values });
     const changes = [
       { property: "status", to: "completed" },
       { property: "project", projectId, isServed: true },
@@ -223,7 +215,7 @@ describe.concurrent("a plan or key that does not work", { timeout: 120_000 }, ()
     const withPlan = await desk([], plan);
     const payers = await Promise.all(
       [withKey, withPlan].map(async ({ mira, workspaceId }) => {
-        const { devices } = await mira.ask(endpoints.modelChoices, { workspaceId }, null);
+        const { devices } = await mira.ask(api.models.listChoices, { workspaceId }, null);
         return devices.flatMap(({ harnesses }) => harnesses.map((it) => [it.harness, it.pays]));
       }),
     );
@@ -237,13 +229,13 @@ it.concurrent(
   async ({ onTestFinished }) => {
     const home = await mkdtemp(resolve(tmpdir(), "runhall-claude-"));
     const script: Array<Answer> = [{ calls: [search("zebra")] }, text("Ready.")];
-    const api = await startAnthropic(() => script.shift() ?? {});
+    const anthropic = await startAnthropic(() => script.shift() ?? {});
     onTestFinished(async () => {
-      api.stop();
+      anthropic.stop();
       await rm(home, { recursive: true, force: true, maxRetries: 5 });
     });
     const steps: Array<string> = [];
-    await claude(await claudeHost(home, api.url), home).run(
+    await claude(await claudeHost(home, anthropic.url), home).run(
       {
         conversationId: randomUUID(),
         harness: "claude",
@@ -272,6 +264,6 @@ it.concurrent(
       },
     );
     expect(steps).toEqual(["", "Ready."]);
-    expect(JSON.stringify(api.asked[1]?.messages)).toContain("After a while");
+    expect(JSON.stringify(anthropic.asked[1]?.messages)).toContain("After a while");
   },
 );

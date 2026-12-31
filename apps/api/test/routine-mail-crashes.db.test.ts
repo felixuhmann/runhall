@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import { modelServer, read, stored } from "./harness.ts";
 import { addMailRoutine, comeDue, connectMail, office, untilLast } from "./routines.ts";
@@ -19,7 +19,7 @@ it(
     const [card] = (await read(at.mira, run)).requests;
     modelServer.mail.answer = "silent";
     await at.mira.ask(
-      endpoints.decide,
+      api.requests.decide,
       { workspaceId: at.workspaceId, requestId: card?.id ?? "" },
       { decision: "allow", allowance: "routine" },
     );

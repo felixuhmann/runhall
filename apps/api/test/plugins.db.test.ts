@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Audience, PickedModel, Plugin, PreviewSkillsInput } from "@company/shared";
 import { beforeAll, expect, it } from "vite-plus/test";
 import { gitHub, outcome, problem } from "./harness.ts";
@@ -28,7 +28,7 @@ beforeAll(async () => {
 const link = (path: string) => ({ kind: "github" as const, link: "https://github.com/" + path });
 
 const preview = (from: PreviewSkillsInput, person = mira) =>
-  person.ask(endpoints.previewSkills, { workspaceId }, from);
+  person.ask(api.skills.preview, { workspaceId }, from);
 const add = (from: PreviewSkillsInput, { person = mira, ...rest }: Partial<Options> = {}) =>
   installFrom(person, workspaceId, from, rest);
 interface Options {
@@ -37,7 +37,7 @@ interface Options {
   only: Array<string>;
 }
 
-const all = (person = mira) => person.ask(endpoints.plugins, { workspaceId }, null);
+const all = (person = mira) => person.ask(api.plugins.list, { workspaceId }, null);
 const named = async (name: string, person = mira) =>
   (await all(person)).filter((plugin) => plugin.name === name);
 const one = async (name: string, person = mira) => {
@@ -51,13 +51,9 @@ const one = async (name: string, person = mira) => {
 const partsOf = ({ skills, servers }: Plugin) =>
   [...skills.filter(({ isArchived }) => !isArchived), ...servers].map(({ id }) => id);
 const remove = (plugin: Plugin, person = mira) =>
-  person.call(
-    endpoints.removePlugin,
-    { workspaceId, pluginId: plugin.id },
-    { parts: partsOf(plugin) },
-  );
+  person.call(api.plugins.remove, { workspaceId, pluginId: plugin.id }, { parts: partsOf(plugin) });
 const names = (parts: Array<{ name: string }>) => parts.map(({ name }) => name);
-const serversNow = async () => names(await mira.ask(endpoints.mcpServers, { workspaceId }, null));
+const serversNow = async () => names(await mira.ask(api.toolServers.list, { workspaceId }, null));
 
 it("adds a plugin from GitHub with its parts, and takes all of them away together", async () => {
   const [plugin, skill, server] = [unique(), unique(), unique()];
@@ -75,7 +71,7 @@ it("adds a plugin from GitHub with its parts, and takes all of them away togethe
   const serverId = found.servers[0]!.id;
   const agentId = await addAgent(mira, workspaceId, model, [made!.id]);
   await jay.ask(
-    endpoints.connectAccount,
+    api.toolServers.connect,
     { workspaceId, serverId },
     {
       owner: { kind: "me" },
@@ -97,7 +93,7 @@ it("adds a plugin from GitHub with its parts, and takes all of them away togethe
   expect(await named(plugin)).toEqual([]);
   expect(await listed(mira, workspaceId)).not.toContain(skill);
   expect(await serversNow()).not.toContain(server);
-  const kept = await mira.ask(endpoints.skill, { workspaceId, skillId: made!.id }, null);
+  const kept = await mira.ask(api.skills.read, { workspaceId, skillId: made!.id }, null);
   expect(kept).toMatchObject({ isArchived: true, plugin: null });
 });
 
@@ -107,7 +103,7 @@ it("names the agents that use a tool of its servers", async () => {
   const serverId = (await one(plugin)).servers[0]!.id;
   const agentId = await addAgent(mira, workspaceId, model, [], "public", "Post");
   await mira.ask(
-    endpoints.connectAccount,
+    api.toolServers.connect,
     { workspaceId, serverId },
     {
       owner: { kind: "agent", agentId },
@@ -119,11 +115,11 @@ it("names the agents that use a tool of its servers", async () => {
     },
   );
   expect((await one(plugin)).agents).toEqual([]);
-  const own = await mira.ask(endpoints.agentServers, { workspaceId, agentId }, null);
+  const own = await mira.ask(api.toolServers.listOfAgent, { workspaceId, agentId }, null);
   const account = own.find(({ id }) => id === serverId)?.accounts[0];
   const tools = account!.tools.slice(0, 1).map((tool) => ({ ...tool, serverId }));
   expect(tools).toHaveLength(1);
-  await mira.ask(endpoints.setAgentTools, { workspaceId, agentId }, { base: 1, tools });
+  await mira.ask(api.toolServers.setToolsOfAgent, { workspaceId, agentId }, { base: 1, tools });
   expect((await one(plugin, jay)).agents).toMatchObject([{ id: agentId, name: "Post" }]);
 });
 
@@ -150,7 +146,7 @@ it("is the same plugin when it is added again, also from another place", async (
     source: { ...before.source, owner: "fork" },
   });
   const target = { workspaceId, skillId: before.skills[0]!.id };
-  await expect(mira.ask(endpoints.skill, target, null)).resolves.toMatchObject({
+  await expect(mira.ask(api.skills.read, target, null)).resolves.toMatchObject({
     version: 2,
     newest: { body: "Two" },
     source: { owner: "fork" },
@@ -169,14 +165,14 @@ it("brings back where a version came from together with its text", async () => {
   gitHub.push("fork/" + plugin, text("Fork"));
   await add(link("fork/" + plugin));
   const restore = (number: number, base: number) =>
-    mira.ask(endpoints.restoreSkill, { ...target, number: String(number) }, { base });
+    mira.ask(api.skills.restore, { ...target, number: String(number) }, { base });
 
   await expect(restore(2, 3)).resolves.toMatchObject({
     source: { kind: "github", owner: "acme", commit: first, latest: null },
     newest: { body: "Acme", commit: first },
   });
   const copyOf = (version: number) =>
-    mira.ask(endpoints.copySkill, target, {
+    mira.ask(api.skills.copy, target, {
       id: randomUUID(),
       name: unique(),
       audience: { kind: "mine" },
@@ -233,9 +229,9 @@ it("keeps the rest when one part is removed alone, and goes with its last part",
   await add(from);
   const { skills, servers } = await one(plugin);
   const target = { workspaceId, skillId: skills[0]!.id };
-  await mira.ask(endpoints.archiveSkill, target, null);
+  await mira.ask(api.skills.archive, target, null);
   expect(await one(plugin)).toMatchObject({ skills: [{ isArchived: true }], servers });
-  await mira.ask(endpoints.removeServer, { workspaceId, serverId: servers[0]!.id }, null);
+  await mira.ask(api.toolServers.remove, { workspaceId, serverId: servers[0]!.id }, null);
   expect(await one(plugin)).toMatchObject({ skills: [{ isArchived: true }], servers: [] });
   const again = await preview(from);
   expect(again.skills[0]?.installed).toMatchObject([{ id: target.skillId, archived: true }]);
@@ -246,7 +242,7 @@ it("keeps the rest when one part is removed alone, and goes with its last part",
   const only = unique();
   await add(upload(pluginFiles(only, {}, [server + "2"])));
   const [last] = (await one(only)).servers;
-  await mira.ask(endpoints.removeServer, { workspaceId, serverId: last!.id }, null);
+  await mira.ask(api.toolServers.remove, { workspaceId, serverId: last!.id }, null);
   expect(await named(only)).toEqual([]);
 });
 
@@ -262,9 +258,9 @@ it("removes only what the person was shown", async () => {
   await expect(outcome(remove(shown, jay))).resolves.toEqual(changed);
   expect(await serversNow()).toContain(server);
 
-  await mira.ask(endpoints.archiveSkill, { workspaceId, skillId }, null);
+  await mira.ask(api.skills.archive, { workspaceId, skillId }, null);
   const less = await one(plugin);
-  await mira.ask(endpoints.unarchiveSkill, { workspaceId, skillId }, null);
+  await mira.ask(api.skills.unarchive, { workspaceId, skillId }, null);
   await expect(outcome(remove(less))).resolves.toEqual(changed);
   expect(await listed(mira, workspaceId)).toContain(skill);
   const now = await one(plugin);
@@ -278,7 +274,7 @@ it("lets a member update and remove a plugin that has only skills", async () => 
   await add(upload(pluginFiles(plugin, { [skill]: "Two" })), { person: jay });
   const updated = await one(plugin);
   await expect(
-    jay.ask(endpoints.skill, { workspaceId, skillId: updated.skills[0]!.id }, null),
+    jay.ask(api.skills.read, { workspaceId, skillId: updated.skills[0]!.id }, null),
   ).resolves.toMatchObject({ version: 2 });
   expect((await remove(updated, jay)).status).toBe(200);
   expect(await named(plugin)).toEqual([]);
@@ -300,7 +296,7 @@ it("keeps a Mine plugin to its person, and its servers in one for everyone", asy
   // For somebody else there is nothing to remove.
   expect((await remove(mine!, jay)).status).toBe(200);
   expect(await named(plugin)).toEqual(both);
-  await mira.ask(endpoints.makeTeamSkill, { workspaceId, skillId: mine!.skills[0]!.id }, null);
+  await mira.ask(api.skills.shareWithTeam, { workspaceId, skillId: mine!.skills[0]!.id }, null);
   expect(await named(plugin)).toEqual([ours]);
   expect(await listed(jay, workspaceId)).toContain(skill);
 });

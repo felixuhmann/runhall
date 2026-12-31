@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { endpoints, PAGE_BODY_LENGTH } from "@company/shared";
+import { api, PAGE_BODY_LENGTH } from "@company/shared";
 import type { Page, PageAccessInput } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
-import type { z } from "zod";
+import { contracts } from "./contracts.ts";
 import {
   accessOf,
   addPage,
@@ -51,7 +51,7 @@ const missing = problem(404, "not_found");
 const forbidden = problem(403, "forbidden");
 
 const read = (reader: Person, workspaceId: string, { id }: { id: string }) =>
-  reader.ask(endpoints.page, { workspaceId, pageId: id }, null);
+  reader.ask(api.pages.read, { workspaceId, pageId: id }, null);
 const save = (
   writer: Person,
   workspaceId: string,
@@ -59,7 +59,7 @@ const save = (
   change: { title?: string; body?: string },
 ) =>
   writer.call(
-    endpoints.savePage,
+    api.pages.save,
     { workspaceId, pageId: id },
     { title, body, baseRevision: revision, ...change },
   );
@@ -72,21 +72,21 @@ const setAccess = async (
   base?: PageAccessInput,
 ) =>
   actor.call(
-    endpoints.setPageAccess,
+    api.pages.setAccess,
     { workspaceId, pageId: id },
     { access, base: base ?? (await accessOf(owner, workspaceId, id)) },
   );
 const trash = (actor: Person, workspaceId: string, { id }: { id: string }) =>
-  actor.call(endpoints.trashPage, { workspaceId, pageId: id }, null);
+  actor.call(api.pages.trash, { workspaceId, pageId: id }, null);
 const restore = (actor: Person, workspaceId: string, { id }: { id: string }) =>
-  actor.call(endpoints.restorePage, { workspaceId, pageId: id }, null);
+  actor.call(api.pages.restore, { workspaceId, pageId: id }, null);
 const list = (reader: Person, workspaceId: string) =>
-  reader.ask(endpoints.pages, { workspaceId }, null);
+  reader.ask(api.pages.list, { workspaceId }, null);
 const search = async (reader: Person, workspaceId: string, query: string) =>
-  (await reader.ask(endpoints.search, { workspaceId }, { query })).pages;
+  (await reader.ask(api.search.find, { workspaceId }, { query })).pages;
 /** The kept versions of a page, newest first. */
 const history = async (reader: Person, workspaceId: string, { id }: { id: string }) =>
-  (await reader.ask(endpoints.pageRevisions, { workspaceId, pageId: id }, null)).map(
+  (await reader.ask(api.pages.listRevisions, { workspaceId, pageId: id }, null)).map(
     ({ number, title }) => [number, title],
   );
 const titles = (pages: Array<{ title: string }>) => pages.map(({ title }) => title);
@@ -95,30 +95,22 @@ const titles = (pages: Array<{ title: string }>) => pages.map(({ title }) => tit
 const everythingFor = async (reader: Person, workspaceId: string) =>
   JSON.stringify([
     await list(reader, workspaceId),
-    await reader.ask(endpoints.trash, { workspaceId }, null),
+    await reader.ask(api.pages.listTrash, { workspaceId }, null),
     await search(reader, workspaceId, "salaries"),
     await search(reader, workspaceId, "pay"),
-    await reader.ask(endpoints.people, { workspaceId }, null),
-    await reader.ask(endpoints.workspace, { workspaceId }, null),
+    await reader.ask(api.people.list, { workspaceId }, null),
+    await reader.ask(api.workspaces.read, { workspaceId }, null),
   ]);
 
-interface Endpoint {
-  method: string;
-  path: string;
-  input: z.ZodType;
-  output: z.ZodType;
-}
-const pageEndpoints = Object.entries<Endpoint>(endpoints).filter(([, { path }]) =>
-  path.includes(":pageId"),
-);
+const pageEndpoints = contracts.filter(([, { path }]) => path.includes(":pageId"));
 const inputFor = (name: string) =>
   new Map<string, unknown>([
-    ["savePage", { title: "Taken", body: "Taken", baseRevision: 1 }],
-    ["movePage", { parentId: null, afterId: null }],
-    ["restoreRevision", { baseRevision: 1 }],
-    ["setPageAccess", { access: everyone, base: only(ana) }],
-    ["completeText", { before: "Pay", after: "" }],
-    ["rewriteText", { text: "Pay", instruction: "Shorter" }],
+    ["pages.save", { title: "Taken", body: "Taken", baseRevision: 1 }],
+    ["pages.move", { parentId: null, afterId: null }],
+    ["pages.restoreRevision", { baseRevision: 1 }],
+    ["pages.setAccess", { access: everyone, base: only(ana) }],
+    ["pages.complete", { before: "Pay", after: "" }],
+    ["pages.rewrite", { text: "Pay", instruction: "Shorter" }],
   ]).get(name) ?? null;
 
 describe.concurrent("a new workspace", () => {
@@ -190,7 +182,7 @@ describe.concurrent("a page", () => {
     const attempt = (input: { title?: string; body?: string }) =>
       outcome(
         owner.call(
-          endpoints.createPage,
+          api.pages.create,
           { workspaceId },
           { title: "Pay", body: "", parentId: null, access: everyone, ...input },
         ),
@@ -227,7 +219,7 @@ describe.concurrent("a page", () => {
       canManageAccess: false,
     });
     const revisions = await kim.ask(
-      endpoints.pageRevisions,
+      api.pages.listRevisions,
       { workspaceId, pageId: page.id },
       null,
     );
@@ -236,14 +228,14 @@ describe.concurrent("a page", () => {
       { number: 1, title: "Pay", by: { name: "Owner" } },
     ]);
     const first = { workspaceId, pageId: page.id, revision: "1" };
-    await expect(kim.ask(endpoints.pageRevision, first, null)).resolves.toMatchObject({
+    await expect(kim.ask(api.pages.readRevision, first, null)).resolves.toMatchObject({
       title: "Pay",
       body: "Salaries",
       by: { name: "Owner" },
     });
     for (const revision of ["3", "0", "-1", "1.5", "9999999999", "one"]) {
       await expect(
-        outcome(kim.call(endpoints.pageRevision, { ...first, revision }, null)),
+        outcome(kim.call(api.pages.readRevision, { ...first, revision }, null)),
       ).resolves.toEqual(missing);
     }
   });
@@ -312,7 +304,7 @@ const move = (
   pageId: string,
   parentId: string | null,
   afterId: string | null = null,
-) => outcome(mover.call(endpoints.movePage, { workspaceId, pageId }, { parentId, afterId }));
+) => outcome(mover.call(api.pages.move, { workspaceId, pageId }, { parentId, afterId }));
 
 /** Home, then these pages at the top level in this order. */
 async function pagesIn(workspaceId: string, ...titles: Array<string>) {
@@ -446,7 +438,7 @@ describe.concurrent("a restricted page", () => {
     const parents = [hidden.id, trashed.id, expired.id, elsewhere.id, randomUUID()];
     for (const parentId of parents) {
       const create = admin.call(
-        endpoints.createPage,
+        api.pages.create,
         { workspaceId },
         { title: "Child", body: "", parentId, access: everyone },
       );
@@ -479,7 +471,7 @@ describe("a page someone cannot open", () => {
       [admin, hidden.id] as const,
       ...[randomUUID(), elsewhere.id, "not-an-id"].map((id) => [owner, id] as const),
       // Readers can restore a page from Trash, and moving it there again changes nothing.
-      ...(["trashPage", "restorePage"].includes(name) ? [] : [[ana, trashed.id] as const]),
+      ...(["pages.trash", "pages.restore"].includes(name) ? [] : [[ana, trashed.id] as const]),
     ];
     for (const [actor, pageId] of attempts) {
       await expect(ask(actor, pageId)).resolves.toEqual(missing);
@@ -513,7 +505,7 @@ describe.concurrent("page access", () => {
     const workspaceId = await team();
     const page = await addPage(ana, workspaceId, { access: only(kim) });
     const answer = await ana.ask(
-      endpoints.setPageAccess,
+      api.pages.setAccess,
       { workspaceId, pageId: page.id },
       { access: only(admin), base: only(ana, kim) },
     );
@@ -526,7 +518,7 @@ describe.concurrent("page access", () => {
       roles: [],
     });
     await expect(
-      outcome(kim.call(endpoints.page, { workspaceId, pageId: page.id }, null)),
+      outcome(kim.call(api.pages.read, { workspaceId, pageId: page.id }, null)),
     ).resolves.toEqual(missing);
   });
 
@@ -572,14 +564,14 @@ describe.concurrent("page access", () => {
     const workspaceId = await team();
     const outsider = await person("Outsider");
     const page = await addPage(ana, workspaceId);
-    await owner.ask(endpoints.removeMember, { workspaceId, userId: kim.id }, null);
+    await owner.ask(api.people.remove, { workspaceId, userId: kim.id }, null);
     const before = await stored(workspaceId);
     for (const reader of [outsider, kim]) {
       await expect(outcome(setAccess(ana, workspaceId, page, only(reader)))).resolves.toEqual(
         problem(400, "invalid"),
       );
       const create = ana.call(
-        endpoints.createPage,
+        api.pages.create,
         { workspaceId },
         { title: "New", body: "", parentId: null, access: only(reader) },
       );
@@ -592,15 +584,15 @@ describe.concurrent("page access", () => {
     const workspaceId = await team();
     const roleId = randomUUID();
     const role = { name: "Finance", unrestricted: false, memberIds: [kim.id] };
-    await owner.ask(endpoints.saveReadRole, { workspaceId, roleId }, role);
+    await owner.ask(api.people.saveReadRole, { workspaceId, roleId }, role);
     const access = { kind: "selected" as const, readerIds: [kim.id], roleIds: [roleId] };
     const page = await addPage(ana, workspaceId, { access });
     await expect(read(kim, workspaceId, page)).resolves.toMatchObject({ title: "Pay" });
     for (const reader of [kim, ana]) {
-      await owner.ask(endpoints.removeMember, { workspaceId, userId: reader.id }, null);
+      await owner.ask(api.people.remove, { workspaceId, userId: reader.id }, null);
       await join(owner, workspaceId, reader);
       await expect(
-        outcome(reader.call(endpoints.page, { workspaceId, pageId: page.id }, null)),
+        outcome(reader.call(api.pages.read, { workspaceId, pageId: page.id }, null)),
       ).resolves.toEqual(missing);
     }
     // Nobody but the owner is left, so the page is not lost.
@@ -612,10 +604,10 @@ describe.concurrent("page access", () => {
   it("follows ownership", async () => {
     const workspaceId = await team();
     const page = await addPage(ana, workspaceId, { access: only() });
-    await owner.ask(endpoints.transferOwnership, { workspaceId }, { userId: kim.id });
+    await owner.ask(api.workspaces.transferOwnership, { workspaceId }, { userId: kim.id });
     await expect(read(kim, workspaceId, page)).resolves.toMatchObject({ canManageAccess: true });
     await expect(
-      outcome(owner.call(endpoints.page, { workspaceId, pageId: page.id }, null)),
+      outcome(owner.call(api.pages.read, { workspaceId, pageId: page.id }, null)),
     ).resolves.toEqual(missing);
   });
 });
@@ -634,16 +626,16 @@ describe.concurrent("Trash", () => {
     ]);
     await expect(read(ana, workspaceId, child)).resolves.toMatchObject({ parentId: null });
     await expect(search(ana, workspaceId, "salaries")).resolves.toEqual([]);
-    await expect(ana.ask(endpoints.trash, { workspaceId }, null)).resolves.toEqual([
+    await expect(ana.ask(api.pages.listTrash, { workspaceId }, null)).resolves.toEqual([
       { id: page.id, title: "Pay", daysLeft: 30 },
     ]);
-    await expect(admin.ask(endpoints.trash, { workspaceId }, null)).resolves.toEqual([]);
+    await expect(admin.ask(api.pages.listTrash, { workspaceId }, null)).resolves.toEqual([]);
 
     const once = await outcome(restore(ana, workspaceId, page));
     expect(once).toEqual([200, JSON.stringify(page)]);
     await expect(outcome(restore(ana, workspaceId, page))).resolves.toEqual(once);
     await expect(read(ana, workspaceId, child)).resolves.toMatchObject({ parentId: page.id });
-    await expect(ana.ask(endpoints.trash, { workspaceId }, null)).resolves.toEqual([]);
+    await expect(ana.ask(api.pages.listTrash, { workspaceId }, null)).resolves.toEqual([]);
   });
 
   it("ends after 30 days", async () => {
@@ -651,11 +643,11 @@ describe.concurrent("Trash", () => {
     const page = await addPage(ana, workspaceId);
     await trash(ana, workspaceId, page);
     await trashedDaysAgo(page.id, 29.5);
-    await expect(ana.ask(endpoints.trash, { workspaceId }, null)).resolves.toMatchObject([
+    await expect(ana.ask(api.pages.listTrash, { workspaceId }, null)).resolves.toMatchObject([
       { daysLeft: 1 },
     ]);
     await trashedDaysAgo(page.id, 30.01);
-    await expect(owner.ask(endpoints.trash, { workspaceId }, null)).resolves.toEqual([]);
+    await expect(owner.ask(api.pages.listTrash, { workspaceId }, null)).resolves.toEqual([]);
     await expect(outcome(restore(owner, workspaceId, page))).resolves.toEqual(missing);
   });
 });

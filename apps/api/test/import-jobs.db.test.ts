@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { CreateCompanyInput } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { read } from "./harness.ts";
@@ -30,8 +30,8 @@ it.runIf(TASKS_ADDRESS)(
   async () => {
     const { owner, workspaceId, agentId, ask, done } = await office();
     const address = { workspaceId };
-    const companies = () => owner.ask(endpoints.companies, address, null);
-    const contacts = () => owner.ask(endpoints.contacts, address, null);
+    const companies = () => owner.ask(api.companies.list, address, null);
+    const contacts = () => owner.ask(api.contacts.list, address, null);
     const company = async (name: string) => (await companies()).find((it) => it.name === name);
     const contact = async (name: string) => (await contacts()).find((it) => it.name === name);
     const allowAll = async (conversationId: string) => {
@@ -39,7 +39,7 @@ it.runIf(TASKS_ADDRESS)(
       const { requests, events } = await read(owner, target);
       for (const { id } of requests) {
         await owner.ask(
-          endpoints.decide,
+          api.requests.decide,
           { workspaceId, requestId: id },
           { decision: "allow", allowance: "once" },
         );
@@ -61,7 +61,7 @@ it.runIf(TASKS_ADDRESS)(
       const conversationId = randomUUID();
       const files = file ? [(await owner.upload(workspaceId, file.name, file.text)).id] : [];
       await owner.ask(
-        endpoints.ask,
+        api.conversations.ask,
         { workspaceId, conversationId },
         { question, agentId, shared: true, files, skills: [] },
       );
@@ -69,7 +69,7 @@ it.runIf(TASKS_ADDRESS)(
       return { answer, cards: await allowAll(conversationId) };
     };
     const addCompany = (name: string, input: Partial<CreateCompanyInput>) =>
-      owner.ask(endpoints.createCompany, address, {
+      owner.ask(api.companies.create, address, {
         id: randomUUID(),
         name,
         website: null,
@@ -108,14 +108,14 @@ it.runIf(TASKS_ADDRESS)(
       text: CLIENTS,
     });
     expect.soft(await companies()).toHaveLength(4);
-    const fields = await owner.ask(endpoints.salesFields, address, null);
+    const fields = await owner.ask(api.salesFields.list, address, null);
     expect.soft(fields.map(({ name }) => name)).toEqual(["Branche"]);
 
     await send(
       "Import our deals from Pipedrive. “Offer sent” is what we call Proposal here, and “Talks” is Negotiation.",
       { name: "deals.csv", text: DEALS },
     );
-    const { deals } = await owner.ask(endpoints.deals, address, null);
+    const { deals } = await owner.ask(api.deals.list, address, null);
     const short = deals.map((it) =>
       [it.name, it.company.name, it.stage.name, it.once, it.closesOn].join(", "),
     );
@@ -152,7 +152,7 @@ it.runIf(TASKS_ADDRESS)(
     });
 
     const addJon = (name: string, email: string, phone: string) =>
-      owner.ask(endpoints.createContact, address, {
+      owner.ask(api.contacts.create, address, {
         id: randomUUID(),
         name,
         role: null,

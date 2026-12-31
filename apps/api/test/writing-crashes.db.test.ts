@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import {
   addPage,
@@ -30,7 +30,7 @@ it(
     const owner = await person("Mira");
     const workspaceId = await found(owner);
     const agent = { workspaceId, agentId: randomUUID() };
-    await owner.ask(endpoints.createAgent, agent, {
+    await owner.ask(api.agents.create, agent, {
       skillIds: [],
       name: "Desk",
       face: "🧾",
@@ -58,7 +58,7 @@ it(
       { name: "remember", input: { edits: [{ old: "", new: "Likes tables" }] } },
     ];
     const words = `Work ${randomUUID()}`;
-    await owner.ask(endpoints.ask, target, {
+    await owner.ask(api.conversations.ask, target, {
       skills: [],
       agentId: agent.agentId,
       shared: true,

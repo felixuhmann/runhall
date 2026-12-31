@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import {
   bareDevice,
@@ -47,7 +47,7 @@ async function desk(more: object = {}) {
   await untilOffered(mira, workspaceId);
   const { requestId: deviceId } = device;
   const thread = { workspaceId, conversationId: randomUUID() };
-  await mira.ask(endpoints.ask, thread, {
+  await mira.ask(api.conversations.ask, thread, {
     agentId,
     shared: false,
     question: "Look at the projects each Friday.",
@@ -295,7 +295,7 @@ describe.concurrent("a routine that someone asks for on their own computer", () 
   it("never shows others that computer or its plan, also when someone wants it for everyone", async () => {
     const at = await desk();
     const { mira, jay, id, workspaceId, deviceId } = at;
-    await mira.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    await mira.ask(api.devices.disconnect, { workspaceId, deviceId }, null);
     await comeDue(id);
     await untilLast(mira, at, id, "failed");
     const [refused] = await tell(mira, at, [save({ routineId: id, who: "everyone" })]);
@@ -309,7 +309,7 @@ describe.concurrent("a routine that someone asks for on their own computer", () 
   it("fails and says why once that computer is disconnected, and costs the workspace nothing", async () => {
     const at = await desk();
     const { mira, id, workspaceId, deviceId } = at;
-    await mira.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    await mira.ask(api.devices.disconnect, { workspaceId, deviceId }, null);
     await expect(routineOf(mira, at, id)).resolves.toMatchObject({ computer: { name: null } });
     await comeDue(id);
     await expect(untilLast(mira, at, id, "failed")).resolves.toMatchObject({

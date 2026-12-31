@@ -3,9 +3,9 @@ import { readFile } from "node:fs/promises";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import {
+  api,
   closesInWords,
   daysOfMonth,
-  endpoints,
   monthAfter,
   writeDays,
 } from "../packages/shared/src/index.ts";
@@ -47,17 +47,17 @@ async function answerForty(page: Page, workspace: string) {
   const template = await addDeal(page, workspace, { companyId: company.id });
   const { stages, views } = await callApi(
     page,
-    endpoints.deals,
+    api.deals.list,
     { workspaceId: workspaceIn(workspace) },
     null,
   );
   const {
     deals: [summary],
-  } = await callApi(page, endpoints.deals, { workspaceId: workspaceIn(workspace) }, null);
+  } = await callApi(page, api.deals.list, { workspaceId: workspaceIn(workspace) }, null);
   expect(summary?.id).toBe(template.id);
   const { members } = await callApi(
     page,
-    endpoints.people,
+    api.people.list,
     { workspaceId: workspaceIn(workspace) },
     null,
   );
@@ -83,7 +83,7 @@ async function answerForty(page: Page, workspace: string) {
   }));
   await page.route(`**/api/workspaces/${workspaceIn(workspace)}/deals`, (route) =>
     route.request().method() === "GET"
-      ? route.fulfill({ json: endpoints.deals.output.parse({ stages, views, deals: forty }) })
+      ? route.fulfill({ json: api.deals.list.response.parse({ stages, views, deals: forty }) })
       : route.fallback(),
   );
 }
@@ -249,7 +249,7 @@ for (const width of [1280, 390]) {
     await expect(ana.getByText("1 deal, €128,500 + €1,800 a month")).toBeVisible();
     await callApi(
       mira,
-      endpoints.closeDeal,
+      api.deals.close,
       { workspaceId: workspaceIn(workspace), dealId: deal.id },
       {
         to: "won",

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import {
   addCompany,
   addContact,
@@ -90,7 +90,7 @@ test("the customer of a project covers the one that is set on an issue", async (
   const { northstar, halden, pilot, within } = await setUp(mira, workspace);
   await callApi(
     mira,
-    endpoints.changeProject,
+    api.projects.change,
     { workspaceId: workspaceIn(workspace), projectId: pilot.id },
     { property: "customer", from: null, to: northstar.id },
   );
@@ -221,7 +221,7 @@ test("a company in Trash is nobody's customer until it is back", async ({
 
   await callApi(
     mira,
-    endpoints.restoreCompany,
+    api.companies.restore,
     { workspaceId: workspaceIn(workspace), companyId: northstar.id },
     null,
   );
@@ -288,7 +288,7 @@ for (const width of [1280, 390]) {
     const ren = await addContact(page, workspace, { company: { kind: "known", id: northstar.id } });
     await callApi(
       page,
-      endpoints.changeCompany,
+      api.companies.change,
       { workspaceId: workspaceIn(workspace), companyId: northstar.id },
       { property: "mainContact", from: null, to: ren.id },
     );

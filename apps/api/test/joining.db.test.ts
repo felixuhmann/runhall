@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import {
   browser,
@@ -37,9 +37,9 @@ beforeAll(async () => {
 });
 
 const preview = (workspaceId: string, token: string) =>
-  outcome(browser().call(endpoints.previewInvitation, {}, { workspaceId, token }));
+  outcome(browser().call(api.accounts.previewInvitation, {}, { workspaceId, token }));
 const accept = (newcomer: Person, workspaceId: string, token: string) =>
-  outcome(newcomer.call(endpoints.acceptInvitation, {}, { workspaceId, token }));
+  outcome(newcomer.call(api.accounts.acceptInvitation, {}, { workspaceId, token }));
 
 describe.concurrent("a valid link", () => {
   it("previews signed out and joins once", async () => {
@@ -97,7 +97,7 @@ describe.concurrent("a dead link", () => {
     const workspaceId = await found(owner);
     const first = await inviteToken(owner, workspaceId, jay.email);
     const again = await invite(owner, workspaceId, jay.email, "admin");
-    const { invitations, seats } = await owner.ask(endpoints.people, { workspaceId }, null);
+    const { invitations, seats } = await owner.ask(api.people.list, { workspaceId }, null);
     expect(invitations).toEqual([again]);
     expect(seats.used).toBe(2);
     await expect(preview(workspaceId, first)).resolves.toEqual(gone);
@@ -109,16 +109,16 @@ describe.concurrent("a dead link", () => {
     const first = await inviteToken(owner, workspaceId, jay.email, "admin");
     const { id: invitationId } = await invite(owner, workspaceId, jay.email, "member");
     const params = { workspaceId, invitationId };
-    await expect(owner.ask(endpoints.resendInvitation, params, null)).resolves.toMatchObject({
+    await expect(owner.ask(api.people.resendInvitation, params, null)).resolves.toMatchObject({
       id: invitationId,
       role: "member",
     });
     const last = await tokenFor(jay.email, "/join/" + workspaceId + "/");
     await expect(preview(workspaceId, first)).resolves.toEqual(gone);
     await accept(jay, workspaceId, last);
-    const { members } = await owner.ask(endpoints.people, { workspaceId }, null);
+    const { members } = await owner.ask(api.people.list, { workspaceId }, null);
     expect(members).toContainEqual(expect.objectContaining({ userId: jay.id, role: "member" }));
-    await expect(outcome(owner.call(endpoints.resendInvitation, params, null))).resolves.toEqual(
+    await expect(outcome(owner.call(api.people.resendInvitation, params, null))).resolves.toEqual(
       gone,
     );
   });
@@ -126,12 +126,12 @@ describe.concurrent("a dead link", () => {
   it("fails after the invitation is revoked", async () => {
     const workspaceId = await found(owner);
     const token = await inviteToken(owner, workspaceId, jay.email);
-    const { invitations } = await owner.ask(endpoints.people, { workspaceId }, null);
+    const { invitations } = await owner.ask(api.people.list, { workspaceId }, null);
     const params = { workspaceId, invitationId: invitations[0]!.id };
-    await owner.ask(endpoints.revokeInvitation, params, null);
+    await owner.ask(api.people.revokeInvitation, params, null);
     await expect(preview(workspaceId, token)).resolves.toEqual(gone);
     await expect(accept(jay, workspaceId, token)).resolves.toEqual(gone);
-    await expect(outcome(owner.call(endpoints.revokeInvitation, params, null))).resolves.toEqual(
+    await expect(outcome(owner.call(api.people.revokeInvitation, params, null))).resolves.toEqual(
       gone,
     );
   });
@@ -143,8 +143,8 @@ describe.concurrent("a dead link", () => {
     const kept = await invite(owner, workspaceId, newEmail());
     const target = { workspaceId, userId: mallory.id };
     await (fate === "removed"
-      ? owner.ask(endpoints.removeMember, target, null)
-      : owner.ask(endpoints.changeRole, target, { role: "member" }));
+      ? owner.ask(api.people.remove, target, null)
+      : owner.ask(api.people.changeRole, target, { role: "member" }));
 
     await expect(accept(jay, workspaceId, token)).resolves.toEqual(gone);
     const { invitations, events } = await stored(workspaceId);
@@ -163,7 +163,7 @@ describe.concurrent("a dead link", () => {
     await join(owner, workspaceId, mallory, "admin");
     await invite(mallory, workspaceId, jay.email);
     const { id } = await invite(owner, workspaceId, jay.email);
-    await owner.ask(endpoints.removeMember, { workspaceId, userId: mallory.id }, null);
+    await owner.ask(api.people.remove, { workspaceId, userId: mallory.id }, null);
     const { invitations } = await stored(workspaceId);
     expect(invitations.map((row) => row.id)).toEqual([id]);
   });
@@ -174,7 +174,7 @@ describe.concurrent("inviting", () => {
     const workspaceId = await found(owner);
     await expect(
       outcome(
-        owner.call(endpoints.invite, { workspaceId }, { email: owner.email, role: "member" }),
+        owner.call(api.people.invite, { workspaceId }, { email: owner.email, role: "member" }),
       ),
     ).resolves.toEqual(problem(409, "already_member"));
   });
@@ -186,10 +186,12 @@ describe.concurrent("inviting", () => {
       await invite(owner, workspaceId, email);
     }
     await expect(
-      outcome(owner.call(endpoints.invite, { workspaceId }, { email: newEmail(), role: "member" })),
+      outcome(
+        owner.call(api.people.invite, { workspaceId }, { email: newEmail(), role: "member" }),
+      ),
     ).resolves.toEqual(problem(409, "seats_full"));
     await invite(owner, workspaceId, emails[0]!);
-    const { seats } = await owner.ask(endpoints.people, { workspaceId }, null);
+    const { seats } = await owner.ask(api.people.list, { workspaceId }, null);
     expect(seats).toEqual({ used: 20, limit: 20 });
   });
 });
@@ -209,7 +211,7 @@ describe("an invitation", () => {
       }
       await expect(preview(workspaceId, token)).resolves.toEqual(gone);
       await expect(accept(jay, workspaceId, token)).resolves.toEqual(gone);
-      const { invitations, seats } = await owner.ask(endpoints.people, { workspaceId }, null);
+      const { invitations, seats } = await owner.ask(api.people.list, { workspaceId }, null);
       expect(invitations).toMatchObject([{ email: jay.email, status: "expired" }]);
       expect(seats).toEqual({ used: 1, limit: 20 });
     });
@@ -234,7 +236,7 @@ describe("an invitation", () => {
       password: PASSWORD,
     });
     await expect(
-      outcome(visitor.call(endpoints.invite, { workspaceId }, { email, role: "member" })),
+      outcome(visitor.call(api.people.invite, { workspaceId }, { email, role: "member" })),
     ).resolves.toEqual(problem(502, "mail_failed"));
     const lines = JSON.stringify(logged.mock.calls);
     logged.mockRestore();
@@ -243,7 +245,7 @@ describe("an invitation", () => {
     expect(lines).toContain("POST /api/workspaces/:workspaceId/invitations failed");
     expect(lines).not.toContain(token);
 
-    const { invitations } = await owner.ask(endpoints.people, { workspaceId }, null);
+    const { invitations } = await owner.ask(api.people.list, { workspaceId }, null);
     expect(invitations).toMatchObject([{ email, status: "pending" }]);
     await expect(stored(workspaceId).then((rows) => JSON.stringify(rows))).resolves.not.toContain(
       token,

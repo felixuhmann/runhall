@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { bareDesk, goOnCompany, heardSecondsAgo, listen, stepOf, untilOnline } from "./devices.ts";
 import {
@@ -15,7 +15,7 @@ import type { Target } from "./harness.ts";
 import { lessonsIn, skillsNamed } from "./learning-harness.ts";
 import { unique } from "./skill-harness.ts";
 
-const api = await listen({ limits: { report: 60_000 } });
+const server = await listen({ limits: { report: 60_000 } });
 
 beforeAll(async () => {
   await work({ limits: { retries: [100, 100], quiet: 0, lookBackSteps: 2 } });
@@ -26,7 +26,7 @@ type Line = Desk["line"];
 
 /** Mira's computer, in a workspace that also has a model to pay for. */
 async function desk() {
-  const it = await bareDesk(api.origin);
+  const it = await bareDesk(server.origin);
   const company = await pickModel(it.mira, it.workspaceId, "learner");
   return { ...it, company };
 }
@@ -95,7 +95,11 @@ describe("looking back on a device", () => {
     const it = await desk();
     const { mira, workspaceId, agentId, line, picked } = it;
     const [name, words, secret] = [unique(), unique(), unique()];
-    await mira.ask(endpoints.saveNote, { workspaceId, agentId }, { text: secret, baseRevision: 0 });
+    await mira.ask(
+      api.agents.saveNote,
+      { workspaceId, agentId },
+      { text: secret, baseRevision: 0 },
+    );
     const target = await it.ask(words);
     const first = await answer(line);
     expect(JSON.stringify(first.begin)).toContain(secret);
@@ -231,7 +235,7 @@ describe("looking back on a device that does not go on", () => {
     const target = await it.ask("Look");
     await answer(line);
     await lookBackOn(line);
-    await mira.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    await mira.ask(api.devices.disconnect, { workspaceId, deviceId }, null);
     await settled(target);
     expect(await leftOf(it, target)).toEqual(untouched);
   });

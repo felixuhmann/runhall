@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Conversation, ToolRule } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -54,7 +54,7 @@ async function office() {
   const ask = (...calls: Parameters<typeof steps>) =>
     askNew(mira, workspaceId, steps(...calls), agentId);
   const setRule = (tool: string, rule: ToolRule, base: ToolRule = "on") =>
-    mira.ask(endpoints.setAgentTool, { workspaceId, agentId, tool }, { rule, base });
+    mira.ask(api.agentTools.set, { workspaceId, agentId, tool }, { rule, base });
   return { computer, workspaceId, agentId, model, home, ask, setRule };
 }
 
@@ -94,7 +94,7 @@ async function left() {
   const target = await its.ask([run("make", 0), run("make more", 0)]);
   await untilRun(mira, target, "complete");
   const at = { ...target, commandId: "2-1" };
-  const look = () => mira.ask(endpoints.command, at, null);
+  const look = () => mira.ask(api.commands.read, at, null);
   return { ...its, target, at, look };
 }
 
@@ -236,7 +236,9 @@ describe.concurrent("Stop", () => {
       change: { id: "7-1", command: "make", outcome: { kind: "stopped", because: "asked" } },
     });
     const position = String(stopped.events.at(-1)?.position);
-    await expect(mira.ask(endpoints.stepResults, { ...target, position }, null)).resolves.toEqual({
+    await expect(
+      mira.ask(api.conversations.readStepResults, { ...target, position }, null),
+    ).resolves.toEqual({
       results: ["half\n"],
     });
     await until(() => {
@@ -296,7 +298,7 @@ describe.concurrent("Stop", () => {
     await join(mira, workspaceId, ana);
     const agentId = randomUUID();
     await mira.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         name: "Helpdesk",
@@ -312,7 +314,7 @@ describe.concurrent("Stop", () => {
     await askNew(mira, workspaceId, steps([run("make for Mira")]), agentId);
     await untilStarted(computer, "make for Ana");
     await untilStarted(computer, "make for Mira");
-    await mira.ask(endpoints.removeMember, { workspaceId, userId: ana.id }, null);
+    await mira.ask(api.people.remove, { workspaceId, userId: ana.id }, null);
     await until(() => expect(computer.stateOf("make for Ana")).toBe("stopped"));
     expect(computer.stateOf("make for Mira")).toBe("running");
     computer.end("make for Mira");
@@ -325,19 +327,19 @@ describe.concurrent("a command that outlives its run", () => {
     computer.write("make", "half\n");
     await expect(look()).resolves.toEqual({ outcome: { kind: "running" }, output: "half\n" });
     const stopped = { outcome: { kind: "stopped", because: "asked" }, output: "half\n" };
-    await expect(mira.ask(endpoints.stopCommand, at, null)).resolves.toEqual(stopped);
+    await expect(mira.ask(api.commands.stop, at, null)).resolves.toEqual(stopped);
     await expect(look()).resolves.toEqual(stopped);
     expect(computer.stateOf("make more")).toBe("running");
     computer.end("make more", 3);
     await expect(
-      mira.ask(endpoints.command, { ...target, commandId: "2-2" }, null),
+      mira.ask(api.commands.read, { ...target, commandId: "2-2" }, null),
     ).resolves.toEqual({ outcome: { kind: "ended", exitCode: 3 }, output: "" });
   });
 
   it("is only for people who see the thread, and only a command", async () => {
     const { computer, ask, workspaceId, at } = await left();
     await join(mira, workspaceId, ana);
-    for (const endpoint of [endpoints.command, endpoints.stopCommand]) {
+    for (const endpoint of [api.commands.read, api.commands.stop]) {
       expect((await ana.call(endpoint, at, null)).status).toBe(404);
       const none = { ...at, commandId: "../2-1" };
       expect((await mira.call(endpoint, none, null)).status).toBe(404);
@@ -345,7 +347,7 @@ describe.concurrent("a command that outlives its run", () => {
     computer.files.set("a.txt", Buffer.from("a"));
     const other = await ask([attach("~/a.txt")]);
     await untilRun(mira, other, "complete");
-    expect((await mira.call(endpoints.command, { ...other, commandId: "2-1" }, null)).status).toBe(
+    expect((await mira.call(api.commands.read, { ...other, commandId: "2-1" }, null)).status).toBe(
       404,
     );
     expect(computer.stateOf("make")).toBe("running");
@@ -354,7 +356,7 @@ describe.concurrent("a command that outlives its run", () => {
   it("is unknown once its computer sleeps, and not while the computer is only busy", async () => {
     const { computer, at, look } = await left();
     computer.fail(1);
-    expect((await mira.call(endpoints.command, at, null)).status).toBe(500);
+    expect((await mira.call(api.commands.read, at, null)).status).toBe(500);
     await expect(look()).resolves.toMatchObject({ outcome: { kind: "running" } });
     computer.close();
     await expect(look()).resolves.toEqual({
@@ -374,11 +376,11 @@ describe.concurrent("the settings of an agent", () => {
     expect(requests).toMatchObject([{ title: "Run a command", kind: "approval", state: "open" }]);
     const requestId = requests[0]?.id ?? "";
     await expect(
-      mira.ask(endpoints.requestContent, { workspaceId, requestId }, null),
+      mira.ask(api.requests.readContent, { workspaceId, requestId }, null),
     ).resolves.toEqual({ kind: "command", command });
     expect(computer.asked).toEqual([]);
     await mira.ask(
-      endpoints.decide,
+      api.requests.decide,
       { workspaceId, requestId },
       { decision: "allow", allowance: "once" },
     );
@@ -397,7 +399,7 @@ describe.concurrent("the settings of an agent", () => {
     const target = await ask([run("make")]);
     const { requests } = await untilRun(mira, target, "complete");
     const place = { workspaceId, requestId: requests[0]?.id ?? "" };
-    await mira.ask(endpoints.decide, place, { decision: "allow", allowance: "once" });
+    await mira.ask(api.requests.decide, place, { decision: "allow", allowance: "once" });
     await untilStarted(computer, "make");
     computer.write("make", "half");
     await until(async () => {
@@ -417,7 +419,7 @@ describe.concurrent("the settings of an agent", () => {
     const target = await ask([run("make")]);
     const { requests } = await untilRun(mira, target, "complete");
     const place = { workspaceId: target.workspaceId, requestId: requests[0]?.id ?? "" };
-    await mira.ask(endpoints.decide, place, { decision: "allow", allowance: "once" });
+    await mira.ask(api.requests.decide, place, { decision: "allow", allowance: "once" });
     await untilStarted(computer, "make");
     computer.write("make", "a\0\u0007b\uD800");
     computer.end("make");
@@ -466,7 +468,7 @@ describe.concurrent("the settings of an agent", () => {
   it("name the computer only on a server that has them", async () => {
     const { workspaceId, agentId } = await office();
     const place = { workspaceId, agentId };
-    expect(names(await mira.ask(endpoints.agentTools, place, null))).toEqual(
+    expect(names(await mira.ask(api.agentTools.list, place, null))).toEqual(
       expect.arrayContaining(["run_command", "attach_file"]),
     );
     const visitor = browser(startApp({ ...options, computers: null }));
@@ -474,7 +476,7 @@ describe.concurrent("the settings of an agent", () => {
       email: mira.email,
       password: PASSWORD,
     });
-    const without = names(await visitor.ask(endpoints.agentTools, place, null));
+    const without = names(await visitor.ask(api.agentTools.list, place, null));
     expect(without).not.toContain("run_command");
     expect(without).not.toContain("attach_file");
   });
@@ -486,7 +488,7 @@ async function two() {
   const { workspaceId, model } = its;
   const other = { computer: await controlServer(), agentId: randomUUID() };
   await mira.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId: other.agentId },
     {
       name: "Research",
@@ -560,8 +562,8 @@ describe.concurrent("files for another agent", () => {
     await join(mira, workspaceId, ana);
     for (const { id: fileId } of [...sent, ...back]) {
       const place = { workspaceId, fileId };
-      expect((await mira.call(endpoints.downloadFile, place, null)).status).toBe(200);
-      expect((await ana.call(endpoints.downloadFile, place, null)).status).toBe(404);
+      expect((await mira.call(api.files.download, place, null)).status).toBe(200);
+      expect((await ana.call(api.files.download, place, null)).status).toBe(404);
     }
   });
 
@@ -587,11 +589,11 @@ describe.concurrent("files for another agent", () => {
     const { requests } = await untilRun(mira, target, "complete");
     const requestId = requests[0]?.id ?? "";
     const place = { workspaceId, requestId };
-    await expect(mira.ask(endpoints.requestContent, place, null)).resolves.toMatchObject({
+    await expect(mira.ask(api.requests.readContent, place, null)).resolves.toMatchObject({
       fields: [{ value: "Sum it up.\n\nFiles from its computer:\n~/may.csv" }],
     });
     computer.files.set("may.csv", Buffer.from("changed"));
-    await mira.ask(endpoints.decide, place, { decision: "allow", allowance: "once" });
+    await mira.ask(api.requests.decide, place, { decision: "allow", allowance: "once" });
     await until(async () => {
       const [file] = (await stored(workspaceId)).files;
       expect(file).toMatchObject({ name: "may.csv", size: 3 });
@@ -608,7 +610,7 @@ describe.concurrent("files for another agent", () => {
     const desk = await addAgent(mira, workspaceId, model, [], "public");
     const others = { workspaceId, conversationId: randomUUID() };
     const hello = { agentId: desk, shared: true, question: "Hello", skills: [], files: [] };
-    await mira.ask(endpoints.ask, others, hello);
+    await mira.ask(api.conversations.ask, others, hello);
     await untilRun(mira, others, "complete");
 
     await say(mira, target, steps([write(below)], [write(others)]));
@@ -644,7 +646,7 @@ describe.concurrent("a skill with files", () => {
     const name = unique();
     const skill = await addSkill(mira, workspaceId, name, script);
     const plain = await addSkill(mira, workspaceId, unique());
-    const { name: other } = (await mira.ask(endpoints.skill, plain, null)).newest;
+    const { name: other } = (await mira.ask(api.skills.read, plain, null)).newest;
     const target = await ask(
       [run("echo before")],
       [...load(name), ...load(other)],
@@ -679,7 +681,7 @@ describe.concurrent("a skill with files", () => {
     const { computer, workspaceId, agentId } = await office();
     const [started, listed] = [unique(), unique()];
     const on = await addSkill(mira, workspaceId, listed, script);
-    await mira.ask(endpoints.setSkillForAll, on, { forAll: true });
+    await mira.ask(api.skills.setForAll, on, { forAll: true });
     const { skillId } = await addSkill(mira, workspaceId, started, script);
     const question = steps([run("echo started")]);
     const target = await askNew(mira, workspaceId, question, agentId, [skillId]);
@@ -719,7 +721,7 @@ describe.concurrent("a file that an agent attaches", () => {
     }
     expect([first.file.name, second.file.name]).toEqual(["report.csv", "report 2.csv"]);
     const place = { workspaceId, fileId: first.file.id };
-    const answer = await outcome(mira.call(endpoints.downloadFile, place, null));
+    const answer = await outcome(mira.call(api.files.download, place, null));
     expect(answer).toEqual([200, "a,b"]);
     await expect(toldIn(target)).resolves.toEqual([
       "Attached as report.csv. People see it below your answer.",
@@ -734,13 +736,13 @@ describe.concurrent("a file that an agent attaches", () => {
     const [agentId, roleId] = [randomUUID(), randomUUID()];
     const setPeople = (...people: Array<Person>) =>
       mira.ask(
-        endpoints.saveReadRole,
+        api.people.saveReadRole,
         { workspaceId, roleId },
         { name: "Finance", unrestricted: false, memberIds: people.map(({ id }) => id) },
       );
     await setPeople(mira, ana);
     await mira.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         name: "Finance desk",
@@ -757,7 +759,7 @@ describe.concurrent("a file that an agent attaches", () => {
     const question = steps([hand(task)]);
     const onlyMe = await askNew(ana, workspaceId, question, agentId);
     const shared = { workspaceId, conversationId: randomUUID() };
-    await ana.ask(endpoints.ask, shared, {
+    await ana.ask(api.conversations.ask, shared, {
       agentId,
       shared: true,
       question,
@@ -781,7 +783,7 @@ describe.concurrent("a file that an agent attaches", () => {
       Promise.all(
         files.map(
           async (fileId) =>
-            (await who.call(endpoints.downloadFile, { workspaceId, fileId }, null)).status,
+            (await who.call(api.files.download, { workspaceId, fileId }, null)).status,
         ),
       );
     await expect(statuses(ana)).resolves.toEqual([200, 200]);
@@ -824,7 +826,7 @@ describe.concurrent("the browser in a run", () => {
       { action: "read", after: 345 },
     ]);
     await mira.ask(
-      endpoints.decide,
+      api.requests.decide,
       { workspaceId, requestId: requests[0]?.id ?? "" },
       { decision: "allow", allowance: "once" },
     );
@@ -965,18 +967,20 @@ describe("a person takes over", () => {
       { decision: "answer", answers: ["Done"] },
     ] as const) {
       const response = await mira.call(
-        endpoints.decide,
+        api.requests.decide,
         { workspaceId, requestId: card?.id ?? "" },
         input.decision === "answer" ? { decision: "answer", answers: [...input.answers] } : input,
       );
       expect(response.status).toBe(400);
     }
-    await mira.ask(endpoints.handBack, thread, null);
+    await mira.ask(api.desktops.handBack, thread, null);
     expect((await read(mira, thread)).requests[0]?.state).toBe("open");
-    await mira.ask(endpoints.takeOver, thread, null);
+    await mira.ask(api.desktops.takeOver, thread, null);
     const also = await ask([signIn]);
     await untilRun(mira, also, "complete");
-    await Promise.all([also, thread].map((target) => mira.ask(endpoints.handBack, target, null)));
+    await Promise.all(
+      [also, thread].map((target) => mira.ask(api.desktops.handBack, target, null)),
+    );
     const done = await untilRun(mira, thread, "complete");
     expect(done.requests).toMatchObject([{ state: "answered", by: { name: "Mira" }, answers: [] }]);
     expect(done.events.filter((event) => event.kind === "decided")).toHaveLength(1);
@@ -987,7 +991,7 @@ describe("a person takes over", () => {
     const { computer, ask } = await office();
     const thread = await ask();
     await untilRun(mira, thread, "complete");
-    await mira.ask(endpoints.takeOver, thread, null);
+    await mira.ask(api.desktops.takeOver, thread, null);
     await say(
       mira,
       thread,
@@ -995,7 +999,7 @@ describe("a person takes over", () => {
     );
     expect((await untilRun(mira, thread, "complete")).requests).toHaveLength(2);
     const start = computer.asked.length;
-    await mira.ask(endpoints.handBack, thread, null);
+    await mira.ask(api.desktops.handBack, thread, null);
     expect(computer.asked[start]).toBe("DELETE /driver?person=" + mira.id);
     expect(computer.driver()).toBeNull();
     const done = await untilRun(mira, thread, "complete");
@@ -1014,8 +1018,8 @@ describe("a person takes over", () => {
         { state: "waiting", reason: "request" },
       ]),
     );
-    await mira.ask(endpoints.takeOver, parent, null);
-    await mira.ask(endpoints.handBack, parent, null);
+    await mira.ask(api.desktops.takeOver, parent, null);
+    await mira.ask(api.desktops.handBack, parent, null);
     expect((await read(mira, parent)).requests).toMatchObject([{ state: "answered" }]);
     await until(async () =>
       expect((await read(mira, parent)).tasks).toMatchObject([{ state: "complete", open: false }]),
@@ -1038,7 +1042,7 @@ describe("a person takes over", () => {
     }, 15_000);
     expect(task.conversationId).not.toBe(parent.conversationId);
     computer.idleAfter(4000);
-    await mira.ask(endpoints.takeOver, task, null);
+    await mira.ask(api.desktops.takeOver, task, null);
     await say(mira, task, steps([signIn]));
     await untilRun(mira, task, "complete");
     await until(async () =>
@@ -1055,7 +1059,7 @@ describe("a person takes over", () => {
     const thread = await ask([signIn]);
     await untilRun(mira, thread, "complete");
     computer.idleAfter(700);
-    expect(await mira.ask(endpoints.takeOver, thread, null)).toMatchObject({
+    expect(await mira.ask(api.desktops.takeOver, thread, null)).toMatchObject({
       driver: { isYou: true },
     });
     expect((await read(mira, thread)).requests[0]?.state).toBe("open");

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { OrganizeInput, Thread, ThreadPlace } from "@company/shared";
 import { expect } from "vite-plus/test";
 import type { z } from "zod";
@@ -11,14 +11,14 @@ import type { Person, Target } from "./harness.ts";
 export const HOUR = DAY / 24;
 export const PLACES = ["active", "snoozed", "settled"] as const;
 
-export const threadOf = (who: Person, target: Target) => who.ask(endpoints.thread, target, null);
+export const threadOf = (who: Person, target: Target) => who.ask(api.threads.read, target, null);
 
 export const listOf = (
   who: Person,
   { workspaceId, agentId }: { workspaceId: string; agentId: string | null },
   place: ThreadPlace,
-  after: z.input<typeof endpoints.conversations.input>["after"] = null,
-) => who.ask(endpoints.conversations, { workspaceId }, { agentId, place, after });
+  after: z.input<typeof api.threads.list.json>["after"] = null,
+) => who.ask(api.threads.list, { workspaceId }, { agentId, place, after });
 
 /** Where one thread is for someone. The list, its counts and the thread by itself have to agree. */
 export async function placeOf(
@@ -52,9 +52,9 @@ export type Move =
 export async function organizing(who: Person, target: Target, move: Move) {
   const { revision: base } = await threadOf(who, target);
   return who.call(
-    endpoints.organize,
+    api.threads.organize,
     target,
-    endpoints.organize.input.parse(move.action === "assign" ? move : { base, ...move }),
+    api.threads.organize.json.parse(move.action === "assign" ? move : { base, ...move }),
   );
 }
 
@@ -66,7 +66,7 @@ export async function organize(who: Person, target: Target, move: Move): Promise
   }
   const body: unknown = await response.json();
   expect([response.status, body]).toMatchObject([200, {}]);
-  return endpoints.organize.output.parse(body);
+  return api.threads.organize.response.parse(body);
 }
 
 export const inTime = (milliseconds: number) => new Date(Date.now() + milliseconds).toISOString();

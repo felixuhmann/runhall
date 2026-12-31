@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { call } from "@/lib/api/call";
 import { markNewsSeen } from "./mark-seen.ts";
@@ -10,7 +10,7 @@ export function useReadThreadNews(workspaceId: string, conversationId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (through: string) =>
-      call(endpoints.readThread, { workspaceId, conversationId }, { through }),
+      call(api.threads.markRead, { param: { workspaceId, conversationId }, json: { through } }),
     onSuccess: () => client.invalidateQueries({ queryKey: inboxQuery(workspaceId).queryKey }),
   });
 }
