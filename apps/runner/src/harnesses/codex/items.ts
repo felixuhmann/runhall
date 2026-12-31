@@ -1,5 +1,5 @@
 import { relative } from "node:path";
-import type { MacCall, TokenCounts } from "@company/shared";
+import type { MacCall } from "@company/shared";
 import { z } from "zod";
 
 const item = z.discriminatedUnion("type", [
@@ -128,42 +128,6 @@ export function toolOf(
     case "imageView":
       return { tool: "view_image", input: { file_path: near(its.path) } };
   }
-}
-
-const tokens = z.object({
-  /** With what came from the cache and went into it. */
-  inputTokens: z.number(),
-  cachedInputTokens: z.number(),
-  cacheWriteInputTokens: z.number(),
-  /** With what the model thought. */
-  outputTokens: z.number(),
-});
-/** Of the whole thread, and of its last answer. */
-export const usage = z.object({ total: tokens, last: tokens });
-/**
- * What came to the total since the word before. Codex says `last` again when an answer has no usage, so
- * that counts only at the start, and when the total went down.
- */
-export function counting() {
-  let before: z.infer<typeof tokens> | null = null;
-  return ({ total, last }: z.infer<typeof usage>): TokenCounts => {
-    const known = before;
-    before = total;
-    const grown = known && {
-      inputTokens: total.inputTokens - known.inputTokens,
-      cachedInputTokens: total.cachedInputTokens - known.cachedInputTokens,
-      cacheWriteInputTokens: total.cacheWriteInputTokens - known.cacheWriteInputTokens,
-      outputTokens: total.outputTokens - known.outputTokens,
-    };
-    const used = grown && Object.values(grown).every((it) => it >= 0) ? grown : last;
-    return {
-      input: Math.max(0, used.inputTokens - used.cachedInputTokens - used.cacheWriteInputTokens),
-      cacheRead: used.cachedInputTokens,
-      cacheWrite: used.cacheWriteInputTokens,
-      cacheWriteHour: 0,
-      output: used.outputTokens,
-    };
-  };
 }
 
 /** All that makes a call the same as one that someone allowed. The reason can be worded anew. */

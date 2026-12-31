@@ -11,7 +11,7 @@ import type { OpenAiAnswer } from "../openai.ts";
 import { savingLate, signedIn } from "../codex.ts";
 import { changeLogin, loginFilesIn } from "../../src/chatgpt/login.ts";
 import { signOut } from "../../src/chatgpt/tokens.ts";
-import { counting } from "../../src/harnesses/codex/items.ts";
+import { counting } from "../../src/harnesses/codex/transcript.ts";
 import { programIn } from "../../src/device/folder.ts";
 
 // The real Codex against a stand-in for OpenAI. What is the same as with Claude Code is in

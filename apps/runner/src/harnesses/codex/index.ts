@@ -1,29 +1,33 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { mkdir, realpath } from "node:fs/promises";
-import { createRequire } from "node:module";
-import { dirname, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { CLOCK } from "@company/shared";
 import type { DeviceHarness, ReadyHarness, TurnBegin } from "@company/shared";
 import { z } from "zod";
 import { startAppServer } from "./app-server.ts";
 import type { Heard } from "./app-server.ts";
-import { accountIn, loginFilesIn } from "../../chatgpt/login.ts";
-import { tokenFor } from "../../chatgpt/tokens.ts";
-import {
-  changedBy,
-  commandAsks,
-  counting,
-  exactly,
-  itemIn,
-  outcomeOf,
-  toolOf,
-  usage,
-} from "./items.ts";
+import { accountIn } from "../../chatgpt/login.ts";
+import { changedBy, commandAsks, exactly, itemIn, outcomeOf, toolOf } from "./items.ts";
 import type { Item, OwnItem } from "./items.ts";
-import { keyIn, logIn, programIn, threadIn } from "../../device/folder.ts";
+import {
+  completed,
+  delta,
+  patched,
+  rerouted,
+  spent,
+  started,
+  toolAsks,
+  turnStarted,
+  written,
+} from "./events.ts";
+import type { EndedTurn } from "./events.ts";
+import { failureOf, refused } from "./failures.ts";
+import { modelsFor } from "./models.ts";
+import { COMMAND_MS, homeIn, settingArgs } from "./settings.ts";
+import { counting } from "./transcript.ts";
+import { threadIn } from "../../device/folder.ts";
 import { stateOf } from "../workspace.ts";
-import { closed, failed, isHarnessFailure, refused as refusedBy } from "../harness.ts";
+import { closed, failed, isHarnessFailure } from "../harness.ts";
 import { endingOf, whenAborted } from "../ending.ts";
 import { installed } from "../installed.ts";
 import { oneByOne } from "../queue.ts";
@@ -39,171 +43,6 @@ import { countingUsage } from "../usage.ts";
 export const LOWEST_VERSION = "0.180.0";
 /** How long Codex may take to end what it does. */
 const STOP_MS = 5000;
-/** As long as Claude Code lets a command run. */
-const COMMAND_MS = 10 * 60_000;
-
-const refused = (reason: Parameters<typeof refusedBy>[1]) => refusedBy("Codex", reason, null);
-
-/** Where Codex keeps its sessions. It never sees the folder with the settings of the person. */
-const homeIn = (device: string) => resolve(device, "codex");
-
-/** A value of a setting, as Codex reads it from the command line. */
-const toml = (value: Setting): string =>
-  Array.isArray(value)
-    ? `[${value.map(toml).join(",")}]`
-    : typeof value === "object"
-      ? `{${Object.entries(value)
-          .map(([name, it]) => `${JSON.stringify(name)}=${toml(it)}`)
-          .join(",")}}`
-      : JSON.stringify(value);
-type Setting = string | number | boolean | Array<Setting> | { [name: string]: Setting };
-
-/** Where Codex is. What npm installs only starts the program in a package beside it. */
-function filesOf(program: string) {
-  const { platform, arch } = process;
-  try {
-    const it = createRequire(program).resolve(`@openai/codex-${platform}-${arch}/package.json`);
-    return dirname(it);
-  } catch {
-    return program;
-  }
-}
-
-/** All that is different from the Codex that the person uses alone. */
-const settingsFor = (
-  host: Host,
-  program: string,
-  device: string,
-  account: string,
-): Record<string, Setting> => ({
-  model_provider: "chatgpt_plan",
-  "model_providers.chatgpt_plan": {
-    name: "ChatGPT plan",
-    base_url: host.chatGpt.api,
-    wire_api: "responses",
-    // The API takes no WebSocket with this sign-in.
-    supports_websockets: false,
-    // It would answer again in another way, and could run a call twice.
-    request_max_retries: 0,
-    stream_max_retries: 0,
-    // With 0 it asks a second time only after OpenAI refused the token.
-    auth: {
-      command: host.node,
-      args: [programIn(device), "token", device, randomUUID(), account],
-      refresh_interval_ms: 0,
-    },
-  },
-  approval_policy: "on-request",
-  approvals_reviewer: "user",
-  default_permissions: "runhall",
-  "permissions.runhall.filesystem": {
-    ":minimal": "read",
-    ":workspace_roots": { ".": "read" },
-    // On Linux its sandbox starts Codex again from within.
-    [filesOf(program)]: "read",
-    // Codex lets everyone write here on a Mac.
-    ...(host.platform === "macos" && { "/private/tmp": "deny", "/private/var/tmp": "deny" }),
-    // Nothing that signs in, and nothing that could get it.
-    ...Object.fromEntries(
-      [
-        programIn(device),
-        keyIn(device),
-        logIn(device),
-        homeIn(device),
-        ...loginFilesIn(device),
-      ].map((path) => [path, "deny"]),
-    ),
-  },
-  // A command names the files and the network that it needs, and the card shows them.
-  "features.exec_permission_approvals": true,
-  "features.request_permissions_tool": false,
-  // What the person set up for themselves: commands of a shell, documents, skills, hooks and apps.
-  allow_login_shell: false,
-  "features.shell_snapshot": false,
-  project_doc_max_bytes: 0,
-  "skills.bundled.enabled": false,
-  "features.hooks": false,
-  "features.plugins": false,
-  "features.apps": false,
-  "features.memories": false,
-  // Runhall has its own way to hand on work, to ask, and to go on later.
-  "agents.enabled": false,
-  "tools.experimental_request_user_input.enabled": false,
-  "features.goals": false,
-  "features.sleep_tool": false,
-  // A command ends with its turn, and nobody can type into it.
-  "features.unified_exec_tty": false,
-  // Its model waits for its calls as that of Claude Code does, and not only for ten seconds.
-  "features.code_mode.default_exec_yield_time_ms": COMMAND_MS,
-  // OpenAI does not have it with this sign-in.
-  "features.image_generation": false,
-});
-
-const started = z.object({ thread: z.object({ id: z.string() }), model: z.string() });
-const rerouted = z.object({ threadId: z.string(), toModel: z.string() });
-const turnStarted = z.object({ turn: z.object({ id: z.string() }) });
-const delta = z.object({ delta: z.string() });
-const written = z.object({
-  item: z.object({
-    type: z.literal("agentMessage"),
-    text: z.string(),
-    phase: z.string().nullable(),
-  }),
-});
-const patched = z.object({ itemId: z.string(), changes: z.unknown() });
-const spent = z.object({ threadId: z.string(), turnId: z.string(), tokenUsage: usage });
-const toolAsks = z.object({
-  callId: z.string(),
-  tool: z.string(),
-  arguments: z.record(z.string(), z.json()),
-});
-const completed = z.object({
-  turn: z.object({
-    status: z.string(),
-    error: z
-      .object({
-        message: z.string(),
-        codexErrorInfo: z
-          .union([
-            z.string(),
-            z.record(z.string(), z.object({ httpStatusCode: z.number().nullish() }).loose()),
-          ])
-          .nullish(),
-      })
-      .nullish(),
-  }),
-});
-type Problem = NonNullable<z.infer<typeof completed>["turn"]["error"]>;
-
-/** How Codex says that the connection broke. Any other words in their place are from OpenAI. */
-const BROKEN =
-  /^(?:stream disconnected before completion: )?(?:stream closed before response\.completed|idle timeout waiting for SSE|(?:transport|network) error|error sending request|error decoding response body)/iu;
-
-/** Why Codex gave up. It says no more than the status of the answer that it got. */
-function failureOf({ message, codexErrorInfo: info }: Problem): HarnessFailure {
-  const [kind = "", more] =
-    typeof info === "string" ? [info] : (Object.entries(info ?? {})[0] ?? []);
-  const status = more?.httpStatusCode ?? 0;
-  if (kind === "contextWindowExceeded" || /context.length|context window/iu.test(message)) {
-    return failed("too_long", "The thread is too long for Codex");
-  }
-  if (status === 429 || kind === "usageLimitExceeded" || kind === "rateLimitExceeded") {
-    return refused("limit");
-  }
-  if (status === 401 || kind === "unauthorized") {
-    return refused("signed_out");
-  }
-  if (status === 403) {
-    return refused("third_party");
-  }
-  const isLost =
-    status >= 500 ||
-    ["serverOverloaded", "internalServerError"].includes(kind) ||
-    /ConnectionFailed$/u.test(kind) ||
-    BROKEN.test(message) ||
-    /provider auth command/iu.test(message);
-  return failed(isLost ? "retry" : "failed", "Codex gave up: " + (kind || "unknown"));
-}
 
 /** A call from its start until Runhall knows what came of it. */
 interface Call {
@@ -248,40 +87,19 @@ export function codex(host: Host, device: string): Harness {
     if (!account) {
       return { state: "signed_out", harness };
     }
-    const asker = randomUUID();
-    const ask = async () => {
-      const token = await tokenFor(device, asker, account);
-      return (
-        token &&
-        fetch(host.chatGpt.api + "/models", {
-          headers: { authorization: "Bearer " + token },
-          signal: AbortSignal.timeout(30_000),
-        })
-      );
-    };
     try {
-      let answer = await ask();
-      if (answer && answer.status === 401) {
-        answer = await ask();
-      }
-      if (!answer && (await accountIn(device))) {
+      const models = await modelsFor(host, device, account);
+      if (models === "gone" && (await accountIn(device))) {
         // Someone signed in with another account meanwhile.
         return await report();
       }
-      if (!answer || answer.status === 401) {
+      if (models === "gone" || models === "refused") {
         for (const end of running.keys()) {
           end(refused("signed_out"));
         }
         return { state: "signed_out", harness };
       }
-      const { models: all } = offered.parse(await answer.json());
-      listed = {
-        account,
-        models: all
-          .filter(({ visibility }) => visibility === "list")
-          .slice(0, 50)
-          .map(({ slug, display_name: title }) => ({ name: slug, title, contextWindow: null })),
-      };
+      listed = { account, models };
     } catch {
       // OpenAI is out of reach. What it offered before is still true, as far as anyone knows.
     }
@@ -341,7 +159,7 @@ export function codex(host: Host, device: string): Harness {
       sendCost();
       io.refused(problem);
     };
-    const over = Promise.withResolvers<z.infer<typeof completed>["turn"]>();
+    const over = Promise.withResolvers<EndedTurn>();
     // It can fail before anything waits for it.
     over.promise.catch(() => undefined);
     /** Takes the calls one after the other, as Codex began them. */
@@ -359,14 +177,11 @@ export function codex(host: Host, device: string): Harness {
 
     // Its sandbox lets it start itself again, and does not follow a link.
     const real = await realpath(program);
-    const server = startAppServer(
-      real,
-      Object.entries(settingsFor(host, real, device, account)).flatMap(([name, value]) => [
-        "-c",
-        `${name}=${toml(value)}`,
-      ]),
-      { cwd: folder, env: env(), hear },
-    );
+    const server = startAppServer(real, settingArgs(host, real, device, account), {
+      cwd: folder,
+      env: env(),
+      hear,
+    });
     const processes = startedBy(host, () => server.child.pid);
     void server.ended.then(() => {
       over.reject(failed("retry", "Codex ended early"));
@@ -767,16 +582,6 @@ export function codex(host: Host, device: string): Harness {
 
   return { name: "codex", report, run: oneByOne(work) };
 }
-
-const offered = z.object({
-  models: z.array(
-    z.object({
-      slug: z.string().min(1).max(200),
-      display_name: z.string().min(1).max(200),
-      visibility: z.string(),
-    }),
-  ),
-});
 
 const jpegUrl = (jpeg: string) => "data:image/jpeg;base64," + jpeg;
 
