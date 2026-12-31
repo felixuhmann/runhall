@@ -1026,7 +1026,8 @@ model RoutineRun {
 
   @@id([workspaceId, id])
   @@unique([workspaceId, routineId, eventId])
-  @@index([workspaceId, routineId, dueAt])
+  // In the order in which every list reads them.
+  @@index([workspaceId, routineId, dueAt(sort: Desc), id])
   @@index([conversationId, workspaceId])
   @@map("routine_run")
 }

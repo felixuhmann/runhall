@@ -60,7 +60,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # Each part takes every sixth file. The crash tests take long for their size and have their own jobs.
-    # So has the speed of the search, because other tests beside it make it slower.
+    # So have the tests of speed, because other tests beside them make them slower.
     strategy:
       fail-fast: false
       matrix:
@@ -75,7 +75,7 @@ jobs:
           path: ~/.cache/runhall
           key: search-model-${{ hashFiles('scripts/stack/search-model.ts') }}
       - run: pnpm run stack
-      - run: pnpm run test:db --exclude '**/*crashes.db.test.ts' --exclude '**/search-speed.db.test.ts' --shard=${{ matrix.part }}/6
+      - run: pnpm run test:db --exclude '**/*crashes.db.test.ts' --exclude '**/*speed.db.test.ts' --shard=${{ matrix.part }}/6
   crashes:
     name: Crashes
     runs-on: ubuntu-24.04
@@ -96,8 +96,8 @@ jobs:
           key: search-model-${{ hashFiles('scripts/stack/search-model.ts') }}
       - run: pnpm run stack
       - run: pnpm run test:db crashes.db --shard=${{ matrix.part }}/2
-  search-speed:
-    name: Search speed
+  speed:
+    name: Speed of search and routines
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -110,7 +110,8 @@ jobs:
           path: ~/.cache/runhall
           key: search-model-${{ hashFiles('scripts/stack/search-model.ts') }}
       - run: pnpm run stack
-      - run: pnpm run test:db search-speed.db
+      # One file after the other, so that neither slows down the other.
+      - run: pnpm run test:db speed.db --no-file-parallelism
   browser:
     name: Browser journeys
     runs-on: ubuntu-24.04
