@@ -18,7 +18,7 @@ export function previewInvitation(
   return database.inWorkspace({ workspaceId }, async (records) => {
     const workspace = await records.workspaces.find();
     const invitation = await records.invitations.find({ tokenHash: hashToken(token) });
-    if (!workspace || !invitation || !isLive(invitation)) {
+    if (!workspace || !invitation || !isLive(invitation, new Date())) {
       throw new Problem("not_found");
     }
     return { workspaceName: workspace.name, email: invitation.email, role: invitation.role };
@@ -48,7 +48,7 @@ export function acceptInvitation(
       throw new Problem("not_found");
     }
     const invitation = await records.invitations.find({ tokenHash: hashToken(token) });
-    if (!invitation || !isLive(invitation)) {
+    if (!invitation || !isLive(invitation, new Date())) {
       const membership = await records.members.find(actor.id);
       if (!membership) {
         throw new Problem("not_found");
