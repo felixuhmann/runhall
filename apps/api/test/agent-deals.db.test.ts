@@ -449,6 +449,29 @@ describe.concurrent("tools for deals", () => {
     expect(now.activity.filter(({ kind }) => kind === "logged")).toEqual([]);
   });
 
+  it("take off a contact by the ID of one that was merged into it", async () => {
+    const { workspaceId, contactId, addDeal, run, ...add } = await desk();
+    const first = await add.addContact("R. Ito");
+    const second = await add.addContact("Ren I.");
+    await add.mergeContact(first, second);
+    await add.mergeContact(second, contactId);
+    const gone = await add.addContact("Ida Berg");
+    const { id } = await addDeal({ contactIds: [contactId, gone] });
+    await owner.ask(api.contacts.trash, { workspaceId, contactId: gone }, null);
+    await expect(
+      run(
+        change(id, { removeContacts: [gone] }),
+        change(id, { removeContacts: [randomUUID()] }),
+        change(id, { removeContacts: [first] }),
+      ),
+    ).resolves.toEqual([
+      "“Customer portal” is already so. Nothing was changed.",
+      "“Customer portal” is already so. Nothing was changed.",
+      "Changed the deal “Customer portal”: removes the contact Ren Ito.",
+    ]);
+    await expect(dealNow(workspaceId, id)).resolves.toMatchObject({ contacts: [] });
+  });
+
   it("move a deal to Trash, and restore it only after its company", async () => {
     const { workspaceId, agentId, companyId, setRule, addDeal, run } = await desk();
     for (const tool of ["move_to_trash", "restore"]) {

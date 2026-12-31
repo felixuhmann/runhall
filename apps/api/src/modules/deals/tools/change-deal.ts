@@ -1,4 +1,4 @@
-import { changeDealInput } from "@company/shared";
+import { changeDealInput, uuid } from "@company/shared";
 import type { ChangeDealInput } from "@company/shared";
 import { z } from "zod";
 import type { WorkspaceRecords } from "../../../database/records.ts";
@@ -49,6 +49,12 @@ const set = (property: ChangeDealInput["property"], from: unknown, to: unknown) 
   to === undefined ? [] : [{ property, from, to }];
 type Given = z.output<typeof input>;
 
+/** The ID of now of a contact to take off. One that is not there is off already, so it is no mistake. */
+async function contactNow({ contacts }: WorkspaceRecords, given: string): Promise<string> {
+  const { data: id } = uuid.safeParse(given.trim());
+  return (id && (await contacts.now(id))?.id) ?? given.trim();
+}
+
 /** Whom and what the call names, or why something is not there. */
 async function findNamed(call: Call, given: Given) {
   const { records } = call;
@@ -83,10 +89,14 @@ async function findNamed(call: Call, given: Given) {
   if (!isAmount(given.once) || !isAmount(given.monthly)) {
     return NO_CENTS;
   }
+  const removedIds: Array<string> = [];
+  for (const id of given.removeContacts ?? []) {
+    removedIds.push(await contactNow(records, id));
+  }
   const values = valuesCalled(await records.fields.all(), "deal", given.fields ?? []);
   return typeof values === "string"
     ? values
-    : { owner, stage, added, removed, company, ...contacts, values };
+    : { owner, stage, added, removed, company, ...contacts, removedIds, values };
 }
 type Named = Exclude<Awaited<ReturnType<typeof findNamed>>, string>;
 
@@ -114,7 +124,7 @@ function changesOf(row: DealRow, given: Given, named: Named, description: string
     ...set("sentBy", row.sentBy?.id ?? null, named.sentById),
     ...[
       ...named.contactIds.map((contactId) => ({ contactId, isOn: true })),
-      ...(given.removeContacts ?? []).map((id) => ({ contactId: id.trim(), isOn: false })),
+      ...named.removedIds.map((contactId) => ({ contactId, isOn: false })),
     ].map((contact) => ({ property: "contact", ...contact })),
     ...set("mainContact", row.mainContact?.id ?? null, named.mainContactId),
     ...named.added.map(({ id }) => ({ property: "label", labelId: id, isOn: true })),
@@ -221,8 +231,18 @@ async function planChange(call: Call, given: Given): Promise<Approvable | string
   if (plans.length === 0) {
     return `“${row.name}” is already so. Nothing was changed.`;
   }
-  const { owner, stage, added, removed, values, company, contactIds, sentById, mainContactId } =
-    named;
+  const {
+    owner,
+    stage,
+    added,
+    removed,
+    values,
+    company,
+    contactIds,
+    sentById,
+    mainContactId,
+    removedIds,
+  } = named;
   const fields = await fieldsOf(records, row, plans, owner);
   const isText = plans.some(({ events }) => events.some(({ kind }) => kind === "description"));
   const said = [
@@ -241,7 +261,9 @@ async function planChange(call: Call, given: Given): Promise<Approvable | string
         ...[...(stage ? [stage] : []), ...added, ...removed].map(({ id }) => id),
         ...owners.flatMap((it) => it?.userId ?? []),
         ...values.flatMap(namedIds),
-        ...[company?.id, ...contactIds, sentById, mainContactId].flatMap((id) => id ?? []),
+        ...[company?.id, ...contactIds, sentById, mainContactId, ...removedIds].flatMap(
+          (id) => id ?? [],
+        ),
       ],
     },
     run: async () => {
