@@ -45,7 +45,13 @@ export async function chatgpt(
       `On another computer, run this first, with the name of this one, and keep it open:\n  ssh -L ${port}:127.0.0.1:${port} <this computer>\n`,
     );
   }
-  signal.addEventListener("abort", () => over.resolve("Nothing changed."), { once: true });
+  const stop = () => {
+    over.resolve("Nothing changed.");
+  };
+  signal.addEventListener("abort", stop, { once: true });
+  if (signal.aborted) {
+    stop();
+  }
   try {
     say(await over.promise);
   } finally {

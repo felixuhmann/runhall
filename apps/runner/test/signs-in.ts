@@ -69,5 +69,5 @@ export async function computer() {
     }
     return words;
   }
-  return { api, folder, open, login, signIn };
+  return { api, host, id, folder, open, login, signIn };
 }
