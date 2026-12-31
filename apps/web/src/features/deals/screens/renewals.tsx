@@ -15,17 +15,12 @@ import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { LinkButton } from "@/components/common/buttons";
 import { EmptyState, Loaded } from "@/components/common/feedback";
-import { FilterChips, FilterChoices } from "@/components/common/filters";
+import { FilterChips, FilterChoices, ActiveFilters, FilterMenu } from "@/components/common/filters";
 import { RowMenu } from "@/components/common/row-menu";
 import { Screen } from "@/components/common/screen";
 import { TextLink } from "@/components/common/text-link";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import {
   Table,
   TableBody,
@@ -82,31 +77,20 @@ export function RenewalsScreen() {
         { label: customerViewName.deal.all, to: dealsPath(workspace.id) },
       ]}
       actions={
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
-            <ListFilter aria-hidden data-icon="inline-start" />
-            Filter
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
-            <FilterChoices fields={fields} values={address} onChange={set} />
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <FilterMenu align="end">
+          <FilterChoices fields={fields} values={address} onChange={set} />
+        </FilterMenu>
       }
       tools={
         isFiltered ? (
-          <div className="flex flex-wrap items-center gap-2 px-4 pb-3">
+          <ActiveFilters
+            className="px-4 pb-3"
+            onClear={() => {
+              change(none);
+            }}
+          >
             <FilterChips fields={fields} values={address} onChange={set} />
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => {
-                change(none);
-              }}
-            >
-              <X aria-hidden data-icon="inline-start" />
-              Clear filters
-            </Button>
-          </div>
+          </ActiveFilters>
         ) : null
       }
     >

@@ -41,17 +41,12 @@ import type { ComponentType, ReactNode } from "react";
 import { LinkButton } from "@/components/common/buttons";
 import { Choose } from "@/components/common/choose";
 import { EmptyState, Loaded } from "@/components/common/feedback";
-import { FilterChips, FilterChoices } from "@/components/common/filters";
+import { FilterChips, FilterChoices, ActiveFilters, FilterMenu } from "@/components/common/filters";
 import type { FilterField } from "@/components/common/filters";
 import { Screen } from "@/components/common/screen";
 import { ShowMore } from "@/components/common/show-more";
 import { TrashList } from "@/components/common/trash";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { TableCell } from "@/components/ui/table";
 import {
@@ -307,16 +302,10 @@ function CustomerList<Row extends Pick<CompanySummary, "owner" | "lastContact" |
               change({ find: target.value });
             }}
           />
-          <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
-              <ListFilter aria-hidden data-icon="inline-start" />
-              Filter
-            </DropdownMenuTrigger>
-            <DropdownMenuContent className="w-48">
-              {choices}
-              {ownFilters.choices}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <FilterMenu>
+            {choices}
+            {ownFilters.choices}
+          </FilterMenu>
           {ownFilters.dialog}
           <Choose
             label="Order"
@@ -329,18 +318,10 @@ function CustomerList<Row extends Pick<CompanySummary, "owner" | "lastContact" |
             }}
           />
           {hasFilter ? (
-            <div
-              role="group"
-              aria-label="Filters"
-              className="flex min-w-0 flex-wrap items-center gap-2"
-            >
+            <ActiveFilters label="Filters" onClear={clear}>
               {chips}
               {ownFilters.chips}
-              <Button variant="ghost" size="xs" onClick={clear}>
-                <X aria-hidden data-icon="inline-start" />
-                Clear filters
-              </Button>
-            </div>
+            </ActiveFilters>
           ) : null}
         </div>
       }

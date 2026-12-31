@@ -33,24 +33,21 @@ import {
   Handshake,
   Layers,
   List,
-  ListFilter,
   Tag,
   UserRound,
-  X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { Words, Choose } from "@/components/common/choose";
-import { Chip, FilterChips, FilterChoices } from "@/components/common/filters";
-import type { FilterField } from "@/components/common/filters";
-import { Hint } from "@/components/common/hint";
-import { Button } from "@/components/ui/button";
+import { Choose } from "@/components/common/choose";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+  Chip,
+  FilterChips,
+  FilterChoices,
+  ActiveFilters,
+  FilterMenu,
+} from "@/components/common/filters";
+import type { FilterField } from "@/components/common/filters";
+import { LayoutToggle } from "@/components/common/segmented";
 import { withoutFilters } from "@/features/issues/model/address";
 import type { IssueAddress } from "@/features/issues/model/address";
 import { hasFilter, hasScope } from "@/features/issues/model/arrangement";
@@ -175,6 +172,11 @@ function fieldsOf(
 }
 
 const layoutIcon: Record<IssueLayout, LucideIcon> = { list: List, board: Columns3 };
+const layouts = issueLayout.options.map((value) => ({
+  value,
+  name: layoutName[value],
+  icon: layoutIcon[value],
+}));
 
 export function Toolbar({
   address,
@@ -213,19 +215,9 @@ export function Toolbar({
   };
   return (
     <div className="flex flex-wrap items-center gap-2 px-4 pb-3" role="group" aria-label="View">
-      <DropdownMenu open={isFilterOpen} onOpenChange={onFilterOpen}>
-        <Hint label="Filter" shortcut="F">
-          <DropdownMenuTrigger
-            render={<Button variant="outline" size="sm" aria-keyshortcuts="f" />}
-          >
-            <ListFilter aria-hidden data-icon="inline-start" />
-            <Words>Filter</Words>
-          </DropdownMenuTrigger>
-        </Hint>
-        <DropdownMenuContent className="w-48">
-          <FilterChoices fields={fields} values={address} onChange={set} />
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <FilterMenu opener={{ isOpen: isFilterOpen, onOpen: onFilterOpen }}>
+        <FilterChoices fields={fields} values={address} onChange={set} />
+      </FilterMenu>
       <Choose
         label="Group"
         icon={Layers}
@@ -247,34 +239,21 @@ export function Toolbar({
         }}
       />
       {children}
-      <ToggleGroup
-        className="ml-auto"
-        variant="outline"
-        size="sm"
-        spacing={0}
-        aria-label="Layout"
-        value={[address.layout]}
-        onValueChange={([layout]) => {
-          // Pressing the one that is on would leave none.
-          if (layout) {
-            onChange({ layout: issueLayout.parse(layout) });
-          }
+      <LayoutToggle
+        hint="List or board"
+        options={layouts}
+        value={address.layout}
+        onChange={(layout) => {
+          onChange({ layout });
         }}
-      >
-        {issueLayout.options.map((layout) => {
-          const Icon = layoutIcon[layout];
-          return (
-            <Hint key={layout} label="List or board" shortcut="V">
-              <ToggleGroupItem value={layout} aria-keyshortcuts="v">
-                <Icon aria-hidden data-icon="inline-start" />
-                <Words>{layoutName[layout]}</Words>
-              </ToggleGroupItem>
-            </Hint>
-          );
-        })}
-      </ToggleGroup>
+      />
       {hasFilter(address) ? (
-        <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
+        <ActiveFilters
+          className="w-full"
+          onClear={() => {
+            onChange(withoutFilters(address));
+          }}
+        >
           {hasScope(address) ? (
             <Chip
               words={`In ${viewName[address.view]}`}
@@ -285,17 +264,7 @@ export function Toolbar({
             />
           ) : null}
           <FilterChips fields={fields} values={address} onChange={set} />
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() => {
-              onChange(withoutFilters(address));
-            }}
-          >
-            <X aria-hidden data-icon="inline-start" />
-            Clear filters
-          </Button>
-        </div>
+        </ActiveFilters>
       ) : null}
     </div>
   );
