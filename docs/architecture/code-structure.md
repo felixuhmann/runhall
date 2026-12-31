@@ -157,6 +157,8 @@ A rule that a tool can check is not left to a review. On 31 December we tried ne
 
 **After the move, before files are split**
 
+All of these are on. The lint rules are in [scripts/lint](../../scripts/lint/config.ts), with a test for each of our own. `runhall/no-app-clock` is written and still off.
+
 | Check                                                                                                  | Findings | Catches                                                                                                       |
 | ------------------------------------------------------------------------------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------- |
 | oxlint with the category `correctness`, more rules that know the types, and errors instead of warnings | 157      | The word "undefined" in a text, deprecated calls, conditions that are always true                             |
@@ -224,12 +226,12 @@ Each is reproduced first and fixed in a commit of its own, with a test.
 
 | Fault                                                                                                                 | Goes with                    |
 | --------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| An older answer replaces a newer one in the settings of agents, skills and the workspace                              | `runhall/no-lost-callback`   |
+| An older answer replaces a newer one in the settings of agents, skills and the workspace                              | Fixed                        |
 | The names for mentions stay after a change of the account                                                             | The query keys               |
 | Deleting a stage or a field of sales, or removing a link, does not wait for a save that is under way                  | `api` of sales               |
 | A new contact can propose a company that exists, because the list still loads. Four more places say "empty" too early | `api` of sales, skills, chat |
 | "Version n is in use" never shows after a skill is updated                                                            | Skills                       |
-| The word "undefined" can get into eight texts                                                                         | The rule for it              |
+| The word "undefined" can get into eight texts                                                                         | Fixed                        |
 | Switching a skill saves a version of the agent without telling open screens                                           | Agents in the API            |
 | Sales reports load their charts with every page                                                                       | The routes of the web app    |
 | All screens but four load at the start                                                                                | The routes of the web app    |
@@ -244,7 +246,7 @@ Moves and changes are separate commits. A move commit holds only what a script w
 | 1    | Checks that need no change in the app                                                                        | Begun |
 | 2    | The open work on [routines](routines.md) lands                                                               | Done  |
 | 3    | Files move to their new folders, and the zones with them. Then the formatter sorts                           | Done  |
-| 4    | Dead code goes, the lint rules from "After the move, before files are split" come, with their findings fixed | Begun |
+| 4    | Dead code goes, the lint rules from "After the move, before files are split" come, with their findings fixed | Done  |
 | 5    | Runner: layers, masking in one place, then ChatGPT, Codex and Claude                                         | Begun |
 | 6    | The contract for each area, and the routes for each area                                                     | Open  |
 | 7    | API: one file for each agent tool, pure rules out of services, Zod out of services, clients of their own     | Open  |
@@ -253,4 +255,4 @@ Moves and changes are separate commits. A move commit holds only what a script w
 | 10   | The limits from "At the end"                                                                                 | Open  |
 | 11   | AGENTS.md and these documents describe only the new structure                                                | Open  |
 
-**Step 4.** Dead code is gone, and `pnpm run verify` fails when new comes in, also for what our own packages export. In a pull request, a function that is new or got harder to read gets a note at its line from a cognitive complexity of 25. The lint rules are still open.
+**Step 4.** Dead code is gone, and `pnpm run verify` fails when new comes in, also for what our own packages export. In a pull request, a function that is new or got harder to read gets a note at its line from a cognitive complexity of 25. The lint rules are on, with their findings fixed.
