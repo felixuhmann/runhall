@@ -34,6 +34,8 @@ export function RoutineForm({
   isShared,
   values,
   written,
+  isUnsaved,
+  start,
   notice,
   agent,
   audience,
@@ -48,8 +50,12 @@ export function RoutineForm({
   agentId: string | null;
   isShared: boolean;
   values: RoutineValues;
-  /** What of the values someone wrote here. */
+  /** What of the values someone wrote here, or an agent or an example for them. The chat gets it. */
   written: Partial<RoutineValues>;
+  /** Whether closing the form loses something that a person wrote. */
+  isUnsaved: boolean;
+  /** Stands above the agent. */
+  start?: ReactNode;
   /** Stands above everything and takes the place of Save. It can save too. */
   notice?: ((save: () => void) => ReactNode) | null;
   /** The field of the agent. It says that one is missing once someone tried to go on without. */
@@ -69,7 +75,6 @@ export function RoutineForm({
   const form = useRef<HTMLFormElement>(null);
   const [tries, setTries] = useState(0);
   const choices = useChoices(agentId);
-  const hasWritten = Object.keys(written).length > 0;
   const { isPending, error } = save;
   const refused = refusedIn(error);
   const isKnown = refused ?? (notice && codeOf(error) === "changed_elsewhere");
@@ -96,7 +101,7 @@ export function RoutineForm({
       onSave();
     }
   };
-  const draft = useFormDraft(hasWritten, told, isPending);
+  const draft = useFormDraft(isUnsaved, told, isPending);
   useEffect(() => {
     if (tries > 0) {
       form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
@@ -118,6 +123,7 @@ export function RoutineForm({
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
         <fieldset disabled={isPending} className="grid min-w-0 grid-cols-1 gap-6">
           {notice?.(trySave)}
+          {start}
           {agent(isTried)}
           <TextField
             label="Name"

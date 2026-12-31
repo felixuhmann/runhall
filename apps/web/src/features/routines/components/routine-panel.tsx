@@ -14,6 +14,7 @@ import { onlyMePath } from "@/features/agents/model/address";
 import { conversationPath } from "@/features/chat/model/address";
 import { useStart } from "@/features/routines/api/mutations";
 import { routineQuery } from "@/features/routines/api/queries";
+import { AddSuggested } from "@/features/routines/components/add-suggested";
 import { EditRoutine } from "@/features/routines/components/edit-routine";
 import { useInChat } from "@/features/routines/hooks/use-in-chat";
 import { routinePath, runName, whyOf, writing } from "@/features/routines/model/routines";
@@ -27,7 +28,12 @@ import {
 import { RoutineNotices } from "@/features/routines/parts/routine-notices";
 import { RunOutcome } from "@/features/routines/parts/run-outcome";
 import { TrashRoutine } from "@/features/routines/parts/trash-routine";
-import { useOpenRoutine, useRoutineAt } from "@/features/routines/parts/use-routine-at";
+import {
+  useOpenRoutine,
+  useOpenSuggestion,
+  useRoutineAt,
+  useSuggestionAt,
+} from "@/features/routines/parts/use-routine-at";
 import { useWaiting } from "@/features/routines/parts/use-waiting";
 import { useFoldedThreads } from "@/features/threads/parts/threads-button";
 import { ROUTINE, usePanel } from "@/hooks/use-panel";
@@ -57,6 +63,8 @@ export function RoutineSpace({
   useFoldedThreads(routineId !== null);
   const close = () => void navigate(at(null));
   const [editing, setEditing] = useState<string | null>(null);
+  const suggestionId = useOpenSuggestion();
+  const suggestionAt = useSuggestionAt();
   const changeInChat = useChangeInChat({ agent, isShared, isBeside });
   const opened = routineId ? (
     <OpenRoutine
@@ -98,6 +106,13 @@ export function RoutineSpace({
           </SheetContent>
         </Sheet>
       )}
+      {suggestionId ? (
+        <AddSuggested
+          key={suggestionId}
+          id={suggestionId}
+          onClose={() => void navigate(suggestionAt(null))}
+        />
+      ) : null}
       {editing ? (
         <EditRoutine
           routineId={editing}

@@ -121,6 +121,7 @@ function EditForm({
       isShared={isShared}
       values={shownWith(now, draft)}
       written={written}
+      isUnsaved={isUnsaved}
       notice={isGone || isBehind ? notice : null}
       agent={() => (
         <FixedField label="Agent" icon={null}>

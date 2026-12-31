@@ -1,7 +1,7 @@
 import { issueKey } from "@company/shared";
 import type { Issue } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Link2, MoreHorizontal, Plus, Trash2 } from "lucide-react";
+import { Link2, MoreHorizontal, Plus, Repeat, Trash2 } from "lucide-react";
 import { Suspense, lazy, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
@@ -14,6 +14,7 @@ import { Neighbours } from "@/components/common/neighbours";
 import { Screen } from "@/components/common/screen";
 import { Shown } from "@/components/common/shown";
 import { SideSection } from "@/components/common/side-section";
+import { localTimeZone } from "@/components/common/time-zone";
 import { InTrash } from "@/components/common/trash";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
@@ -49,9 +50,12 @@ import { issuePath, issuesPath, viewOf } from "@/features/issues/model/address";
 import type { IssueAddress } from "@/features/issues/model/address";
 import { placesOf, titleOf } from "@/features/issues/model/arrangement";
 import { placeIn } from "@/features/issues/model/move";
+import { repeatOf } from "@/features/issues/model/repeat";
 import { startIn } from "@/features/issues/model/start";
 import { useEdits } from "@/features/issues/parts/use-edits";
 import { projectsPath } from "@/features/projects/model/address";
+import { NewRoutine } from "@/features/routines/components/new-routine";
+import { firstOf } from "@/features/routines/model/starts";
 import { WorkThreads } from "@/features/threads/parts/work-threads";
 import { useKeys } from "@/hooks/use-keys";
 import { useShell } from "@/hooks/use-shell";
@@ -241,6 +245,7 @@ function Actions({
   };
   const place = list.groups ? placeIn(list.groups, number) : null;
   const [isAdding, setIsAdding] = useState(false);
+  const [isRepeating, setIsRepeating] = useState(false);
   const [asking, setAsking] = useState<{ what: Changed; issues: Array<Issue> } | null>(null);
   const { edit } = useEdits();
   const add = () => {
@@ -288,6 +293,14 @@ function Actions({
             New issue
             <DropdownMenuShortcut aria-hidden>C</DropdownMenuShortcut>
           </DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={() => {
+              setIsRepeating(true);
+            }}
+          >
+            <Repeat />
+            Repeat…
+          </DropdownMenuItem>
           <DropdownMenuItem variant="destructive" onClick={() => void askToTrash()}>
             <Trash2 />
             Move to Trash
@@ -317,6 +330,17 @@ function Actions({
           pathOf={list.pathOf}
           onClose={() => {
             setIsAdding(false);
+          }}
+        />
+      ) : null}
+      {isRepeating ? (
+        <NewRoutine
+          start={{
+            ...repeatOf(key, issue),
+            when: [firstOf("week", { day: "", timeZone: localTimeZone })],
+          }}
+          onClose={() => {
+            setIsRepeating(false);
           }}
         />
       ) : null}

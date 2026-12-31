@@ -16,6 +16,7 @@ import type {
   RoutinePause,
   RoutineRun,
   RoutineRunState,
+  RoutineSuggestion,
   RoutineSummary,
   RoutineTrouble,
   Thread,
@@ -92,32 +93,36 @@ export function stateText(
 const newest = (one: string | undefined, other: string | undefined) =>
   (other ?? "").localeCompare(one ?? "", "en");
 
+interface Group {
+  name: string;
+  routines: Array<ListedRoutine>;
+  suggestions: Array<RoutineSuggestion>;
+}
+
 /** The groups of the page in their order, without those that have none. */
-export function groupsOf(routines: Array<ListedRoutine>) {
+export function groupsOf(
+  routines: Array<ListedRoutine>,
+  suggestions: Array<RoutineSuggestion>,
+): Array<Group> {
   const fine = routines.filter(({ trouble }) => trouble.length === 0);
   const inState = (state: RoutineSummary["state"]) => fine.filter((it) => it.state === state);
+  const attention = needAttention(routines).toSorted((one, other) =>
+    newest(one.trouble[0]?.at, other.trouble[0]?.at),
+  );
+  // Those without a next time come last.
+  const scheduled = inState("on").toSorted((one, other) =>
+    (one.nextAt ?? "z").localeCompare(other.nextAt ?? "z", "en"),
+  );
+  const finished = inState("finished").toSorted((one, other) =>
+    newest(one.last?.dueAt, other.last?.dueAt),
+  );
   return [
-    {
-      name: "Needs attention",
-      routines: needAttention(routines).toSorted((one, other) =>
-        newest(one.trouble[0]?.at, other.trouble[0]?.at),
-      ),
-    },
-    {
-      name: "Scheduled",
-      // Those without a next time come last.
-      routines: inState("on").toSorted((one, other) =>
-        (one.nextAt ?? "z").localeCompare(other.nextAt ?? "z", "en"),
-      ),
-    },
-    { name: "Paused", routines: inState("paused") },
-    {
-      name: "Finished",
-      routines: inState("finished").toSorted((one, other) =>
-        newest(one.last?.dueAt, other.last?.dueAt),
-      ),
-    },
-  ].filter((group) => group.routines.length > 0);
+    { name: "Needs attention", routines: attention, suggestions: [] },
+    { name: "Suggested", routines: [], suggestions },
+    { name: "Scheduled", routines: scheduled, suggestions: [] },
+    { name: "Paused", routines: inState("paused"), suggestions: [] },
+    { name: "Finished", routines: finished, suggestions: [] },
+  ].filter((group) => group.routines.length + group.suggestions.length > 0);
 }
 
 /** The same ones that have a line in the inbox of whoever they belong to. */

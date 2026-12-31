@@ -1,6 +1,7 @@
 import { createRoutineInput } from "@company/shared";
+import type { RoutineSuggestion } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Lock, Users } from "lucide-react";
+import { Lock, MessageSquare, Users } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -13,7 +14,10 @@ import { AgentFace } from "@/features/people/parts/names";
 import { useCreateRoutine } from "@/features/routines/api/mutations";
 import { FixedField } from "@/features/routines/components/fixed-field";
 import { RoutineForm } from "@/features/routines/components/routine-form";
+import { StartFrom } from "@/features/routines/components/start-from";
 import { useInChat } from "@/features/routines/hooks/use-in-chat";
+import { examples, startOf } from "@/features/routines/model/examples";
+import type { Example } from "@/features/routines/model/examples";
 import {
   changedIn,
   fitting,
@@ -22,21 +26,44 @@ import {
   refusedIn,
   valuesOf,
 } from "@/features/routines/model/form";
+import type { RoutineValues } from "@/features/routines/model/form";
 import { routinePath } from "@/features/routines/model/routines";
+import { valuesIn } from "@/features/routines/model/suggestions";
 import { useCreate } from "@/hooks/use-create";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
 
 const FOREVER = "Each run opens a new thread for the same people. Neither can change later.";
 
-export function NewRoutine({ onClose }: { onClose: () => void }) {
+const BLANK = "";
+
+/** A new routine: an empty form, an example, or what an agent proposed. */
+export function NewRoutine({
+  start,
+  suggestion,
+  onClose,
+}: {
+  /** What is filled in already. */
+  start?: Partial<RoutineValues>;
+  /** Saving adds this one, as someone changed it here. */
+  suggestion?: RoutineSuggestion;
+  onClose: () => void;
+}) {
   const { workspace } = useShell();
   const navigate = useNavigate();
   const openChat = useInChat();
-  const [start] = useState(() => newValues(localTimeZone));
-  const [values, setValues] = useState(start);
-  const [picked, setPicked] = useState<string | null>(null);
-  const [isForAll, setIsForAll] = useState(false);
+  const [empty] = useState(() => newValues(localTimeZone));
+  const [blank] = useState(() => ({ ...empty, ...(suggestion ? valuesIn(suggestion) : start) }));
+  const [isExample, setIsExample] = useState(false);
+  const [example, setExample] = useState<Example | null>(null);
+  // What someone changed about an example stays while they look at another one.
+  const [drafts, setDrafts] = useState<ReadonlyMap<string, RoutineValues>>(new Map());
+  const from = (isExample && example) || null;
+  const key = from?.name ?? BLANK;
+  const values = drafts.get(key) ?? beginningOf(blank, from);
+  const [picked, setPicked] = useState(suggestion?.agent.id ?? null);
+  const [isForAll, setIsForAll] = useState(suggestion?.content.isShared ?? false);
   const { data } = useQuery(agentsQuery(workspace.id));
   const agents = (data ?? []).filter(({ canUse }) => canUse);
   const only = agents.length === 1 ? agents[0]?.id : undefined;
@@ -45,7 +72,7 @@ export function NewRoutine({ onClose }: { onClose: () => void }) {
   const isPublic = agent?.access.kind === "public";
   const isShared = isPublic && isForAll;
   const fits = fitting(values, isShared);
-  const mutation = useCreateRoutine();
+  const mutation = useCreateRoutine(suggestion?.id);
   const create = useCreate({
     mutation,
     schema: createRoutineInput,
@@ -54,26 +81,44 @@ export function NewRoutine({ onClose }: { onClose: () => void }) {
     fieldOf: () => undefined,
     nameOf: ({ name }) => `“${name}”`,
     isAsSent: (made) =>
-      made.agent.id === agentId &&
-      made.isShared === isShared &&
-      Object.keys(changedIn(valuesOf(made), fits)).length === 0,
+      // A suggestion is added only once, so its routine is the one that this adds.
+      suggestion !== undefined ||
+      (made.agent.id === agentId &&
+        made.isShared === isShared &&
+        Object.keys(changedIn(valuesOf(made), fits)).length === 0),
     onMade: ({ id }) => {
       onClose();
-      void navigate(routinePath(workspace.id, id));
+      if (!suggestion) {
+        void navigate(routinePath(workspace.id, id));
+      }
       toast.success("Routine created");
     },
     // The form says it at the field.
-    onRefused: (error) => (refusedIn(error) ? undefined : explain(error)),
+    onRefused: (error) =>
+      refusedIn(error)
+        ? undefined
+        : suggestion && codeOf(error) === "changed_elsewhere"
+          ? "Someone else added this routine just now."
+          : explain(error),
   });
   /** What was wrong with the last try, because it can be right now. */
   const forget = () => {
     mutation.reset();
     create.setProblem({});
   };
+  const isUnsaved = [...drafts].some(([name, draft]) => {
+    const begun = examples.find((it) => it.name === name) ?? null;
+    return Object.keys(changedIn(beginningOf(blank, begun), draft)).length > 0;
+  });
+  const answersHere = suggestion?.content.answersHere === true;
   return (
     <FormSheet
-      title="New routine"
-      description="Work that an agent does on its own."
+      title={suggestion ? "Suggested routine" : "New routine"}
+      description={
+        suggestion
+          ? `${suggestion.agent.name} could do this on its own. Nothing runs before you save it.`
+          : "Work that an agent does on its own."
+      }
       onClose={onClose}
     >
       <RoutineForm
@@ -81,22 +126,62 @@ export function NewRoutine({ onClose }: { onClose: () => void }) {
         agentId={agentId}
         isShared={isShared}
         values={values}
-        written={changedIn(start, fits)}
-        agent={(isTried) => (
-          <AgentField
-            agents={agents}
-            value={agentId}
-            isGone={picked !== null && agentId === null}
-            isMissing={isTried && agentId === null}
-            isOnComputer={fits.computer !== null}
-            onChange={(chosen) => {
-              setPicked(chosen);
-              forget();
-            }}
-          />
-        )}
+        written={changedIn(empty, fits)}
+        isUnsaved={isUnsaved}
+        start={
+          suggestion ? null : (
+            <StartFrom
+              agentId={agentId}
+              isExample={isExample}
+              picked={example}
+              onExamples={(next) => {
+                setIsExample(next);
+                forget();
+              }}
+              onPick={(next) => {
+                setExample(next);
+                forget();
+              }}
+            />
+          )
+        }
+        agent={(isTried) =>
+          suggestion && agent ? (
+            <FixedField label="Agent" icon={null}>
+              <span className="flex items-center gap-2">
+                <AgentFace face={agent.face} />
+                {agent.name}
+              </span>
+            </FixedField>
+          ) : (
+            <AgentField
+              agents={agents}
+              value={agentId}
+              isGone={picked !== null && agentId === null}
+              isMissing={isTried && agentId === null}
+              isOnComputer={fits.computer !== null}
+              onChange={(chosen) => {
+                setPicked(chosen);
+                forget();
+              }}
+            />
+          )
+        }
         audience={
-          isPublic ? (
+          answersHere ? (
+            <>
+              <FixedField
+                label="Who can use it"
+                icon={isShared ? Users : Lock}
+                hint="It answers in a thread, so it is for whoever reads that. This can never change."
+              >
+                {isShared && agent ? `Everyone with access to ${agent.name}` : "Only me"}
+              </FixedField>
+              <FixedField label="Answers in" icon={MessageSquare}>
+                The thread where {suggestion.agent.name} suggested it
+              </FixedField>
+            </>
+          ) : isPublic ? (
             <FormField label="Who can use it" hint={FOREVER}>
               {(control) => (
                 <OptionSelect
@@ -128,7 +213,7 @@ export function NewRoutine({ onClose }: { onClose: () => void }) {
         }}
         chat={{
           label: "Create in chat",
-          begin: "Create a routine.",
+          begin: suggestion ? "Create the routine that you suggested." : "Create a routine.",
           open: (text) => {
             if (agentId !== null) {
               onClose();
@@ -137,7 +222,7 @@ export function NewRoutine({ onClose }: { onClose: () => void }) {
           },
         }}
         onChange={(change) => {
-          setValues({ ...values, ...change });
+          setDrafts(new Map(drafts).set(key, { ...values, ...change }));
           // What someone writes is for the agent that stands there, also for the only one.
           setPicked(picked ?? agentId);
           forget();
@@ -151,6 +236,17 @@ export function NewRoutine({ onClose }: { onClose: () => void }) {
     </FormSheet>
   );
 }
+
+/** The form with nothing written yet, or with the texts of an example. */
+const beginningOf = (blank: RoutineValues, example: Example | null): RoutineValues =>
+  example
+    ? {
+        ...blank,
+        name: example.name,
+        instruction: example.instruction,
+        when: [startOf(example, localTimeZone)],
+      }
+    : blank;
 
 function AgentField({
   agents,
