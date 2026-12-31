@@ -1,5 +1,3 @@
-import { recording as taken } from "@company/computer";
-import type { Recording as Taken } from "@company/computer";
 import { draftProblem, isPlanPause } from "@company/shared";
 import type {
   AnswerDraftInput,
@@ -14,10 +12,10 @@ import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import { storableText } from "../../platform/stored-json.ts";
-import { isNobody, sendTo } from "../computers/computer.client.ts";
 import type { Address } from "../computers/computers.schemas.ts";
 import { desktopFor, screenFor } from "../computers/desktop.service.ts";
 import { addWrittenSkill } from "../skills/change.service.ts";
+import { forgetTaking, startTaking, stopTaking } from "./recordings.client.ts";
 import { isShown, linesOf } from "./recordings.rules.ts";
 
 interface Target {
@@ -52,15 +50,11 @@ const toRecording = (row: Row): Recording => ({
   draft: draftOf(row),
 });
 
-const ownerOf = (actor: Actor, { conversationId }: Target) =>
-  new URLSearchParams({ person: actor.id, thread: conversationId }).toString();
-
-/** Null when the computer did not answer. */
-const send = (runtime: Runtime, screen: Address, method: string, path: string) =>
-  sendTo(runtime, screen, method, path, { signal: AbortSignal.timeout(12_000) }).then(
-    (answer) => (isNobody(answer) ? null : answer),
-    () => null,
-  );
+const takingOf = (actor: Actor, { conversationId, recordingId }: Target) => ({
+  recordingId,
+  personId: actor.id,
+  conversationId,
+});
 
 /**
  * What someone does is only in the memory of the computer until they choose Done. So Cancel, a closed
@@ -76,20 +70,13 @@ export async function startRecording(
   if (desktop.state !== "awake" || !desktop.driver?.isYou || !screen) {
     return desktop;
   }
-  const path = `/recordings/${target.recordingId}?${ownerOf(actor, target)}`;
-  const answer = await send(runtime, screen, "PUT", path);
-  await answer?.body?.cancel();
-  if (!answer?.ok) {
-    throw new Problem(answer?.status === 409 ? "already_recording" : "computer_unavailable");
-  }
+  await startTaking(runtime, screen, takingOf(actor, target));
   return desktopFor(runtime, actor, target, "look");
 }
 
 /** Deletes what the computer has of it and gives the computer back, as far as it still answers. */
 async function drop(runtime: Runtime, actor: Actor, target: Target, screen: Address) {
-  const path = `/recordings/${target.recordingId}?${ownerOf(actor, target)}`;
-  const answer = await send(runtime, screen, "DELETE", path);
-  await answer?.body?.cancel();
+  await forgetTaking(runtime, screen, takingOf(actor, target));
   // Otherwise the takeover and the recording end by themselves after a few minutes.
   await desktopFor(runtime, actor, target, "give").catch(() => undefined);
 }
@@ -104,21 +91,6 @@ export async function cancelRecording(
     await drop(runtime, actor, target, screen);
   }
   return desktopFor(runtime, actor, target, "look");
-}
-
-async function stop(
-  runtime: Runtime,
-  actor: Actor,
-  target: Target,
-  screen: Address,
-): Promise<Taken> {
-  const path = `/recordings/${target.recordingId}/stop?${ownerOf(actor, target)}`;
-  const answer = await send(runtime, screen, "POST", path);
-  if (!answer?.ok) {
-    await answer?.body?.cancel();
-    throw new Problem(answer?.status === 404 ? "recording_gone" : "computer_unavailable");
-  }
-  return taken.parse(await answer.json());
 }
 
 /** Works again when repeated, also when the computer has forgotten the recording since. */
@@ -136,7 +108,7 @@ export async function finishRecording(
   if (!screen) {
     throw new Problem("recording_gone");
   }
-  const { actions, page } = await stop(runtime, actor, target, screen);
+  const { actions, page } = await stopTaking(runtime, screen, takingOf(actor, target));
   if (!isShown(actions)) {
     await drop(runtime, actor, target, screen);
     throw new Problem("nothing_recorded");
