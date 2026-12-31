@@ -9,7 +9,7 @@ import { Problem } from "../../platform/problem.ts";
 import { openKey, sealKey } from "../../platform/sealed-key.ts";
 import { agentServers, view, ownerIn, accountOf, openGrant } from "./access.service.ts";
 import type { Grant, Server } from "./connections.repository.ts";
-import { headerPlace } from "./mcp.client.ts";
+import { headerPlace } from "./mcp-session.client.ts";
 import { safeAddress } from "./oauth.client.ts";
 
 export interface Target {

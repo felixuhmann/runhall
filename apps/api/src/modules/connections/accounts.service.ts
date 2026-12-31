@@ -15,8 +15,9 @@ import { catalog } from "./connections.schemas.ts";
 import type { ToolInput } from "./connections.schemas.ts";
 import { checked } from "./connections.service.ts";
 import type { Target, WithAccounts } from "./connections.service.ts";
-import { isRefused, listCatalog, readSkillFile, callTool as sendTool } from "./mcp.client.ts";
-import type { Outcome } from "./mcp.client.ts";
+import { isRefused } from "./mcp-session.client.ts";
+import type { Outcome } from "./mcp-session.client.ts";
+import { listCatalog, readSkillFile, callTool as sendTool } from "./mcp.client.ts";
 import { issue, requestedScopes } from "./oauth.client.ts";
 
 interface Access extends Target {
