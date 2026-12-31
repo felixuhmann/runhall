@@ -1,180 +1,30 @@
-import { randomUUID } from "node:crypto";
-import {
-  NO_OWNER,
-  SEARCH_LIMIT,
-  changeDealInput,
-  createDealInput,
-  currency as currencies,
-  dealHasWords,
-  dealSource,
-  dealSourceName,
-  dealsInOrder,
-  renewalOf,
-  sumOfDeals,
-  todayIn,
-} from "@company/shared";
-import type { ChangeDealInput, DealStage } from "@company/shared";
+import { changeDealInput, uuid } from "@company/shared";
+import type { ChangeDealInput } from "@company/shared";
 import { z } from "zod";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { isProblem } from "../../../platform/problem.ts";
 import { applyEdits, explainRefusal } from "../../../platform/text-edits.ts";
-import { partOf } from "../../../platform/text-part.ts";
-import { noCustomerCalled } from "../../customers/by-name.rules.ts";
-import { filterOfLabels, labelsCalled } from "../../issues/filter-by-name.rules.ts";
-import { allIssues } from "../../issues/list.service.ts";
-import { newestOf, toldOf } from "../../sales-activity/sales-activity.text.ts";
-import {
-  fieldCalled,
-  filtersCalled,
-  namedIds,
-  valuesCalled,
-} from "../../sales-fields/by-name.rules.ts";
-import type { NamedValue } from "../../sales-fields/by-name.rules.ts";
-import { givenValues } from "../../sales-fields/sales-fields.schemas.ts";
-import { setValues } from "../../sales-fields/sales-fields.service.ts";
-import {
-  FIND_FIELDS,
-  OWN_FIELDS,
-  SET_FIELDS,
-  describeFields,
-  valueInWords,
-} from "../../sales-fields/sales-fields.text.ts";
+import { customerWith } from "../../customers/by-name.service.ts";
+import { labelsCalled } from "../../issues/filter-by-name.rules.ts";
+import { namedIds, valuesCalled } from "../../sales-fields/by-name.rules.ts";
+import { SET_FIELDS } from "../../sales-fields/sales-fields.text.ts";
 import { linkFields } from "../../tools/links.ts";
 import { memberCalled } from "../../tools/people.ts";
 import { prepared, refused, signerOf, saved } from "../../tools/plan.ts";
-import { reads, writes } from "../../tools/tool.ts";
-import type { Approvable, Call, Reading } from "../../tools/tool.ts";
-import { listOf, problemsIn, NOT_FOUND } from "../../tools/wording.text.ts";
-import {
-  ownersCalled,
-  stagesCalled,
-  dealWith,
-  stageCalled,
-  customerMissing,
-} from "../by-name.service.ts";
-import { addRenewal, renewalInput } from "../closing.service.ts";
-import { customersOf, toDealChange, findDealsTool, readDealTool } from "../deals.schemas.ts";
+import { writes } from "../../tools/tool.ts";
+import type { Approvable, Call } from "../../tools/tool.ts";
+import { problemsIn } from "../../tools/wording.text.ts";
+import { toDealChange } from "../activity.rules.ts";
+import { hundredths, isAmount, NO_CENTS } from "../amounts.rules.ts";
+import { contactsWith, dealWith, stageCalled } from "../by-name.service.ts";
+import { planDealChange, saveDealChange } from "../change.service.ts";
+import type { DealPlan } from "../change.service.ts";
+import { customersOf, names, properties, text } from "../deals.schemas.ts";
 import type { DealRow } from "../deals.schemas.ts";
-import {
-  activityOfDeal,
-  addDeal,
-  planDealChange,
-  saveDealChange,
-  aboutDeals,
-} from "../deals.service.ts";
-import type { DealPlan } from "../deals.service.ts";
-import {
-  toHundredths,
-  dealForModel,
-  inCurrency,
-  money,
-  whyNot,
-  inWords,
-  PERIODS,
-  inOneLine,
-} from "../deals.text.ts";
+import { inWords, whyNot } from "../deals.text.ts";
 
-/** The same filter, order and sum as on the screen. It comes before the limit. */
-function findDeals(
-  { reader, inRecords }: Reading,
-  { words = "", order = "closes", ...given }: z.output<typeof findDealsTool.input>,
-): Promise<z.output<typeof findDealsTool.output> | string> {
-  return inRecords(async (entry) => {
-    const { records, workspace } = entry;
-    const deals = await records.deals.live();
-    const { me, owner } = await ownersCalled(entry, reader, deals, given.owner ?? []);
-    if (typeof owner === "string") {
-      return owner;
-    }
-    const stages = await records.stages.all();
-    const stage = stagesCalled(stages, given.stage ?? []);
-    if (typeof stage === "string") {
-      return stage;
-    }
-    const label = filterOfLabels(given.label ?? [], await records.labels.all());
-    if (typeof label === "string") {
-      return label;
-    }
-    const company = (given.customer ?? []).map((id) => id.trim().toLowerCase());
-    const known = new Set((await records.companies.live()).map(({ id }) => id));
-    const unknown = company.find((id) => !known.has(id));
-    if (unknown !== undefined) {
-      return noCustomerCalled(unknown, "company");
-    }
-    const { source = [], closes = [], closed = [], lostReason = [] } = given;
-    const { followUp = [], renewal = [] } = given;
-    const state = renewal.length > 0 ? ["won" as const] : (given.state ?? []);
-    const today = todayIn(workspace.timeZone, new Date());
-    const about = await aboutDeals(entry, await allIssues(records));
-    const { own, currency, followUps } = about;
-    const fields = filtersCalled(own, "deal", given.fields ?? []);
-    if (typeof fields === "string") {
-      return fields;
-    }
-    const field =
-      given.orderField === undefined ? null : fieldCalled(own, "deal", given.orderField);
-    if (typeof field === "string") {
-      return field;
-    }
-    const found = dealsInOrder(
-      deals,
-      [
-        {
-          state,
-          owner,
-          stage: stage.map(({ id }) => id),
-          company,
-          source,
-          label,
-          closes,
-          closed,
-          lostReason,
-          followUp,
-          fields,
-        },
-      ],
-      field ?? order,
-      { me, today, followUps },
-    ).filter((deal) => {
-      const when = renewalOf(deal, today);
-      const isWanted = renewal.length === 0 || (when !== null && renewal.includes(when));
-      return isWanted && dealHasWords(deal, words, own);
-    });
-    const { once, monthly } = sumOfDeals(found);
-    return {
-      total: found.length,
-      sum: { once: once / 100, monthly: monthly / 100, currency },
-      stages: stages.map(({ name }) => name),
-      ownFields: describeFields(own),
-      deals: found.slice(0, SEARCH_LIMIT).map((deal) => dealForModel(deal, about)),
-    };
-  });
-}
-
-const text = z.string().nullable();
-const amount = z.number().nullable();
-const names = z.array(z.string());
 const link = z.object({ url: z.string(), title: z.string() });
-const properties = {
-  owner: text.optional(),
-  once: amount.optional(),
-  monthly: amount.optional(),
-  closesOn: text.optional(),
-  source: dealSource.nullable().optional(),
-  sentBy: text.optional(),
-  fields: givenValues.optional(),
-};
-const createInput = z.object({
-  renews: z.string().optional(),
-  name: z.string().optional(),
-  customer: z.string().optional(),
-  stage: z.string().optional(),
-  description: z.string().optional(),
-  ...properties,
-  contacts: names.optional(),
-  labels: names.optional(),
-});
-const changeInput = z.object({
+const input = z.object({
   id: z.string(),
   name: z.string().optional(),
   customer: z.string().optional(),
@@ -195,180 +45,88 @@ const changeInput = z.object({
   edits: z.array(z.object({ old: z.string(), new: z.string() })).optional(),
 });
 
-export const NO_CENTS = "Amounts have at most two decimals.";
-export const isAmount = (value: number | null | undefined) =>
-  !value || Math.abs(value * 100 - toHundredths(value)) < 1e-4;
-export const hundredths = (value: number | null) => (value === null ? null : toHundredths(value));
-
-/** What a renewal takes from the deal that it carries on, or why there is none to make. */
-async function renewing(records: WorkspaceRecords, given: string) {
-  const old = await dealWith(records, given);
-  if (typeof old === "string") {
-    return old;
-  }
-  if (old.renewal) {
-    return `“${old.renewal.name}” renews “${old.name}” already. Its ID is ${old.renewal.id}.`;
-  }
-  if (old.state !== "won" || old.endsOn === null) {
-    return "Only a won deal with an end can be renewed. change_deal sets endsOn.";
-  }
-  return { old, ...(await renewalInput(records, old, randomUUID())) };
-}
-
-async function planNew(
-  call: Call,
-  given: z.output<typeof createInput>,
-): Promise<Approvable | string> {
-  const { records } = call;
-  const renewal = given.renews === undefined ? null : await renewing(records, given.renews);
-  if (typeof renewal === "string") {
-    return refused(renewal);
-  }
-  const base = renewal?.input;
-  const customer = given.customer ?? base?.companyId;
-  if (customer === undefined) {
-    return refused("Name the customer.");
-  }
-  if (base && customer.trim() !== base.companyId) {
-    return refused("A renewal has the customer of the deal that it renews.");
-  }
-  const { contacts = base?.contactIds ?? [], sentBy = null } = given;
-  const once = given.once === undefined ? inCurrency(base?.once ?? null) : given.once;
-  const monthly = given.monthly === undefined ? inCurrency(base?.monthly ?? null) : given.monthly;
-  const called = given.owner ? await memberCalled(call, given.owner) : null;
-  if (typeof called === "string") {
-    return refused(called);
-  }
-  const kept = given.owner === undefined && base?.ownerId ? (renewal?.old.owner ?? null) : null;
-  const owner = called ?? kept;
-  const stages = await records.stages.all();
-  const stage = given.stage === undefined ? stages[0] : stageCalled(stages, given.stage);
-  if (stage === undefined || typeof stage === "string") {
-    return refused(stage ?? NOT_FOUND);
-  }
-  const labels = labelsCalled(await records.labels.all(), given.labels ?? []);
-  if (typeof labels === "string") {
-    return refused(labels);
-  }
-  const wanted = { company: customer, contacts: sentBy ? [...contacts, sentBy] : contacts };
-  const missing = await customerMissing(records, wanted);
-  if (missing) {
-    return refused(missing);
-  }
-  if (!isAmount(once) || !isAmount(monthly)) {
-    return refused(NO_CENTS);
-  }
-  const values = valuesCalled(await records.fields.all(), "deal", given.fields ?? []);
-  if (typeof values === "string") {
-    return refused(values);
-  }
-  const { data, error } = createDealInput.safeParse({
-    id: base?.id ?? randomUUID(),
-    name: given.name ?? base?.name ?? "",
-    description: given.description ?? "",
-    companyId: customer.trim(),
-    stageId: stage.id,
-    ownerId: owner?.userId ?? null,
-    once: hundredths(once),
-    monthly: hundredths(monthly),
-    closesOn: given.closesOn === undefined ? (base?.closesOn ?? null) : given.closesOn,
-    source: given.source === undefined ? (base?.source ?? null) : given.source,
-    sentById: sentBy?.trim() ?? null,
-    contactIds: contacts.map((id) => id.trim()),
-    labelIds: labels.map(({ id }) => id),
-  });
-  if (error) {
-    return refused(problemsIn(error));
-  }
-  const currency = currencies.parse((await records.workspaces.find())?.currency);
-  const contactCalled = async (id: string) => (await records.contacts.find(id))?.name;
-  const people = await Promise.all(data.contactIds.map(contactCalled));
-  const company = (await records.companies.find(data.companyId))?.name;
-  const fields: Array<[string, string | null | undefined]> = [
-    ["Renews", renewal?.old.name],
-    ["Customer", company],
-    ["Project", renewal?.old.project?.name],
-    ["Stage", stage.name],
-    ["Owner", owner?.name ?? NO_OWNER],
-    ["Once", money(data.once, currency)],
-    ["Monthly", money(data.monthly, currency)],
-    ["Closes", data.closesOn],
-    ["Source", data.source && dealSourceName[data.source]],
-    ["Sent by", data.sentById && (await contactCalled(data.sentById))],
-    ["Contacts", listOf(people.flatMap((name) => name ?? []))],
-    ["Labels", listOf(labels.map(({ name }) => name))],
-    ...values.map((it): [string, string | null] => [it.field.name, valueInWords(it)]),
-    ["Description", data.description],
-    ["Readers", "Everyone in the workspace"],
-  ];
-  return {
-    title: `Create the deal “${data.name}”`,
-    content: {
-      kind: "fields",
-      fields: fields.flatMap(([name, value]) => (value ? [{ name, value }] : [])),
-    },
-    plan: {
-      ids: [
-        data.stageId,
-        ...(owner ? [owner.userId] : []),
-        ...data.labelIds,
-        ...values.flatMap(namedIds),
-      ],
-    },
-    run: async () => {
-      const by = signerOf(call);
-      await (renewal
-        ? addRenewal(records, by, renewal.old, { input: data, startsOn: renewal.startsOn })
-        : addDeal(records, by, data));
-      await setValues(records, data.id, values);
-      const { id, name } = data;
-      return saved({
-        text: `Created the deal “${name}” for “${company ?? data.companyId}” in ${stage.name}.`,
-        customer: { kind: "deal", id, name },
-      });
-    },
-  };
-}
-
 const set = (property: ChangeDealInput["property"], from: unknown, to: unknown) =>
   to === undefined ? [] : [{ property, from, to }];
-const trimmed = (id: string | null | undefined) => id?.trim() ?? id;
+type Given = z.output<typeof input>;
+
+/** The ID of now of a contact to take off. One that is not there is off already, so it is no mistake. */
+async function contactNow({ contacts }: WorkspaceRecords, given: string): Promise<string> {
+  const { data: id } = uuid.safeParse(given.trim());
+  return (id && (await contacts.now(id))?.id) ?? given.trim();
+}
+
+/** Whom and what the call names, or why something is not there. */
+async function findNamed(call: Call, given: Given) {
+  const { records } = call;
+  const owner = given.owner ? await memberCalled(call, given.owner) : null;
+  if (typeof owner === "string") {
+    return owner;
+  }
+  const stage =
+    given.stage === undefined ? null : stageCalled(await records.stages.all(), given.stage);
+  if (typeof stage === "string") {
+    return stage;
+  }
+  const labels = await records.labels.all();
+  const added = labelsCalled(labels, given.addLabels ?? []);
+  const removed = labelsCalled(labels, given.removeLabels ?? []);
+  if (typeof added === "string") {
+    return added;
+  }
+  if (typeof removed === "string") {
+    return removed;
+  }
+  const company =
+    given.customer === undefined ? null : await customerWith(records, "company", given.customer);
+  if (typeof company === "string") {
+    return company;
+  }
+  const { addContacts, sentBy, mainContact } = given;
+  const contacts = await contactsWith(records, { contacts: addContacts, sentBy, mainContact });
+  if (typeof contacts === "string") {
+    return contacts;
+  }
+  if (!isAmount(given.once) || !isAmount(given.monthly)) {
+    return NO_CENTS;
+  }
+  const removedIds = new Set<string>();
+  for (const id of given.removeContacts ?? []) {
+    removedIds.add(await contactNow(records, id));
+  }
+  const values = valuesCalled(await records.fields.all(), "deal", given.fields ?? []);
+  return typeof values === "string"
+    ? values
+    : { owner, stage, added, removed, company, ...contacts, removedIds: [...removedIds], values };
+}
+type Named = Exclude<Awaited<ReturnType<typeof findNamed>>, string>;
+
 /** Everything that the agent wants, one change each, with the values of now as what it saw. */
-function changesOf(
-  row: DealRow,
-  given: z.output<typeof changeInput>,
-  named: {
-    ownerId: string | null;
-    stage: DealStage | null;
-    added: Array<{ id: string }>;
-    removed: Array<{ id: string }>;
-    values: Array<NamedValue>;
-    description: string;
-  },
-): Array<unknown> {
-  const { name, customer, once, monthly, closesOn, source, sentBy, mainContact } = given;
+function changesOf(row: DealRow, given: Given, named: Named, description: string): Array<unknown> {
+  const { name, once, monthly, closesOn, source } = given;
   const starts = set("startsOn", row.startsOn, given.startsOn);
   const ends = set("endsOn", row.endsOn, given.endsOn);
   const isLater = given.endsOn === null || (given.endsOn ?? "") > (row.endsOn ?? "~");
   return [
     ...set("name", row.name, name),
-    ...set("company", row.company.id, trimmed(customer)),
+    ...set("company", row.company.id, named.company?.id),
     ...set("stage", row.stage.id, named.stage?.id),
-    ...(given.owner === undefined ? [] : set("owner", row.owner?.userId ?? null, named.ownerId)),
+    ...(given.owner === undefined
+      ? []
+      : set("owner", row.owner?.userId ?? null, named.owner?.userId ?? null)),
     ...(once === undefined ? [] : set("once", row.once, hundredths(once))),
     ...(monthly === undefined ? [] : set("monthly", row.monthly, hundredths(monthly))),
     ...set("closesOn", row.closesOn, closesOn),
     // The end first where it moves on, so that it never comes before the start on the way.
     ...(isLater ? [ends, starts] : [starts, ends]).flat(),
-    ...set("project", row.project?.id ?? null, trimmed(given.project)),
+    ...set("project", row.project?.id ?? null, given.project?.trim() ?? given.project),
     ...set("willRenew", row.willRenew, given.willRenew),
     ...set("source", row.source, source),
-    ...set("sentBy", row.sentBy?.id ?? null, trimmed(sentBy)),
+    ...set("sentBy", row.sentBy?.id ?? null, named.sentById),
     ...[
-      ...(given.addContacts ?? []).map((id) => ({ contactId: id.trim(), isOn: true })),
-      ...(given.removeContacts ?? []).map((id) => ({ contactId: id.trim(), isOn: false })),
+      ...named.contactIds.map((contactId) => ({ contactId, isOn: true })),
+      ...named.removedIds.map((contactId) => ({ contactId, isOn: false })),
     ].map((contact) => ({ property: "contact", ...contact })),
-    ...set("mainContact", row.mainContact?.id ?? null, trimmed(mainContact)),
+    ...set("mainContact", row.mainContact?.id ?? null, named.mainContactId),
     ...named.added.map(({ id }) => ({ property: "label", labelId: id, isOn: true })),
     ...named.removed.map(({ id }) => ({ property: "label", labelId: id, isOn: false })),
     ...(given.addPages ?? []).map((pageId) => ({
@@ -383,14 +141,65 @@ function changesOf(
       from: row.fields[id] ?? null,
       to: value,
     })),
-    ...set("description", row.description, given.edits && named.description),
+    ...set("description", row.description, given.edits && description),
   ];
 }
 
-async function planChange(
-  call: Call,
-  given: z.output<typeof changeInput>,
-): Promise<Approvable | string> {
+/** What each change does to the deal as those before it leave it, or why one of them cannot be. */
+async function plansOf(
+  records: WorkspaceRecords,
+  row: DealRow,
+  changes: Array<ChangeDealInput>,
+): Promise<Array<DealPlan> | string> {
+  const plans: Array<DealPlan> = [];
+  let { startsOn, endsOn } = row;
+  for (const change of changes) {
+    try {
+      const plan = await planDealChange(records, { ...row, startsOn, endsOn }, change);
+      if (plan) {
+        plans.push(plan);
+        ({ startsOn, endsOn } = { startsOn, endsOn, ...plan.values });
+      }
+    } catch (error) {
+      if (!isProblem(error)) {
+        throw error;
+      }
+      return whyNot(error, change);
+    }
+  }
+  return plans;
+}
+
+/** What a card says about the changes, except for the description. */
+async function fieldsOf(
+  records: WorkspaceRecords,
+  row: DealRow,
+  plans: Array<DealPlan>,
+  owner: Named["owner"],
+) {
+  const events = plans.flatMap((plan) => plan.events);
+  const customers = new Map<string, string>();
+  for (const id of new Set(events.flatMap(customersOf))) {
+    const known = (await records.companies.find(id)) ?? (await records.contacts.find(id));
+    customers.set(id, known?.name ?? id);
+  }
+  const currency = await records.workspaces.currency();
+  const links = await records.deals.links(row.id);
+  const what = {
+    person: (id: string) => (id === owner?.userId ? owner.name : (row.owner?.name ?? id)),
+    customer: (id: string) => customers.get(id) ?? null,
+  };
+  return [
+    ...events.flatMap((event) =>
+      event.kind === "description" ? [] : inWords(toDealChange(event, what), currency),
+    ),
+    ...plans.flatMap(({ part }) =>
+      part?.property === "link" || part?.property === "unlink" ? linkFields(part, links) : [],
+    ),
+  ];
+}
+
+async function planChange(call: Call, given: Given): Promise<Approvable | string> {
   const { records } = call;
   const row = await dealWith(records, given.id);
   if (typeof row === "string") {
@@ -399,114 +208,57 @@ async function planChange(
   if (given.customer !== undefined && given.project !== undefined) {
     return refused("Change the customer and the project one after the other.");
   }
-  const { edits = [], addContacts = [], sentBy, mainContact } = given;
+  const { edits = [] } = given;
   const edited = applyEdits(row.description, edits);
   if ("refusal" in edited) {
     const why = explainRefusal(edited.refusal, "deal");
     return refused(edited.refusal.reason === "missing" ? `${why} Read the deal again.` : why);
   }
-  const owner = given.owner ? await memberCalled(call, given.owner) : null;
-  if (typeof owner === "string") {
-    return refused(owner);
+  const named = await findNamed(call, given);
+  if (typeof named === "string") {
+    return refused(named);
   }
-  const stage =
-    given.stage === undefined ? null : stageCalled(await records.stages.all(), given.stage);
-  if (typeof stage === "string") {
-    return refused(stage);
-  }
-  const labels = await records.labels.all();
-  const added = labelsCalled(labels, given.addLabels ?? []);
-  const removed = labelsCalled(labels, given.removeLabels ?? []);
-  if (typeof added === "string") {
-    return refused(added);
-  }
-  if (typeof removed === "string") {
-    return refused(removed);
-  }
-  const missing = await customerMissing(records, {
-    company: given.customer,
-    contacts: [...addContacts, ...[sentBy, mainContact].flatMap((id) => id ?? [])],
-  });
-  if (missing) {
-    return refused(missing);
-  }
-  if (!isAmount(given.once) || !isAmount(given.monthly)) {
-    return refused(NO_CENTS);
-  }
-  const values = valuesCalled(await records.fields.all(), "deal", given.fields ?? []);
-  if (typeof values === "string") {
-    return refused(values);
-  }
-  const { data: inputs, error } = z.array(changeDealInput).safeParse(
-    changesOf(row, given, {
-      ownerId: owner?.userId ?? null,
-      stage,
-      added,
-      removed,
-      values,
-      description: edited.text,
-    }),
-  );
+  const { data: changes, error } = z
+    .array(changeDealInput)
+    .safeParse(changesOf(row, given, named, edited.text));
   if (error) {
     return refused(problemsIn(error));
   }
-  const plans: Array<DealPlan> = [];
-  let { startsOn, endsOn } = row;
-  for (const input of inputs) {
-    try {
-      const plan = await planDealChange(records, { ...row, startsOn, endsOn }, input);
-      if (plan) {
-        plans.push(plan);
-        ({ startsOn, endsOn } = { startsOn, endsOn, ...plan.values });
-      }
-    } catch (error_) {
-      if (!isProblem(error_)) {
-        throw error_;
-      }
-      return refused(whyNot(error_, input));
-    }
+  const plans = await plansOf(records, row, changes);
+  if (typeof plans === "string") {
+    return refused(plans);
   }
   if (plans.length === 0) {
     return `“${row.name}” is already so. Nothing was changed.`;
   }
-  const events = plans.flatMap((plan) => plan.events);
-  const customers = new Map<string, string>();
-  for (const id of new Set(events.flatMap(customersOf))) {
-    const known = (await records.companies.find(id)) ?? (await records.contacts.find(id));
-    customers.set(id, known?.name ?? id);
-  }
-  const currency = currencies.parse((await records.workspaces.find())?.currency);
-  const links = await records.deals.links(row.id);
-  const what = {
-    person: (id: string) => (id === owner?.userId ? owner.name : (row.owner?.name ?? id)),
-    customer: (id: string) => customers.get(id) ?? null,
-  };
-  const fields = [
-    ...events.flatMap((event) =>
-      event.kind === "description" ? [] : inWords(toDealChange(event, what), currency),
-    ),
-    ...plans.flatMap(({ part }) =>
-      part?.property === "link" || part?.property === "unlink" ? linkFields(part, links) : [],
-    ),
+  const { owner, stage, added, removed, values } = named;
+  const customers = [
+    named.company?.id,
+    named.sentById,
+    named.mainContactId,
+    ...named.contactIds,
+    ...named.removedIds,
   ];
-  const isText = events.some(({ kind }) => kind === "description");
+  const fields = await fieldsOf(records, row, plans, owner);
+  const isText = plans.some(({ events }) => events.some(({ kind }) => kind === "description"));
   const said = [
     ...fields.map((field) => `${field.name.toLowerCase()} ${field.value}`),
     ...(isText ? ["description"] : []),
   ];
+  const owners = given.owner === undefined ? [] : [owner, row.owner];
   return {
     title: `Change the deal “${row.name}”`,
     content: isText
       ? { kind: "changes", fields, text: "Description", edits, skillIds: [] }
       : { kind: "fields", fields },
-    // The call names everything else by its ID.
+    // The other IDs of the call stay the same. A customer can be another one after a merge.
     plan: {
-      ids: [...(stage ? [stage] : []), ...added, ...removed]
-        .map(({ id }) => id)
-        .concat(
-          given.owner === undefined ? [] : [owner, row.owner].flatMap((it) => it?.userId ?? []),
-          values.flatMap(namedIds),
-        ),
+      ids: [
+        ...[...(stage ? [stage] : []), ...added, ...removed].map(({ id }) => id),
+        ...owners.flatMap((it) => it?.userId ?? []),
+        ...values.flatMap(namedIds),
+        ...customers.flatMap((id) => id ?? []),
+      ],
     },
     run: async () => {
       for (const plan of plans) {
@@ -524,74 +276,14 @@ async function planChange(
   };
 }
 
-/** Everyone in a workspace can see and change its deals, and so can every agent. */
-export const dealTools = {
-  find_deals: reads({
-    setting: {
-      title: "Find deals",
-      about:
-        "Finds deals by words, state, stage, renewal, owner, customer, source, label, closing day, when and why they ended, follow-up and own fields.",
-    },
-    description: `Finds deals, what the team wants to sell and to whom. total says how many there are, sum what all of them are worth together, once and each month, and at most 20 come. So for a question such as how much is in Negotiation, give the filter and take sum. stages are all stages there are, from the first to the last. words must all be somewhere in one: its name, customer, stage, contact, whoever sent it, labels or own fields. Everything else is a filter: a deal has to fit one value of each that you give. state is open, won or lost. Without it only open deals come, unless you give closed or lostReason. renewal is due for won deals with a monthly value that end within 60 days or did already, or later, and only won deals nobody renewed yet, or whose renewal is still open, come then. owner has names of people, me for the one person you work for, or none. stage has names of stages. customer has IDs of companies from find_customers. source is referral, existing_customer, inbound, outreach, event, other or none. label has names of labels, or none. closes, the day someone expects, is overdue, month for this month, earlier for the months before it, two days such as 2027-02-01..2027-02-28, or none. closed, the day it was won or lost, is ${PERIODS}. lostReason is price, timing, competitor, no_need, no_answer or other. followUps are the open issues on a deal, the next thing to do first, and followUp is overdue, or none for deals without an open one. order is closes with the next day first, followUp with the one due first, value with the most in the first year first, or name. ${OWN_FIELDS} ${FIND_FIELDS}`,
-    input: findDealsTool.input,
-    run: findDeals,
-  }),
-  read_deal: reads({
-    setting: {
-      title: "Read deals",
-      about: "Opens a deal with its description, contacts, pages, links and activity.",
-    },
-    description:
-      "Returns a deal: its customer, state, which is open, won or lost, the stage it is or was in, owner, what it is worth once and each month, the day it should close, the day it was won or lost and why it was lost, the days from which and until which it runs, its project, the deal it renews and the one that renews it, source, who sent it, labels, own fields, its open follow-ups, the one due first at the beginning, its description as text, the contacts who take part, pages and links, and its activity, the newest first: what happened to it, and the comments, calls, meetings and emails that people and agents wrote down, with their id. lastContact is the newest call, meeting or email. id comes from find_deals or read_customer. A long description and much activity come in parts. Never write to a contact with doNotContact. Open a page with read_page and a follow-up, which is an issue, with read_issue. create_issue with deal adds one. Pages that you cannot open are left out.",
-    input: readDealTool.input,
-    run: ({ inRecords }, { id: given, from, olderActivity }) =>
-      inRecords(async (entry): Promise<z.output<typeof readDealTool.output> | string> => {
-        const { records, workspace } = entry;
-        const row = await dealWith(records, given);
-        if (typeof row === "string") {
-          return row;
-        }
-        const about = await aboutDeals(entry, await allIssues(records));
-        const activity = (await activityOfDeal(records, row.id)).flatMap((it) =>
-          toldOf(it, (change) => inOneLine(inWords(change, about.currency))),
-        );
-        return {
-          ...dealForModel(row, about),
-          ownFields: describeFields(about.own),
-          ...partOf(row.description, from),
-          contacts: (await records.contacts.ofDeal(row.id)).map(
-            ({ id, name, role, company, emails, doNotContact }) => ({
-              id,
-              name,
-              role,
-              company,
-              emails,
-              doNotContact,
-            }),
-          ),
-          links: (await records.deals.links(row.id)).map(({ id, title, ...to }) =>
-            to.kind === "page" ? { id, title, pageId: to.pageId } : { id, title, url: to.url },
-          ),
-          ...newestOf(activity, workspace.timeZone, olderActivity),
-        };
-      }),
-  }),
-  create_deal: writes({
-    setting: { title: "Create deals", about: "Adds a deal under its own name." },
-    description: `Creates a deal under your name. Everyone in the workspace and every agent can read it, also when you work in an Only me thread, so leave out what only the person you work for should know. Look with find_deals first, so that nothing is there twice. customer is the ID of a company from find_customers. create_customer makes a new one. stage is the name of a stage, and the first one unless you say otherwise. owner is the name of a member. once and monthly are amounts in the currency of the workspace, such as 24000 and 1800.5. Leave out what nobody has said yet. closesOn is the day it should close, such as 2027-01-29. sentBy is the ID of the contact who sent it, and then source is mostly referral. contacts are IDs of who takes part, the main one first. labels are names of labels that exist. description is Markdown. renews is the ID of a won deal that ends, and starts its renewal: customer, contacts, owner, values and project come from that deal, so give only what is different. A deal has one renewal. ${SET_FIELDS}`,
-    input: createInput,
-    // Nobody deletes the stage or the customer, and nobody leaves while they become the owner.
-    exclusive: () => true,
-    ...prepared(planNew),
-  }),
-  change_deal: writes({
-    setting: {
-      title: "Change deals",
-      about: "Changes a deal, also its stage, value, contacts and links.",
-    },
-    description: `Changes a deal for everyone, under your name. Read it first, and give only what should change. stage is the name of a stage. owner is the name of a member. once and monthly are amounts in the currency of the workspace, such as 24000 and 1800.5, closesOn a day such as 2027-01-29, sentBy the ID of a contact, and customer the ID of a company. startsOn and endsOn are the days from which and until which what was sold runs. project is the ID of a project of the same customer, or of one without a customer, which then gets it. willRenew false says that nobody will renew the deal. Only close_deal wins, loses or reopens a deal, and one that is won or lost has no other stage. null clears any of these but stage, customer and willRenew. addContacts and removeContacts have IDs of contacts, and mainContact is one ID, who then takes part too. addLabels and removeLabels are names of labels that exist. addPages has IDs of pages, addLinks web addresses with a title, and removeLinks the IDs of links from read_deal. edits change passages of the description: old is copied exactly from read_deal and must occur once, an empty old adds new as a line at the end, and an empty new removes old. ${SET_FIELDS} Everything in one call is saved together or not at all. Everyone in the workspace sees the change, also when you work in an Only me thread.`,
-    input: changeInput,
-    exclusive: () => true,
-    ...prepared(planChange),
-  }),
-};
+/** Everyone in a workspace can change its deals, and so can every agent. */
+export const changeDeal = writes({
+  setting: {
+    title: "Change deals",
+    about: "Changes a deal, also its stage, value, contacts and links.",
+  },
+  description: `Changes a deal for everyone, under your name. Read it first, and give only what should change. stage is the name of a stage. owner is the name of a member. once and monthly are amounts in the currency of the workspace, such as 24000 and 1800.5, closesOn a day such as 2027-01-29, sentBy the ID of a contact, and customer the ID of a company. startsOn and endsOn are the days from which and until which what was sold runs. project is the ID of a project of the same customer, or of one without a customer, which then gets it. willRenew false says that nobody will renew the deal. Only close_deal wins, loses or reopens a deal, and one that is won or lost has no other stage. null clears any of these but stage, customer and willRenew. addContacts and removeContacts have IDs of contacts, and mainContact is one ID, who then takes part too. addLabels and removeLabels are names of labels that exist. addPages has IDs of pages, addLinks web addresses with a title, and removeLinks the IDs of links from read_deal. edits change passages of the description: old is copied exactly from read_deal and must occur once, an empty old adds new as a line at the end, and an empty new removes old. ${SET_FIELDS} Everything in one call is saved together or not at all. Everyone in the workspace sees the change, also when you work in an Only me thread.`,
+  input,
+  exclusive: () => true,
+  ...prepared(planChange),
+});
