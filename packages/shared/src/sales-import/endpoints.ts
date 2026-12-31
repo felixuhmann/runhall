@@ -27,7 +27,7 @@ export const salesImports = {
   },
   /**
    * Writes everything or nothing. One that is there gets only what it does not have. It is no news
-   * for anybody. Gives the first import for a repeated request. Answers as `previewImport`, and
+   * for anybody. Gives the first import for a repeated request. Answers as `preview`, and
    * `forbidden` for new fields unless the caller is the owner or an admin.
    */
   start: {

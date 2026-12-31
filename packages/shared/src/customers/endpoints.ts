@@ -94,7 +94,7 @@ export const contacts = {
   /**
    * A repeated request gives the contact as it is now. Instead of a new company it takes the one that
    * has the domain of the address. Answers `already_known` with the contact that has an address, or
-   * with that company when it is in Trash. Otherwise it answers as `createCompany` does.
+   * with that company when it is in Trash. Otherwise it answers as `companies.create` does.
    */
   create: {
     method: "POST",
@@ -104,7 +104,7 @@ export const contacts = {
     response: contact,
   },
   read: { method: "GET", path: contactPath, param: ofContact, response: contact },
-  /** The answers of `changeCompany`. `already_known` names the contact that has the address. */
+  /** The answers of `companies.change`. `already_known` names the contact that has the address. */
   change: {
     method: "PATCH",
     path: contactPath,

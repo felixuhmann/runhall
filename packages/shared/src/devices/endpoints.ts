@@ -59,7 +59,7 @@ export const devices = {
     param: inWorkspace,
     response: deviceList,
   },
-  /** Has it report again. Until it has, `planUsage` says that it is reading. */
+  /** Has it report again. Until it has, `readPlanUsage` says that it is reading. */
   refresh: {
     method: "POST",
     path: `${workspacePath}/devices/:deviceId/refresh`,

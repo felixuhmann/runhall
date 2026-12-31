@@ -76,7 +76,7 @@ export const agents = {
     param: ofAgent,
     response: z.array(agentVersion),
   },
-  /** Adds a new version that says what this one did. Refuses like `saveAgent`. */
+  /** Adds a new version that says what this one did. Refuses like `save`. */
   restore: {
     method: "POST",
     path: `${agentPath}/versions/:number/restore`,

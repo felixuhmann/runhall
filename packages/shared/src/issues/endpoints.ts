@@ -53,7 +53,7 @@ export const issues = {
     response: z.array(trashedIssue),
   },
   read: { method: "GET", path: issuePath, param: ofIssue, response: issue },
-  /** Title and text, with the answers of `savePage`. */
+  /** Title and text, with the answers of `pages.save`. */
   saveText: {
     method: "PUT",
     path: `${issuePath}/text`,

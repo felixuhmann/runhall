@@ -24,7 +24,7 @@ export const deals = {
   read: { method: "GET", path: dealPath, param: ofDeal, response: deal },
   /**
    * Answers `changed_elsewhere` when what it changes is no longer `from`. Choosing what already
-   * applies changes nothing. Answers `invalid` as `createDeal` does, `deal_closed` for the stage
+   * applies changes nothing. Answers `invalid` as `create` does, `deal_closed` for the stage
    * of one that is won or lost, and `two_customers` when its project has another customer. Whoever becomes the main contact
    * also takes part.
    */

@@ -77,7 +77,7 @@ const ofCustomer = z.object({ name: z.string(), customer: z.string() });
  * with `skill_refused` and says what is wrong with the folder or its source, and with
  * `file_unreadable` for a file to import. `provider` comes with
  * `budget_used_up` and is the name of the one that has nothing left this month. `blocked` comes with a
- * refused `continueTask`: the paused thread that needs another model, and the name of its agent.
+ * refused `tasks.continue`: the paused thread that needs another model, and the name of its agent.
  * `triesLeft` comes with `wrong_code`. `known` comes with `already_known`: the company that has the
  * domain, or the contact that has the address. `clash` comes with `two_customers`: the project and
  * the deal that an issue cannot both have, each with its customer.

@@ -77,7 +77,7 @@ export const skills = {
   /**
    * Adds a version with the whole folder. Runs under way keep theirs. Answers `changed_elsewhere`
    * when someone saved after `base`, `skill_pinned` for a skill from GitHub, and otherwise refuses
-   * like `createSkill`. Saving what it already says changes nothing.
+   * like `create`. Saving what it already says changes nothing.
    */
   save: { method: "PATCH", path: skillPath, param: ofSkill, json: saveSkillInput, response: skill },
   /** Takes it out of every list and frees its name. Runs, agents and its history still name it. */
@@ -111,7 +111,7 @@ export const skills = {
     param: ofVersion,
     response: skillZip,
   },
-  /** Adds a new version with the folder of this one. Refuses like `saveSkill`, also from GitHub. */
+  /** Adds a new version with the folder of this one. Refuses like `save`, also from GitHub. */
   restore: {
     method: "POST",
     path: `${skillPath}/versions/:number/restore`,
@@ -121,7 +121,7 @@ export const skills = {
   },
   /**
    * A skill of its own that people can edit. Its first version names where it comes from. Repeats
-   * and refuses like `createSkill`.
+   * and refuses like `create`.
    */
   copy: {
     method: "POST",
@@ -173,7 +173,7 @@ export const skills = {
     json: applySkillUpdateInput,
     response: skillUpdate,
   },
-  /** Installs exactly the commit that was shown, as a new version. Refuses like `saveSkill`. */
+  /** Installs exactly the commit that was shown, as a new version. Refuses like `save`. */
   applyUpdate: {
     method: "POST",
     path: `${skillPath}/update`,
@@ -191,7 +191,7 @@ export const skills = {
   },
   /**
    * Installs all chosen folders or none. From GitHub, it reads the commit of the preview again.
-   * Repeats and refuses like `createSkill`, and answers `forbidden` for a server that the caller may
+   * Repeats and refuses like `create`, and answers `forbidden` for a server that the caller may
    * not add.
    */
   install: {

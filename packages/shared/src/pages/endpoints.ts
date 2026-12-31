@@ -89,7 +89,7 @@ export const pages = {
     param: ofRevision,
     response: pageRevision,
   },
-  /** Saves a new revision that says what this one did. Refuses like `savePage`. */
+  /** Saves a new revision that says what this one did. Refuses like `save`. */
   restoreRevision: {
     method: "POST",
     path: `${pagePath}/revisions/:revision/restore`,
