@@ -44,8 +44,6 @@ import { readZip } from "./zip.rules.ts";
 const audienceOf = ({ userId, agentId }: Owner): Audience =>
   agentId ? { kind: "agent", agentId } : { kind: userId ? "mine" : "team" };
 
-// Sources
-
 /** A zip becomes what it holds. A folder or a single file is taken as it is. */
 function uploaded(files: Array<{ path: string; content: string }>): Array<SkillEntry> {
   const [first] = files;
