@@ -3,7 +3,7 @@ import { rateLimiter } from "hono-rate-limiter";
 import { Problem } from "../platform/problem.ts";
 import type { AppEnv } from "./handler.ts";
 
-type KeyOf = (c: Context<AppEnv>) => Promise<string> | string;
+type KeyOf = (c: Context<AppEnv, string>) => Promise<string> | string;
 
 /** Counts are kept in this process. */
 const emailLimit = (limit: number, keyOf: KeyOf) =>
@@ -11,7 +11,7 @@ const emailLimit = (limit: number, keyOf: KeyOf) =>
     windowMs: 60 * 60 * 1000,
     limit,
     keyGenerator: keyOf,
-    skip: (c) => !c.var.limitsEmails,
+    skip: (c) => !c.var.hasLimits,
     skipFailedRequests: true,
     handler: () => {
       throw new Problem("too_many_emails");

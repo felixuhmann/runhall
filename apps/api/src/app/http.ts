@@ -43,6 +43,7 @@ const limitFile = limitTo(FILE_SIZE_LIMIT, "file_too_large");
 
 export function createApp({ clientIpHeader, runner, ...options }: AppOptions) {
   const runtime = createRuntime(options);
+  const streams = new AbortController();
   const app = new Hono<AppEnv>();
   app.onError(onError);
   app.notFound(() => {
@@ -58,7 +59,8 @@ export function createApp({ clientIpHeader, runner, ...options }: AppOptions) {
   });
   app.use((c, next) => {
     c.set("runtime", runtime);
-    c.set("limitsEmails", options.rateLimit);
+    c.set("hasLimits", options.rateLimit);
+    c.set("closing", streams.signal);
     const { path } = c.req;
     const limit = FILE_PATH.test(path) ? limitFile : SKILL_PATH.test(path) ? limitSkill : limitBody;
     return limit(c, next);
@@ -77,7 +79,6 @@ export function createApp({ clientIpHeader, runner, ...options }: AppOptions) {
     app.route("/", routes);
   }
 
-  const streams = new AbortController();
   const sockets = deviceSockets(runtime);
   registerRoutes(app, runtime, {
     isSignedIn: async (c) => {

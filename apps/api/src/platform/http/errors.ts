@@ -5,6 +5,7 @@ import { routePath } from "hono/route";
 import { z } from "zod";
 import { logFailure } from "../failure-log.ts";
 import { isProblem, Problem } from "../problem.ts";
+import { isWrongAnswer } from "./answer.ts";
 
 const statuses = {
   invalid: 400,
@@ -71,17 +72,19 @@ const statuses = {
 const wrongAddress = z.object({
   issues: z.array(z.object({ slot: z.literal("param") })).nonempty(),
 });
-/** Hono checks requests and answers. A wrong answer is a mistake of ours, like any other error. */
-function problemOf(error: Error) {
-  if (!(error instanceof HTTPException) || error.status >= 500) {
-    return error;
-  }
-  return new Problem(wrongAddress.safeParse(error.cause).success ? "not_found" : "invalid");
-}
+/** Hono checks requests. Whatever else fails is a mistake of ours. */
+const problemOf = (error: Error) =>
+  error instanceof HTTPException && error.status < 500
+    ? new Problem(wrongAddress.safeParse(error.cause).success ? "not_found" : "invalid")
+    : error;
 
 export const onError: ErrorHandler = (thrown, c) => {
   const error = problemOf(thrown);
   const what = c.req.method + " " + routePath(c, -1) + " failed";
+  if (isWrongAnswer(error)) {
+    logFailure(`${what}. The answer is wrong at ${error.places.join(", ")}`, error);
+    return c.body(null, 500);
+  }
   if (!isProblem(error)) {
     logFailure(what, error);
     return c.body(null, 500);

@@ -7,10 +7,9 @@ import { defineHandler, defineOpenHandler } from "../src/app/handler.ts";
 import type { AppEnv } from "../src/app/handler.ts";
 import { logFailure } from "../src/platform/failure-log.ts";
 import { onError } from "../src/platform/http/errors.ts";
+import { standIn } from "./bare-app.ts";
 
-vi.mock(import("../src/platform/failure-log.ts"), () => ({
-  logFailure: vi.fn<typeof logFailure>(),
-}));
+vi.mock(import("../src/platform/failure-log.ts"), { spy: true });
 
 const contract = {
   method: "POST",
@@ -67,7 +66,32 @@ describe("a handler", () => {
       500,
       "",
     ]);
-    expect(logFailure).toHaveBeenCalledOnce();
+  });
+
+  it("logs where an answer is wrong and never what was in it", async () => {
+    vi.mocked(logFailure).mockRestore();
+    const printed = vi.spyOn(console, "error").mockReturnValue();
+    const secret = "Mira earns 7000";
+    const schema = z.object({
+      people: z.array(z.object({ name: z.literal(["a", "b"]), age: z.number() })),
+      notes: z.record(z.string(), z.number()),
+      kind: z.union([z.string().max(3), z.number()]),
+    });
+    const wrong = {
+      people: [{ name: secret, age: secret }, { name: secret }],
+      notes: { [secret]: secret },
+      kind: secret,
+    };
+    const route = { method: "GET", path: "/api/wrong", response: schema } as const;
+    const own = new Hono<AppEnv>().get(route.path, defineOpenHandler(route)(standIn(() => wrong)));
+    const response = await own.onError(onError).request(route.path);
+    expect([response.status, await response.text()]).toEqual([500, ""]);
+    expect(printed.mock.calls[0]?.[0]).toBe(
+      "GET /api/wrong failed. The answer is wrong at people[].name invalid_value, " +
+        "people[].age invalid_type, notes.* invalid_type, kind too_big",
+    );
+    expect(JSON.stringify(printed.mock.calls)).not.toContain("Mira");
+    printed.mockRestore();
   });
 
   it("does not compile when it disagrees with its contract", () => {

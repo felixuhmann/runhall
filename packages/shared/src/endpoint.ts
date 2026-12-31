@@ -11,6 +11,8 @@ export interface Contract {
   param?: z.ZodObject;
   json?: z.ZodType;
   response?: z.ZodType;
+  /** One message of an answer that goes on, for a stream. */
+  event?: z.ZodType;
 }
 /** Those of one thing, by what they do with it. */
 export type Contracts = Record<string, Contract>;
@@ -40,4 +42,6 @@ export const countingNumber = z
 export const inWorkspace = z.object({ workspaceId: id });
 export const workspacePath = "/api/workspaces/:workspaceId";
 export const conversationPath = `${workspacePath}/conversations/:conversationId` as const;
+export const ofConversation = inWorkspace.extend({ conversationId: id });
 export const agentPath = `${workspacePath}/agents/:agentId` as const;
+export const ofAgent = inWorkspace.extend({ agentId: id });

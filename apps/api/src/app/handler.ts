@@ -3,6 +3,7 @@ import type { HttpBindings } from "@hono/node-server";
 import type { Context, Handler, MiddlewareHandler } from "hono";
 import { defineHandler as checked, defineMiddleware } from "hono/handler";
 import type { z } from "zod";
+import { checkAnswer } from "../platform/http/answer.ts";
 import { Problem } from "../platform/problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
 
@@ -10,8 +11,10 @@ export interface AppEnv {
   Bindings: HttpBindings;
   Variables: {
     runtime: Runtime;
-    /** Whether the emails that one person can send to others are counted. */
-    limitsEmails: boolean;
+    /** Whether anything is counted that someone can do only so often. */
+    hasLimits: boolean;
+    /** Aborts when the server closes. */
+    closing: AbortSignal;
     /** Only after `authenticate`. */
     actor: Actor;
     sessionId: string;
@@ -27,15 +30,22 @@ type Answer<C extends Contract> = C["response"] extends z.ZodType
   ? z.input<C["response"]>
   : Response;
 type Handle<C extends Contract> = (
-  c: Context<AppEnv>,
+  c: Context<AppEnv, string>,
   given: Given<C>,
 ) => Answer<C> | Promise<Answer<C>>;
 type Layer = MiddlewareHandler<AppEnv>;
 
+type Respond = (answer: unknown, c: Context) => Response;
 /** Hono's own function. Its types also describe every answer for a client that we do not use. */
-const check: <C extends Contract>(
-  contract: C,
+const define: <C extends Contract>(
+  contract: Omit<C, "response"> & { response?: Respond | undefined },
 ) => (...layers: [...Array<Layer>, Handle<C>]) => Handler<AppEnv> = checked;
+
+const check = <C extends Contract>({ response, ...contract }: C) =>
+  define<C>({
+    ...contract,
+    response: response && ((answer, c) => c.json(checkAnswer(response, answer))),
+  });
 
 /** Lets a request on when someone is signed in. Every address asks alone, so an unknown one is not found. */
 export const authenticate = defineMiddleware<AppEnv>(async (c, next) => {

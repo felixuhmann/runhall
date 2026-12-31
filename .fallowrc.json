@@ -249,7 +249,7 @@
       // What every route is made with.
       {
         "name": "handlers",
-        "patterns": ["apps/api/src/app/{handler,email-limits}.ts"]
+        "patterns": ["apps/api/src/app/{email-limits,handler,live}.ts"]
       },
       {
         "name": "app",
