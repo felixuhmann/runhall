@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { literal } from "../../platform/regexp.ts";
 
 /** Beyond this a tool shows too much to be watched. */
 export const MOST_MARKS = 4000;
@@ -10,6 +9,28 @@ export const TOLD = { entries: 30, entry: 2000, all: 16_000 };
 const ABOUT_NOW_MS = 5 * 60_000;
 /** A shorter ID can stand by chance in what a run wrote. */
 const TELLING_ID = 4;
+
+/**
+ * `signed_out`, `gone`, `not_allowed` and `invalid` stay until someone does something. The others can
+ * be over at the next look.
+ */
+export type NotRead =
+  | "signed_out"
+  | "gone"
+  | "not_allowed"
+  | "invalid"
+  | "refused"
+  | "too_long"
+  | "too_much"
+  | "away";
+export type Answer =
+  /** `serverId` is null for a tool of Runhall. `name` is that of the tool, as people know it. */
+  | { kind: "read"; text: string; name: string; serverId: string | null }
+  /**
+   * `reason` is for the people of the routine and says nothing that a tool answered. That is in
+   * `details`, for the agent alone.
+   */
+  | { kind: "not_read"; because: NotRead; reason: string; details: string | null };
 
 /**
  * What the last look saw. It has only hashes, because the answer can be the content of a mailbox.
@@ -40,6 +61,8 @@ export interface Contents {
 export interface News {
   /** What tells it apart, for an entry that has an ID. */
   ids: Array<string>;
+  /** Whether the entry itself is new, and not something in it. */
+  isAdded: boolean;
   text: string;
 }
 
@@ -312,36 +335,45 @@ export function newIn(contents: Contents, before: Seen): Array<News> {
   }
   return contents.items.flatMap(({ entry, whole, parts }) => {
     if (entry && !known.has(entry.mark)) {
-      return moved.has(entry.mark) ? [] : { ids: entry.ids, text: whole };
+      return moved.has(entry.mark) ? [] : { ids: entry.ids, isAdded: true, text: whole };
     }
     const added = parts.filter(({ mark, isQuiet }) => !isQuiet && !known.has(mark));
     if (added.length === 0) {
       return [];
     }
     const texts = [...new Set(added.map(({ text }) => text))].join("\n");
-    return { ids: entry?.ids ?? [], text: entry ? `${entry.ids.join(" ")}\n${texts}` : texts };
+    return {
+      ids: entry?.ids ?? [],
+      isAdded: false,
+      text: entry ? `${entry.ids.join(" ")}\n${texts}` : texts,
+    };
   });
 }
 
+/** IDs in what runs of routines wrote. `isMade` is whether a tool answered with it and was not given it. */
+export type Written = ReadonlyArray<{ id: string; isMade: boolean }>;
+
+/** What tells whether a run wrote these things itself. */
+export const tellingIds = (news: ReadonlyArray<News>) => [
+  ...new Set(news.flatMap(({ ids }) => ids.filter((id) => id.length >= TELLING_ID))),
+];
+
 /**
- * Leaves out the entries that runs of routines wrote themselves, as far as all their IDs stand in what
- * they sent or got back. A reply of someone else in the same thread has an ID of its own.
+ * Leaves out what runs of routines wrote themselves. Whoever only put a label on a new email has not
+ * written it, so a new entry counts as theirs when they got its ID back. A reply of someone else in the
+ * same thread has an ID of its own.
  */
-export function withoutOwn(news: Array<News>, written: ReadonlyArray<string>): Array<News> {
-  const isWritten = (id: string) => {
-    const word = new RegExp(`(?<![\\p{L}\\p{N}])${literal(id)}(?![\\p{L}\\p{N}])`, "u");
-    return written.some((text) => word.test(text));
-  };
-  return news.filter(
-    ({ ids }) => !ids.some((id) => id.length >= TELLING_ID) || !ids.every(isWritten),
-  );
+export function withoutOwn(news: ReadonlyArray<News>, written: Written): Array<News> {
+  const own = new Map(written.map(({ id, isMade }) => [id, isMade]));
+  return news.filter((one) => {
+    const ids = tellingIds([one]);
+    return ids.length === 0 || !ids.every((id) => (one.isAdded ? own.get(id) : own.has(id)));
+  });
 }
 
-export interface Told {
-  entries: Array<string>;
-  /** So many more are new. */
-  more: number;
-}
+/** `more` is how many more are new. */
+export const told = z.object({ entries: z.array(z.string()), more: z.int() });
+export type Told = z.infer<typeof told>;
 
 /** As much of it as a model gets. */
 export function toTell(news: ReadonlyArray<News>): Told {

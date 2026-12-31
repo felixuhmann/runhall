@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Transaction } from "@company/db";
 import { api, nextTime } from "@company/shared";
-import type { RoutineChange, RoutineRunState, When } from "@company/shared";
+import type { RoutineChange, RoutineRunState, ToolOwner, When } from "@company/shared";
 import { afterAll, expect, vi } from "vite-plus/test";
 import { createRuntime } from "../src/app/create-runtime.ts";
 import { lookAtClock } from "../src/modules/routines/clock.service.ts";
@@ -17,6 +17,7 @@ import {
   untilRun,
 } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
+import type { Mailbox } from "./mcp-server.ts";
 
 // Set up by asking an agent, as a person does. The model does what the question tells it.
 
@@ -142,7 +143,8 @@ export const control = (routineId: string, action: string): ToolCall => ({
 export async function addRoutine(
   who: Person,
   at: Place,
-  input: { name?: string; instruction?: string; when?: Array<When>; who?: string } = {},
+  /** The starts are as an agent writes them. */
+  input: { name?: string; instruction?: string; when?: Array<object>; who?: string } = {},
 ) {
   const call = save({ name: "Weekly summary", instruction: PLAIN, when: [FRIDAY], ...input });
   const [change] = await tell(who, at, [call]);
@@ -326,7 +328,11 @@ export const untilRuns = (
  * Connects the mail server of the tests to this agent, with an account for the whole company. `sent`
  * lists what arrived there from this account.
  */
-export async function connectMail(who: Person, { workspaceId, agentId }: Place) {
+export async function connectMail(
+  who: Person,
+  { workspaceId, agentId }: Place,
+  owner: ToolOwner = { kind: "workspace" },
+) {
   const serverId = randomUUID();
   const key = `company-${serverId}`;
   const server = { workspaceId, serverId };
@@ -337,7 +343,7 @@ export async function connectMail(who: Person, { workspaceId, agentId }: Place) 
     headers: {},
   });
   await who.ask(api.toolServers.connect, server, {
-    owner: { kind: "workspace" },
+    owner,
     returnTo: `/w/${workspaceId}/connections/mcp-servers`,
     revision: null,
     label: "Company mail",
@@ -351,6 +357,12 @@ export async function connectMail(who: Person, { workspaceId, agentId }: Place) 
   await who.ask(api.toolServers.setToolsOfAgent, place, { base: newest.number, tools });
   return {
     server,
+    /** What this account finds there from now on. */
+    fill: (...messages: Mailbox["messages"]) => {
+      const mailbox: Mailbox = { messages, keepsSent: false, answer: "ok", before: null };
+      modelServer.mail.mailboxes.set(key, mailbox);
+      return mailbox;
+    },
     sent: () => modelServer.mail.calls.filter(({ account }) => account === key).length,
   };
 }

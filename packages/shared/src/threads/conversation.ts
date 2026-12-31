@@ -71,7 +71,8 @@ const conversationEvent = z.discriminatedUnion("kind", [
   z.object({ position, kind: z.literal("task"), text: z.string(), by: id, for: id, files }),
   /**
    * A routine began the thread with this instruction and for this time, or came back to it. A person can
-   * start one by hand. `happened` is what started it, or null for a time or a person.
+   * start one by hand. `happened` is what started it, or null for a time or a person. `news` is how many
+   * things were new when that started it.
    */
   z.object({
     position,
@@ -81,6 +82,7 @@ const conversationEvent = z.discriminatedUnion("kind", [
     at: instant,
     startedBy: routineStart,
     happened: happened.nullable(),
+    news: z.int().nullable(),
     isBack: z.boolean(),
     /** When it really began, for one that came late because Runhall was off or its thread was busy. */
     lateAt: instant.nullable(),

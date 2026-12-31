@@ -2,6 +2,7 @@ import { api } from "@company/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../../app/handler.ts";
 import { defineHandler } from "../../app/handler.ts";
+import { listWatchable } from "../tools/watchable.service.ts";
 import { listAgentRoutines, listRoutines, readHistory, readRoutine } from "./overview.service.ts";
 import { changeRoutine, markRoutineRead, startRoutine } from "./routines.service.ts";
 import { createRoutine, editRoutine } from "./save.service.ts";
@@ -18,6 +19,12 @@ routineRoutes.get(
   ),
 );
 routineRoutes.get(
+  routines.listWatchable.path,
+  defineHandler(routines.listWatchable)(({ var: { runtime, actor } }, { param }) =>
+    listWatchable(runtime, actor, param),
+  ),
+);
+routineRoutes.get(
   routines.list.path,
   defineHandler(routines.list)(({ var: { runtime, actor } }, { param }) =>
     listRoutines(runtime, actor, param),
@@ -25,8 +32,8 @@ routineRoutes.get(
 );
 routineRoutes.post(
   routines.create.path,
-  defineHandler(routines.create)(({ var: { runtime, actor } }, { param, json }) =>
-    createRoutine(runtime, actor, param, json),
+  defineHandler(routines.create)(({ var: { runtime, actor, closing } }, { param, json }) =>
+    createRoutine(runtime, actor, param, json, closing),
   ),
 );
 routineRoutes.get(
@@ -49,8 +56,8 @@ routineRoutes.get(
 );
 routineRoutes.patch(
   routines.edit.path,
-  defineHandler(routines.edit)(({ var: { runtime, actor } }, { param, json }) =>
-    editRoutine(runtime, actor, param, json),
+  defineHandler(routines.edit)(({ var: { runtime, actor, closing } }, { param, json }) =>
+    editRoutine(runtime, actor, param, json, closing),
   ),
 );
 routineRoutes.patch(

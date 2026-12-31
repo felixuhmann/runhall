@@ -135,7 +135,7 @@ async function carryOut(
   const runsLeft = routine.runsLeft && routine.runsLeft - 1;
   const isLast = runsLeft === 0;
   const late = isLate(dueAt, now) ? { since: dueAt.toISOString(), at: now.toISOString() } : null;
-  await beginRun(records, routine, { ...its, happened, isLast, late });
+  await beginRun(records, routine, { ...its, happened, news: null, isLast, late });
   await routines.change(routine.id, {
     runsLeft,
     ...(isLast && { state: "finished", nextAt: null }),

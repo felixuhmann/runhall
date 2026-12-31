@@ -6,6 +6,8 @@ import type { ReactNode } from "react";
 import { OptionSelect } from "@/components/common/option-select";
 import { Button } from "@/components/ui/button";
 import { FieldDescription, FieldError, FieldLegend, FieldSet } from "@/components/ui/field";
+import { ChangeStartFields } from "@/features/routines/components/starts/change-start";
+import type { ToolsToWatch } from "@/features/routines/components/starts/change-start";
 import { EventStartFields } from "@/features/routines/components/starts/event-start";
 import { OnceStart } from "@/features/routines/components/starts/once-start";
 import { TimeStart } from "@/features/routines/components/starts/time-start";
@@ -18,12 +20,14 @@ const focus = (control: HTMLElement | null) => control?.focus();
 
 /** All starts of a routine, and below them what they mean or why they cannot be. */
 export function WhenField({
+  tools,
   value,
   timeZone,
   sentence,
   problem,
   onChange,
 }: {
+  tools: ToolsToWatch;
   value: Array<When>;
   timeZone: string;
   sentence: string | undefined;
@@ -55,6 +59,7 @@ export function WhenField({
             className={value.length > 1 ? "flex gap-1 rounded-lg border p-3" : "flex"}
           >
             <StartFields
+              tools={tools}
               start={start}
               firstOf={first}
               focusRef={keyAt(index) === added ? focus : undefined}
@@ -106,12 +111,14 @@ export function WhenField({
 }
 
 function StartFields({
+  tools,
   start,
   firstOf: first,
   focusRef,
   note,
   onChange,
 }: {
+  tools: ToolsToWatch;
   start: When;
   firstOf: (kind: StartKind, from: When) => When;
   focusRef: ((control: HTMLElement | null) => void) | undefined;
@@ -122,7 +129,7 @@ function StartFields({
   const ownNote = useId();
   // Who ticks Monday to Friday one by one still picks them one by one.
   const [isPicking, setIsPicking] = useState(kindOf(start) === "week");
-  const problem = wordsAboutStart(start);
+  const problem = wordsAboutStart(start, tools.list);
   const isWeek = isPicking && start.on === "time" && "week" in start.days;
   const kind: ReactNode = (
     <OptionSelect
@@ -145,8 +152,10 @@ function StartFields({
         <TimeStart start={start} kind={kind} isPicking={isWeek} onChange={onChange} />
       ) : start.on === "once" ? (
         <OnceStart start={start} kind={kind} onChange={onChange} />
-      ) : (
+      ) : start.on === "event" ? (
         <EventStartFields start={start} kind={kind} onChange={onChange} />
+      ) : (
+        <ChangeStartFields tools={tools} start={start} kind={kind} onChange={onChange} />
       )}
       {problem ? <FieldError id={ownNote}>{problem}</FieldError> : null}
     </div>

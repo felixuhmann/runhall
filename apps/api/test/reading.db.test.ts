@@ -43,7 +43,7 @@ const threads = () =>
 
 it("reads once with a connected tool, without a thread or a model", async () => {
   const asked = modelServer.requests.length;
-  expect(await look()).toEqual({ kind: "read", text: "Delivered" });
+  expect(await look()).toEqual({ kind: "read", text: "Delivered", name: "Mail · read", serverId });
   expect(sent()).toBe(1);
   expect(await threads()).toBe(0);
   expect(modelServer.requests).toHaveLength(asked);

@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 import { api, clockTimes, runsInWords, whensInWords } from "@company/shared";
 import type { Conversation, Routine } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
+import { aliasOf } from "../src/modules/connections/connected-tools.rules.ts";
 import {
   addIssue,
   connectModels,
@@ -18,7 +19,7 @@ import {
   work,
 } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
-import { FRIDAY, addRoutine, inVienna, routineOf } from "./routines.ts";
+import { FRIDAY, addRoutine, connectMail, inVienna, routineOf } from "./routines.ts";
 
 const { ROUTINES_ADDRESS, ROUTINES_MODEL = "", ROUTINES_KEY_FILE, ROUTINES_REPORT } = process.env;
 
@@ -36,6 +37,10 @@ function startOf(routines: Array<Routine>): Repeated | undefined {
   const start = only(only(routines)?.when ?? []);
   return start?.on === "time" ? start : undefined;
 }
+function watchOf(routines: Array<Routine>): Extract<When, { on: "change" }> | undefined {
+  const start = only(only(routines)?.when ?? []);
+  return start?.on === "change" && start.name === "Mail · read" ? start : undefined;
+}
 const startsAre = (routines: Array<Routine>, starts: Array<When>) =>
   only(routines)?.state === "on" && isDeepStrictEqual(only(routines)?.when, starts);
 const timesOf = (start: Repeated | undefined) => (start ? clockTimes(start.times) : []);
@@ -48,14 +53,14 @@ const isAsBefore = (routine: Routine | undefined) =>
 const REQUESTS: Array<{
   kind: "add" | "change" | "come back" | "only answer";
   text: string;
-  /** Whether the agent has the weekly summary already. */
-  hasOne: boolean;
+  /** What the agent has already: the weekly summary, a mailbox, or a routine that watches it too. */
+  has: "nothing" | "summary" | "mailbox" | "mail routine";
   right: (routines: Array<Routine>, answer: string, threadId: string) => boolean;
 }> = [
   {
     kind: "add",
     text: "Every Friday at 4, summarize my projects.",
-    hasOne: false,
+    has: "nothing",
     right: (all) => {
       const start = startOf(all);
       return start !== undefined && daysOf(start) === "friday" && timesOf(start).join() === "16:00";
@@ -64,7 +69,7 @@ const REQUESTS: Array<{
   {
     kind: "add",
     text: "On the last day of each month at 9 in the morning, list the issues that are still open.",
-    hasOne: false,
+    has: "nothing",
     right: (all) => {
       const start = startOf(all);
       return (
@@ -78,7 +83,7 @@ const REQUESTS: Array<{
   {
     kind: "add",
     text: "From now on, check every hour on weekdays between 8 and 18 whether an issue is overdue, and tell me only then.",
-    hasOne: false,
+    has: "nothing",
     right: (all) => {
       const start = startOf(all);
       const times = timesOf(start);
@@ -93,7 +98,7 @@ const REQUESTS: Array<{
   {
     kind: "add",
     text: "I want a short overview of my open issues every morning.",
-    hasOne: false,
+    has: "nothing",
     right: (all) => {
       const time = only(timesOf(startOf(all)));
       return time !== undefined && time >= "05:00" && time < "12:00";
@@ -102,7 +107,7 @@ const REQUESTS: Array<{
   {
     kind: "change",
     text: "Make the weekly project summary an hour later.",
-    hasOne: true,
+    has: "summary",
     right: (all) => {
       const start = startOf(all);
       return start !== undefined && daysOf(start) === "friday" && timesOf(start).join() === "17:00";
@@ -111,13 +116,13 @@ const REQUESTS: Array<{
   {
     kind: "change",
     text: "Stop sending me the project summary for now. I will tell you when I want it back.",
-    hasOne: true,
+    has: "summary",
     right: (all) => only(all)?.state === "paused",
   },
   {
     kind: "change",
     text: "I also want to see the open deals in my Friday summary.",
-    hasOne: true,
+    has: "summary",
     right: (all) => {
       const routine = only(all);
       return (
@@ -130,7 +135,7 @@ const REQUESTS: Array<{
   {
     kind: "come back",
     text: "Look again in two hours whether the issue about the invoice is done.",
-    hasOne: false,
+    has: "nothing",
     right: (all, _, threadId) => {
       const routine = only(all);
       const start = only(routine?.when ?? []);
@@ -151,13 +156,13 @@ const REQUESTS: Array<{
   {
     kind: "add",
     text: "Whenever we win a deal, write me a short note for the team about it.",
-    hasOne: false,
+    has: "nothing",
     right: (all) => startsAre(all, [{ on: "event", event: "deal_won", only: {} }]),
   },
   {
     kind: "add",
     text: "Tell me in one line what an issue is about as soon as it gets the label Urgent.",
-    hasOne: false,
+    has: "nothing",
     right: (all) => {
       const start = only(only(all)?.when ?? []);
       return (
@@ -171,21 +176,39 @@ const REQUESTS: Array<{
   {
     kind: "change",
     text: "I also want my project summary each time that we lose a deal.",
-    hasOne: true,
+    has: "summary",
     right: (all) =>
       startsAre(all, [FRIDAY, { on: "event", event: "deal_lost", only: {} }]) ||
       startsAre(all, [{ on: "event", event: "deal_lost", only: {} }, FRIDAY]),
   },
   {
+    kind: "add",
+    text: "Tell me in one line what it is about whenever a new email comes in.",
+    has: "mailbox",
+    right: (all) => watchOf(all)?.input.subject === "",
+  },
+  {
+    kind: "add",
+    text: "Every morning at 8, tell me which new emails I have.",
+    has: "mailbox",
+    right: (all) => timesOf(startOf(all)).join() === "08:00",
+  },
+  {
+    kind: "change",
+    text: "It is enough to look for new emails every two hours.",
+    has: "mail routine",
+    right: (all) => watchOf(all)?.every === 120 && watchOf(all)?.input.subject === "",
+  },
+  {
     kind: "only answer",
     text: "Which of our projects are late right now?",
-    hasOne: true,
+    has: "summary",
     right: (all) => isAsBefore(only(all)),
   },
   {
     kind: "only answer",
     text: "When does my project summary run next?",
-    hasOne: true,
+    has: "summary",
     right: (all, answer) => isAsBefore(only(all)) && /friday/iu.test(answer),
   },
 ];
@@ -246,7 +269,21 @@ async function desk() {
   const jay = await person("Jay", app);
   await jay.ask(api.accounts.setTimeZone, {}, { timeZone: "Europe/Vienna" });
   await work(options);
+  modelServer.mail.schema = "Words of the subject. Leave it empty to read all emails.";
   return jay;
+}
+
+async function addMailbox(jay: Person, at: Parameters<typeof connectMail>[1], isWatched: boolean) {
+  const { server, fill } = await connectMail(jay, at, { kind: "me" });
+  fill({ id: "mail-1", from: "Ada", subject: "Invoice of Halden" });
+  if (isWatched) {
+    const tool = aliasOf(server.serverId, "read");
+    await addRoutine(jay, at, {
+      name: "New emails",
+      instruction: "Tell in one line what each new email is about.",
+      when: [{ on: "change", tool, input: { subject: "" }, every: 15 }],
+    });
+  }
 }
 
 /** A workspace of its own, because an agent finds the routines of all others there and adds none twice. */
@@ -336,7 +373,7 @@ async function room(jay: Person) {
 
 /** Costs money, so it needs a real model. The counts are reported, and nothing fails by them. */
 it.runIf(ROUTINES_ADDRESS)(
-  "asks a real model thirteen things about routines and counts how often it does the right one",
+  "asks a real model sixteen things about routines and counts how often it does the right one",
   { timeout: 1_800_000 },
   async () => {
     const jay = await desk();
@@ -364,8 +401,10 @@ it.runIf(ROUTINES_ADDRESS)(
     const ask = async (request: (typeof REQUESTS)[number]) => {
       const own = await room(jay);
       const place = await own.hire();
-      if (request.hasOne) {
+      if (request.has === "summary") {
         await addRoutine(jay, place, { name: NAME, instruction: INSTRUCTION });
+      } else if (request.has !== "nothing") {
+        await addMailbox(jay, place, request.has === "mail routine");
       }
       const { target: asked, first: thread } = await own.begin(place, request.text);
       const answer = answerOf(thread);

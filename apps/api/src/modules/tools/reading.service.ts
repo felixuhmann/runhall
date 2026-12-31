@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { chosenTools } from "@company/shared";
 import { asSchema } from "ai";
 import type { z } from "zod";
@@ -11,6 +12,7 @@ import { callTool } from "../connections/accounts.service.ts";
 import { aliasOf } from "../connections/connected-tools.rules.ts";
 import { schema } from "../connections/connections.schemas.ts";
 import { invalidInput } from "../connections/mcp.client.ts";
+import type { Answer, NotRead } from "./changes.rules.ts";
 import { ruleOf } from "./registry.ts";
 import type { AgentTools } from "./registry.ts";
 import type { RunContext, ToolSpec } from "./tool.ts";
@@ -18,8 +20,8 @@ import { defaultRule } from "./tools.rules.ts";
 
 /** The clock waits for no server longer than this. */
 const LONGEST_MS = 60_000;
-/** Of the words of a server, for the people of the routine. */
-const REASON_LENGTH = 300;
+/** Of the words of a server, for the agent. */
+const DETAILS_LENGTH = 1000;
 /** Every run changes what these show, or they need the thread of a run. */
 const ABOUT_RUNS = new Set(["find_threads", "read_thread", "find_routines", "read_routine"]);
 /** A reading call belongs to no thread. No tool that it can use asks for one. */
@@ -37,33 +39,21 @@ export interface Reads {
   input: z.core.util.JSONType;
 }
 
-/**
- * `signed_out`, `gone`, `not_allowed` and `invalid` stay until someone does something. The others can
- * be over at the next look.
- */
-type NotRead =
-  | "signed_out"
-  | "gone"
-  | "not_allowed"
-  | "invalid"
-  | "refused"
-  | "too_long"
-  | "too_much"
-  | "away";
-export type Answer =
-  | { kind: "read"; text: string }
-  | { kind: "not_read"; because: NotRead; reason: string };
-
-const notRead = (because: NotRead, reason: string) =>
-  ({ kind: "not_read", because, reason: reason.slice(0, REASON_LENGTH).toWellFormed() }) as const;
+const notRead = (because: NotRead, reason: string, details: string | null = null) =>
+  ({
+    kind: "not_read",
+    because,
+    reason,
+    details: details?.slice(0, DETAILS_LENGTH).toWellFormed() ?? null,
+  }) as const;
 
 const NOT_ON = "A routine can only look with a tool whose rule is On.";
 
 /** Whether the agent may use the tool without asking anyone. */
-async function isOn(
+export async function isOn(
   { toolRules }: WorkspaceRecords,
   tools: AgentTools,
-  { agentId, reader, routineId, tool }: Reads,
+  { agentId, reader, routineId, tool }: Pick<Reads, "agentId" | "reader" | "routineId" | "tool">,
   initial?: "on" | "ask",
 ) {
   const place = { userId: "userId" in reader ? reader.userId : null, threads: [], routineId };
@@ -84,7 +74,7 @@ async function connectedFor(records: WorkspaceRecords, tools: AgentTools, reads:
     accounts: [account],
   } = await chosenWith(records, agent, chosen);
   if (!binding) {
-    return notRead("gone", "The agent no longer has the tool with which this routine looks.");
+    return notRead("gone", "Its agent does not have the tool with which it looks.");
   }
   if (binding.reason !== null) {
     const isSignedOut = binding.server !== null && account?.connected === false;
@@ -146,7 +136,7 @@ async function readConnected(runtime: Runtime, reads: Reads, signal: AbortSignal
   if (outcome.kind === "success") {
     return outcome.truncated
       ? notRead("too_much", `${title}. Its answer is too long to be compared.`)
-      : { kind: "read", text: outcome.text };
+      : { kind: "read", text: outcome.text, name: title, serverId };
   }
   if (signal.aborted) {
     return notRead("too_long", `${title}. The server took too long to answer.`);
@@ -156,14 +146,15 @@ async function readConnected(runtime: Runtime, reads: Reads, signal: AbortSignal
   if (now.kind === "not_read") {
     return now;
   }
-  const { kind, text } = outcome;
-  if (kind === "failed") {
-    return notRead("refused", `${title}. The server refused it: ${text}`);
+  if (outcome.kind === "failed") {
+    return notRead("refused", `${title}. The server refused to answer.`, outcome.text);
   }
-  return kind === "blocked" && text.includes("This tool changed")
+  // Someone may have reconnected the account just now, and then the next look works.
+  const isAsBefore = isDeepStrictEqual(now.proposal, proposal);
+  return outcome.kind === "blocked" && outcome.text.includes("tool changed") && isAsBefore
     ? notRead(
         "gone",
-        `${title}. The tool changed. Refresh its account and check the agent’s tools.`,
+        `${title}. The tool or its account changed. Refresh its account and check the agent’s tools.`,
       )
     : notRead("away", `${title}. The server did not answer.`);
 }
@@ -215,19 +206,25 @@ async function readOwn(
   });
   // A sentence in place of an answer says why there is none.
   return typeof output === "string"
-    ? notRead("refused", `${title}. ${output}`)
-    : { kind: "read", text: JSON.stringify(output) };
+    ? notRead("refused", `${title}. It found nothing to look at.`, output)
+    : { kind: "read", text: JSON.stringify(output), name: title, serverId: null };
 }
 
 /**
  * One call of a reading tool for a routine, as its agent and with the access of its reader. It needs no
  * run and no model, and nobody is asked. It opens its own transactions and holds none while a server
- * answers. It only throws when `stop` ends it or Runhall itself fails.
+ * answers, which it does `within` so many milliseconds. It only throws when `stop` ends it or Runhall
+ * itself fails.
  */
-export async function readFor(runtime: Runtime, reads: Reads, stop: AbortSignal): Promise<Answer> {
+export async function readFor(
+  runtime: Runtime,
+  reads: Reads,
+  stop: AbortSignal,
+  within = LONGEST_MS,
+): Promise<Answer> {
   const signal = AbortSignal.any([
     stop,
-    AbortSignal.timeout(Math.min(LONGEST_MS, runtime.limits.toolTotal)),
+    AbortSignal.timeout(Math.min(within, runtime.limits.toolTotal)),
   ]);
   const own = runtime.tools.get(reads.tool)?.spec;
   if (own && (own.effect !== "read" || !own.setting || ABOUT_RUNS.has(reads.tool))) {

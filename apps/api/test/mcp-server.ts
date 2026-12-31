@@ -4,6 +4,17 @@ import { json, text } from "node:stream/consumers";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 
+/** What one account finds there. Without one, its tools only say that they did it. */
+export interface Mailbox {
+  /** The newest first. */
+  messages: Array<{ id: string; from: string; subject: string }>;
+  /** Whether an email that it sends is there too, and the answer has its ID. */
+  keepsSent: boolean;
+  answer: "ok" | "refuse" | "down" | "silent" | "clock";
+  /** Before it answers, once the call has arrived. */
+  before: null | ((subject: string) => Promise<void>);
+}
+
 const defaults = () => ({
   calls: [] as Array<{ name: string; account: string }>,
   refreshes: 0,
@@ -31,6 +42,7 @@ const defaults = () => ({
   issuer: "",
   blocked: 0,
   headers: true,
+  mailboxes: new Map<string, Mailbox>(),
 });
 
 export function mailServer() {
@@ -144,6 +156,16 @@ export function mailServer() {
         response.end();
         return;
     }
+    const box = /^\/mail\/box\/([\w-]+)$/u.exec(url.pathname)?.[1];
+    if (box && request.method === "PUT") {
+      // By hand, for a browser check. Tests fill the mailbox themselves.
+      const messages = z
+        .array(z.object({ id: z.string(), from: z.string(), subject: z.string() }))
+        .parse(await json(request));
+      state.mailboxes.set(box, { messages, keepsSent: true, answer: "ok", before: null });
+      send(200, { messages: messages.length });
+      return;
+    }
     if (url.pathname.startsWith("/.well-known/")) {
       send(404, {});
       return;
@@ -183,6 +205,7 @@ export function mailServer() {
             name: z.string().optional(),
             cursor: z.string().optional(),
             uri: z.string().optional(),
+            arguments: z.object({ subject: z.string().optional() }).optional(),
             _meta: z.looseObject({ progressToken: z.unknown().optional() }).optional(),
           })
           .optional(),
@@ -327,7 +350,38 @@ export function mailServer() {
       return;
     }
     state.calls.push({ name: params?.name ?? "", account });
-    const result = { content: [{ type: "text", text: "Delivered" }] };
+    const mailbox = state.mailboxes.get(account);
+    await mailbox?.before?.(params?.arguments?.subject ?? "");
+    if (mailbox?.answer === "silent") {
+      return;
+    }
+    if (mailbox?.answer === "down") {
+      send(503, {});
+      return;
+    }
+    if (mailbox?.answer === "refuse") {
+      const text = `The mailbox of Ada Secret is locked`;
+      reply({ isError: true, content: [{ type: "text", text }] });
+      return;
+    }
+    const inMailbox = () => {
+      if (!mailbox) {
+        return "Delivered";
+      }
+      if (params?.name === "read") {
+        const { messages } = mailbox;
+        return JSON.stringify(
+          mailbox.answer === "clock" ? { messages, asked: state.calls.length } : { messages },
+        );
+      }
+      const id = `sent-${state.calls.length}-${account.slice(-6)}`;
+      if (mailbox.keepsSent) {
+        const subject = params?.arguments?.subject ?? "";
+        mailbox.messages.unshift({ id, from: "Cleo", subject });
+      }
+      return JSON.stringify({ id });
+    };
+    const result = { content: [{ type: "text", text: inMailbox() }] };
     switch (state.answer) {
       case "rpc":
         send(200, {

@@ -2,10 +2,11 @@ import { z } from "zod";
 import { deviceModel } from "../devices/harness.ts";
 import { shownIn } from "../local-time.ts";
 import { id } from "../primitives.ts";
+import { LEAST_MINUTES } from "./change-start.ts";
 import { isGone } from "./event-start.ts";
-import { LEAST_MINUTES, routineSettings } from "./routine.ts";
+import { routineSettings } from "./routine.ts";
 import type { RoutinePause, RoutineState, When } from "./routine.ts";
-import { hasEvents, nextStart } from "./time.ts";
+import { canStartAnytime, isTimed, nextStart } from "./time.ts";
 import type { LastTimes } from "./time.ts";
 
 const RUNS = "Give a number from 1 to 1000.";
@@ -52,26 +53,29 @@ export const NO_RUN_LEFT = "It has no run left.";
 export const isStuck = (when: Array<When>) =>
   when.some((start) => start.on === "event" && isGone(start));
 
-/** Whether it has work left: a next time, or something that can happen. */
+/** Whether it has work left: a next time, or something that can happen or be new. */
 export const goesOn = (
   { when, runsLeft }: { when: Array<When>; runsLeft: number | null },
   nextAt: Date | null,
-) => nextAt !== null || (runsLeft !== 0 && hasEvents(when));
+) => nextAt !== null || (runsLeft !== 0 && canStartAnytime(when));
 
-const byTime = (all: Array<When>) => all.filter((one) => one.on !== "event");
+const byTime = (all: Array<When>) => all.filter(isTimed);
 const byEvent = (all: Array<When>) => all.filter((one) => one.on === "event");
 
-/** Without the names, because an ID says enough, and in one order. */
-const keyOf = (value: unknown): string => {
+/**
+ * In one order and without the names, because an ID says enough. In the input of a tool a name is one of
+ * its words.
+ */
+const keyOf = (value: unknown, isInput = false): string => {
   if (Array.isArray(value)) {
-    return `[${value.map(keyOf).join()}]`;
+    return `[${value.map((it) => keyOf(it, isInput)).join()}]`;
   }
   if (typeof value !== "object" || value === null) {
     return JSON.stringify(value);
   }
   const parts = Object.entries(value)
-    .filter(([key, it]) => key !== "name" && it !== undefined)
-    .map(([key, it]) => `${key}:${keyOf(it)}`);
+    .filter(([key, it]) => (isInput || key !== "name") && it !== undefined)
+    .map(([key, it]) => `${JSON.stringify(key)}:${keyOf(it, isInput || key === "input")}`);
   return `{${parts.toSorted().join()}}`;
 };
 export const areSameStarts = (one: Array<When>, other: Array<When>) => keyOf(one) === keyOf(other);

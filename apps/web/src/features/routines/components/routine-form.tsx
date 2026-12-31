@@ -80,7 +80,7 @@ export function RoutineForm({
   const words = { ...(problem && { [problem.field]: problem.text }), ...own, ...refused };
   const isWrong =
     Object.keys({ ...own, ...(problem && { problem }) }).length > 0 ||
-    values.when.some((start) => wordsAboutStart(start) !== undefined);
+    values.when.some((start) => wordsAboutStart(start, choices.tools) !== undefined);
   const isTried = tries > 0;
   const names = new Map([
     ...(routine?.alsoHear ?? []).map(({ id, name }) => [id, name] as const),
@@ -144,6 +144,7 @@ export function RoutineForm({
             )}
           </FormField>
           <WhenField
+            tools={{ list: choices.tools, error: choices.toolsError, hasAgent: agentId !== null }}
             value={values.when}
             timeZone={localTimeZone}
             sentence={then && "sentence" in then ? then.sentence : undefined}

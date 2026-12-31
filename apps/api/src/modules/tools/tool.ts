@@ -211,7 +211,7 @@ export function reads<Input>({
   };
 }
 
-export type With<Input, Result> = (call: Call, input: Input) => Promise<Result>;
+type With<Input, Result> = (call: Call, input: Input) => Promise<Result>;
 
 /** A saved call chooses its locks before entering the transaction that also saves the receipt. */
 function saved<Input>(
@@ -234,8 +234,15 @@ function saved<Input>(
   };
 }
 
+/** The same for a tool that also gets what its `bring` brought. */
+export type Knowing<Input, Brought, Result> = (
+  call: Call,
+  input: Input,
+  brought: Brought,
+) => Promise<Result>;
+
 /** People can switch it off, or have it ask them first with `card`. */
-export const writes = <Input>({
+export const writes = <Input, Brought = null>({
   setting,
   exclusive,
   into,
@@ -253,22 +260,35 @@ export const writes = <Input>({
   also?: (input: Input) => Write["also"];
   agentIds?: (input: Input) => Write["agentIds"];
   savesAgent?: boolean;
-  bring?: (context: Bringing, input: Input) => Promise<string | null>;
+  /** What it brings is null until it has. */
+  bring?: (context: Bringing, input: Input) => Promise<Brought | string>;
   /** Takes the locks that a change of what it shows needs, so that nothing changes before `run`. */
-  card: With<Input, Approvable | string>;
-  run: With<Input, Outcome>;
+  card: Knowing<Input, Brought | null, Approvable | string>;
+  run: Knowing<Input, Brought | null, Outcome>;
 }): ToolSpec =>
-  saved(definition, setting, (input) => ({
-    kind: "write",
-    exclusive: exclusive?.(input) ?? false,
-    into: into?.(input) ?? null,
-    also: also?.(input),
-    agentIds: agentIds?.(input) ?? [],
-    savesAgent,
-    bring: bring && ((context) => bring(context, input)),
-    card: (call) => card(call, input),
-    run: (call) => run(call, input),
-  }));
+  saved(definition, setting, (input) => {
+    let brought: Brought | null = null;
+    return {
+      kind: "write",
+      exclusive: exclusive?.(input) ?? false,
+      into: into?.(input) ?? null,
+      also: also?.(input),
+      agentIds: agentIds?.(input) ?? [],
+      savesAgent,
+      bring:
+        bring &&
+        (async (context) => {
+          const found = await bring(context, input);
+          if (typeof found === "string") {
+            return found;
+          }
+          brought = found;
+          return null;
+        }),
+      card: (call) => card(call, input, brought),
+      run: (call) => run(call, input, brought),
+    };
+  });
 
 /** Whose work a call does, which everything that it hands on does too. */
 export const workOf = async ({ records, job: { conversationId }, step }: Call) => {
