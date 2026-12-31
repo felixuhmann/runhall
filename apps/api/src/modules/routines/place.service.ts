@@ -55,13 +55,22 @@ export async function holdPlace(records: WorkspaceRecords, routine: RoutineRow):
   return placeOf(records, routine, await records.runs.hold(answersIn));
 }
 
+/** The same without taking the thread, so it can be otherwise a moment later. */
+export const placeNow = async (
+  records: WorkspaceRecords,
+  routine: Pick<RoutineRow, "id" | "answersIn">,
+) =>
+  placeOf(
+    records,
+    routine,
+    routine.answersIn ? await records.runs.newest(routine.answersIn) : undefined,
+  );
+
 /** Whether other work keeps its time due now, as the clock would find it. */
 export const isHeldUp = async (
   records: WorkspaceRecords,
   routine: Pick<RoutineRow, "id" | "answersIn">,
-) =>
-  routine.answersIn !== null &&
-  (await placeOf(records, routine, await records.runs.newest(routine.answersIn))).isBusy;
+) => (await placeNow(records, routine)).isBusy;
 
 /** Whether a person wrote, answered a question or continued work in this thread or in one of the tasks below it. */
 async function hasPerson(records: WorkspaceRecords, conversationId: string): Promise<boolean> {

@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 import { api } from "../packages/shared/src/index.ts";
 import { newAgent } from "./desk.ts";
 import { callApi, confirm, messageBox, test, workspaceIn } from "./person.ts";
-import { act, add, row } from "./routines.ts";
+import { act, add, connectMail, row } from "./routines.ts";
 
 const sheet = (page: Page, title: "New routine" | "Edit routine") =>
   page.getByRole("dialog", { name: title });
@@ -154,6 +154,55 @@ for (const width of [1440, 390]) {
     await expect(messageBox(mira)).toBeFocused();
   });
 }
+
+test("someone chooses in the form what a routine looks at", async ({
+  team: { mira, ana, workspace },
+}) => {
+  test.slow();
+  const agentId = await newAgent(mira, workspace, "Cleo", "public", "teammate");
+  await connectMail(mira, { workspace, agentId }, [
+    { id: "mail-1", from: "Ada", subject: "Invoice" },
+  ]);
+  await mira.setViewportSize({ width: 390, height: 900 });
+  await mira.goto(`${workspace}/agents/routines`);
+  await mira.getByRole("button", { name: "New routine" }).click();
+  const form = sheet(mira, "New routine");
+  await form.getByLabel("Name").fill("New emails");
+  await form.getByLabel("Instruction").fill("Sort them.");
+  await pick(mira, "How it starts", "When a tool shows something new");
+  await expect(form.getByText("Choose what to look at.")).toBeVisible();
+  // The one that sends is not among them, because Runhall looks alone.
+  await mira.getByRole("combobox", { name: "Tool to look with" }).click();
+  await expect(mira.getByRole("option")).toHaveText(["Mail · read"]);
+  await mira.getByRole("option", { name: "Mail · read" }).click();
+  await expect(form.getByRole("status")).toHaveText(
+    "When Mail · read shows something new, every hour.",
+  );
+
+  await expect(form.getByText("Fill in Subject.")).toBeVisible();
+  await form.getByLabel("Subject").fill("Invoice");
+  await pick(mira, "How often", "Every 30 minutes");
+  await pick(mira, "Who can use it", /^Everyone/u);
+  expect(await mira.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await form.getByRole("button", { name: "Save" }).click();
+  // Runhall looks twice at the server before it saves.
+  await expect(mira.getByRole("heading", { name: "New emails", level: 1 })).toBeVisible({
+    timeout: 45_000,
+  });
+  const starts = "When Mail · read shows something new, every 30 minutes";
+  await expect(mira.getByText(starts)).toBeVisible();
+  await expect(mira.getByText("subject: Invoice")).toBeVisible();
+
+  // Ana sees in Edit what it is asked, and her words for it go along into the chat.
+  await ana.goto(`${workspace}/agents/routines`);
+  const edited = await edit(ana, "New emails");
+  await expect(edited.getByLabel("Subject")).toHaveValue("Invoice");
+  await edited.getByLabel("Subject").fill("Offer");
+  await edited.getByRole("button", { name: "Change in chat" }).click();
+  await expect(messageBox(ana)).toHaveValue(
+    `Change your routine “New emails”:\nWhen to run: ${starts}, subject: Offer`,
+  );
+});
 
 test("two people who edit a routine at once lose nothing that they wrote", async ({
   team: { mira, ana, workspace },

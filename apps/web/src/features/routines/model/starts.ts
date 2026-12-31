@@ -1,5 +1,14 @@
-import { eventStart } from "@company/shared";
-import type { EventStart, Repeated, StartDays, Times, Weekday, When } from "@company/shared";
+import { eventStart, isTimed } from "@company/shared";
+import type {
+  AskedField,
+  ChangeStart,
+  EventStart,
+  Repeated,
+  StartDays,
+  Times,
+  Weekday,
+  When,
+} from "@company/shared";
 
 /** The kinds of starts that someone chooses from. */
 export const startKinds = [
@@ -9,6 +18,7 @@ export const startKinds = [
   { value: "month", label: "Days of the month" },
   { value: "once", label: "Once" },
   { value: "event", label: "When something happens" },
+  { value: "change", label: "When a tool shows something new" },
 ] as const;
 export type StartKind = (typeof startKinds)[number]["value"];
 
@@ -42,10 +52,13 @@ export function firstOf(
   kind: StartKind,
   { day, timeZone, from }: { day: string; timeZone: string; from?: When },
 ): When {
-  const zone = from && from.on !== "event" ? from.timeZone : timeZone;
+  const zone = from && isTimed(from) ? from.timeZone : timeZone;
   const times = from?.on === "time" ? from.times : { at: [MORNING] };
   if (kind === "event") {
     return startOn("deal_added");
+  }
+  if (kind === "change") {
+    return { on: "change", tool: "", name: "a tool", input: {}, every: 60 };
   }
   if (kind === "once") {
     const [time = MORNING] = "at" in times ? times.at : [times.from];
@@ -96,7 +109,29 @@ export function startOn(event: EventStart["event"], filled: Filled = {}): EventS
   return eventStart.parse({ on: "event", event, only });
 }
 
-/** The steps to choose from, in minutes, for one that runs all through the day. */
+type Value = ChangeStart["input"][string];
+
+/** What a tool is asked, with this in place of what it was. Undefined asks nothing. */
+export function askedWith(
+  input: ChangeStart["input"],
+  name: string,
+  value: Value | undefined,
+): ChangeStart["input"] {
+  const { [name]: _, ...others } = input;
+  return value === undefined ? others : { ...others, [name]: value };
+}
+
+/** What an agent wrote that the form has no field for. */
+export const unaskedOf = (input: ChangeStart["input"], fields: Array<AskedField>) =>
+  Object.fromEntries(
+    Object.entries(input).filter(([name]) => !fields.some((field) => field.name === name)),
+  );
+
+/** The first sentence, because servers write whole pages for agents. */
+export const aboutOf = ({ about }: AskedField) =>
+  about.trim().split(/\n|(?<=[.!?])\s/u)[0] || undefined;
+
+/** The steps to choose from, in minutes, for one that comes again and again. */
 export const STEPS = [15, 20, 30, 60, 120, 180, 240, 360, 720];
 const EVENING = "18:00";
 

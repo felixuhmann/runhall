@@ -1,4 +1,4 @@
-import { happenedInWords } from "@company/shared";
+import { happenedInWords, newsInWords } from "@company/shared";
 import type { PastRun, Routine } from "@company/shared";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight } from "lucide-react";
@@ -80,7 +80,8 @@ export function RunHistory({ routine }: { routine: Routine }) {
 
 function Run({ run, routine, isMine }: { run: PastRun; routine: Routine; isMine: boolean }) {
   const { workspace } = useShell();
-  const { conversationId, happened, line, tookSeconds } = run;
+  const { conversationId, happened, news, line, tookSeconds } = run;
+  const began = happened ? happenedInWords(happened) : news ? newsInWords(news) : null;
   const time = timeOf(run);
   return (
     <li className="relative flex items-center gap-4 px-4 py-3 has-[a]:hover:bg-muted/50">
@@ -98,9 +99,7 @@ function Run({ run, routine, isMine }: { run: PastRun; routine: Routine; isMine:
         <p
           className={`${HAPPENED} order-last wrap-anywhere text-muted-foreground @2xl:order-none @2xl:text-foreground`}
         >
-          {happened ? (
-            <span className="block text-muted-foreground">{happenedInWords(happened)}</span>
-          ) : null}
+          {began ? <span className="block text-muted-foreground">{began}</span> : null}
           {happenedText(run, routine.pausedBecause)}
         </p>
         <span className={`${TOOK} text-muted-foreground tabular-nums`}>

@@ -1,6 +1,6 @@
 import { MessagePrimitive } from "@assistant-ui/react";
-import { happenedInWords } from "@company/shared";
-import { ChevronRight, Clock, Zap } from "lucide-react";
+import { happenedInWords, newsInWords } from "@company/shared";
+import { ChevronRight, Clock, Eye, Zap } from "lucide-react";
 import type { Ref } from "react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import type { RunBegan as Began } from "@/features/routines/model/routines";
@@ -8,13 +8,13 @@ import { formatDayAndTime } from "@/lib/format/time";
 
 /** Stands where a question would. It keeps the instruction, also after the routine changed. */
 export function RunBegan({
-  began: { text, startedBy, happened, isBack, lateAt },
+  began: { text, startedBy, happened, news, isBack, lateAt },
   ref,
 }: {
   began: Began;
   ref: Ref<HTMLDivElement> | undefined;
 }) {
-  const Icon = happened ? Zap : Clock;
+  const Icon = happened ? Zap : news ? Eye : Clock;
   return (
     <MessagePrimitive.Root ref={ref} className="scroll-mt-6 text-sm text-muted-foreground">
       <Collapsible>
@@ -28,8 +28,11 @@ export function RunBegan({
                 ? `late · ${formatDayAndTime(lateAt)}`
                 : happened
                   ? "when"
-                  : "by itself"}
+                  : news
+                    ? "because"
+                    : "by itself"}
             {happened ? `${lateAt ? " ·" : ""} ${happenedInWords(happened)}` : null}
+            {news ? ` ${newsInWords(news)}` : null}
           </span>
           <ChevronRight
             aria-hidden

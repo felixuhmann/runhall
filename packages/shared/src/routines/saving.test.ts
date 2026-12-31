@@ -18,6 +18,13 @@ const bug = (name: string | null): When => ({
   event: "issue_labeled",
   only: { label: { id: "0b9f8d5e-9c7f-4b0e-8d3b-0a4a3c1f7e11", name } },
 });
+const mail = (input: Record<string, string>, name = "Mail"): When => ({
+  on: "change",
+  tool: "read_mail",
+  name,
+  input,
+  every: 30,
+});
 const old: Standing = {
   state: "on",
   pausedBecause: null,
@@ -111,6 +118,18 @@ describe("one that exists", () => {
     });
   });
 
+  it("goes on without a next time when a tool can show something new, until its runs are over", () => {
+    expect(plan(null, { when: [mail({})] })).toMatchObject({ state: "on", nextAt: null });
+    expect(plan({}, { when: [mail({})] })).toMatchObject({ nextAt: null, listensAnew: false });
+    expect(plan({ state: "finished", runsLeft: 0 }, { when: [mail({})] })).toEqual({
+      problem: { field: "runsLeft", text: NO_RUN_LEFT },
+    });
+    const due = { when: [daily("12:00"), mail({})], nextAt: old.nextAt };
+    expect(nextOf(plan(due, { when: [daily("12:00"), mail({ from: "Ada" })] }))).toBe(
+      "2027-01-06T12:00",
+    );
+  });
+
   it("listens anew only when what starts it by an event changes", () => {
     const listening = { when: [bug("Bug")], nextAt: null };
     expect(plan(listening, { when: [bug("Error")] })).toMatchObject({ listensAnew: false });
@@ -124,4 +143,7 @@ describe("one that exists", () => {
 it("knows the same starts whatever the names in them are now", () => {
   expect(areSameStarts([bug("Bug")], [bug("Error")])).toBe(true);
   expect(areSameStarts([daily("09:00")], [daily("09:15")])).toBe(false);
+  expect(areSameStarts([mail({ name: "Ada" })], [mail({ name: "Ada" }, "Post")])).toBe(true);
+  // In what a tool is asked, a name is no label.
+  expect(areSameStarts([mail({ name: "Ada" })], [mail({ name: "Bo" })])).toBe(false);
 });

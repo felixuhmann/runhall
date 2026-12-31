@@ -1,0 +1,299 @@
+import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
+import { LEAST_MINUTES, whens } from "@company/shared";
+import type { ChangeStart } from "@company/shared";
+import type { Runtime } from "../../app/runtime.ts";
+import type { Reader } from "../../database/actors.ts";
+import { enterAs } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
+import { logFailure } from "../../platform/failure-log.ts";
+import {
+  contentsOf,
+  newIn,
+  seen,
+  seenOf,
+  tellingIds,
+  toTell,
+  withoutOwn,
+} from "../tools/changes.rules.ts";
+import type { Answer, News, Seen } from "../tools/changes.rules.ts";
+import { readFor } from "../tools/reading.service.ts";
+import { hasPerson, heldBackNow } from "./events.service.ts";
+import { holdPlace, placeNow } from "./place.service.ts";
+import type { Place } from "./place.service.ts";
+import { beginRun, isAtWork, makeRoom } from "./routines.service.ts";
+import {
+  afterFailure,
+  changeStartsIn,
+  minutesAfter,
+  startKey,
+  watchProblem,
+} from "./watches.rules.ts";
+
+const WAIT_MS = 10_000;
+/** So many servers are asked at once, and each of them one thing at a time. */
+const SERVERS_AT_ONCE = 8;
+/** What a run wrote can be found by a server some time after it was saved. */
+const SHOWS_WITHIN_MINUTES = 5;
+/** Of what is new, so many are compared with what runs wrote. */
+const MOST_IDS = 300;
+
+interface Target {
+  workspaceId: string;
+  routineId: string;
+  /** The key of the start. */
+  start: string;
+}
+/** A look that this worker does now. */
+interface Held {
+  change: ChangeStart;
+  agentId: string;
+  seen: Seen;
+  seenAt: Date;
+  /** When another worker looks if this one is lost. It also tells the two apart. */
+  until: Date;
+}
+
+/** Whether nothing could begin in the thread where the routine answers. What failed there makes room. */
+const isTaken = ({ isBusy, left }: Place) => isBusy || left?.waitsForDevice === true;
+
+/**
+ * Takes a look that is due. It is put off while a run of the routine works, because that run changes what
+ * is there, and while no run could begin. What was seen stays, so the next look finds all that came
+ * meanwhile. Returns whether it was due here, and what to look at.
+ */
+async function take(
+  records: WorkspaceRecords,
+  reader: Reader,
+  { routineId, start }: Target,
+  now: Date,
+): Promise<{ isMine: boolean; held: Held | null }> {
+  const { routines, watches } = records;
+  const routine = await routines.lockFree(routineId);
+  const watch = routine && (await watches.lockDue(routineId, start, now));
+  const change =
+    routine && changeStartsIn(whens.parse(routine.when)).find((one) => startKey(one) === start);
+  if (!watch || !change || routine.state !== "on") {
+    return { isMine: false, held: null };
+  }
+  const putOff = async (minutes: number) => {
+    const nextAt = minutesAfter(now, minutes);
+    await watches.change(routineId, start, { nextAt });
+    return nextAt;
+  };
+  const back = await heldBackNow(records, routine, now);
+  if (back?.isOver) {
+    await routines.pause(routineId, back.by, now);
+  }
+  if (back || !(await hasPerson(records, reader))) {
+    await putOff(change.every);
+    return { isMine: true, held: null };
+  }
+  const until = await putOff(LEAST_MINUTES);
+  const isLater =
+    isTaken(await placeNow(records, routine)) ||
+    (await isAtWork(records, routine, await routines.open(routineId), { withAside: true }));
+  return {
+    isMine: true,
+    held: isLater
+      ? null
+      : {
+          change,
+          agentId: routine.agentId,
+          seen: seen.parse(watch.seen),
+          seenAt: watch.seenAt,
+          until,
+        },
+  };
+}
+
+/** What is new, without what runs of routines wrote since the last look. */
+async function othersIn(
+  { watches }: WorkspaceRecords,
+  { tools }: Runtime,
+  news: Array<News>,
+  { seenAt }: Held,
+): Promise<Array<News>> {
+  const ids = tellingIds(news).slice(0, MOST_IDS);
+  if (ids.length === 0) {
+    return news;
+  }
+  const reads = [...tools].flatMap(([name, { spec }]) => (spec.effect === "read" ? [name] : []));
+  const since = minutesAfter(seenAt, -SHOWS_WITHIN_MINUTES);
+  return withoutOwn(news, await watches.written(ids, since, reads));
+}
+
+/**
+ * Keeps what a look saw. The run that hears what is new and its job commit together with that, so a worker
+ * that dies loses nothing, and nothing comes twice. Ending what failed in the thread where the routine
+ * answers needs the workspace alone. Without `isAlone` it then does nothing yet and returns false.
+ */
+async function keep(
+  records: WorkspaceRecords,
+  runtime: Runtime,
+  { routineId, start }: Target,
+  {
+    held,
+    answer,
+    began,
+    now,
+    isAlone,
+  }: { held: Held; answer: Answer; began: Date; now: Date; isAlone: boolean },
+): Promise<boolean> {
+  const { routines, watches } = records;
+  const found = await routines.find(routineId);
+  const place = found && (await holdPlace(records, found));
+  const routine = place && (await routines.lock(routineId));
+  const watch = routine && (await watches.lockHeld(routineId, start, held.until));
+  // Someone paused it or gave it another start meanwhile, or another worker looks.
+  if (!watch || routine.state !== "on") {
+    return true;
+  }
+  const { change } = held;
+  const contents = answer.kind === "read" ? contentsOf(answer.text, now) : null;
+  if (!contents) {
+    const failure =
+      answer.kind === "read"
+        ? ({
+            because: "too_much",
+            reason: `${answer.name}. It shows too much to be compared.`,
+          } as const)
+        : answer;
+    const known = watchProblem.nullable().parse(watch.problem);
+    const after = afterFailure({ failures: watch.failures, problem: known }, failure, change, now);
+    await watches.change(routineId, start, after);
+    return true;
+  }
+  const news = await othersIn(records, runtime, newIn(contents, held.seen), held);
+  if (news.length > 0 && isTaken(place)) {
+    return true;
+  }
+  if (news.length > 0 && place.left && !isAlone) {
+    return false;
+  }
+  await watches.change(routineId, start, {
+    seen: seenOf(contents, held.seen),
+    seenAt: began,
+    nextAt: minutesAfter(now, change.every),
+    failures: 0,
+    problem: null,
+  });
+  if (news.length === 0) {
+    return true;
+  }
+  // Runs that wait were about something else, so they stay.
+  await makeRoom(records, routine, { open: [], place });
+  const runsLeft = routine.runsLeft && routine.runsLeft - 1;
+  const isLast = runsLeft === 0;
+  const { tool, input } = change;
+  await beginRun(records, routine, {
+    id: randomUUID(),
+    dueAt: now,
+    startedBy: "change",
+    eventId: null,
+    happened: null,
+    news: { tool, input, ...toTell(news) },
+    isLast,
+    late: null,
+  });
+  await routines.change(routineId, {
+    runsLeft,
+    ...(isLast && { state: "finished", nextAt: null }),
+  });
+  return true;
+}
+
+/**
+ * One look for a routine. It holds no transaction while a server answers. Returns false when there was
+ * nothing to do for this worker.
+ */
+export async function lookOnce(
+  runtime: Runtime,
+  target: Target,
+  stop: AbortSignal,
+  at = new Date(),
+): Promise<boolean> {
+  const { database } = runtime;
+  const { workspaceId, routineId } = target;
+  const reader = await database.clock.reader(workspaceId, routineId);
+  if (!reader) {
+    return false;
+  }
+  const { isMine, held } = await enterAs(database, workspaceId, reader, ({ records }) =>
+    take(records, reader, target, at),
+  );
+  if (!held) {
+    return isMine;
+  }
+  const { change, agentId } = held;
+  const { tool, input } = change;
+  const began = new Date();
+  const reads = { workspaceId, agentId, reader, routineId, tool, input };
+  const answer = await readFor(runtime, reads, stop);
+  const now = new Date();
+  const save = (lock: true | "shared") =>
+    enterAs(
+      database,
+      workspaceId,
+      reader,
+      ({ records }) =>
+        keep(records, runtime, target, { held, answer, began, now, isAlone: lock === true }),
+      lock,
+    );
+  if (!(await save("shared"))) {
+    await save(true);
+  }
+  return true;
+}
+
+const rest = (until: AbortSignal) =>
+  sleep(WAIT_MS, undefined, { signal: until }).catch(() => undefined);
+
+/**
+ * Looks for what is new, beside the clock, so that a slow server holds up no routine that has its time.
+ * One that is slow holds up only what waits for it too. Any number of workers can do it at once. Returns
+ * how to stop.
+ */
+export function watchChanges(runtime: Runtime): () => Promise<void> {
+  const { database } = runtime;
+  const stopping = new AbortController();
+  const { signal } = stopping;
+  const asking = new Map<string, Promise<void>>();
+  const ask = async (server: string, target: Target) => {
+    const did = await lookOnce(runtime, target, signal).catch((error: unknown) => {
+      if (!signal.aborted) {
+        logFailure("Looking for what is new for a routine failed", error);
+      }
+      return false;
+    });
+    // Someone else has it now, or it would fail again at once.
+    if (!did) {
+      await rest(signal);
+    }
+    asking.delete(server);
+  };
+  const work = async () => {
+    await database.queue.ready();
+    while (!signal.aborted) {
+      const free = SERVERS_AT_ONCE - asking.size;
+      const due = await database.clock
+        .dueLooks(new Date(), [...asking.keys()], free)
+        .catch((error: unknown) => {
+          logFailure("Looking what routines watch failed", error);
+          return [];
+        });
+      for (const { server, ...target } of due) {
+        asking.set(server, ask(server, target));
+      }
+      const round = new AbortController();
+      await Promise.race([rest(AbortSignal.any([signal, round.signal])), ...asking.values()]);
+      round.abort();
+    }
+    await Promise.all(asking.values());
+  };
+  const working = work();
+  return () => {
+    stopping.abort();
+    return working;
+  };
+}

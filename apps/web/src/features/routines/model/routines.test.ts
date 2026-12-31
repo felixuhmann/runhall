@@ -93,9 +93,16 @@ describe("a routine in the inbox", () => {
     expect(describeTrouble({ kind: "paused", reason: limit, at }).line).toBe(
       "Paused after failures",
     );
-    expect(describeTrouble({ kind: "unavailable", reasons: ["Mail: sign in", "CRM"], at })).toEqual(
-      { line: "Works without some of its tools", why: "Mail: sign in\nCRM" },
-    );
+    const reasons = ["Mail: sign in", "CRM"];
+    const why = "Mail: sign in\nCRM";
+    expect(describeTrouble({ kind: "unavailable", reasons, cannotLook: false, at })).toEqual({
+      line: "Works without some of its tools",
+      why,
+    });
+    expect(describeTrouble({ kind: "unavailable", reasons, cannotLook: true, at })).toEqual({
+      line: "Cannot look for what is new",
+      why,
+    });
     expect(describeTrouble({ kind: "overdue", dueAt: at, at })).toMatchObject({
       line: "Did not start",
       why: expect.stringContaining(`It was due ${formatDayWithin(at)}.`),
@@ -129,6 +136,14 @@ it("offers to resume one that waits for an event, unless what it waits for is go
   expect(canRun({ ...paused, when: named("Bug"), runsLeft: 0 }, now)).toBe(false);
   expect(canRun({ ...paused, when: named(null) }, now)).toBe(false);
   expect(canRun({ ...paused, when: [...fridays, ...named(null)] }, now)).toBe(false);
+  const mail = {
+    on: "change",
+    tool: "mail_read",
+    name: "Mail · read",
+    input: {},
+    every: 60,
+  } as const;
+  expect(canRun({ ...paused, when: [mail] }, now)).toBe(true);
 });
 
 it("says why Runhall paused a routine", () => {
@@ -171,9 +186,16 @@ it("names a run by what started it", () => {
     text: null,
   } as const;
   const time = formatDayAndTime(dueAt);
-  expect(runName({ dueAt, startedBy: "time", happened: null })).toBe(time);
-  expect(runName({ dueAt, startedBy: "hand", happened: null })).toBe(`${time}, by hand`);
-  expect(runName({ dueAt, startedBy: "event", happened })).toBe(`${time}, Jay won the deal Harbor`);
+  expect(runName({ dueAt, startedBy: "time", happened: null, news: null })).toBe(time);
+  expect(runName({ dueAt, startedBy: "hand", happened: null, news: null })).toBe(
+    `${time}, by hand`,
+  );
+  expect(runName({ dueAt, startedBy: "event", happened, news: null })).toBe(
+    `${time}, Jay won the deal Harbor`,
+  );
+  expect(runName({ dueAt, startedBy: "change", happened: null, news: 1 })).toBe(
+    `${time}, 1 thing is new`,
+  );
   expect(whyOf(run("missed", { missedBecause: "limit" }))).toMatch(/^More than 20 things/u);
 });
 
@@ -209,6 +231,7 @@ const ran = (dueAt: string): ListedRoutine["last"] => ({
   dueAt,
   startedBy: "time",
   happened: null,
+  news: null,
   ...run("done"),
 });
 const failed = (at: string): ListedRoutine["trouble"] => [
@@ -260,6 +283,7 @@ const past = (...of: Parameters<typeof run>) => ({
   dueAt: "2027-01-07T08:00:00.000Z",
   startedBy: "time" as const,
   happened: null,
+  news: null,
   line: null,
   tookSeconds: null,
   ...run(...of),

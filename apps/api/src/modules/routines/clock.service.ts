@@ -106,6 +106,7 @@ async function meet(
     startedBy: "time",
     eventId: null,
     happened: null,
+    news: null,
     isLast: !isOn(left, nextAt),
     late: isDelayed ? { since: first.toISOString(), at: now.toISOString() } : null,
   });

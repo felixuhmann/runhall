@@ -23,6 +23,9 @@ import type {
 } from "@company/shared";
 import { z } from "zod";
 import { deviceModelOf } from "../devices/devices.rules.ts";
+import { told } from "../tools/changes.rules.ts";
+import { changesMessage } from "../tools/changes.text.ts";
+import { watchProblem } from "./watches.rules.ts";
 
 export type RunState = RoutineRunState;
 export type Outcome = RoutineOutcome;
@@ -34,6 +37,8 @@ export const HOUR_MS = 60 * 60_000;
 export const STILL_USEFUL_MS = 12 * HOUR_MS;
 /** The clock looks every ten seconds, so nobody calls this late. */
 const ON_TIME_MS = 2 * 60_000;
+/** A look can wait for others at the same server. */
+const LOOKED_WITHIN_MS = HOUR_MS;
 export const isLate = (due: Date, now: Date) => now.getTime() - due.getTime() > ON_TIME_MS;
 
 const ENDS = { pause: "paused", resume: "on", stop: "finished" } as const satisfies Record<
@@ -137,7 +142,9 @@ export function troubleOf(
     stateAt,
     pausedBecause,
     unavailable,
+    blind,
     nextAt,
+    looksAt,
     isHeldUp,
     readAt,
   }: {
@@ -145,7 +152,10 @@ export function troubleOf(
     stateAt: Date;
     pausedBecause: unknown;
     unavailable: unknown;
+    /** Why Runhall cannot look for what is new. */
+    blind: unknown;
     nextAt: Date | null;
+    looksAt: Date | null;
     /** Whether its time waits for other work in the thread where it answers. */
     isHeldUp: boolean;
     readAt: Date | null;
@@ -177,10 +187,24 @@ export function troubleOf(
       at: at.toISOString(),
     });
   }
-  if (unavailable !== null && state === "on") {
-    found.push({ kind: "unavailable", ...unavailableTools.parse(unavailable) });
+  const missing = unavailableTools.nullable().parse(unavailable);
+  const problems = watchProblem.array().parse(blind);
+  const since = [...problems.map(({ at }) => at), ...(missing ? [missing.at] : [])].toSorted();
+  const [newestAt] = since.slice(-1);
+  if (newestAt && state === "on") {
+    const reasons = [...problems.map(({ reason }) => reason), ...(missing?.reasons ?? [])];
+    found.push({
+      kind: "unavailable",
+      reasons: [...new Set(reasons)],
+      cannotLook: problems.length > 0,
+      at: newestAt,
+    });
   }
-  if (nextAt && !isHeldUp && isLate(nextAt, now)) {
+  if (looksAt && state === "on" && now.getTime() - looksAt.getTime() > LOOKED_WITHIN_MS) {
+    const at = new Date(looksAt.getTime() + LOOKED_WITHIN_MS).toISOString();
+    found.push({ kind: "overdue", dueAt: looksAt.toISOString(), at });
+  }
+  if (nextAt && !isHeldUp && isLate(nextAt, now) && !found.some(({ kind }) => kind === "overdue")) {
     const at = new Date(nextAt.getTime() + ON_TIME_MS).toISOString();
     found.push({ kind: "overdue", dueAt: nextAt.toISOString(), at });
   }
@@ -207,12 +231,14 @@ export type LastRun = z.infer<typeof lastRun>;
 export const routineStarted = z.object({
   routine: routineRef,
   text: z.string(),
-  /** The time it was for, or when that happened which started it. */
+  /** The time it was for, or when that happened or was seen which started it. */
   at: z.iso.datetime(),
   timeZone: z.string(),
   startedBy: routineStart,
   /** Null unless an event started it. */
   happened: happened.nullable(),
+  /** What its tool showed that was not there before. Null unless that started it. */
+  news: told.extend({ tool: z.string(), input: z.record(z.string(), z.json()) }).nullable(),
   /** Whether it answers in a thread that was there before, where the agent sees what it did last. */
   isBack: z.boolean(),
   /** Whether its time does not come again. */
@@ -256,6 +282,7 @@ const STARTED = {
   hand: "A person started it by hand.",
   time: "It started by itself.",
   event: "It started because something happened.",
+  change: "It started because a tool shows something new.",
 } satisfies Record<RoutineStarted["startedBy"], string>;
 
 /** What happened can hold the words of others. */
@@ -270,6 +297,7 @@ export function routineMessage({
   timeZone,
   startedBy,
   happened: event,
+  news,
   isBack,
   isLast,
   late,
@@ -288,6 +316,7 @@ export function routineMessage({
         ]
       : []),
     ...(event ? [happenedToTell(event)] : []),
+    ...(news ? [changesMessage(news)] : []),
     `Do now what the instruction says:\n${text}`,
     ...(unavailable.length > 0
       ? [

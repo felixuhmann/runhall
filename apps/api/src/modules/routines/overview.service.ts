@@ -39,6 +39,7 @@ const toRun = (run: RunRow): RoutineRun => ({
   dueAt: run.dueAt.toISOString(),
   startedBy: run.startedBy,
   happened: happened.nullable().parse(run.happened),
+  news: run.news,
   state: run.state,
   reason: pauseReason.nullable().parse(run.reason),
   missedBecause: run.missedBecause,
@@ -126,9 +127,9 @@ export async function describeRoutine(
   const { row, last } = standing;
   const shown = listed(standing);
   const { ran, came } = await routines.lastTimes(routineId);
-  // What an event started stands beside the next run.
-  const waitsIn =
-    last?.state === "waits" && last.startedBy !== "event" ? last.conversationId : null;
+  // What an event or something new started stands beside the next run.
+  const isAside = last?.startedBy === "event" || last?.startedBy === "change";
+  const waitsIn = last?.state === "waits" && !isAside ? last.conversationId : null;
   return {
     ...shown,
     instruction: row.instruction,

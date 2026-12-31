@@ -17,6 +17,8 @@ import { describeRoutine } from "./overview.service.ts";
 import type { RoutineRow } from "./routines.repository.ts";
 import { computerOf } from "./routines.rules.ts";
 import { ONLY_THEIRS } from "./routines.text.ts";
+import { firstLooksOf, readerOf, watchesOf, withToolNames } from "./watches.service.ts";
+import type { FirstLook } from "./watches.service.ts";
 
 /** What someone chooses. Undefined stays as it is. */
 export type Given = { [Key in keyof RoutineChoices]?: RoutineChoices[Key] | undefined };
@@ -68,8 +70,14 @@ function computerProblem({ privateTo, answersIn }: NewRoutine, computer: Given["
 /**
  * What a routine will be when these settings are saved, or why they cannot be. The form and
  * `save_routine` both save it with this, so the same rules hold for them. Needs the lock on the routine.
+ * `looks` are those at the tools that it is about to watch.
  */
-export async function planSave(records: WorkspaceRecords, saving: Saving, timeZone: string) {
+export async function planSave(
+  records: WorkspaceRecords,
+  saving: Saving,
+  timeZone: string,
+  looks: Array<FirstLook>,
+) {
   const { routines, threads } = records;
   const { given } = saving;
   const old = "old" in saving ? saving.old : null;
@@ -83,14 +91,20 @@ export async function planSave(records: WorkspaceRecords, saving: Saving, timeZo
     return told;
   }
   // Read again, because what a start names can be gone since someone chose it.
-  const when = whens.parse(given.when ? await routines.named(given.when) : old?.when);
+  const before = old ? whens.parse(old.when) : [];
+  const when = given.when
+    ? withToolNames(whens.parse(await routines.named(given.when)), before, looks)
+    : before;
+  if (!when) {
+    return refusal("when", "Someone changed this routine just now. Read it and try again.");
+  }
   const runsLeft = given.runsLeft === undefined ? (old?.runsLeft ?? null) : given.runsLeft;
   const now = new Date();
   const plan = planStarts(
     old && {
       ...old,
       ...(await routines.lastTimes(old.id)),
-      when: whens.parse(old.when),
+      when: before,
       pausedBecause: routinePause.nullable().parse(old.pausedBecause),
     },
     { when, runsLeft, isGiven: given.when !== undefined || given.runsLeft !== undefined },
@@ -129,6 +143,7 @@ export async function planSave(records: WorkspaceRecords, saving: Saving, timeZo
       } else if (!(await routines.create({ ...settings, ...routine }))) {
         return false;
       }
+      await records.watches.keep(routine.id, watchesOf(when, looks), now);
       if (given.alsoHear) {
         await routines.setAlsoHear(routine.id, alsoHear);
       }
@@ -166,9 +181,17 @@ async function checkComputer(
   }
 }
 
-async function save(records: WorkspaceRecords, personId: string, saving: Saving) {
+async function save(
+  records: WorkspaceRecords,
+  personId: string,
+  saving: Saving,
+  looks: Awaited<ReturnType<typeof firstLooksOf>>,
+) {
+  if ("reason" in looks) {
+    throw refuse(refusal("when", looks.reason));
+  }
   const { timeZone } = await records.members.clockOf(personId);
-  const plan = await planSave(records, saving, timeZone);
+  const plan = await planSave(records, saving, timeZone, looks);
   if ("problem" in plan) {
     throw refuse(plan);
   }
@@ -178,12 +201,26 @@ async function save(records: WorkspaceRecords, personId: string, saving: Saving)
 }
 
 /** Repeating the request finds the one that it added. */
-export function createRoutine(
+export async function createRoutine(
   runtime: Runtime,
   actor: Actor,
   { workspaceId }: { workspaceId: string },
   { id, agentId, isShared, ...given }: CreateRoutineInput,
+  closing: AbortSignal,
 ): Promise<Routine> {
+  const privateTo = isShared ? null : actor.id;
+  // A look waits for a server, so it comes before the transaction.
+  const asked = { when: given.when, closing };
+  const looks = await firstLooksOf(runtime, actor, workspaceId, asked, async (records) => {
+    const [agent] = await records.agents.usable(agentId);
+    return agent && !(await records.routines.find(id))
+      ? {
+          agentId,
+          reader: readerOf({ agentId, agentKind: agent.kind, privateTo }),
+          routineId: null,
+        }
+      : null;
+  });
   const request = { userId: actor.id, workspaceId, lock: "shared" } as const;
   return enter(runtime.database, request, async (entry) => {
     const { records } = entry;
@@ -195,10 +232,9 @@ export function createRoutine(
       if (isShared && agent.kind !== "public") {
         throw new Problem("invalid");
       }
-      const privateTo = isShared ? null : actor.id;
       const fresh = { id, agentId, agentKind: agent.kind, privateTo, ownerId: actor.id };
       await checkComputer(runtime, entry, actor.id, given.computer);
-      await save(records, actor.id, { fresh: { ...fresh, answersIn: null }, given });
+      await save(records, actor.id, { fresh: { ...fresh, answersIn: null }, given }, looks);
     }
     return describeRoutine(records, actor.id, id);
   });
@@ -221,12 +257,25 @@ function changesOf(old: RoutineRow, given: Given): Given {
   };
 }
 
-export function editRoutine(
+export async function editRoutine(
   runtime: Runtime,
   actor: Actor,
   { workspaceId, routineId }: { workspaceId: string; routineId: string },
   { revision, changes }: EditRoutineInput,
+  closing: AbortSignal,
 ): Promise<Routine> {
+  const looks = await firstLooksOf(
+    runtime,
+    actor,
+    workspaceId,
+    { when: changes.when ?? [], closing },
+    async ({ routines }) => {
+      const routine = await routines.find(routineId);
+      return routine?.revision === revision
+        ? { agentId: routine.agentId, reader: readerOf(routine), routineId }
+        : null;
+    },
+  );
   const request = { userId: actor.id, workspaceId, lock: "shared" } as const;
   return enter(runtime.database, request, async (entry) => {
     const { records } = entry;
@@ -240,7 +289,7 @@ export function editRoutine(
         throw new Problem("changed_elsewhere");
       }
       await checkComputer(runtime, entry, actor.id, given.computer);
-      await save(records, actor.id, { old, given });
+      await save(records, actor.id, { old, given }, looks);
     }
     return describeRoutine(records, actor.id, routineId);
   });

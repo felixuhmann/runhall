@@ -1,6 +1,6 @@
 # Routines
 
-A person asks an agent for something regular, such as “every Friday at 4, summarize my projects”. The agent keeps a routine, and from then on the work begins by itself. Each run is a thread that people see only when there is something to say. Or they ask it to “look again in an hour”, and it comes back once to the same thread. Or to do something whenever a deal is won. The same can be filled in as a form.
+A person asks an agent for something regular, such as “every Friday at 4, summarize my projects”. The agent keeps a routine, and from then on the work begins by itself. Each run is a thread that people see only when there is something to say. Or they ask it to “look again in an hour”, and it comes back once to the same thread. Or to do something whenever a deal is won or a new email comes in. The same can be filled in as a form.
 
 ## Sub-features
 
@@ -22,6 +22,8 @@ A person asks an agent for something regular, such as “every Friday at 4, summ
 - `runs` is a number of runs by time. The panel says how many are left, and after the last one `Finished`.
 - `event` is a start such as `When a deal is won` or `When an issue gets the label Bug`, with a flash instead of a clock. It has no next time, so the switch says only `Active`. It counts for what a person did, and not for what a run of a routine changed.
 - `happened` is what began such a run, above its thread as `Started when Jay won the deal …`, in `Last runs`, and under `What happened` on the page. Several of them stand side by side.
+- `change` as a start is such as `When Mail · read shows something new, every 15 minutes`, with an eye instead of a clock and with what the tool is asked below. It has no next time. A run of it says `Started because 2 things are new`, and `2 things are new` in the history. No screen shows what was read. A look without anything new leaves no trace.
+- `cannot-look` is `Cannot look for what is new` under `Needs attention` and in the inbox, with the reason. A sign-in that ran out says so at the next look, and a server that does not answer after five.
 - `limit` is `Missed` once an hour after 20 starts by events within an hour, in the history and in the inbox.
 - `start-gone` is a routine whose label, stage, project or person was deleted. It is `Paused`, and the panel, the list and the page name what is gone, with `Edit` instead of `Try again`.
 - `finished` has no switch once no time or run is left, and leaves the list above the threads. One that was paused when its last time passed stays there as `Paused`, also without a switch. A last time without a run says `Missed` in the inbox.
@@ -99,6 +101,22 @@ on_event() { # person, name, instruction, start as JSON
 on_event mira "Won deals" "$FLAG" '{"on":"event","event":"deal_won"}'
 ```
 
+- **When something is new.** Connect the server Mail to Cleo as in [Connections](connections.md), with the path `/mail/key` and `box-mira` as the key, and choose **read**. `$MODELS` is the address of the scripted models without `/v1`. Run `mailbox 1` and then `watch_mail`. The panel says `When Mail · read shows something new, every 15 minutes`. Run `look`, wait ten seconds, and there is still no run. Run `mailbox 2` and `look` again. One run says `1 thing is new`, for Mira and for Ana. Disconnect the account and run `look`: the inbox of Mira says `Cannot look for what is new`.
+
+```sh
+mailbox() { # how many emails it has, the newest first
+  curl -s -X PUT "$MODELS/mail/box/box-mira" -d "$(node -p 'JSON.stringify(Array.from({ length: Number(process.argv[1]) }, (_, i) => ({ id: "mail-" + (i + 1), from: "Ada", subject: "Invoice " + (i + 1) })).reverse())' "$1")"
+}
+watch_mail() {
+  local server tool
+  server=$(sql "COPY (SELECT id FROM mcp_server WHERE name = 'Mail') TO STDOUT")
+  tool=$(node -e 'import("./apps/api/src/modules/connections/connected-tools.rules.ts").then((it) => console.log(it.aliasOf(process.argv[1], "read")))' "$server")
+  on_event mira "New emails" "$FLAG" '{"on":"change","tool":"'"$tool"'","input":{"subject":""},"every":15}'
+}
+look() { sql "UPDATE routine_watch SET next_at = now()"; }
+```
+
+- **What it looks at, in the form.** With the mailbox above, choose `New routine`, Cleo and `When a tool shows something new`. Only `Mail · read` is offered, and `Mail · send` is not. Without a subject the form says `Fill in Subject`. With one, `Save` takes some seconds, because Runhall looks twice, and then its page says how often it looks and what it asks. An agent without a connected tool says so in the form.
 - **Something it names is gone.** Run `on_event mira "Bugs" "$FLAG" '{"on":"event","event":"issue_labeled","only":{"label":"Bug"}}'` with a label of that name, and delete the label. The panel says `Paused` and that the label Bug was deleted, and the inbox has one line.
 - **Settles itself.** Run `come_back mira 2 '{"instruction":"Calls: [{\"name\":\"organize_thread\",\"input\":{\"action\":\"settle\"}}]"}'` and wait. The thread is among the settled ones after the answer.
 - **Cancel.** Run `come_back mira 2 '{}'` and choose `Cancel` as Ana. The line goes for both. Wait until the time has passed. Nothing new is in the thread, and the panel says `Finished`.

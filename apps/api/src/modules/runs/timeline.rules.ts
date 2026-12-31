@@ -99,7 +99,9 @@ export function toScreen({
     case "routine": {
       const { routine, text, at, startedBy, happened, isBack, late } = content;
       const lateAt = late?.at ?? null;
-      return { position, kind, routine, text, at, startedBy, happened, isBack, lateAt };
+      // What they say stays with the agent.
+      const news = content.news && content.news.entries.length + content.news.more;
+      return { position, kind, routine, text, at, startedBy, happened, news, isBack, lateAt };
     }
     case "step":
       return { position, kind, ...replyOf(content.messages) };
