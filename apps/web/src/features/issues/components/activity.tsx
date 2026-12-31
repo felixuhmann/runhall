@@ -16,16 +16,16 @@ import {
   UserRound,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { useRef, useState } from "react";
 import { useIssueComments } from "@/features/comments/api/mutations";
 import { commentsIn } from "@/features/comments/model/comments";
 import type { CommentDrafts } from "@/features/comments/model/comments";
-import { ChangeLine } from "@/features/comments/parts/activity";
+import { ChangeLine, LineIcon } from "@/features/comments/parts/activity";
+import { ActivityHeading } from "@/features/comments/parts/activity-heading";
 import { CommentBox } from "@/features/comments/parts/comment-box";
 import type { SaveText } from "@/features/comments/parts/comment-box";
-import { Box, Comment } from "@/features/comments/parts/comments";
-import type { OpenBox } from "@/features/comments/parts/comments";
-import { Follow } from "@/features/comments/parts/follow";
+import { Comment } from "@/features/comments/parts/comments";
+import { DeletedBoxes } from "@/features/comments/parts/deleted-boxes";
+import { useCommentBoxes } from "@/features/comments/parts/use-comment-boxes";
 import { describeActivity } from "@/features/issues/model/wording";
 import type { IssueEvent } from "@/features/issues/model/wording";
 import { PriorityIcon, StatusIcon } from "@/features/issues/parts/icons";
@@ -48,21 +48,20 @@ const icons: Record<Exclude<IssueEvent["kind"], "status" | "priority">, LucideIc
   restored: Undo2,
 };
 
-function LineIcon({ line }: { line: IssueEvent }) {
+function EventIcon({ line }: { line: IssueEvent }) {
   if (line.kind === "status") {
     return <StatusIcon status={line.to} />;
   }
   if (line.kind === "priority") {
     return <PriorityIcon priority={line.to} />;
   }
-  const Icon = icons[line.kind];
-  return <Icon aria-hidden className="size-4 shrink-0" />;
+  return <LineIcon icon={icons[line.kind]} />;
 }
 
 function EventLine({ line }: { line: IssueEvent }) {
   const { workspace } = useShell();
   return (
-    <ChangeLine line={line} icon={<LineIcon line={line} />}>
+    <ChangeLine line={line} icon={<EventIcon line={line} />}>
       {describeActivity(line, workspace.issuePrefix)}
     </ChangeLine>
   );
@@ -79,27 +78,16 @@ export function Activity({
   saveText: SaveText;
 }) {
   const place = useIssueComments(issue.number);
-  const [open, setOpen] = useState<Array<OpenBox>>([]);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const boxes = {
-    place,
-    drafts,
-    saveText,
-    open,
-    setOpen,
-    onDeleted: () => {
-      heading.current?.focus();
-    },
-  };
-  const shown = new Set(commentsIn(issue).map(({ id }) => id));
+  const { boxes, heading } = useCommentBoxes({ place, drafts, saveText });
+  const known = new Set(commentsIn(issue).map(({ id }) => id));
   return (
     <section aria-label="Activity" className="grid content-start gap-4">
-      <div className="flex min-h-7 items-center justify-between gap-2">
-        <h2 ref={heading} tabIndex={-1} className="font-semibold outline-none">
-          Activity
-        </h2>
-        <Follow place={place} following={issue.following} news="comments and closing" />
-      </div>
+      <ActivityHeading
+        heading={heading}
+        place={place}
+        following={issue.following}
+        news="comments and closing"
+      />
       <ol className="grid gap-4 text-sm text-muted-foreground">
         {issue.activity.map((line, index) =>
           line.kind === "comment" ? (
@@ -123,15 +111,7 @@ export function Activity({
           ),
         )}
       </ol>
-      {open
-        .filter(({ comment }) => !shown.has(comment.id))
-        .map((box) => (
-          // Its author can still copy what they wrote.
-          <div key={`${box.kind} ${box.comment.id}`} className="grid gap-2 text-sm">
-            <p className="text-muted-foreground">Comment deleted</p>
-            <Box {...boxes} box={box} />
-          </div>
-        ))}
+      <DeletedBoxes boxes={boxes} known={known} />
       <CommentBox
         place={place}
         drafts={drafts}

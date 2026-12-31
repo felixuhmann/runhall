@@ -28,10 +28,9 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { TextLink } from "@/components/common/text-link";
-import { ChangeLine } from "@/features/comments/parts/activity";
+import { ChangeLine, LineIcon } from "@/features/comments/parts/activity";
 import { companyQuery } from "@/features/customers/api/queries";
 import { customerPath } from "@/features/customers/model/address";
 import {
@@ -100,9 +99,6 @@ const ofDeal = {
   contact: UserRound,
   label: Tag,
 };
-const LineIcon = ({ icon: Icon }: { icon: LucideIcon }) => (
-  <Icon aria-hidden className="size-4 shrink-0" />
-);
 
 /** Leads from the activity of one thing to what a line there is about. */
 function Where({ about }: { about: SalesRef }) {
