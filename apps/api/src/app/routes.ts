@@ -13,16 +13,6 @@ import { rateLimiter } from "hono-rate-limiter";
 import { streamSSE } from "hono/streaming";
 import { WebSocket } from "ws";
 import { z } from "zod";
-import { setAgentTools } from "../modules/agents/change.service.ts";
-import { changeAccount } from "../modules/connections/accounts.service.ts";
-import {
-  listServers,
-  addServer,
-  removeServer,
-  beginSignIn,
-  finishSignIn,
-} from "../modules/connections/connections.service.ts";
-import { callbackPath } from "../modules/connections/oauth.client.ts";
 import {
   allowDevice,
   deviceOf,
@@ -176,56 +166,6 @@ export function registerRoutes(
       c.json(await handle(c.get("actor"), await readCall(c, endpoint.input))),
     );
   }
-
-  signedIn(endpoints.mcpServers, (actor, { params }) =>
-    listServers(runtime, actor.id, params.workspaceId),
-  );
-  signedIn(endpoints.agentServers, (actor, { params }) =>
-    listServers(runtime, actor.id, params.workspaceId, params.agentId),
-  );
-  signedIn(endpoints.addServer, (actor, { params, input }) =>
-    addServer(runtime, actor.id, params, input),
-  );
-  signedIn(endpoints.removeServer, (actor, { params }) => removeServer(runtime, actor.id, params));
-  signedIn(endpoints.changeAccount, (actor, { params, input, signal }) =>
-    changeAccount(runtime, actor.id, params, input, signal),
-  );
-  signedIn(endpoints.setAgentTools, (actor, { params, input }) =>
-    setAgentTools(runtime, actor, params, input),
-  );
-  const connect = endpoints.connectAccount;
-  app.on(connect.method, connect.path, authenticate, async (c) => {
-    c.header("cache-control", "no-store");
-    const { params, input, signal } = await readCall<typeof connect.path, typeof connect.input>(
-      c,
-      connect.input,
-    );
-    return c.json(
-      await beginSignIn(runtime, c.get("actor").id, c.get("sessionId"), params, input, signal),
-    );
-  });
-  app.get(callbackPath, async (c) => {
-    c.header("cache-control", "no-store");
-    c.header("referrer-policy", "no-referrer");
-    const user = await runtime.auth.getSession({
-      headers: c.req.raw.headers,
-      query: { disableRefresh: true },
-    });
-    if (!user) {
-      return c.redirect("/sign-in", 303);
-    }
-    return c.redirect(
-      await finishSignIn(
-        runtime,
-        user.user.id,
-        user.session.id,
-        new URL(c.req.url).searchParams,
-        c.req.raw.signal,
-      ),
-      303,
-    );
-  });
-
   signedIn(endpoints.planUsage, (actor, { input, params }) =>
     readPlanUsage(runtime, actor, params.workspaceId, input.period),
   );

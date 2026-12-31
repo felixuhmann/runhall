@@ -255,13 +255,13 @@ export async function connectMail(who: Person, { workspaceId, agentId }: Place) 
   const serverId = randomUUID();
   const key = `company-${serverId}`;
   const server = { workspaceId, serverId };
-  await who.ask(endpoints.addServer, server, {
+  await who.ask(api.toolServers.add, server, {
     name: "Mail",
     address: `${modelServer.origin}/mail`,
     agentId: null,
     headers: {},
   });
-  await who.ask(endpoints.connectAccount, server, {
+  await who.ask(api.toolServers.connect, server, {
     owner: { kind: "workspace" },
     returnTo: `/w/${workspaceId}/connections/mcp-servers`,
     revision: null,
@@ -270,10 +270,10 @@ export async function connectMail(who: Person, { workspaceId, agentId }: Place) 
     method: { kind: "key", key },
   });
   const place = { workspaceId, agentId };
-  const [saved] = await who.ask(endpoints.agentServers, place, null);
+  const [saved] = await who.ask(api.toolServers.listOfAgent, place, null);
   const tools = (saved?.accounts[0]?.tools ?? []).map((tool) => ({ ...tool, serverId }));
   const { newest } = await who.ask(api.agents.read, place, null);
-  await who.ask(endpoints.setAgentTools, place, { base: newest.number, tools });
+  await who.ask(api.toolServers.setToolsOfAgent, place, { base: newest.number, tools });
   return {
     server,
     sent: () => modelServer.mail.calls.filter(({ account }) => account === key).length,

@@ -9,6 +9,7 @@ import { accountRoutes } from "../modules/accounts/accounts.routes.ts";
 import { CLIENT_ADDRESS_HEADER } from "../modules/accounts/auth.service.ts";
 import { agentRoutes } from "../modules/agents/agents.routes.ts";
 import { computerRoutes } from "../modules/computers/computers.routes.ts";
+import { connectionRoutes } from "../modules/connections/connections.routes.ts";
 import { customerRoutes } from "../modules/customers/customers.routes.ts";
 import { dealRoutes } from "../modules/deals/deals.routes.ts";
 import type { RunnerFiles } from "../modules/devices/devices.service.ts";
@@ -96,6 +97,7 @@ export function createApp({ clientIpHeader, runner, ...options }: AppOptions) {
     accountRoutes,
     agentRoutes,
     computerRoutes,
+    connectionRoutes,
     customerRoutes,
     dealRoutes,
     fileRoutes,

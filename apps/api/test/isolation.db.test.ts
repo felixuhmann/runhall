@@ -172,10 +172,10 @@ const inputs = (
 ) =>
   new Map<string, unknown>([
     ["readThread", { through: "2026-12-27T09:00:00.000Z" }],
-    ["addServer", mail],
+    ["toolServers.add", mail],
     ["plugins.remove", { parts: [pluginPart] }],
     [
-      "connectAccount",
+      "toolServers.connect",
       {
         owner: { kind: "me" },
         revision: grantRevision,
@@ -186,14 +186,14 @@ const inputs = (
       },
     ],
     [
-      "changeAccount",
+      "toolServers.changeAccount",
       {
         owner: { kind: "me" },
         revision: grantRevision,
         action: { kind: "revoke" },
       },
     ],
-    ["setAgentTools", { base: 1, tools: [] }],
+    ["toolServers.setToolsOfAgent", { base: 1, tools: [] }],
     ["workspaces.edit", { name: "Taken", timeZone: "Europe/Vienna", issuePrefix: "TAK" }],
     ["workspaces.transferOwnership", { userId: memberId }],
     ["people.changeRole", { role: "admin" }],
@@ -575,9 +575,9 @@ async function world() {
     { change: "addField", id: fieldId, kind: "deal", name: "Pay", type: "number", choices: [] },
   );
   const serverId = randomUUID();
-  await owner.ask(endpoints.addServer, { workspaceId, serverId }, mail);
+  await owner.ask(api.toolServers.add, { workspaceId, serverId }, mail);
   await owner.ask(
-    endpoints.connectAccount,
+    api.toolServers.connect,
     { workspaceId, serverId },
     {
       owner: { kind: "me" },
@@ -588,7 +588,7 @@ async function world() {
       method: { kind: "discover", clientId: null },
     },
   );
-  const [connected] = await owner.ask(endpoints.mcpServers, { workspaceId }, null);
+  const [connected] = await owner.ask(api.toolServers.list, { workspaceId }, null);
   const grantRevision = connected?.accounts[0]?.revision;
   if (!grantRevision) {
     throw new Error("Missing grant");

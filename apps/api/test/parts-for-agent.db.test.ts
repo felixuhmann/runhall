@@ -127,7 +127,7 @@ const remove = (by: Person, { id, skills, servers }: Plugin) =>
 const serverOf = ({ servers }: Plugin) => servers[0]?.id ?? "";
 const signIn = (by: Person, serverId: string, owner: ToolOwner, key: string) =>
   by.ask(
-    endpoints.connectAccount,
+    api.toolServers.connect,
     { workspaceId, serverId },
     {
       owner,
@@ -319,14 +319,14 @@ it.each(["private", "public"] as const)(
     await signIn(sam, serverId, kind === "public" ? { kind: "agent", agentId } : me, "pay-key");
 
     const servers = (id: string) =>
-      sam.ask(endpoints.agentServers, { workspaceId, agentId: id }, null);
+      sam.ask(api.toolServers.listOfAgent, { workspaceId, agentId: id }, null);
     const tools = ((await servers(agentId))[0]?.accounts[0]?.tools ?? [])
       .filter(({ name }) => name === "read")
       .map(({ name, fingerprint }) => ({ name, fingerprint, serverId }));
     expect(tools).toHaveLength(1);
     const { newest } = await sam.ask(api.agents.read, { workspaceId, agentId }, null);
     const chosen = { base: newest.number, tools };
-    await sam.ask(endpoints.setAgentTools, { workspaceId, agentId }, chosen);
+    await sam.ask(api.toolServers.setToolsOfAgent, { workspaceId, agentId }, chosen);
 
     modelServer.mail.reset();
     const both = calls(load(skill), {

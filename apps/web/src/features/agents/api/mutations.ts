@@ -1,4 +1,4 @@
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type {
   Agent,
   CreateAgentInput,
@@ -60,7 +60,7 @@ export function useSetAgentTools(workspaceId: string, agentId: string, onSaved: 
   const client = useQueryClient();
   return useChange(workspaceId, async (input: z.infer<typeof setToolsInput>) => {
     await sendAndShow(client, agentQuery(workspaceId, agentId), () =>
-      call(endpoints.setAgentTools, { workspaceId, agentId }, input),
+      call(api.toolServers.setToolsOfAgent, { param: { workspaceId, agentId }, json: input }),
     );
     onSaved();
   });

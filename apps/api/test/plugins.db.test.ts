@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Audience, PickedModel, Plugin, PreviewSkillsInput } from "@company/shared";
 import { beforeAll, expect, it } from "vite-plus/test";
 import { gitHub, outcome, problem } from "./harness.ts";
@@ -53,7 +53,7 @@ const partsOf = ({ skills, servers }: Plugin) =>
 const remove = (plugin: Plugin, person = mira) =>
   person.call(api.plugins.remove, { workspaceId, pluginId: plugin.id }, { parts: partsOf(plugin) });
 const names = (parts: Array<{ name: string }>) => parts.map(({ name }) => name);
-const serversNow = async () => names(await mira.ask(endpoints.mcpServers, { workspaceId }, null));
+const serversNow = async () => names(await mira.ask(api.toolServers.list, { workspaceId }, null));
 
 it("adds a plugin from GitHub with its parts, and takes all of them away together", async () => {
   const [plugin, skill, server] = [unique(), unique(), unique()];
@@ -71,7 +71,7 @@ it("adds a plugin from GitHub with its parts, and takes all of them away togethe
   const serverId = found.servers[0]!.id;
   const agentId = await addAgent(mira, workspaceId, model, [made!.id]);
   await jay.ask(
-    endpoints.connectAccount,
+    api.toolServers.connect,
     { workspaceId, serverId },
     {
       owner: { kind: "me" },
@@ -103,7 +103,7 @@ it("names the agents that use a tool of its servers", async () => {
   const serverId = (await one(plugin)).servers[0]!.id;
   const agentId = await addAgent(mira, workspaceId, model, [], "public", "Post");
   await mira.ask(
-    endpoints.connectAccount,
+    api.toolServers.connect,
     { workspaceId, serverId },
     {
       owner: { kind: "agent", agentId },
@@ -115,11 +115,11 @@ it("names the agents that use a tool of its servers", async () => {
     },
   );
   expect((await one(plugin)).agents).toEqual([]);
-  const own = await mira.ask(endpoints.agentServers, { workspaceId, agentId }, null);
+  const own = await mira.ask(api.toolServers.listOfAgent, { workspaceId, agentId }, null);
   const account = own.find(({ id }) => id === serverId)?.accounts[0];
   const tools = account!.tools.slice(0, 1).map((tool) => ({ ...tool, serverId }));
   expect(tools).toHaveLength(1);
-  await mira.ask(endpoints.setAgentTools, { workspaceId, agentId }, { base: 1, tools });
+  await mira.ask(api.toolServers.setToolsOfAgent, { workspaceId, agentId }, { base: 1, tools });
   expect((await one(plugin, jay)).agents).toMatchObject([{ id: agentId, name: "Post" }]);
 });
 
@@ -231,7 +231,7 @@ it("keeps the rest when one part is removed alone, and goes with its last part",
   const target = { workspaceId, skillId: skills[0]!.id };
   await mira.ask(api.skills.archive, target, null);
   expect(await one(plugin)).toMatchObject({ skills: [{ isArchived: true }], servers });
-  await mira.ask(endpoints.removeServer, { workspaceId, serverId: servers[0]!.id }, null);
+  await mira.ask(api.toolServers.remove, { workspaceId, serverId: servers[0]!.id }, null);
   expect(await one(plugin)).toMatchObject({ skills: [{ isArchived: true }], servers: [] });
   const again = await preview(from);
   expect(again.skills[0]?.installed).toMatchObject([{ id: target.skillId, archived: true }]);
@@ -242,7 +242,7 @@ it("keeps the rest when one part is removed alone, and goes with its last part",
   const only = unique();
   await add(upload(pluginFiles(only, {}, [server + "2"])));
   const [last] = (await one(only)).servers;
-  await mira.ask(endpoints.removeServer, { workspaceId, serverId: last!.id }, null);
+  await mira.ask(api.toolServers.remove, { workspaceId, serverId: last!.id }, null);
   expect(await named(only)).toEqual([]);
 });
 

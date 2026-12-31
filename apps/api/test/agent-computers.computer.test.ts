@@ -198,13 +198,13 @@ describe("the computer of an agent", () => {
     const server = { workspaceId, serverId: randomUUID() };
     const { mail } = modelServer;
     mail.reset();
-    await mira.ask(endpoints.addServer, server, {
+    await mira.ask(api.toolServers.add, server, {
       name: "Mail",
       address: modelServer.origin + "/mail",
       agentId: null,
       headers: {},
     });
-    await mira.ask(endpoints.connectAccount, server, {
+    await mira.ask(api.toolServers.connect, server, {
       owner: { kind: "me" },
       returnTo: `/w/${workspaceId}/connections/mcp-servers`,
       revision: null,
@@ -213,12 +213,12 @@ describe("the computer of an agent", () => {
       method: { kind: "key", key: accountKey },
     });
     const place = { workspaceId, agentId };
-    const [connected] = await mira.ask(endpoints.agentServers, place, null);
+    const [connected] = await mira.ask(api.toolServers.listOfAgent, place, null);
     const tools = (connected?.accounts[0]?.tools ?? []).map((tool) => ({
       ...tool,
       serverId: server.serverId,
     }));
-    await mira.ask(endpoints.setAgentTools, place, { base: 1, tools });
+    await mira.ask(api.toolServers.setToolsOfAgent, place, { base: 1, tools });
     const read = (await mira.ask(api.agentTools.list, place, null)).find(
       ({ title }) => title === "Mail · read",
     );

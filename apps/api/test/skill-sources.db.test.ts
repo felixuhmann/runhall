@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { InstallSkillsInput, PreviewSkillsInput } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { gitHub, modelServer, later, outcome, problem, stored } from "./harness.ts";
@@ -290,7 +290,7 @@ it("updates one plugin across commits, keeps skills pinned and drops accounts at
   await save(same.input);
   const serverId = same.previous!.id;
   await jay.ask(
-    endpoints.connectAccount,
+    api.toolServers.connect,
     { workspaceId, serverId },
     {
       owner: { kind: "me" },
@@ -302,7 +302,7 @@ it("updates one plugin across commits, keeps skills pinned and drops accounts at
     },
   );
   const servers = async () =>
-    (await jay.ask(endpoints.mcpServers, { workspaceId }, null)).filter((it) => it.name === name);
+    (await jay.ask(api.toolServers.list, { workspaceId }, null)).filter((it) => it.name === name);
   expect(await servers()).toMatchObject([{ id: serverId, accounts: [{ label: "Mine" }] }]);
   const next = modelServer.origin + "/mail/skills";
   const commit = gitHub.push(repo, pluginFiles(name, next, "Second"));
@@ -322,7 +322,7 @@ it("requires confirmation to adopt a manually added server", async () => {
   const serverId = randomUUID();
   const address = modelServer.origin + "/mail";
   await mira.ask(
-    endpoints.addServer,
+    api.toolServers.add,
     { workspaceId, serverId },
     { name, address, agentId: null, headers: {} },
   );
@@ -375,7 +375,7 @@ it("previews servers with skills, validates the choices and installs once or not
   expect(shown.skipped[1]?.reason).toContain("headers");
   expect(JSON.stringify(shown)).not.toContain("never-import");
   const servers = async () =>
-    (await mira.ask(endpoints.mcpServers, { workspaceId }, null)).filter(
+    (await mira.ask(api.toolServers.list, { workspaceId }, null)).filter(
       (it) => it.name === "Mail" || it.name === "Other",
     );
   expect(await servers()).toEqual([]);

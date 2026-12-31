@@ -52,16 +52,16 @@ beforeEach(async () => {
 const addServer = async (by: Person, agentId: string | null, name = "Payslips") => {
   const serverId = randomUUID();
   const input = { name, address, headers: {}, agentId };
-  await by.ask(endpoints.addServer, { workspaceId, serverId }, input);
+  await by.ask(api.toolServers.add, { workspaceId, serverId }, input);
   return serverId;
 };
 const listed = async (by: Person) =>
-  (await by.ask(endpoints.mcpServers, { workspaceId }, null)).map(({ id }) => id);
+  (await by.ask(api.toolServers.list, { workspaceId }, null)).map(({ id }) => id);
 const serversOf = (by: Person, agentId: string) =>
-  by.ask(endpoints.agentServers, { workspaceId, agentId }, null);
+  by.ask(api.toolServers.listOfAgent, { workspaceId, agentId }, null);
 const signIn = (by: Person, serverId: string, owner: ToolOwner, key: string) =>
   by.call(
-    endpoints.connectAccount,
+    api.toolServers.connect,
     { workspaceId, serverId },
     {
       owner,
@@ -91,7 +91,7 @@ async function choose(by: Person, agentId: string, serverId: string) {
     .map(({ name, fingerprint }) => ({ name, fingerprint, serverId }));
   expect(tools).toHaveLength(1);
   const { number: base } = await versionOf(by, agentId);
-  await by.ask(endpoints.setAgentTools, { workspaceId, agentId }, { base, tools });
+  await by.ask(api.toolServers.setToolsOfAgent, { workspaceId, agentId }, { base, tools });
   return tools;
 }
 async function ask(by: Person, agentId: string) {
@@ -124,7 +124,7 @@ it("works for one agent and for no other agent of the same person", async () => 
   expect(await serversOf(sam, cleo)).toEqual([]);
   const target = { workspaceId, agentId: cleo };
   const input = { base: 1, tools };
-  expect((await sam.call(endpoints.setAgentTools, target, input)).status).toBe(409);
+  expect((await sam.call(api.toolServers.setToolsOfAgent, target, input)).status).toBe(409);
   const rule = { ...target, tool: aliasOf(serverId, "read") };
   const off = { rule: "off", base: "on" } as const;
   expect((await sam.call(api.agentTools.set, rule, off)).status).toBe(400);
@@ -175,7 +175,7 @@ it("gives a public agent only an account of its own, and no workspace default", 
   const revision = server?.accounts[0]?.revision ?? "";
   const inherit = { kind: "inherit", workspaceRevision: null } as const;
   const target = { workspaceId, serverId };
-  const answer = await mira.call(endpoints.changeAccount, target, {
+  const answer = await mira.call(api.toolServers.changeAccount, target, {
     owner: own,
     revision,
     action: inherit,
@@ -215,8 +215,8 @@ it("is added, seen and removed by whoever can do that with the agent", async () 
   const status = async (by: Person, agentId: string | null) => {
     const target = { workspaceId, serverId: randomUUID() };
     const input = { name: "Other", address, headers: {}, agentId };
-    const added = (await by.call(endpoints.addServer, target, input)).status;
-    await mira.ask(endpoints.removeServer, target, null);
+    const added = (await by.call(api.toolServers.add, target, input)).status;
+    await mira.ask(api.toolServers.remove, target, null);
     return added;
   };
   // Mira and Ana can only change the private agent. Sam holds the role that edits the public one.
@@ -245,8 +245,8 @@ it("is added, seen and removed by whoever can do that with the agent", async () 
   expect(new Set(await listed(jay))).toEqual(new Set([ofPrivate, ofPublic]));
   for (const serverId of [ofPrivate, ofPublic]) {
     const target = { workspaceId, serverId };
-    expect((await jay.call(endpoints.removeServer, target, null)).status).toBe(403);
-    await sam.ask(endpoints.removeServer, target, null);
+    expect((await jay.call(api.toolServers.remove, target, null)).status).toBe(403);
+    await sam.ask(api.toolServers.remove, target, null);
   }
   expect(await listed(mira)).toEqual([]);
 });
@@ -275,7 +275,7 @@ it("goes with its agent, with its accounts and sign-ins", async () => {
   await signIn(mira, serverId, own, "payroll-key");
   await signIn(mira, every, workspace, "team-key");
   await mira.ask(
-    endpoints.connectAccount,
+    api.toolServers.connect,
     { workspaceId, serverId },
     {
       owner: own,
@@ -305,7 +305,7 @@ it("does not send a call that waits for approval once the server is gone", async
   const thread = await ask(sam, payroll);
   const { requests } = await untilRun(sam, thread, "complete");
   const requestId = requests[0]?.id ?? "";
-  await sam.ask(endpoints.removeServer, { workspaceId, serverId }, null);
+  await sam.ask(api.toolServers.remove, { workspaceId, serverId }, null);
   await sam.ask(
     api.requests.decide,
     { workspaceId, requestId },
@@ -347,7 +347,7 @@ it("answers the same for a repeated request and refuses an ID that is taken", as
   const target = { workspaceId, serverId: await addServer(sam, payroll) };
   const input = { name: "Payslips", address, headers: {} };
   const add = async (by: Person, agentId: string) =>
-    (await by.call(endpoints.addServer, target, { ...input, agentId })).status;
+    (await by.call(api.toolServers.add, target, { ...input, agentId })).status;
   expect(await add(sam, payroll)).toBe(200);
   expect(await add(sam, cleo)).toBe(409);
   // Jay cannot see it.

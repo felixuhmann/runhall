@@ -1,4 +1,4 @@
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { queryOptions } from "@tanstack/react-query";
 import { call } from "@/lib/api/call";
 import { workspaceKey } from "@/lib/api/keys";
@@ -15,8 +15,8 @@ export const serversQuery = (workspaceId: string, agentId?: string) =>
     queryKey: [...workspaceKey(workspaceId), "servers", agentId],
     queryFn: ({ signal }) =>
       agentId
-        ? call(endpoints.agentServers, { workspaceId, agentId }, null, signal)
-        : call(endpoints.mcpServers, { workspaceId }, null, signal),
+        ? call(api.toolServers.listOfAgent, { param: { workspaceId, agentId } }, { signal })
+        : call(api.toolServers.list, { param: { workspaceId } }, { signal }),
   });
 
 export const pluginsQuery = (workspaceId: string) =>

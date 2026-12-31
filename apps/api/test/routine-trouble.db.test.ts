@@ -438,8 +438,8 @@ describe.concurrent("an account that is signed out", () => {
     const { server } = await connectMail(at.mira, at);
     const words = `Without mail ${randomUUID()}.`;
     const id = await addRoutine(at.mira, at, { instruction: words });
-    const [saved] = await at.mira.ask(endpoints.mcpServers, { workspaceId: at.workspaceId }, null);
-    await at.mira.ask(endpoints.changeAccount, server, {
+    const [saved] = await at.mira.ask(api.toolServers.list, { workspaceId: at.workspaceId }, null);
+    await at.mira.ask(api.toolServers.changeAccount, server, {
       owner: { kind: "workspace" },
       revision: saved?.accounts[0]?.revision ?? "",
       action: { kind: "revoke" },

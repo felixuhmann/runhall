@@ -202,13 +202,13 @@ describe("looking back", () => {
     const agentId = await make(mira);
     const serverId = randomUUID();
     const params = { workspaceId, serverId };
-    await mira.ask(endpoints.addServer, params, {
+    await mira.ask(api.toolServers.add, params, {
       name: "Mail",
       address: modelServer.origin + "/mail/skills",
       agentId: null,
       headers: {},
     });
-    await mira.ask(endpoints.connectAccount, params, {
+    await mira.ask(api.toolServers.connect, params, {
       owner: { kind: "workspace" },
       returnTo: `/w/${workspaceId}/connections/mcp-servers`,
       revision: null,
@@ -216,9 +216,9 @@ describe("looking back", () => {
       requestId: randomUUID(),
       method: { kind: "key", key: "team-key" },
     });
-    const [mail] = await mira.ask(endpoints.agentServers, { workspaceId, agentId }, null);
+    const [mail] = await mira.ask(api.toolServers.listOfAgent, { workspaceId, agentId }, null);
     const tools = mail?.accounts[0]?.tools.map((item) => ({ ...item, serverId })) ?? [];
-    await mira.ask(endpoints.setAgentTools, { workspaceId, agentId }, { base: 1, tools });
+    await mira.ask(api.toolServers.setToolsOfAgent, { workspaceId, agentId }, { base: 1, tools });
     const words = unique();
     const first = await begin(mira, agentId, words);
     await untilRun(mira, first, "complete");

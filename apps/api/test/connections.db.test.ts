@@ -57,7 +57,7 @@ let alex: Person;
 let workspaceId: string;
 const target = () => ({ workspaceId, serverId });
 async function server(visitor = owner) {
-  const [saved] = await visitor.ask(endpoints.mcpServers, { workspaceId }, null);
+  const [saved] = await visitor.ask(api.toolServers.list, { workspaceId }, null);
   if (!saved) {
     throw new Error("Missing server");
   }
@@ -72,7 +72,7 @@ async function binding(scope: ToolOwner, visitor = owner) {
   };
 }
 async function connect(scope: ToolOwner, key: string, visitor = owner) {
-  return visitor.ask(endpoints.connectAccount, target(), {
+  return visitor.ask(api.toolServers.connect, target(), {
     ...(await binding(scope, visitor)),
     label: scope.kind + " mailbox",
     requestId: randomUUID(),
@@ -84,14 +84,14 @@ async function change(action: AccountAction["action"]) {
   if (!grant.revision) {
     throw new Error("Missing account");
   }
-  return owner.ask(endpoints.changeAccount, target(), {
+  return owner.ask(api.toolServers.changeAccount, target(), {
     ...grant,
     revision: grant.revision,
     action,
   });
 }
 async function choose(id: string, names: Array<string>) {
-  const [saved] = await owner.ask(endpoints.agentServers, { workspaceId, agentId: id }, null);
+  const [saved] = await owner.ask(api.toolServers.listOfAgent, { workspaceId, agentId: id }, null);
   const source = saved?.accounts[0];
   if (!source) {
     throw new Error("Missing account");
@@ -99,7 +99,11 @@ async function choose(id: string, names: Array<string>) {
   const tools = source.tools
     .filter((tool) => names.includes(tool.name))
     .map((tool) => ({ ...tool, serverId }));
-  return owner.ask(endpoints.setAgentTools, { workspaceId, agentId: id }, { base: 1, tools });
+  return owner.ask(
+    api.toolServers.setToolsOfAgent,
+    { workspaceId, agentId: id },
+    { base: 1, tools },
+  );
 }
 const work = (id = agentId, user = owner.id, privateTo: string | null = null): AgentWork => ({
   ...target(),
@@ -150,7 +154,7 @@ beforeEach(async () => {
     );
   }
   await owner.ask(api.agents.share, { workspaceId, agentId: privateId }, { userIds: [alex.id] });
-  await owner.ask(endpoints.addServer, target(), {
+  await owner.ask(api.toolServers.add, target(), {
     name: "Mail",
     address,
     agentId: null,
@@ -183,8 +187,8 @@ it("checks management before validating a private address", async () => {
     agentId: null,
     headers: {},
   };
-  expect((await alex.call(endpoints.addServer, params, input)).status).toBe(403);
-  expect((await owner.call(endpoints.addServer, params, input)).status).toBe(502);
+  expect((await alex.call(api.toolServers.add, params, input)).status).toBe(403);
+  expect((await owner.call(api.toolServers.add, params, input)).status).toBe(502);
   await expect(connect(agent, "agent-key", alex)).rejects.toThrow("forbidden");
 });
 
@@ -242,7 +246,7 @@ async function discover(
   clientId: string | null = null,
   returnTo = `/w/${workspaceId}/agents/${agentId}/settings/tools`,
 ) {
-  return owner.ask(endpoints.connectAccount, target(), {
+  return owner.ask(api.toolServers.connect, target(), {
     ...(await binding(scope)),
     requestId: randomUUID(),
     label: "OAuth",
@@ -366,14 +370,14 @@ it("keeps the previous grant on failed sign-in, and blocks changed grants, redir
   );
   expect(fixture.registrations).toBe(registrations);
   const redirect = { workspaceId, serverId: randomUUID() };
-  await owner.ask(endpoints.addServer, redirect, {
+  await owner.ask(api.toolServers.add, redirect, {
     name: "Redirect",
     agentId: null,
     headers: {},
     address: modelServer.origin + "/redirect",
   });
   await expect(
-    owner.ask(endpoints.connectAccount, redirect, {
+    owner.ask(api.toolServers.connect, redirect, {
       returnTo: `/w/${workspaceId}/connections/mcp-servers`,
       owner: me,
       revision: null,
@@ -447,7 +451,7 @@ it("uses the legacy session, refuses incomplete lists, and deletes grants with t
   expect(
     await unrestricted((tx) => tx.connection.count({ where: { workspaceId, userId: alex.id } })),
   ).toBe(0);
-  await owner.ask(endpoints.removeServer, target(), null);
+  await owner.ask(api.toolServers.remove, target(), null);
   expect(await unrestricted((tx) => tx.connection.count({ where: { workspaceId } }))).toBe(0);
 });
 
@@ -477,13 +481,14 @@ it("keeps selected tools through edits and restores them as part of a version", 
     skillIds: [],
   });
   expect(next.newest.tools).toEqual(current.newest.tools);
-  const removed = await owner.ask(endpoints.setAgentTools, params, { base: 3, tools: [] });
+  const removed = await owner.ask(api.toolServers.setToolsOfAgent, params, { base: 3, tools: [] });
   expect(removed.newest.number).toBe(4);
   expect(
-    (await owner.ask(endpoints.setAgentTools, params, { base: 3, tools: [] })).newest.number,
+    (await owner.ask(api.toolServers.setToolsOfAgent, params, { base: 3, tools: [] })).newest
+      .number,
   ).toBe(4);
   await expect(
-    owner.ask(endpoints.setAgentTools, params, { base: 3, tools: current.newest.tools }),
+    owner.ask(api.toolServers.setToolsOfAgent, params, { base: 3, tools: current.newest.tools }),
   ).rejects.toThrow("changed_elsewhere");
   const restored = await owner.ask(api.agents.restore, { ...params, number: "2" }, { base: 4 });
   expect(restored.newest.tools).toEqual(current.newest.tools);
@@ -519,9 +524,9 @@ it("recognizes a repeated sign-in, refreshes the catalog and blocks a removed se
     label: "Public",
     method: { kind: "discover", clientId: null } as const,
   };
-  await owner.ask(endpoints.connectAccount, target(), input);
+  await owner.ask(api.toolServers.connect, target(), input);
   const lists = fixture.lists;
-  await owner.ask(endpoints.connectAccount, target(), input);
+  await owner.ask(api.toolServers.connect, target(), input);
   expect(fixture.lists).toBe(lists);
   const run = work();
   expect(await call(run)).toMatchObject({ kind: "success" });
@@ -529,7 +534,7 @@ it("recognizes a repeated sign-in, refreshes the catalog and blocks a removed se
   fixture.count = 1;
   await change({ kind: "refresh" });
   expect(await prepare(run)).toMatchObject({ kind: "blocked" });
-  await owner.ask(endpoints.removeServer, target(), null);
+  await owner.ask(api.toolServers.remove, target(), null);
   await expect(prepare(run)).rejects.toThrow("changed_elsewhere");
   expect(fixture.calls).toHaveLength(1);
 });
@@ -677,8 +682,8 @@ it("does not block a send behind an unrelated shared workspace lock", async () =
 });
 
 it("seals custom headers and redacts replies", async () => {
-  await owner.ask(endpoints.removeServer, target(), null);
-  await owner.ask(endpoints.addServer, target(), {
+  await owner.ask(api.toolServers.remove, target(), null);
+  await owner.ask(api.toolServers.add, target(), {
     name: "Mail",
     address: address + "/header",
     agentId: null,
@@ -701,7 +706,7 @@ it("seals custom headers and redacts replies", async () => {
 
 it("checks private account isolation before the tool list reaches settings", async () => {
   const [privateServer] = await owner.ask(
-    endpoints.agentServers,
+    api.toolServers.listOfAgent,
     { workspaceId, agentId: privateId },
     null,
   );
@@ -733,7 +738,7 @@ it("rejects duplicate tool choices", async () => {
     newest: { tools },
   } = await owner.ask(api.agents.read, params, null);
   await expect(
-    owner.ask(endpoints.setAgentTools, params, { base: 2, tools: [...tools, ...tools] }),
+    owner.ask(api.toolServers.setToolsOfAgent, params, { base: 2, tools: [...tools, ...tools] }),
   ).rejects.toThrow("changed_elsewhere");
 });
 
@@ -1120,7 +1125,7 @@ describe("connected tools in an agent run", () => {
     fixture.schema = "a".repeat(22_000);
     await connect(workspace, "team-key");
     const tools = (await server()).accounts[0]?.tools.map((item) => ({ ...item, serverId })) ?? [];
-    await owner.ask(endpoints.setAgentTools, { workspaceId, agentId }, { base: 2, tools });
+    await owner.ask(api.toolServers.setToolsOfAgent, { workspaceId, agentId }, { base: 2, tools });
     modelServer.holdNext(
       ({ tools }) => tools.some((it) => it.function.name === "mcp_search"),
       async () => {
@@ -1298,13 +1303,13 @@ describe("connected tools in an agent run", () => {
     await approve(result.requests[0]?.id ?? "", "always");
     await untilRun(owner, thread, "complete");
     const other = { workspaceId, serverId: randomUUID() };
-    await owner.ask(endpoints.addServer, other, {
+    await owner.ask(api.toolServers.add, other, {
       name: "Sales",
       address,
       agentId: null,
       headers: {},
     });
-    await owner.ask(endpoints.connectAccount, other, {
+    await owner.ask(api.toolServers.connect, other, {
       owner: workspace,
       returnTo: `/w/${workspaceId}/connections/mcp-servers`,
       revision: null,
@@ -1312,12 +1317,12 @@ describe("connected tools in an agent run", () => {
       requestId: randomUUID(),
       method: { kind: "key", key: "sales-key" },
     });
-    const servers = await owner.ask(endpoints.agentServers, { workspaceId, agentId }, null);
+    const servers = await owner.ask(api.toolServers.listOfAgent, { workspaceId, agentId }, null);
     const tools = servers
       .find((item) => item.id === other.serverId)
       ?.accounts[0]?.tools.map((item) => ({ ...item, serverId: other.serverId }));
     await owner.ask(
-      endpoints.setAgentTools,
+      api.toolServers.setToolsOfAgent,
       { workspaceId, agentId },
       { base: 2, tools: tools ?? [] },
     );
@@ -1340,7 +1345,7 @@ describe("connected tools in an agent run", () => {
         await connect(workspace, "another-key");
       }
       if (what === "removed") {
-        await owner.ask(endpoints.removeServer, target(), null);
+        await owner.ask(api.toolServers.remove, target(), null);
       }
       if (what === "off") {
         const tools = await owner.ask(api.agentTools.list, params, null);
@@ -1385,7 +1390,7 @@ describe("connected tools in an agent run", () => {
     fixture.count = 200;
     await connect(workspace, "team-key");
     const tools = (await server()).accounts[0]?.tools.map((item) => ({ ...item, serverId })) ?? [];
-    await owner.ask(endpoints.setAgentTools, { workspaceId, agentId }, { base: 2, tools });
+    await owner.ask(api.toolServers.setToolsOfAgent, { workspaceId, agentId }, { base: 2, tools });
     await addSkill(owner, workspaceId, "mail-merge", { body: "Find mail_199 with mcp_search." });
     const { thread, result } = await run("mail_199");
     expect(result.requests[0]?.title).toBe("Mail · mail_199");

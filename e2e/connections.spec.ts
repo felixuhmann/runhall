@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import { callApi, workspaceIn, confirm, loseReloads, MODELS, pickModel, test } from "./person.ts";
 
 async function signIn(page: Page, name: string) {
@@ -265,7 +265,7 @@ test("someone who uses a public agent sees whom to ask for a missing server acco
   const id = crypto.randomUUID();
   await callApi(
     mira,
-    endpoints.addServer,
+    api.toolServers.add,
     { workspaceId, serverId },
     { name: "Gmail", address: MODELS + "/mail", agentId: null, headers: {} },
   );
