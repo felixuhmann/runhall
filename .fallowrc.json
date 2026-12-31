@@ -1,30 +1,104 @@
 {
   "$schema": "./node_modules/fallow/schema.json",
-  "entry": ["apps/api/src/infra/embedder-thread.ts"],
+  "minimumVersion": "4.1.0",
+  // Files that something starts by a name that fallow does not see. An entry in package.json or a
+  // configuration needs no line, so a script that nobody uses any more is reported.
   "supportEntry": [
-    "packages/computer/test/{docker-setup,measure,site}.{ts,mjs}",
+    // Tests start them as programs of their own.
     "apps/api/test/outside-worker.ts",
     "apps/runner/test/main.ts",
-    "scripts/**/*.{ts,mts,mjs}"
+    "packages/computer/test/{docker-setup,measure}.ts",
+    // Vitest configurations name them, which fallow does not read.
+    "scripts/test/{db,computer}.setup.ts",
+    "scripts/test/db.template.ts",
+    "scripts/migrations/*.db.test.mjs",
+    // The skill verify-runhall starts it.
+    "scripts/verify/app.ts",
+    // Started by hand: it connects an agent with the wireframes in design/.
+    "scripts/figcraft.mjs"
   ],
-  "usedClassMembers": ["isSaving", "unsavedText"],
-  "ignoreExportsUsedInFile": true,
-  "ignoreExports": [{ "file": "apps/web/src/components/ui/**", "exports": ["*"] }],
+  "ignorePatterns": ["design/**"],
+  // Our packages are for this repository only, so what they export needs someone who uses it.
+  "workspaces": { "settings": { "packages/*": { "includeEntryExports": true } } },
+  "ignoreExports": [
+    {
+      "file": "apps/web/src/components/ui/**",
+      "exports": ["*"]
+    },
+    // Vitest calls them.
+    {
+      "file": "packages/computer/test/docker-setup.ts",
+      "exports": ["setup", "teardown"]
+    }
+  ],
+  // An export that its own file and a test use is fine. One that only its own file uses is not.
+  "ignoreExportsUsedInFile": { "testOnlyExports": true },
   "ignoreBinaries": ["setpriv"],
-  "rules": { "duplicate-export": "off", "test-only-export": "error" },
+  "rules": {
+    "unused-file": "error",
+    "test-only-export": "error",
+    "test-only-file": "error",
+    "absent-component-prop": "error",
+    "constant-parameter": "error",
+    "prop-drilling": "error",
+    "thin-wrapper": "error",
+    "duplicate-prop-shape": "error",
+    "missing-suppression-reason": "error",
+    // The same word means different things in the API and the web app.
+    "duplicate-export": "off",
+    "low-signal-test": "off",
+    "high-crap-score": "off"
+  },
+  "overrides": [{ "files": ["e2e/**"], "rules": { "test-only-file": "off" } }],
+  // The second is off, because it guesses what tests cover.
+  "health": { "maxCognitive": 25, "maxCrap": 1000000 },
+  "audit": { "css": false },
   "boundaries": {
     "coverage": {
       "requireAllFiles": true
     },
     "zones": [
       {
-        "name": "web",
-        "patterns": ["apps/web/**"]
+        "name": "web-app",
+        "patterns": ["apps/web/src/app/**", "apps/web/*.{ts,html}"]
+      },
+      {
+        "name": "web-lib",
+        "patterns": ["apps/web/src/lib/**"]
+      },
+      {
+        "name": "web-shared",
+        "patterns": [
+          "apps/web/src/*",
+          "apps/web/src/components/{common,ui}/**",
+          "apps/web/src/hooks/**"
+        ]
+      },
+      {
+        "name": "web-model",
+        "patterns": ["apps/web/src/features/*/model/**"]
+      },
+      {
+        "name": "web-api",
+        "patterns": ["apps/web/src/features/*/api/**"]
+      },
+      {
+        "name": "web-parts",
+        "patterns": ["apps/web/src/features/*/parts/**"]
+      },
+      {
+        "name": "web-screens",
+        "patterns": ["apps/web/src/features/*/screens/**"]
+      },
+      // What is left, components and hooks: one zone for each feature, so they are private.
+      {
+        "name": "web-features",
+        "autoDiscover": ["apps/web/src/features"]
       },
       {
         "name": "shared",
         "patterns": ["packages/shared/**"],
-        "publicFiles": ["packages/shared/src/index.ts", "packages/shared/src/forty-deals.ts"]
+        "publicFiles": ["packages/shared/src/index.ts", "packages/shared/test/forty-deals.ts"]
       },
       {
         "name": "db",
@@ -85,32 +159,104 @@
         "patterns": ["apps/runner/src/*.ts"]
       },
       {
+        "name": "tests",
+        "patterns": ["apps/api/src/**/*.test.ts"]
+      },
+      {
+        "name": "routes",
+        "patterns": [
+          "apps/api/src/modules/{agents,computers,connections,devices,files,learning,models,routines,runs,skills,threads,tools,accounts,customers,deals,inbox,issues,pages,projects,sales-activity,sales-fields,sales-import,search,views,workspaces}/*.routes.ts"
+        ]
+      },
+      {
+        "name": "jobs",
+        "patterns": [
+          "apps/api/src/modules/{agents,computers,connections,devices,files,learning,models,routines,runs,skills,threads,tools,accounts,customers,deals,inbox,issues,pages,projects,sales-activity,sales-fields,sales-import,search,views,workspaces}/*.jobs.ts"
+        ]
+      },
+      {
+        "name": "runtime-tools",
+        "patterns": [
+          "apps/api/src/modules/{agents,computers,connections,devices,files,learning,models,routines,runs,skills,threads,tools}/tools/*.ts"
+        ]
+      },
+      {
+        "name": "company-tools",
+        "patterns": [
+          "apps/api/src/modules/{accounts,customers,deals,inbox,issues,pages,projects,sales-activity,sales-fields,sales-import,search,views,workspaces}/tools/*.ts"
+        ]
+      },
+      {
+        "name": "pure",
+        "patterns": [
+          "apps/api/src/modules/{agents,computers,connections,devices,files,learning,models,routines,runs,skills,threads,tools,accounts,customers,deals,inbox,issues,pages,projects,sales-activity,sales-fields,sales-import,search,views,workspaces}/*.{rules,schemas,text}.{ts,tsx}"
+        ]
+      },
+      {
+        "name": "clients",
+        "patterns": [
+          "apps/api/src/modules/{agents,computers,connections,devices,files,learning,models,routines,runs,skills,threads,tools,accounts,customers,deals,inbox,issues,pages,projects,sales-activity,sales-fields,sales-import,search,views,workspaces}/*.client.ts"
+        ]
+      },
+      {
+        "name": "runtime-services",
+        "patterns": [
+          "apps/api/src/modules/{agents,computers,connections,devices,files,learning,models,routines,runs,skills,threads,tools}/*.service.ts"
+        ]
+      },
+      {
+        "name": "company-services",
+        "patterns": [
+          "apps/api/src/modules/{accounts,customers,deals,inbox,issues,pages,projects,sales-activity,sales-fields,sales-import,search,views,workspaces}/*.service.ts"
+        ]
+      },
+      {
+        "name": "runtime-repositories",
+        "patterns": [
+          "apps/api/src/modules/{agents,computers,connections,devices,files,learning,models,routines,runs,skills,threads,tools}/*.repository.ts"
+        ]
+      },
+      {
+        "name": "company-repositories",
+        "patterns": [
+          "apps/api/src/modules/{accounts,customers,deals,inbox,issues,pages,projects,sales-activity,sales-fields,sales-import,search,views,workspaces}/*.repository.ts"
+        ]
+      },
+      {
+        "name": "tool-kernel",
+        "patterns": ["apps/api/src/modules/tools/*.ts"]
+      },
+      {
+        "name": "actors",
+        "patterns": ["apps/api/src/database/{actors,ranking}.ts"]
+      },
+      {
+        "name": "database-services",
+        "patterns": ["apps/api/src/database/{gate,purge}.ts"]
+      },
+      {
+        "name": "database",
+        "patterns": ["apps/api/src/database/*.ts"]
+      },
+      {
+        "name": "runtime",
+        "patterns": ["apps/api/src/app/runtime.ts"]
+      },
+      {
+        "name": "runtime-creation",
+        "patterns": ["apps/api/src/app/create-runtime.ts"]
+      },
+      {
+        "name": "app",
+        "patterns": ["apps/api/src/app/*.ts"]
+      },
+      {
         "name": "entries",
         "patterns": ["apps/api/src/index.ts", "apps/api/src/worker.ts"]
       },
       {
-        "name": "controllers",
-        "patterns": ["apps/api/src/controllers/**"]
-      },
-      {
-        "name": "services",
-        "patterns": ["apps/api/src/services/**"]
-      },
-      {
-        "name": "repositories",
-        "patterns": ["apps/api/src/repositories/**"]
-      },
-      {
-        "name": "emails",
-        "patterns": ["apps/api/src/emails/**"]
-      },
-      {
-        "name": "domain",
-        "patterns": ["apps/api/src/domain/**"]
-      },
-      {
-        "name": "infra",
-        "patterns": ["apps/api/src/infra/**"]
+        "name": "platform",
+        "patterns": ["apps/api/src/platform/**"]
       },
       {
         "name": "scripted-models",
@@ -127,8 +273,55 @@
     ],
     "rules": [
       {
-        "from": "web",
-        "allow": ["web", "shared"]
+        "from": "web-app",
+        "allow": [
+          "web-app",
+          "web-screens",
+          "web-features",
+          "web-parts",
+          "web-api",
+          "web-model",
+          "web-shared",
+          "web-lib",
+          "shared"
+        ]
+      },
+      {
+        "from": "web-screens",
+        "allow": [
+          "web-screens",
+          "web-features",
+          "web-parts",
+          "web-api",
+          "web-model",
+          "web-shared",
+          "web-lib",
+          "shared"
+        ]
+      },
+      {
+        "from": "web-features",
+        "allow": ["web-parts", "web-api", "web-model", "web-shared", "web-lib", "shared"]
+      },
+      {
+        "from": "web-parts",
+        "allow": ["web-parts", "web-api", "web-model", "web-shared", "web-lib", "shared"]
+      },
+      {
+        "from": "web-api",
+        "allow": ["web-api", "web-model", "web-shared", "web-lib", "shared"]
+      },
+      {
+        "from": "web-model",
+        "allow": ["web-model", "web-shared", "web-lib", "shared"]
+      },
+      {
+        "from": "web-shared",
+        "allow": ["web-shared", "web-lib", "shared"]
+      },
+      {
+        "from": "web-lib",
+        "allow": ["web-lib", "shared"]
       },
       {
         "from": "db",
@@ -236,32 +429,243 @@
         ]
       },
       {
+        "from": "tests",
+        "allow": [
+          "tests",
+          "routes",
+          "jobs",
+          "runtime-tools",
+          "company-tools",
+          "pure",
+          "clients",
+          "runtime-services",
+          "company-services",
+          "tool-kernel",
+          "database-services",
+          "runtime",
+          "app",
+          "platform",
+          "shared",
+          "computer"
+        ]
+      },
+      {
         "from": "entries",
-        "allow": ["entries", "controllers", "infra"]
+        "allow": ["entries", "app", "platform"]
       },
       {
-        "from": "controllers",
-        "allow": ["controllers", "shared", "services"]
+        "from": "app",
+        "allow": [
+          "app",
+          "runtime-creation",
+          "runtime",
+          "routes",
+          "jobs",
+          "runtime-tools",
+          "company-tools",
+          "tool-kernel",
+          "runtime-services",
+          "company-services",
+          "clients",
+          "database-services",
+          "pure",
+          "platform",
+          "shared",
+          "computer"
+        ]
+      },
+      // The only one that opens the database.
+      {
+        "from": "runtime-creation",
+        "allow": [
+          "app",
+          "runtime",
+          "tool-kernel",
+          "database",
+          "runtime-services",
+          "company-services",
+          "clients",
+          "pure",
+          "platform",
+          "shared"
+        ]
       },
       {
-        "from": "services",
-        "allow": ["services", "shared", "domain", "repositories", "emails", "computer"]
+        "from": "runtime",
+        "allow": ["runtime", "pure", "platform", "shared"],
+        "allowTypeOnly": [
+          "tool-kernel",
+          "database",
+          "database-services",
+          "clients",
+          "runtime-services",
+          "company-services"
+        ]
       },
       {
-        "from": "repositories",
-        "allow": ["repositories", "domain", "db"]
+        "from": "routes",
+        "allow": ["runtime-services", "company-services", "pure", "platform", "shared"],
+        "allowTypeOnly": ["runtime"]
       },
       {
-        "from": "emails",
-        "allow": ["emails", "shared"]
+        "from": "jobs",
+        "allow": ["runtime-services", "company-services", "pure", "platform", "shared"],
+        "allowTypeOnly": ["runtime", "database", "database-services"]
       },
       {
-        "from": "domain",
-        "allow": ["domain", "shared", "computer"]
+        "from": "runtime-tools",
+        "allow": [
+          "runtime-tools",
+          "tool-kernel",
+          "runtime-services",
+          "computer",
+          "pure",
+          "platform",
+          "shared"
+        ],
+        "allowTypeOnly": [
+          "runtime",
+          "database",
+          "database-services",
+          "actors",
+          "runtime-repositories",
+          "company-repositories"
+        ]
       },
       {
-        "from": "infra",
-        "allow": ["infra", "services", "shared", "computer"]
+        "from": "company-tools",
+        "allow": [
+          "company-tools",
+          "tool-kernel",
+          "runtime-services",
+          "company-services",
+          "pure",
+          "platform",
+          "shared"
+        ],
+        "allowTypeOnly": [
+          "runtime",
+          "database",
+          "database-services",
+          "actors",
+          "runtime-repositories",
+          "company-repositories"
+        ]
+      },
+      {
+        "from": "tool-kernel",
+        "allow": [
+          "tool-kernel",
+          "runtime-services",
+          "database",
+          "database-services",
+          "pure",
+          "platform",
+          "shared"
+        ],
+        "allowTypeOnly": [
+          "runtime",
+          "database",
+          "database-services",
+          "actors",
+          "runtime-repositories",
+          "company-repositories"
+        ]
+      },
+      {
+        "from": "company-services",
+        "allow": [
+          "runtime-services",
+          "company-services",
+          "clients",
+          "database",
+          "database-services",
+          "actors",
+          "computer",
+          "pure",
+          "platform",
+          "shared"
+        ],
+        "allowTypeOnly": [
+          "runtime",
+          "database",
+          "database-services",
+          "actors",
+          "runtime-repositories",
+          "company-repositories"
+        ]
+      },
+      {
+        "from": "runtime-services",
+        "allow": [
+          "runtime-services",
+          "tool-kernel",
+          "clients",
+          "database",
+          "database-services",
+          "actors",
+          "computer",
+          "pure",
+          "platform",
+          "shared"
+        ],
+        "allowTypeOnly": [
+          "runtime",
+          "database",
+          "database-services",
+          "actors",
+          "runtime-repositories",
+          "company-repositories"
+        ]
+      },
+      {
+        "from": "clients",
+        "allow": ["clients", "computer", "pure", "platform", "shared"]
+      },
+      {
+        "from": "database-services",
+        "allow": ["database-services", "database", "actors", "pure", "platform", "shared"]
+      },
+      {
+        "from": "database",
+        "allow": [
+          "database",
+          "actors",
+          "runtime-repositories",
+          "company-repositories",
+          "db",
+          "pure",
+          "platform",
+          "shared"
+        ]
+      },
+      {
+        "from": "company-repositories",
+        "allow": [
+          "runtime-repositories",
+          "company-repositories",
+          "actors",
+          "db",
+          "pure",
+          "platform",
+          "shared"
+        ]
+      },
+      {
+        "from": "runtime-repositories",
+        "allow": ["runtime-repositories", "actors", "db", "pure", "platform", "shared"]
+      },
+      {
+        "from": "actors",
+        "allow": ["actors", "db", "pure", "platform", "shared"]
+      },
+      {
+        "from": "pure",
+        "allow": ["computer", "pure", "platform", "shared"]
+      },
+      {
+        "from": "platform",
+        "allow": ["platform", "computer", "shared"]
       },
       {
         "from": "api-tests",
@@ -276,13 +680,22 @@
           "runner-connection",
           "runner-commands",
           "scripted-models",
-          "controllers",
-          "infra",
-          "services",
-          "emails",
-          "domain",
           "shared",
-          "db"
+          "db",
+          "routes",
+          "jobs",
+          "runtime-tools",
+          "company-tools",
+          "pure",
+          "clients",
+          "runtime-services",
+          "company-services",
+          "tool-kernel",
+          "database-services",
+          "runtime",
+          "runtime-creation",
+          "app",
+          "platform"
         ]
       },
       {

@@ -7,17 +7,16 @@ import { endpoints } from "@company/shared";
 import { serve } from "@hono/node-server";
 import { afterAll, beforeAll, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
-// The same person at the same test site as in the tests of the computer itself.
-// fallow-ignore-next-line boundary-violation
+// fallow-ignore-next-line boundary-violation -- The same person as in the tests of the computer itself.
 import {
   connectViewer,
   docker as dockerApi,
   placesIn,
 } from "../../../packages/computer/test/harness.ts";
-import { screenServer } from "../src/controllers/screen-server.ts";
-import { dockerClient } from "../src/infra/docker.ts";
-import { computerOptions, removeLeftovers } from "../src/services/computer-host.ts";
-import { createRuntime } from "../src/services/runtime.ts";
+import { createRuntime } from "../src/app/create-runtime.ts";
+import { screenServer } from "../src/app/sockets.ts";
+import { computerOptions, removeLeftovers } from "../src/modules/computers/host.service.ts";
+import { dockerClient } from "../src/platform/docker.ts";
 import { run, steps } from "./control-server.ts";
 import {
   askNew,
@@ -94,7 +93,7 @@ it(
       },
     );
     const site = await readFile(
-      // fallow-ignore-next-line boundary-violation
+      // fallow-ignore-next-line boundary-violation -- And the same test site.
       new URL("../../../packages/computer/test/site.mjs", import.meta.url),
       "utf8",
     );

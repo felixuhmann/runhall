@@ -11,7 +11,7 @@ import type {
 
 type Part<Kind extends TurnPart["kind"]> = Extract<TurnPart, { kind: Kind }>;
 export type Failure = Part<"failed" | "refused">;
-export type JsonObject = MacCall["input"];
+type JsonObject = MacCall["input"];
 
 /** Whose tool it is decides how much of the input leaves this computer. */
 interface ToolCall {

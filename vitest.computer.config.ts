@@ -1,6 +1,5 @@
 import { defineConfig } from "vite-plus";
-// The image that these tests build, for those of the API too.
-// fallow-ignore-next-line boundary-violation
+// fallow-ignore-next-line boundary-violation -- The tests of the API start the image that these build.
 import { IMAGE } from "./packages/computer/test/docker-setup.ts";
 
 const limits = {

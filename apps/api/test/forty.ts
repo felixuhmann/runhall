@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
 import { endpoints, monthAfter, todayIn } from "@company/shared";
-import { FORTY } from "../../../packages/shared/src/forty-deals.ts";
+import { FORTY } from "../../../packages/shared/test/forty-deals.ts";
 import { db } from "./harness.ts";
 import type { Person } from "./harness.ts";
 

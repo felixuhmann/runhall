@@ -278,7 +278,7 @@ declare global {
   }
 }
 
-export type FieldsOfPage = {
+type FieldsOfPage = {
   wasPassword: (element: Element) => boolean;
   flush: () => Promise<void>;
 };

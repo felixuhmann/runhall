@@ -3,6 +3,7 @@ import { endpoints } from "@company/shared";
 import type { CreateAgentInput, ShareInput, SharePreview } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
+import { askPerson, calls, delegate, MONTH } from "./cards.ts";
 import {
   accessOf,
   addIssue,
@@ -27,7 +28,6 @@ import {
   work,
 } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
-import { askPerson, calls, delegate, MONTH } from "./cards.ts";
 import { listOf, openCard, organize } from "./threads.ts";
 
 let mira: Person;

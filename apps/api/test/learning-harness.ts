@@ -24,7 +24,7 @@ export const changing = (
   reason = "The numbers come first",
 ): Call => ({ name: "change_skill", input: { name, old, new: next, reason } });
 
-export type Learned = Extract<ConversationEvent, { kind: "learned" }>;
+type Learned = Extract<ConversationEvent, { kind: "learned" }>;
 export const lessonsIn = (events: Array<ConversationEvent>) =>
   events.filter((event): event is Learned => event.kind === "learned");
 

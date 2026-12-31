@@ -6,14 +6,14 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { CLOCK, macCall } from "@company/shared";
 import { describe, expect, it, vi } from "vite-plus/test";
+import { changeLogin, loginFilesIn } from "../../src/chatgpt/login.ts";
+import { signOut } from "../../src/chatgpt/tokens.ts";
+import { programIn } from "../../src/device/folder.ts";
+import { counting } from "../../src/harnesses/codex/transcript.ts";
+import { savingLate, signedIn } from "../codex.ts";
 import { BEATS, beatsIn, codexDesk, costOf, command, heard, patch, script } from "../desk.ts";
 import type { Verdict } from "../desk.ts";
 import type { OpenAiAnswer } from "../openai.ts";
-import { savingLate, signedIn } from "../codex.ts";
-import { changeLogin, loginFilesIn } from "../../src/chatgpt/login.ts";
-import { signOut } from "../../src/chatgpt/tokens.ts";
-import { counting } from "../../src/harnesses/codex/transcript.ts";
-import { programIn } from "../../src/device/folder.ts";
 
 // The real Codex against a stand-in for OpenAI. What is the same as with Claude Code is in
 // both.test.ts.

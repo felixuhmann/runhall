@@ -15,7 +15,7 @@ beforeAll(async () => {
 });
 
 /** One whose agents can also send letters. */
-const postWorker = () => startWorkerProcess("./test/outside-worker.ts");
+const postWorker = () => startWorkerProcess("test/outside-worker.ts");
 
 it("leaves nothing of a turn when Stop waits for a call", { timeout: 60_000 }, async () => {
   const { origin } = await listen();

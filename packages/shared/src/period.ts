@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { day } from "./contracts.ts";
-import { dayAfter } from "./issue-filter.ts";
+import { dayAfter } from "./days.ts";
+import { day } from "./primitives.ts";
 
 /** Those that move on with the calendar. All of them are whole months. */
 export const namedPeriod = z.enum([
@@ -12,7 +12,7 @@ export const namedPeriod = z.enum([
   "last_year",
   "twelve_months",
 ]);
-export type NamedPeriod = z.infer<typeof namedPeriod>;
+type NamedPeriod = z.infer<typeof namedPeriod>;
 export const periodName: Record<NamedPeriod, string> = {
   month: "This month",
   last_month: "Last month",

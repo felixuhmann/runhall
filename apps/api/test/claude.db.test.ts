@@ -10,10 +10,10 @@ import { claude } from "../../runner/src/harnesses/claude/index.ts";
 import { startAnthropic } from "../../runner/test/anthropic.ts";
 import type { Answer } from "../../runner/test/anthropic.ts";
 import { claudeHost } from "../../runner/test/claude.ts";
-import { claudeDesk } from "./mac-desk.ts";
-import { eventsOf, untilAnswer } from "./mac-threads.ts";
 import { listen, listOf } from "./devices.ts";
 import { read, say, stored, untilRun, work } from "./harness.ts";
+import { claudeDesk } from "./mac-desk.ts";
+import { eventsOf, untilAnswer } from "./mac-threads.ts";
 
 // The real Claude Code, API and worker against a stand-in for Anthropic's API.
 const { origin } = await listen();

@@ -22,7 +22,7 @@ beforeAll(async () => {
   await noticeLostWorkersAfter(3);
 });
 
-const worker = () => startWorkerProcess("./test/outside-worker.ts");
+const worker = () => startWorkerProcess("test/outside-worker.ts");
 
 async function office(pause: string, approval = false) {
   const reached = Promise.withResolvers<void>();

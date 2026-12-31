@@ -1,8 +1,8 @@
 import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
-import { lookBack } from "../src/services/look-back.ts";
-import { createRuntime } from "../src/services/runtime.ts";
+import { createRuntime } from "../src/app/create-runtime.ts";
+import { lookBack } from "../src/modules/learning/look-back.service.ts";
 import { bareDesk, listen, stepOf } from "./devices.ts";
 import { options, read, say, stop, stored, unrestricted, untilRun, work } from "./harness.ts";
 import { lessonsIn } from "./learning-harness.ts";

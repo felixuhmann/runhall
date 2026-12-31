@@ -6,12 +6,12 @@ import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { macCall } from "@company/shared";
 import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
+import { changeLogin, loginFilesIn } from "../../src/chatgpt/login.ts";
+import { keyIn } from "../../src/device/folder.ts";
 import { replaceLogin, signedIn } from "../codex.ts";
 import { BEATS, beatsIn, costOf, forever, harnesses, heard, onPlan } from "../desk.ts";
 import type { Act, Same, Verdict } from "../desk.ts";
 import { startOpenAi } from "../openai.ts";
-import { changeLogin, loginFilesIn } from "../../src/chatgpt/login.ts";
-import { keyIn } from "../../src/device/folder.ts";
 
 const pieces = (text: string) => text.match(/[\s\S]{1,9}/gu) ?? [];
 

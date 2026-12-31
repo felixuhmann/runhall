@@ -1,5 +1,5 @@
-import { expect, it } from "vite-plus/test";
 import { MODEL_NAME_LIMIT } from "@company/shared";
+import { expect, it } from "vite-plus/test";
 import { countingUsage } from "./usage.ts";
 
 it("cuts the name of a model to what Runhall takes", () => {

@@ -1,4 +1,4 @@
-import type { Mention } from "./contracts.ts";
+import type { Mention } from "./names.ts";
 
 const MENTION = /<(person|agent):([\dA-Fa-f]{8}(?:-[\dA-Fa-f]{4}){3}-[\dA-Fa-f]{12})>/gu;
 

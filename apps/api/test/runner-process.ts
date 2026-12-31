@@ -1,8 +1,8 @@
 import { resolve } from "node:path";
+import { run } from "../../runner/src/commands/run.ts";
 import { claude } from "../../runner/src/harnesses/claude/index.ts";
 import { codex } from "../../runner/src/harnesses/codex/index.ts";
 import { thisHost } from "../../runner/src/system/host.ts";
-import { run } from "../../runner/src/commands/run.ts";
 import { claudeHost } from "../../runner/test/claude.ts";
 import { codexHost } from "../../runner/test/codex.ts";
 import { scripted } from "../../runner/test/scripted.ts";

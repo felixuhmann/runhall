@@ -7,26 +7,31 @@ import type { HarnessName } from "@company/shared";
 import { asSchema } from "ai";
 import { expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
-import { SUMMARY_INSTRUCTIONS, summaryPrompt } from "../src/domain/compaction.ts";
-import { DRAFT_INSTRUCTIONS, draftInput, draftPrompt } from "../src/domain/draft.ts";
-import { LOOK_BACK_PROMPT } from "../src/domain/learning.ts";
-import { routineMessage } from "../src/domain/routine.ts";
-import { LAST_STEP } from "../src/domain/run.ts";
-import { resultsMessage, taskMessage } from "../src/domain/task.ts";
+import { toolFamilies } from "../src/app/agent-tools.ts";
 import {
   confirmEmail,
   existingAccount,
   finishSignUp,
   invitationEmail,
   resetPassword,
-} from "../src/emails/emails.tsx";
-import { deliver } from "../src/services/mail.ts";
-import type { Mailer } from "../src/services/mail.ts";
-import { instructionsFor } from "../src/services/model-request.ts";
-import type { findDefaultModel } from "../src/services/models.ts";
-import type { readPage } from "../src/services/pages.ts";
-import { changeableTools, settingOf, toolsFor } from "../src/services/tools/registry.ts";
-import { complete, rewrite } from "../src/services/writing.ts";
+} from "../src/modules/accounts/emails.text.tsx";
+import {
+  DRAFT_INSTRUCTIONS,
+  draftInput,
+  draftPrompt,
+} from "../src/modules/learning/drafts.text.ts";
+import { LOOK_BACK_PROMPT } from "../src/modules/learning/look-back.text.ts";
+import type { findDefaultModel } from "../src/modules/models/open-model.service.ts";
+import type { readPage } from "../src/modules/pages/pages.service.ts";
+import { complete, rewrite } from "../src/modules/pages/writing.service.ts";
+import { routineMessage } from "../src/modules/routines/routines.rules.ts";
+import { SUMMARY_INSTRUCTIONS, summaryPrompt } from "../src/modules/runs/compaction.text.ts";
+import { LAST_STEP } from "../src/modules/runs/history.rules.ts";
+import { instructionsFor } from "../src/modules/runs/instructions.text.ts";
+import { resultsMessage, taskMessage } from "../src/modules/runs/tasks.text.ts";
+import { changeableTools, settingOf, toolsFor, toolsIn } from "../src/modules/tools/registry.ts";
+import { deliver } from "../src/platform/mail.ts";
+import type { Mailer } from "../src/platform/mail.ts";
 import { registered, standIn } from "./bare-app.ts";
 
 // Loading everything takes a while on a busy computer.
@@ -36,18 +41,18 @@ const { sent } = vi.hoisted(() => ({
   sent: [] as Array<{ instructions: string; messages: ReadonlyArray<{ content: unknown }> }>,
 }));
 // The prompts for writing are private to their service, so the test takes them from its request.
-vi.mock(import("../src/services/model-request.ts"), async (original) => ({
+vi.mock(import("../src/modules/models/request.client.ts"), async (original) => ({
   ...(await original()),
   requestModel: (request: (typeof sent)[number]) => {
     sent.push(request);
     return Promise.resolve({ kind: "retry" as const, after: 0 });
   },
 }));
-vi.mock(import("../src/services/models.ts"), async (original) => ({
+vi.mock(import("../src/modules/models/open-model.service.ts"), async (original) => ({
   ...(await original()),
   findDefaultModel: vi.fn<typeof findDefaultModel>(() => Promise.resolve(standIn({ ask: {} }))),
 }));
-vi.mock(import("../src/services/pages.ts"), async (original) => ({
+vi.mock(import("../src/modules/pages/pages.service.ts"), async (original) => ({
   ...(await original()),
   readPage: vi.fn<typeof readPage>(() => Promise.resolve(standIn({}))),
 }));
@@ -100,9 +105,10 @@ test("contracts", async () => {
 });
 
 test("agent tools", async () => {
+  const builtIn = toolsIn(toolFamilies);
   // Everything is offered to an agent that has a computer, skills and a model that sees pictures.
   const context: Parameters<typeof toolsFor>[0] = standIn({
-    runtime: { computers: {}, docker: {} },
+    runtime: { computers: {}, docker: {}, tools: builtIn },
     reader: {},
     job: {},
     agentId: "a",
@@ -123,14 +129,14 @@ test("agent tools", async () => {
     Object.entries(tools).map(async ([name, { description, inputSchema }]) => ({
       name,
       description,
-      setting: settingOf([], name),
+      setting: settingOf(builtIn, [], name),
       input: await asSchema(inputSchema).jsonSchema,
     })),
   );
   await expect(json(described)).toMatchFileSnapshot("pins/tools.json");
   const changeable = {
-    withComputers: changeableTools(true),
-    withoutComputers: changeableTools(false),
+    withComputers: changeableTools(builtIn, true),
+    withoutComputers: changeableTools(builtIn, false),
   };
   await expect(json(changeable)).toMatchFileSnapshot("pins/changeable-tools.json");
 });

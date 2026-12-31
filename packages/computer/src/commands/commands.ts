@@ -20,8 +20,8 @@ import { promisify } from "node:util";
 import { atHome, giveToAgent, HOME, makeFolder, spawnAsAgent } from "../agent.ts";
 import { COMMAND_MEMORY_MS, commandState } from "../contract.ts";
 import type { Command, CommandOutput, CommandState, NewCommand } from "../contract.ts";
-import { openOutput } from "./output.ts";
 import { Problem } from "../problem.ts";
+import { openOutput } from "./output.ts";
 
 /**
  * In the home folder, so that a command is known after sleep and after an update of the image. The log

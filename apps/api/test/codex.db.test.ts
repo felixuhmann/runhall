@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { asCodex, command, forever, script } from "../../runner/test/desk.ts";
 import type { OpenAiAnswer } from "../../runner/test/openai.ts";
 import { JPEG } from "../../runner/test/picture.ts";
-import { dockerClient } from "../src/infra/docker.ts";
+import { dockerClient } from "../src/platform/docker.ts";
 import { controlServer, giveComputer, NO_DOCKER } from "./control-server.ts";
 import { listen, listOf, untilWaits } from "./devices.ts";
 import { read, say, stored, untilRun, work } from "./harness.ts";

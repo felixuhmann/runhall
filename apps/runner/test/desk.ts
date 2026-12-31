@@ -13,11 +13,11 @@ import type {
 } from "@company/shared";
 import { onTestFinished } from "vite-plus/test";
 import { z } from "zod";
+import { signInsIn } from "../src/chatgpt/login.ts";
 import { claude } from "../src/harnesses/claude/index.ts";
 import { codex } from "../src/harnesses/codex/index.ts";
 import { isHarnessFailure } from "../src/harnesses/harness.ts";
 import type { Harness } from "../src/harnesses/harness.ts";
-import { signInsIn } from "../src/chatgpt/login.ts";
 import { createMasker } from "../src/masking/masker.ts";
 import { offerOf } from "../src/turns/reports.ts";
 import { harnessTurn } from "../src/turns/turn.ts";
@@ -42,7 +42,7 @@ const searchTool = {
   },
 };
 
-export interface DeskOptions {
+interface DeskOptions {
   settings?: object;
   env?: Record<string, string>;
   verdict?: (callId: string) => Verdict | Promise<Verdict>;

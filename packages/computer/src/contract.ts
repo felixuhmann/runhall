@@ -70,7 +70,7 @@ export const ANSWER_HEADER = "runhall-computer";
 
 export const SCREEN = { width: 1280, height: 800 };
 
-export const problemReason = z.enum([
+const problemReason = z.enum([
   "invalid",
   "not_found",
   "exists",

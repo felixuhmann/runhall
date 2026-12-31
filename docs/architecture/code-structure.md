@@ -1,6 +1,6 @@
 # The structure of the code
 
-**Approved by the founder on 31 December 2026. The work is under way, and the [table below](code-structure.md#order-of-the-work) marks what is done.** What a person or an agent can do stays the same. Only the place and the shape of the code change. Until a part has moved, the rules in [AGENTS.md](../../AGENTS.md) for the folders of today hold there.
+**Approved by the founder on 31 December 2026. The work is under way, and the [table below](code-structure.md#order-of-the-work) marks what is done.** What a person or an agent can do stays the same. Only the place and the shape of the code change. All files are in their new folders. [What still breaks a layer](code-structure.md#what-still-breaks-a-layer) is listed with the step that ends it.
 
 The idea is the same everywhere: **a folder for each business area, and inside it one file for each layer, with the layer in the name of the file.** Whoever changes issues opens one folder and sees all of it.
 
@@ -126,13 +126,27 @@ apps/web/src/
 
 ## Shared
 
-`packages/shared` has one file for each area with its contract, and the few rules that both sides need. Repositories may import it, which they cannot today. That is why types from it get a second name in `domain`.
+`packages/shared` has a folder for each area with its contracts, its `endpoints.ts`, and the few rules that both sides need. What all areas use is next to them, such as `primitives.ts` and `names.ts`. Repositories may import it, which they cannot today. That is why types from it get a second name in `domain`.
 
 New packages are `diff` for the comparison of lines in the web app and `jose` for the ID token in the runner. The runner also gets Hono.
 
 ## How the rules are kept
 
-`.fallowrc.json` gets a zone for each role, and `scripts/test/rules.ts` proves that a wrong import fails. Every file needs a zone, so a file like `issues/helpers.ts` fails too. The zones of a part change in the commit that moves it.
+`.fallowrc.json` gets a zone for each role, and `scripts/test/rules.ts` proves that a wrong import fails. Every file needs a zone, so a file like `issues/helpers.ts` fails too. `scripts/test/layers.ts` refuses a file of a feature that is in none of its six folders, which a zone cannot say. The zones of a part change in the commit that moves it.
+
+### What still breaks a layer
+
+`.fallow-baseline.json` lists the 55 imports that still break a layer, as pairs of files. It had 123 when the files had moved. `pnpm run layers` lets only these pass. Any other fails, also in the same file, and so does an entry whose import is gone. It prints how many entries are left, and a review looks at that number. No tool can compare them, because a file that moves counts as a new entry. After repairing one, take out its line, or let `pnpm exec fallow config baselines prune --only-analyses dead-code --dead-code-baseline .fallow-baseline.json` do it.
+
+A new name from a file that is listed for it already does not fail, because an entry is a pair of files.
+
+| Files                                                                                                       | Imports | Ends when                                                                           | Step |
+| ----------------------------------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------- | ---- |
+| `connections/{mcp,oauth}.client.ts`, `models/endpoint.client.ts`                                            | 4       | Clients get what they need as arguments                                             | 7    |
+| `computers/computer.client.ts`, `computers/tools/{browser-act,run-command}.ts`, `devices/sockets.routes.ts` | 6       | Tools and sockets go through a service                                              | 7    |
+| `runs/{pictures,tasks}.service.ts`, `runs/instructions.text.ts`, `threads/tools/message-thread.ts`          | 5       | Runs and threads are split                                                          | 7    |
+| Web app, all but the next line                                                                              | 36      | General pieces leave the features, and shared pieces lose what belongs to a feature | 8    |
+| `lib/queries.ts` of the web app                                                                             | 4       | Each query is in `api` of its feature                                               | 8    |
 
 ## What the tools check
 
@@ -168,14 +182,14 @@ A rule that a tool can check is not left to a review. On 31 December we tried ne
 
 **At the end, when the large files are split**
 
-| Limit                                                                                                | Above it today  |
-| ---------------------------------------------------------------------------------------------------- | --------------- |
-| 100 lines for a function                                                                             | 149             |
-| 500 lines for a file, without tests, generated files and `components/ui`                             | 36              |
-| Complexity of 20                                                                                     | 91              |
-| No imports in a circle, also of types                                                                | 86              |
-| No condition inside a condition (`a ? b : c ? d : e`)                                                | 303             |
-| No pull request makes a function harder to read. Until the limits hold it is only a note at the line | 5 of the last 8 |
+| Limit                                                                                                         | Above it today  |
+| ------------------------------------------------------------------------------------------------------------- | --------------- |
+| 100 lines for a function                                                                                      | 149             |
+| 500 lines for a file, without tests, generated files and `components/ui`                                      | 36              |
+| Complexity of 20                                                                                              | 91              |
+| No imports in a circle, also of types                                                                         | 86              |
+| No condition inside a condition (`a ? b : c ? d : e`)                                                         | 303             |
+| No pull request takes a function above a cognitive complexity of 25. Until then it is only a note at the line | 5 of the last 8 |
 
 The last commit of the move sorts all imports and Tailwind classes. Only the formatter writes it.
 
@@ -219,19 +233,25 @@ Each is reproduced first and fixed in a commit of its own, with a test.
 
 ## Order of the work
 
-Moves and changes are separate commits. A move commit holds only what a script wrote: the moved files, their imports, the zones and the paths in the documents. API, shared code and web app move in one pull request, with one commit for each, and the commit of the formatter is in it, too. The files move once, after the work on routines, when no other branch is open. So nobody has to follow, and the script stays out of the repo.
+Moves and changes are separate commits. A move commit holds only what a script wrote: the moved files, their imports, the zones and the paths in the documents. API, shared code and web app moved in one pull request, when no other branch was open. So nobody had to follow, and the script stayed out of the repo.
 
 | Step | What                                                                                                         | State |
 | ---- | ------------------------------------------------------------------------------------------------------------ | ----- |
 | 0    | The checks that nothing changed, and this plan                                                               | Done  |
 | 1    | Checks that need no change in the app                                                                        | Begun |
 | 2    | The open work on [routines](routines.md) lands                                                               | Done  |
-| 3    | Files move to their new folders, and the zones with them. Then the formatter sorts                           | Open  |
-| 4    | Dead code goes, the lint rules from "After the move, before files are split" come, with their findings fixed | Open  |
+| 3    | Files move to their new folders, and the zones with them. Then the formatter sorts                           | Done  |
+| 4    | Dead code goes, the lint rules from "After the move, before files are split" come, with their findings fixed | Begun |
 | 5    | Runner: layers, masking in one place, then ChatGPT, Codex and Claude                                         | Begun |
-| 6    | The contract for each area, and the routes for each area                                                     | Open  |
-| 7    | API: one file for each agent tool, pure rules out of services, Zod out of services, clients of their own     | Open  |
+| 6    | The contract for each area, and the routes for each area                                                     | Begun |
+| 7    | API: one file for each agent tool, pure rules out of services, Zod out of services, clients of their own     | Begun |
 | 8    | Web app: queries and changes to `api`, then screens and components are split and load when they are opened   | Open  |
 | 9    | CSS: three files and the building blocks                                                                     | Open  |
 | 10   | The limits from "At the end"                                                                                 | Open  |
 | 11   | AGENTS.md and these documents describe only the new structure                                                | Open  |
+
+**Step 4.** Dead code is gone, and `pnpm run verify` fails when new comes in, also for what our own packages export. In a pull request, a function that is new or got harder to read gets a note at its line from a cognitive complexity of 25. The lint rules are still open.
+
+**Step 6.** Each area has its schemas and its `endpoints.ts`, and `packages/shared/src/endpoints.ts` puts them together. The new form of an endpoint and the routes for each area are still open.
+
+**Step 7.** The list of all agent tools is in `app/agent-tools.ts`, and `app/create-runtime.ts` gives it to the runtime. The runtime and `platform` know no area. Tools that read get `inRecords` and open no transaction of their own. What only one area uses is in that area. The larger files of tools are still to be split.

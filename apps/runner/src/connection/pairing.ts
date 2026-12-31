@@ -28,7 +28,7 @@ async function ask<Output extends z.ZodType>(
   return response?.ok ? output.safeParse(body).data : problem.safeParse(body).data;
 }
 
-export interface Connected {
+interface Connected {
   folder: string;
   workspace: string;
   person: string;

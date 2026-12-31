@@ -4,9 +4,9 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { ContentBlock } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
+import type { HarnessTurn } from "../harness.ts";
 import { outputText } from "../history.ts";
 import { pictureParts } from "../pictures.ts";
-import type { HarnessTurn } from "../harness.ts";
 
 /** What Claude Code puts before the names of the tools of Runhall. */
 export const TOOL_PREFIX = "mcp__runhall__";
