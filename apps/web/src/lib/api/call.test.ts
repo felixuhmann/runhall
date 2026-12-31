@@ -1,6 +1,6 @@
 import { endpoints } from "@company/shared";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { call, callAuth, codeOf, fillPath, reasonOf } from "./call.ts";
+import { call, codeOf, fillPath } from "./call.ts";
 
 const workspaceId = "0b8f7c1e-6d3f-4a55-9a53-0f6f3d1c2b4a";
 const userId = "7c0a4c0e-41a5-4b1e-8f0e-2f7a9f5f8d11";
@@ -73,24 +73,5 @@ describe("call", () => {
     const error: unknown = await call(endpoints.me, {}, null).catch((error: unknown) => error);
     expect(error).toBeInstanceOf(Error);
     expect(codeOf(error)).toBeUndefined();
-  });
-});
-
-describe("callAuth", () => {
-  it.each([
-    [
-      401,
-      '{"code":"INVALID_EMAIL_OR_PASSWORD","message":""}',
-      "INVALID_EMAIL_OR_PASSWORD",
-      undefined,
-    ],
-    [429, '{"message":"Too many requests."}', "too_many_requests", "too_many_requests"],
-    [500, "", undefined, undefined],
-  ])("reads the reason from a %i", async (status, body, reason, code) => {
-    answer(status, body);
-    const error: unknown = await callAuth("sign-up/email", {}).catch((error: unknown) => error);
-    expect(error).toBeInstanceOf(Error);
-    expect(reasonOf(error)).toBe(reason);
-    expect(codeOf(error)).toBe(code);
   });
 });
