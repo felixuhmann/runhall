@@ -67,6 +67,19 @@ export function dockerClient(socketPath: string, signal?: AbortSignal): Docker {
     await ask("DELETE", path, [404]);
   };
 
+  /** Also while it runs. Its volume and its network can go only once it is gone. */
+  const removeContainer = async (name: string) => {
+    const { status, body } = await ask("DELETE", `/containers/${name}?force=true`, [404, 409]);
+    if (status !== 409) {
+      return;
+    }
+    if (!message.safeParse(body).data?.message.includes("already in progress")) {
+      throw failure({ status, body });
+    }
+    // Another worker is at it.
+    await ask("POST", `/containers/${name}/wait?condition=removed`, [404]);
+  };
+
   return {
     until: (end) => dockerClient(socketPath, end),
     imageId: async (name) => {
@@ -137,7 +150,7 @@ export function dockerClient(socketPath: string, signal?: AbortSignal): Docker {
       return [...new Set(found.flatMap(({ Labels }) => Labels?.[label] ?? []))];
     },
     removeAll: async (name) => {
-      await remove(`/containers/${name}?force=true`);
+      await removeContainer(name);
       await remove("/volumes/" + name);
       await remove("/networks/" + name);
     },
