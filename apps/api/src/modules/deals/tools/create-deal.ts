@@ -11,7 +11,7 @@ import { refused, signerOf, saved } from "../../tools/plan.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { listOf, problemsIn, NOT_FOUND } from "../../tools/wording.text.ts";
 import { isAmount, NO_CENTS, hundredths } from "../amounts.rules.ts";
-import { dealWith, stageCalled, customerMissing } from "../by-name.service.ts";
+import { dealWith, stageCalled, customerIds } from "../by-name.service.ts";
 import { properties, names } from "../deals.schemas.ts";
 import { addDeal } from "../deals.service.ts";
 import { inCurrency, money } from "../deals.text.ts";
@@ -57,9 +57,6 @@ export async function planNew(
   if (customer === undefined) {
     return refused("Name the customer.");
   }
-  if (base && customer.trim() !== base.companyId) {
-    return refused("A renewal has the customer of the deal that it renews.");
-  }
   const { contacts = base?.contactIds ?? [], sentBy = null } = given;
   const once = given.once === undefined ? inCurrency(base?.once ?? null) : given.once;
   const monthly = given.monthly === undefined ? inCurrency(base?.monthly ?? null) : given.monthly;
@@ -79,9 +76,12 @@ export async function planNew(
     return refused(labels);
   }
   const wanted = { company: customer, contacts: sentBy ? [...contacts, sentBy] : contacts };
-  const missing = await customerMissing(records, wanted);
-  if (missing) {
-    return refused(missing);
+  const idOf = await customerIds(records, wanted);
+  if (typeof idOf === "string") {
+    return refused(idOf);
+  }
+  if (base && idOf(customer) !== base.companyId) {
+    return refused("A renewal has the customer of the deal that it renews.");
   }
   if (!isAmount(once) || !isAmount(monthly)) {
     return refused(NO_CENTS);
@@ -94,15 +94,15 @@ export async function planNew(
     id: base?.id ?? randomUUID(),
     name: given.name ?? base?.name ?? "",
     description: given.description ?? "",
-    companyId: customer.trim(),
+    companyId: idOf(customer),
     stageId: stage.id,
     ownerId: owner?.userId ?? null,
     once: hundredths(once),
     monthly: hundredths(monthly),
     closesOn: given.closesOn === undefined ? (base?.closesOn ?? null) : given.closesOn,
     source: given.source === undefined ? (base?.source ?? null) : given.source,
-    sentById: sentBy?.trim() ?? null,
-    contactIds: contacts.map((id) => id.trim()),
+    sentById: sentBy === null ? null : idOf(sentBy),
+    contactIds: contacts.map(idOf),
     labelIds: labels.map(({ id }) => id),
   });
   if (error) {

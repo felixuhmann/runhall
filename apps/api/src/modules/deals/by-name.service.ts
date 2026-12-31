@@ -4,6 +4,7 @@ import type { Reader } from "../../database/actors.ts";
 import type { Entry } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { noCustomerCalled } from "../customers/by-name.rules.ts";
+import { customerWith } from "../customers/by-name.service.ts";
 import { noneCalled } from "../tools/wording.text.ts";
 import { filterOfPeople } from "../workspaces/people-by-name.rules.ts";
 import type { DealRow } from "./deals.schemas.ts";
@@ -64,25 +65,28 @@ export async function dealWith(
   const row = id && (await deals.find(id));
   return row && !row.trashedAt ? row : noCustomerCalled(given, "deal");
 }
-/** Why one of these is no company or contact that a deal can name. */
-export async function customerMissing(
-  { companies, contacts }: WorkspaceRecords,
+/**
+ * Gives the ID of now for each of these companies and contacts, because one can be merged into
+ * another, or says why one is not there.
+ */
+export async function customerIds(
+  records: WorkspaceRecords,
   wanted: { company?: string | undefined; contacts: Array<string> },
-): Promise<string | null> {
-  const missing = async (kind: "company" | "contact", given: string) => {
-    const { data: id } = uuid.safeParse(given.trim());
-    const row = id && (await (kind === "company" ? companies : contacts).find(id));
-    return row && !row.trashedAt ? null : noCustomerCalled(given, kind);
-  };
-  const why = wanted.company === undefined ? null : await missing("company", wanted.company);
-  if (why) {
-    return why;
-  }
-  for (const id of wanted.contacts) {
-    const none = await missing("contact", id);
-    if (none) {
-      return none;
+): Promise<((given: string) => string) | string> {
+  const ids = new Map<string, string>();
+  if (wanted.company !== undefined) {
+    const company = await customerWith(records, "company", wanted.company);
+    if (typeof company === "string") {
+      return company;
     }
+    ids.set(wanted.company, company.id);
   }
-  return null;
+  for (const given of wanted.contacts) {
+    const contact = await customerWith(records, "contact", given);
+    if (typeof contact === "string") {
+      return contact;
+    }
+    ids.set(given, contact.id);
+  }
+  return (given) => ids.get(given) ?? given;
 }

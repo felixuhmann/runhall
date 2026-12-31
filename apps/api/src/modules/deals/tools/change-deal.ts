@@ -23,7 +23,7 @@ import type { Approvable, Call } from "../../tools/tool.ts";
 import { problemsIn } from "../../tools/wording.text.ts";
 import { toDealChange } from "../activity.rules.ts";
 import { hundredths, isAmount, NO_CENTS } from "../amounts.rules.ts";
-import { dealWith, stageCalled, customerMissing } from "../by-name.service.ts";
+import { dealWith, stageCalled, customerIds } from "../by-name.service.ts";
 import { planDealChange, saveDealChange } from "../change.service.ts";
 import type { DealPlan } from "../change.service.ts";
 import {
@@ -64,7 +64,6 @@ const changeInput = z.object({
 
 const set = (property: ChangeDealInput["property"], from: unknown, to: unknown) =>
   to === undefined ? [] : [{ property, from, to }];
-const trimmed = (id: string | null | undefined) => id?.trim() ?? id;
 /** Everything that the agent wants, one change each, with the values of now as what it saw. */
 function changesOf(
   row: DealRow,
@@ -76,15 +75,18 @@ function changesOf(
     removed: Array<{ id: string }>;
     values: Array<NamedValue>;
     description: string;
+    /** The ID of now of a company or a contact. */
+    idOf: (given: string) => string;
   },
 ): Array<unknown> {
+  const now = (id: string | null | undefined) => (typeof id === "string" ? named.idOf(id) : id);
   const { name, customer, once, monthly, closesOn, source, sentBy, mainContact } = given;
   const starts = set("startsOn", row.startsOn, given.startsOn);
   const ends = set("endsOn", row.endsOn, given.endsOn);
   const isLater = given.endsOn === null || (given.endsOn ?? "") > (row.endsOn ?? "~");
   return [
     ...set("name", row.name, name),
-    ...set("company", row.company.id, trimmed(customer)),
+    ...set("company", row.company.id, now(customer)),
     ...set("stage", row.stage.id, named.stage?.id),
     ...(given.owner === undefined ? [] : set("owner", row.owner?.userId ?? null, named.ownerId)),
     ...(once === undefined ? [] : set("once", row.once, hundredths(once))),
@@ -92,15 +94,15 @@ function changesOf(
     ...set("closesOn", row.closesOn, closesOn),
     // The end first where it moves on, so that it never comes before the start on the way.
     ...(isLater ? [ends, starts] : [starts, ends]).flat(),
-    ...set("project", row.project?.id ?? null, trimmed(given.project)),
+    ...set("project", row.project?.id ?? null, given.project?.trim() ?? given.project),
     ...set("willRenew", row.willRenew, given.willRenew),
     ...set("source", row.source, source),
-    ...set("sentBy", row.sentBy?.id ?? null, trimmed(sentBy)),
+    ...set("sentBy", row.sentBy?.id ?? null, now(sentBy)),
     ...[
-      ...(given.addContacts ?? []).map((id) => ({ contactId: id.trim(), isOn: true })),
+      ...(given.addContacts ?? []).map((id) => ({ contactId: named.idOf(id), isOn: true })),
       ...(given.removeContacts ?? []).map((id) => ({ contactId: id.trim(), isOn: false })),
     ].map((contact) => ({ property: "contact", ...contact })),
-    ...set("mainContact", row.mainContact?.id ?? null, trimmed(mainContact)),
+    ...set("mainContact", row.mainContact?.id ?? null, now(mainContact)),
     ...named.added.map(({ id }) => ({ property: "label", labelId: id, isOn: true })),
     ...named.removed.map(({ id }) => ({ property: "label", labelId: id, isOn: false })),
     ...(given.addPages ?? []).map((pageId) => ({
@@ -155,12 +157,12 @@ async function planChange(
   if (typeof removed === "string") {
     return refused(removed);
   }
-  const missing = await customerMissing(records, {
+  const idOf = await customerIds(records, {
     company: given.customer,
     contacts: [...addContacts, ...[sentBy, mainContact].flatMap((id) => id ?? [])],
   });
-  if (missing) {
-    return refused(missing);
+  if (typeof idOf === "string") {
+    return refused(idOf);
   }
   if (!isAmount(given.once) || !isAmount(given.monthly)) {
     return refused(NO_CENTS);
@@ -177,6 +179,7 @@ async function planChange(
       removed,
       values,
       description: edited.text,
+      idOf,
     }),
   );
   if (error) {

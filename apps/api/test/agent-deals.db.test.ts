@@ -344,6 +344,76 @@ describe.concurrent("tools for deals", () => {
     });
   });
 
+  it("take the ID of a customer that was merged for the one that stayed", async () => {
+    const { workspaceId, companyId, contactId, run } = await desk();
+    const [oldCompany, oldContact] = [randomUUID(), randomUUID()];
+    const own = { name: "Northstar GmbH", ownerId: null };
+    await owner.ask(
+      api.companies.create,
+      { workspaceId },
+      {
+        ...own,
+        id: oldCompany,
+        website: null,
+        about: null,
+        relationship: "prospect",
+        labelIds: [],
+      },
+    );
+    await owner.ask(
+      api.contacts.create,
+      { workspaceId },
+      {
+        id: oldContact,
+        name: "R. Ito",
+        role: null,
+        company: { kind: "none" },
+        emails: [],
+        phone: null,
+        link: null,
+        ownerId: null,
+        doNotContact: false,
+      },
+    );
+    const companies = { workspaceId, companyId, otherId: oldCompany };
+    const { state } = await owner.ask(api.companies.previewMerge, companies, null);
+    await owner.ask(api.companies.merge, companies, { take: [], state });
+    const contacts = { workspaceId, contactId, otherId: oldContact };
+    const { state: now } = await owner.ask(api.contacts.previewMerge, contacts, null);
+    await owner.ask(api.contacts.merge, contacts, { take: [], state: now });
+    const [created] = await run(
+      create({ name: "Audit", customer: oldCompany, sentBy: oldContact, contacts: [oldContact] }),
+    );
+    expect(created).toBe("Created the deal “Audit” for “Northstar” in Lead.");
+    const [audit] = (await listDeals(workspaceId)).deals;
+    const ren = { id: contactId, name: "Ren Ito" };
+    expect(audit).toMatchObject({ company: { id: companyId }, sentBy: ren, mainContact: ren });
+    const { id } = audit!;
+    await expect(
+      run(
+        find({ customer: [oldCompany] }),
+        change(id, { mainContact: null, sentBy: null }),
+        change(id, { customer: oldCompany, mainContact: oldContact, sentBy: oldContact }),
+        {
+          name: "log_activity",
+          input: {
+            on: "deal",
+            id,
+            kind: "call",
+            day: "2026-01-05",
+            text: "They need it in spring.",
+            contacts: [oldContact],
+          },
+        },
+      ),
+    ).resolves.toEqual([
+      expect.stringContaining("- **Audit** · Northstar · Lead"),
+      expect.stringContaining("Changed the deal “Audit”"),
+      "Changed the deal “Audit”: sent by None → Ren Ito, main contact None → Ren Ito.",
+      "Logged a call with Ren Ito of 2026-01-05 on the deal “Audit”.",
+    ]);
+  });
+
   it("move a deal to Trash, and restore it only after its company", async () => {
     const { workspaceId, agentId, companyId, setRule, addDeal, run } = await desk();
     for (const tool of ["move_to_trash", "restore"]) {

@@ -7,7 +7,7 @@ import {
   todayIn,
 } from "@company/shared";
 import type { z } from "zod";
-import { noCustomerCalled } from "../../customers/by-name.rules.ts";
+import { customerWith } from "../../customers/by-name.service.ts";
 import { filterOfLabels } from "../../issues/filter-by-name.rules.ts";
 import { allIssues } from "../../issues/list.service.ts";
 import { fieldCalled, filtersCalled } from "../../sales-fields/by-name.rules.ts";
@@ -39,11 +39,13 @@ export function findDeals(
     if (typeof label === "string") {
       return label;
     }
-    const company = (given.customer ?? []).map((id) => id.trim().toLowerCase());
-    const known = new Set((await records.companies.live()).map(({ id }) => id));
-    const unknown = company.find((id) => !known.has(id));
-    if (unknown !== undefined) {
-      return noCustomerCalled(unknown, "company");
+    const company: Array<string> = [];
+    for (const id of given.customer ?? []) {
+      const row = await customerWith(records, "company", id);
+      if (typeof row === "string") {
+        return row;
+      }
+      company.push(row.id);
     }
     const { source = [], closes = [], closed = [], lostReason = [] } = given;
     const { followUp = [], renewal = [] } = given;

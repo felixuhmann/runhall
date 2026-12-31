@@ -12,7 +12,7 @@ import type { ActivityTarget, LogActivityInput } from "@company/shared";
 import { z } from "zod";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { customerWith } from "../../customers/by-name.service.ts";
-import { customerMissing, dealWith } from "../../deals/by-name.service.ts";
+import { customerIds, dealWith } from "../../deals/by-name.service.ts";
 import { textNaming } from "../../tools/people.ts";
 import { prepared, refused, saved, signerOf } from "../../tools/plan.ts";
 import { writes } from "../../tools/tool.ts";
@@ -145,9 +145,13 @@ async function planActivity(call: Call, given: Given): Promise<Approvable | stri
   if (typeof row === "string") {
     return refused(row);
   }
-  const why = whyNot(given) ?? (await customerMissing(records, { contacts }));
+  const why = whyNot(given);
   if (why) {
     return refused(why);
+  }
+  const idOf = await customerIds(records, { contacts });
+  if (typeof idOf === "string") {
+    return refused(idOf);
   }
   const written = await textNaming(call, given.text);
   if (typeof written === "string") {
@@ -166,7 +170,7 @@ async function planActivity(call: Call, given: Given): Promise<Approvable | stri
     body: written.body,
     ...(kind === "comment"
       ? { parentId: answer?.first.id ?? null }
-      : { day: given.day, contactIds: contacts.map((id) => id.trim()) }),
+      : { day: given.day, contactIds: contacts.map(idOf) }),
     ...(kind === "email" && { messageId: given.messageId ?? null }),
   });
   if (error) {
