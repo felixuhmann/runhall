@@ -283,6 +283,7 @@ async function planChange(
   const { text, member, labels } = found;
   const { edits = [] } = given;
   const related = await relationsIn(records, plan.events);
+  const before = plan.events.find((event) => event.kind === "assignee")?.detail.from;
   const fields = [...fieldsOf(row, found, plan), ...related.fields];
   const what = [
     ...fields.map((field) => `${field.name.toLowerCase()} ${field.value}`),
@@ -296,6 +297,7 @@ async function planChange(
         : { kind: "fields", fields },
     plan: {
       ids: [
+        ...(before ? [before] : []),
         ...(member ? [member.userId] : []),
         ...labels.named.map(({ id }) => id),
         ...related.ids,
