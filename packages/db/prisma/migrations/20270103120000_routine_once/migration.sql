@@ -6,7 +6,8 @@ ALTER TABLE "routine" ADD COLUMN     "answers_in" UUID,
 ADD COLUMN     "runs_left" INTEGER;
 
 -- AlterTable
-ALTER TABLE "run" ADD COLUMN     "routine_run_id" UUID;
+ALTER TABLE "run" ADD COLUMN     "routine_run_id" UUID,
+ADD COLUMN     "work_position" INTEGER;
 
 -- CreateIndex
 CREATE INDEX "routine_answers_in_workspace_id_idx" ON "routine"("answers_in", "workspace_id");
@@ -45,33 +46,36 @@ CREATE OR REPLACE FUNCTION routine_work(routine uuid) RETURNS TABLE ("conversati
 -- DropColumn
 ALTER TABLE "run" DROP COLUMN "routine_id";
 
--- As before, and what works only for a routine has a kind of its own, because it brings no thread back
--- that someone settled.
-CREATE OR REPLACE FUNCTION thread_holds() RETURNS TABLE (thread uuid, kind text, agent uuid)
+-- As before, and says what works only for a routine, because that brings no thread back that someone
+-- settled.
+DROP FUNCTION thread_holds();
+CREATE FUNCTION thread_holds() RETURNS TABLE (thread uuid, kind text, agent uuid, is_routine boolean)
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
   BEGIN ATOMIC
-    WITH RECURSIVE works(thread, kind, agent) AS (
+    WITH RECURSIVE works(thread, kind, agent, is_routine) AS (
       (
-        SELECT r.conversation_id, CASE WHEN r.routine_run_id IS NULL THEN 'run' ELSE 'routine' END, c.agent_id
+        SELECT r.conversation_id, 'run', c.agent_id, r.routine_run_id IS NOT NULL
         FROM public."run" r
         JOIN public."conversation" c ON c.workspace_id = r.workspace_id AND c.id = r.conversation_id
         WHERE r.workspace_id = public.scope_workspace() AND r.status IN ('queued', 'running')
         UNION
-        SELECT t.caller_conversation_id, CASE WHEN r.routine_run_id IS NULL THEN 'task' ELSE 'routine' END, t.agent_id
+        SELECT t.caller_conversation_id, 'task', t.agent_id, r.routine_run_id IS NOT NULL
         FROM public."task" t
         JOIN public."run" r ON r.workspace_id = t.workspace_id AND r.id = t.caller_run_id
         WHERE t.workspace_id = public.scope_workspace() AND t.reported_at IS NULL AND t.ended_at IS NOT NULL
       )
       UNION
-      SELECT t.caller_conversation_id, CASE WHEN r.routine_run_id IS NULL THEN 'task' ELSE 'routine' END, works.agent
+      SELECT t.caller_conversation_id, 'task', works.agent, r.routine_run_id IS NOT NULL
       FROM works
       JOIN public."task" t ON t.workspace_id = public.scope_workspace()
         AND t.conversation_id = works.thread AND t.reported_at IS NULL
       JOIN public."run" r ON r.workspace_id = t.workspace_id AND r.id = t.caller_run_id
     )
-    SELECT works.thread, works.kind, works.agent FROM works
+    SELECT works.thread, works.kind, works.agent, works.is_routine FROM works
     UNION ALL
-    SELECT shown.conversation_id, 'card', q.agent_id FROM public."request" q
+    SELECT shown.conversation_id, 'card', q.agent_id, false FROM public."request" q
     JOIN public."request_thread" shown ON shown.workspace_id = q.workspace_id AND shown.request_id = q.id
     WHERE q.workspace_id = public.scope_workspace() AND q.state = 'open';
   END;
+REVOKE EXECUTE ON FUNCTION thread_holds() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION thread_holds() TO company_app;

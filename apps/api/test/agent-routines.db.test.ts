@@ -703,3 +703,77 @@ describe.concurrent("in a run that began for someone else, whoever asks", () => 
     expect(await saidIn(thread)).toContain("you work for neither here");
   });
 });
+
+/** A task that takes until `held` lets go of it. */
+function slowTask() {
+  const task = `Task ${randomUUID()}.`;
+  const delegate = { name: "delegate", input: { tasks: [{ title: "Look", task }] } };
+  return { delegate, held: holdAnswer(task, "task") };
+}
+/** What the agent does once a task or a decision comes back. */
+const later = (call: ToolCall) => `Then: ${JSON.stringify([call])}`;
+/** Mira owns the workspace. She asks something else and gets her answer. */
+async function askBetween({ mira }: Office, target: Target) {
+  await untilRun(mira, target, "complete");
+  await say(mira, target, "What day is it? Continue.");
+  await untilRun(mira, target, "complete");
+}
+const untilSaid = (target: Target, words: string) =>
+  vi.waitFor(async () => expect(await saidIn(target)).toContain(words), {
+    timeout: 40_000,
+    interval: 100,
+  });
+const stagesOf = async ({ workspaceId }: Office) =>
+  (await stored(workspaceId)).stages.map(({ name }) => name);
+
+describe.concurrent("a run that goes on after someone else asked in its thread", () => {
+  const change = { what: "addStage", name: "Trial" };
+  const addStage = { name: "change_sales_settings", input: { change } };
+  /** The agent may add stages without a card, and renames a thread only once someone allows it. */
+  async function shop() {
+    const at = await office();
+    const rule = (tool: string, input: { rule: "on" | "ask"; base: "on" | "ask" }) =>
+      at.mira.ask(endpoints.setAgentTool, { ...at.agentOf(), tool }, input);
+    await rule(addStage.name, { rule: "on", base: "ask" });
+    await rule("organize_thread", { rule: "ask", base: "on" });
+    return at;
+  }
+
+  it("works for whoever handed over a task, when that reports", async () => {
+    const at = await shop();
+    const { delegate, held } = slowTask();
+    const target = await ask(at.jay, at, [delegate], { words: later(addStage), shared: true });
+    await held.entered;
+    await askBetween(at, target);
+    held.release();
+    await untilSaid(target, "you work for neither here");
+    expect(await stagesOf(at)).not.toContain("Trial");
+  });
+
+  it("works for whoever asked before a card, also when someone else allows that", async () => {
+    const at = await shop();
+    const rename = { name: "organize_thread", input: { action: "rename", title: "Figures" } };
+    const target = await ask(at.jay, at, [rename], { words: later(addStage), shared: true });
+    await askBetween(at, target);
+    const [card] = (await read(at.mira, target)).requests;
+    const which = { workspaceId: at.workspaceId, requestId: card?.id ?? "" };
+    await at.mira.ask(endpoints.decide, which, { decision: "allow", allowance: "once" });
+    await untilSaid(target, "you work for neither here");
+    expect(await stagesOf(at)).not.toContain("Trial");
+  });
+
+  it("stays work of a routine, which cannot plan another one", async () => {
+    const at = await shop();
+    const { delegate, held } = slowTask();
+    const more = save({ name: "More", instruction: PLAIN, when: [FRIDAY] });
+    const instruction = `${doing(delegate)}\n${later(more)}`;
+    const id = await addRoutine(at.jay, at, { instruction, who: "everyone" });
+    await comeDue(id);
+    await held.entered;
+    const run = await untilLast(at.jay, at, id, "working");
+    await askBetween(at, run);
+    held.release();
+    await untilSaid(run, "you cannot add or change one here");
+    await expect(routinesOf(at.jay, at)).resolves.toHaveLength(1);
+  });
+});

@@ -91,7 +91,7 @@ const SETTLES_NOW = settlesAt(NOW);
 const HELD = Prisma.sql`
   LEFT JOIN (
     SELECT "thread", bool_or("kind" = 'card') AS "isWaiting", bool_or("kind" <> 'card') AS "isWorking",
-      bool_or("kind" <> 'routine') AS "isActive"
+      bool_or(NOT "is_routine") AS "isActive"
     FROM thread_holds() GROUP BY "thread"
   ) held ON held."thread" = c."id"`;
 
@@ -285,7 +285,7 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
 
     /** What keeps the thread from being settled now, here and in the tasks at any depth below. */
     holds: (conversationId: string) => tx.$queryRaw<
-      Array<{ kind: "run" | "task" | "routine" | "card"; agentId: string }>
+      Array<{ kind: "run" | "task" | "card"; agentId: string }>
     >`
       SELECT "kind", "agent" AS "agentId" FROM thread_holds() WHERE "thread" = ${conversationId}::uuid`,
 

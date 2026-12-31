@@ -123,7 +123,7 @@ export function listThreadPeople(
   );
 }
 
-/** Who changes a thread. An agent signs as itself, for the person whose words began its run. */
+/** Who changes a thread. An agent signs as itself, for the person whose work its step does. */
 interface Organizer {
   actorId: string;
   userId: string;

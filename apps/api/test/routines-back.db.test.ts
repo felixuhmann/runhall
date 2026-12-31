@@ -244,6 +244,16 @@ describe.concurrent("a routine with a number of runs", () => {
     expect(runs.map(({ state }) => state)).toEqual(["done", "stopped"]);
   });
 
+  it("opens new threads when it has several, also when each comes only once", async () => {
+    const at = await office();
+    const { id } = await askToComeBack(at.jay, at, { when: [onceIn(60), onceIn(120)] });
+    await expect(routineOf(at.jay, at, id)).resolves.toMatchObject({ answersIn: null });
+    const last = await askToComeBack(at.jay, at, { when: [onceIn(60), onceIn(120)], runs: 1 });
+    await expect(routineOf(at.jay, at, last.id)).resolves.toMatchObject({
+      answersIn: last.target.conversationId,
+    });
+  });
+
   it("answers where someone asked for it when it has only one", async () => {
     const at = await office();
     const { id, target } = await askToComeBack(at.jay, at, { when: [FRIDAY], runs: 1 });
@@ -402,6 +412,16 @@ describe.concurrent("the thread to which a routine comes back", () => {
       await untilLast(at.jay, at, id, "done");
       expect((await threadOf(at.jay, target)).place.kind).toBe("settled");
     }
+  });
+
+  it("is settled by its agent when that has come back and is done", async () => {
+    const at = await office();
+    const settle = { name: "organize_thread", input: { action: "settle" } };
+    const { id, target } = await askToComeBack(at.jay, at, { instruction: doing(settle) });
+    await bringForward(id);
+    await look();
+    await untilLast(at.jay, at, id, "done");
+    expect((await threadOf(at.jay, target)).place.kind).toBe("settled");
   });
 
   it("goes on when its routine is deleted or cancelled, because it was there before", async () => {

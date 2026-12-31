@@ -154,7 +154,7 @@ type Saved = Pick<RoutineRow, "id" | "privateTo" | "ownerId"> &
   };
 type Given = z.output<typeof saveInput>;
 
-/** The thread it answers in. One that only runs once comes back to where someone asked for it. */
+/** The thread it answers in. One with a single run comes back to where someone asked for it. */
 function placeFor(
   { job }: Call,
   old: RoutineRow | undefined,
@@ -164,7 +164,7 @@ function placeFor(
   if (!answersIn && old) {
     return old.answersIn;
   }
-  const isOnce = runs === 1 || (starts?.every(({ on }) => on === "once") ?? false);
+  const isOnce = runs === 1 || (starts?.length === 1 && starts[0]?.on === "once");
   return answersIn === "this_thread" || (!answersIn && isOnce && !isTask)
     ? job.conversationId
     : null;
@@ -430,7 +430,7 @@ export const routineTools = {
       "name is short, such as Weekly project summary. instruction is what each run is told. A run in a new thread sees nothing of this conversation, so write down everything it needs: what to look at, what to do, what the result looks like, whom it is for, and which of your skills to use, by name. Say whether to report each time or only when there is something to say. What a run has to say stands in its thread and as one line in the inbox of its people.",
       `when has one to eight starts. One that comes only once is {"on":"once","at":"2027-01-07T09:00"}, the day and time as clocks show them. Work out in an hour or on Thursday from the time now. One that repeats has on: "time", days and times. days is {"week":["monday"]} or {"month":[1,"last"]}, where last is the last day of the month. times is {"at":["16:00"]} with 24 hours, or {"every":60,"from":"08:00","to":"18:00"} in minutes, at least ${LEAST_MINUTES}. A start less than ${LEAST_MINUTES} minutes after another is left out. Each can have a timeZone. Without it, it is that of the person. Choose the rarest time that still helps, and waking hours. When the person names no time, choose one that fits and say which.`,
       "runs is how many times it runs by time, and then it is finished. Leave it out, or give null, to go on until someone ends it. Prefer once or a few runs to one without an end. To look again and again until something is done, add one routine that repeats with runs, and say in the instruction to end it with control_routine once that is done. A run cannot plan another one.",
-      "answersIn is this_thread, where you come back to this conversation with everything in it, or new_threads, a new one for each run. Leave it out and one that only runs once comes back here, and one that repeats opens new threads. Choose this_thread for one that repeats only when it is about this conversation and has few runs, because a long thread makes every run dearer.",
+      "answersIn is this_thread, where you come back to this conversation with everything in it, or new_threads, a new one for each run. Leave it out and one with a single run comes back here, and one with several opens new threads. Choose this_thread for one that repeats only when it is about this conversation and has few runs, because a long thread makes every run dearer.",
       "who is everyone, for all who can use you, or only_me. Leave it out to keep it as this thread is.",
       "The person who asked needs no other approval. The answer says when it runs first and which accounts are not signed in. Tell the person both.",
     ].join("\n"),

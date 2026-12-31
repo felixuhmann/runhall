@@ -155,6 +155,21 @@ export function runRecords(
   };
 
   /**
+   * The event `work` that gave a run `own` its work: its first one, a message or an answer that reached
+   * it, or the one that gave the work of the run it goes on from. What others ask in the same thread
+   * begins runs of their own.
+   */
+  const workIn = (runId: string) => Prisma.sql`
+    FROM "run" own JOIN "event" work
+      ON work."workspace_id" = own."workspace_id" AND work."conversation_id" = own."conversation_id"
+      AND (work."position" = own."work_position" OR (work."run_id" = own."id" AND (
+        work."kind" IN ('task', 'routine', 'question', 'message')
+        OR (work."kind" = 'continued' AND work."content"->>'text' IS NOT NULL)
+        OR (work."kind" = 'decided' AND work."content"->'decision'->>'kind' = 'answer')
+      )))
+    WHERE own."workspace_id" = ${workspaceId}::uuid AND own."id" = ${runId}::uuid`;
+
+  /**
    * The time orders the runs. It is not that of the transaction, which may have waited long for the
    * lock, and not that of the API, because several can run with clocks that differ.
    */
@@ -177,7 +192,7 @@ export function runRecords(
       reason?: Reason;
       /** Started with `/` in a question. */
       skillIds?: Array<string>;
-      /** The run whose request this one goes on with. It has the same skills and belongs to the same start of a routine. */
+      /** The run whose work this one goes on with. It has the same skills and belongs to the same start of a routine. */
       goesOnFrom?: string;
       /** Nobody asked for it now, so it lets those of people go first. */
       isUnwatched?: boolean;
@@ -189,11 +204,14 @@ export function runRecords(
     const routineRunId = goesOnFrom
       ? Prisma.sql`(SELECT "routine_run_id" FROM "run" WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${goesOnFrom}::uuid)`
       : Prisma.sql`${first.kind === "routine" ? runId : null}::uuid`;
+    const workPosition = goesOnFrom
+      ? Prisma.sql`(SELECT max(work."position") ${workIn(goesOnFrom)})`
+      : Prisma.sql`NULL::int`;
     await tx.$executeRaw`
       INSERT INTO "run" ("workspace_id", "id", "conversation_id", "for_id", "agent_version", "created_at",
-        "request_id", "routine_run_id", "hand_offs", "status", "reason", "paused_at", "job_id")
+        "request_id", "routine_run_id", "work_position", "hand_offs", "status", "reason", "paused_at", "job_id")
       VALUES (${workspaceId}::uuid, ${runId}::uuid, ${conversationId}::uuid, ${userId}::uuid, ${version}::int, clock_timestamp(),
-        ${requestId}::uuid, ${routineRunId}, ${handOffs}::int, ${status}::run_status, ${reason ? JSON.stringify(reason) : null}::jsonb,
+        ${requestId}::uuid, ${routineRunId}, ${workPosition}, ${handOffs}::int, ${status}::run_status, ${reason ? JSON.stringify(reason) : null}::jsonb,
         ${status === "paused" ? new Date() : null}, ${jobId}::uuid)`;
     // Another agent can start it, and sees none of the skills that only this one has.
     await asThreadReader(conversationId, () =>
@@ -282,25 +300,17 @@ export function runRecords(
   };
 
   /**
-   * Whose work a run does once it has seen its thread up to this position, by the newest work there: the
-   * routine that caused it, or null when a person gave it in a message or an answer, and the person who
-   * gave it or for whom an agent or a routine did. That can be another person than the one whose words
-   * began the run. A routine that came back to the thread meanwhile gave work only to its own runs.
+   * Whose work a run does once it has seen its thread up to this position, by the newest work that it
+   * was given: the routine that caused it, or null when a person gave it in a message or an answer, and
+   * the person who gave it or for whom an agent or a routine did. That can be another person than the
+   * one whose words began the run.
    */
   const workOf = async (runId: string, seen: number) => {
     const [{ forId, ...work }] = await tx.$queryRaw<
       [{ forId: string; kind: string; content: unknown }]
     >`
-      SELECT own."for_id" AS "forId", work."kind"::text, work."content" FROM "run" own
-      JOIN "event" work ON work."workspace_id" = own."workspace_id"
-        AND work."conversation_id" = own."conversation_id" AND work."position" <= ${seen}::int
-      WHERE own."workspace_id" = ${workspaceId}::uuid AND own."id" = ${runId}::uuid
-        AND (
-          work."kind" IN ('task', 'question', 'message')
-          OR (work."kind" = 'routine' AND work."run_id" = own."routine_run_id")
-          OR (work."kind" = 'continued' AND work."content"->>'text' IS NOT NULL)
-          OR (work."kind" = 'decided' AND work."content"->'decision'->>'kind' = 'answer')
-        )
+      SELECT own."for_id" AS "forId", work."kind"::text, work."content" ${workIn(runId)}
+        AND work."position" <= ${seen}::int
       ORDER BY work."position" DESC LIMIT 1`;
     const event = readEvent(work);
     return { routineId: routineIn(event), personId: personIn(event) ?? forId };
@@ -1001,7 +1011,10 @@ export function runRecords(
 
     workOf,
 
-    /** The same for a step that is saved. */
+    /**
+     * The same for a step that is saved. Its run can have ended, when someone allows a call that it made
+     * and another run makes it.
+     */
     workOfStep: async (conversationId: string, position: number) => {
       const [step] = await tx.$queryRaw<[{ runId: string; seen: number }]>`
         SELECT "run_id" AS "runId", ("content"->>'seen')::int AS "seen" FROM "event"

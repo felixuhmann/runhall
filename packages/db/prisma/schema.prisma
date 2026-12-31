@@ -755,6 +755,8 @@ model Run {
   /// The start of a routine that it belongs to, in the thread of that: the run which that began, and
   /// those that went on from it after a card or a task. It stays when the routine is deleted.
   routineRunId   String?   @map("routine_run_id") @db.Uuid
+  /// The event that gave the work of the run which it goes on from. Null when it goes on from none.
+  workPosition   Int?      @map("work_position")
   handOffs       Int       @default(0) @map("hand_offs")
   /// A new job on Continue makes any attempt of the old one stale. A queued run without one waits for
   /// the device of its thread, whose next report gives it a job.
