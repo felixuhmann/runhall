@@ -8,6 +8,12 @@ export const HOME_PAGE = {
 
 const SITTING = 10 * 60 * 1000;
 
+interface Author {
+  id: string;
+  /** Null for a person. */
+  runId: string | null;
+}
+
 interface LastSave {
   revision: number;
   savedById: string;
@@ -20,15 +26,15 @@ interface LastSave {
  * version, so a new one takes the place of the last. After that the history keeps what was there. The
  * first version always stays. An agent begins a new one with each run.
  */
-const isSameSitting = (last: LastSave, author: { id: string; runId: string | null }) =>
+const isSameSitting = (last: LastSave, author: Author, now: Date) =>
   last.revision > 1 &&
   last.savedById === author.id &&
   last.runId === author.runId &&
-  Date.now() - last.startedAt.getTime() < SITTING;
+  now.getTime() - last.startedAt.getTime() < SITTING;
 
 /** The version that a save makes, and the one it takes the place of. */
-export const nextRevision = (last: LastSave, author: { id: string; runId: string | null }) =>
-  isSameSitting(last, author)
+export const nextRevision = (last: LastSave, author: Author, now: Date) =>
+  isSameSitting(last, author, now)
     ? { next: { number: last.revision + 1, startedAt: last.startedAt }, replaces: last.revision }
     : { next: { number: last.revision + 1 }, replaces: null };
 

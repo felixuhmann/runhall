@@ -53,7 +53,10 @@ export const toPage = async (row: PageRow, entry: Entry, actor: Reader): Promise
 });
 
 /** A page in Trash gives the same answer as one that is missing or hidden from this person. */
-export async function livePage({ records }: Entry, pageId: string): Promise<PageRow> {
+export async function livePage(
+  { records }: Pick<Entry, "records">,
+  pageId: string,
+): Promise<PageRow> {
   const row = await records.pages.find(pageId);
   if (!row || row.trashedAt) {
     throw new Problem("not_found");
@@ -124,11 +127,9 @@ export function readPageWithRelations(
   reader: ThreadReader,
   { workspaceId, pageId }: Target,
 ) {
-  return enterAs(database, workspaceId, reader, async ({ records }) => {
-    const row = await records.pages.find(pageId);
-    if (!row || row.trashedAt) {
-      throw new Problem("not_found");
-    }
+  return enterAs(database, workspaceId, reader, async (entry) => {
+    const { records } = entry;
+    const row = await livePage(entry, pageId);
     const page = {
       id: row.id,
       parentId: row.parentId,

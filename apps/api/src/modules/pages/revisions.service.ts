@@ -22,7 +22,7 @@ export async function saveText(
   row: PageRow,
   text: PageTextInput,
 ) {
-  const { next, replaces } = nextRevision(row, author);
+  const { next, replaces } = nextRevision(row, author, new Date());
   await pages.addRevision(author, { pageId: row.id, ...next, ...text });
   if (replaces !== null) {
     await pages.deleteRevision(row.id, replaces);
