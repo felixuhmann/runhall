@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { api, clockTimes, runsInWords, whensInWords } from "@company/shared";
 import type { Conversation, Routine } from "@company/shared";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import {
   addIssue,
   connectModels,
@@ -257,12 +257,19 @@ async function room(jay: Person) {
   await addIssue(jay, workspaceId, { title: "Pay the invoice of Halden" });
   await jay.ask(api.labels.create, { workspaceId }, { id: randomUUID(), name: "Urgent" });
   const scripted = await pickModel(jay, workspaceId, "teammate");
-  const connectionId = await connectModels(jay, workspaceId, {
-    name: "Real",
-    address,
-    key: ROUTINES_KEY_FILE ? readFileSync(ROUTINES_KEY_FILE, "utf8").trim() : null,
-    models: [ROUTINES_MODEL],
-  });
+  const connectionId = randomUUID();
+  // So many rooms try the model at once that one of them does not always reach it.
+  await vi.waitFor(
+    () =>
+      connectModels(jay, workspaceId, {
+        connectionId,
+        name: "Real",
+        address,
+        key: ROUTINES_KEY_FILE ? readFileSync(ROUTINES_KEY_FILE, "utf8").trim() : null,
+        models: [ROUTINES_MODEL],
+      }),
+    { timeout: 180_000, interval: 2000 },
+  );
   const real = { connectionId, model: ROUTINES_MODEL };
   const hire = async (kind: "private" | "public" = "private") => {
     const at = { workspaceId, agentId: randomUUID() };

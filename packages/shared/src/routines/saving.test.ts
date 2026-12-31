@@ -81,7 +81,11 @@ describe("one that exists", () => {
   });
 
   it("goes on when it was finished and gets new times, and not for a new name", () => {
-    const finished = { state: "finished", when: [once("2027-01-05T09:00")], nextAt: null } as const;
+    const finished: Partial<Standing> = {
+      state: "finished",
+      when: [once("2027-01-05T09:00")],
+      nextAt: null,
+    };
     expect(plan(finished, { when: [once("2027-01-07T09:00")] })).toMatchObject({
       state: "on",
       isAgain: true,
@@ -90,13 +94,12 @@ describe("one that exists", () => {
   });
 
   it("goes on once nothing that its starts name is gone, if Runhall paused it for that", () => {
-    const stuck = {
+    const waiting: Partial<Standing> = {
       state: "paused",
       pausedBecause: { kind: "start_gone", what: "label", name: "Bug" },
       when: [bug(null)],
       nextAt: null,
-    } as const;
-    const waiting = { ...stuck, when: [...stuck.when] };
+    };
     expect(plan(waiting, { when: [bug("Bug")] })).toMatchObject({
       state: "on",
       isAgain: true,
