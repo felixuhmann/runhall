@@ -16,8 +16,8 @@ import { catalog } from "./connections.schemas.ts";
 import type { ToolInput } from "./connections.schemas.ts";
 import { checked } from "./connections.service.ts";
 import type { Target, WithAccounts } from "./connections.service.ts";
-import { isRefused } from "./mcp-session.client.ts";
-import type { Outcome } from "./mcp-session.client.ts";
+import { blocked, isRefused } from "./mcp-session.client.ts";
+import type { Blocked, Outcome } from "./mcp-session.client.ts";
 import { listCatalog, readSkillFile, callTool as sendTool } from "./mcp.client.ts";
 import { issue, requestedScopes } from "./oauth.client.ts";
 
@@ -378,14 +378,16 @@ export async function prepareCall(records: WorkspaceRecords, work: AgentWork, na
 }
 type Prepared = Extract<Awaited<ReturnType<typeof prepareCall>>, { kind: "ready" }>;
 
-function whyNotSent(error: unknown, signal: AbortSignal) {
+function notSent(error: unknown, signal: AbortSignal): Blocked {
   if (isProblem(error) && error.code === "sign_in_failed") {
-    return "Reconnect this account.";
+    return blocked("sign_in_failed", "Not sent. Reconnect this account.");
   }
   if (isProblem(error) && error.code === "changed_elsewhere") {
-    return "The account or tool changed.";
+    return blocked("account_changed", "Not sent. The account or tool changed.");
   }
-  return signal.aborted ? "Stopped." : "Server unavailable. Try again later.";
+  return signal.aborted
+    ? blocked("stopped", "Not sent. Stopped.")
+    : blocked("unavailable", "Not sent. Server unavailable. Try again later.");
 }
 
 /** Blocked means no dispatch, even if Stop arrived just after markSent committed. */
@@ -427,6 +429,6 @@ export async function callTool(
     if (isRefused(error) && error.answer) {
       return error.answer;
     }
-    return { kind: "blocked", text: "Not sent. " + whyNotSent(error, signal) };
+    return notSent(error, signal);
   }
 }

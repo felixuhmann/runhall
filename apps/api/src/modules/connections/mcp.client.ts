@@ -7,7 +7,7 @@ import type { Manifest, Resource } from "../skills/server-skills.schemas.ts";
 import { invalidInput } from "./connected-tools.rules.ts";
 import { schema, catalog } from "./connections.schemas.ts";
 import type { ToolInput } from "./connections.schemas.ts";
-import { isRefused, session } from "./mcp-session.client.ts";
+import { blocked, isRefused, session } from "./mcp-session.client.ts";
 import type { Outcome, Server, Session, Setup } from "./mcp-session.client.ts";
 
 const pageSchema = z.object({
@@ -199,11 +199,11 @@ export function callTool(
       const { client, signal, redact, afterSend } = context;
       const tool = tools.get(call.name);
       if (!tool || describe(tool).fingerprint !== call.fingerprint) {
-        return { kind: "blocked", text: "Not sent. This tool changed or is no longer available." };
+        return blocked("tool_changed", "Not sent. This tool changed or is no longer available.");
       }
       const invalid = invalidInput(schema.parse(tool.inputSchema), call.input);
       if (invalid) {
-        return { kind: "blocked", text: redact(invalid) };
+        return blocked("invalid_input", redact(invalid));
       }
       let last = -1;
       const idle = new AbortController();

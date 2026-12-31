@@ -43,8 +43,26 @@ class Refused extends Error {
   }
 }
 
+/** Nothing was sent. `why` is for code, and `text` for the model and for people. */
+export interface Blocked {
+  kind: "blocked";
+  why:
+    | "tool_changed"
+    | "account_changed"
+    | "invalid_input"
+    | "sign_in_failed"
+    | "unavailable"
+    | "stopped";
+  text: string;
+}
+export const blocked = (why: Blocked["why"], text: string): Blocked => ({
+  kind: "blocked",
+  why,
+  text,
+});
 export type Outcome =
-  | { kind: "failed" | "unknown" | "blocked"; text: string }
+  | { kind: "failed" | "unknown"; text: string }
+  | Blocked
   | { kind: "success"; text: string; truncated: boolean };
 
 const unknownOutcome: Outcome = {

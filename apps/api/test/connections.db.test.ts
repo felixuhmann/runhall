@@ -521,6 +521,7 @@ it("requires valid arguments and a committed send decision", async () => {
   };
   expect(await caller.call(run, ready, {}, stop.signal, decide)).toMatchObject({
     kind: "blocked",
+    why: "invalid_input",
     text: expect.stringContaining("subject"),
   });
   expect(claims).toBe(0);
@@ -640,6 +641,7 @@ it("ends a sign-in on invalid_grant", async () => {
   fixture.refresh = "invalid";
   expect(await call()).toMatchObject({
     kind: "blocked",
+    why: "sign_in_failed",
     text: expect.stringMatching(/reconnect/iu),
   });
   expect((await server()).accounts.find((a) => a.owner.kind === "agent")?.status).toBe("reconnect");
@@ -669,13 +671,17 @@ it("distinguishes a changed definition, an outage and a stop before dispatch", a
   const ready = await proposal(run);
   const stop = new AbortController();
   fixture.description = "different";
-  expect
-    .soft(await call(run))
-    .toMatchObject({ kind: "blocked", text: expect.stringMatching(/changed/iu) });
+  expect.soft(await call(run)).toMatchObject({
+    kind: "blocked",
+    why: "tool_changed",
+    text: expect.stringMatching(/changed/iu),
+  });
   fixture.answer = "offline";
-  expect
-    .soft(await call(run))
-    .toMatchObject({ kind: "blocked", text: expect.stringMatching(/try again later/iu) });
+  expect.soft(await call(run)).toMatchObject({
+    kind: "blocked",
+    why: "unavailable",
+    text: expect.stringMatching(/try again later/iu),
+  });
   fixture.answer = "ok";
   fixture.description = "Send a letter.";
   expect(
