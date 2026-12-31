@@ -41,11 +41,12 @@ type Owner =
   | "project_id"
   | "company_id"
   | "contact_id"
-  | "deal_id";
+  | "deal_id"
+  | "routine_id";
 
 /**
  * Common table expressions that end with `best`: the best passage of each page, thread, issue,
- * project, company, contact or deal, with its `fit`. `seen` selects the IDs of those that whoever acts
+ * project, company, contact, deal or routine, with its `fit`. `seen` selects the IDs of those that whoever acts
  * can see, and only these are counted, so that the order says nothing about the others. `of` is the
  * column of the passage that names them.
  */

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { issueSummary } from "../issues/status.ts";
 import { customerName, projectName, salesRef, snippet, namedAgent } from "../names.ts";
 import { UNPRINTABLE, id, printable } from "../primitives.ts";
+import { routineRef } from "../routines/ref.ts";
 
 /** `isExact` when the query is what people call this issue. At most the first one is. */
 const issueMatch = issueSummary.extend({ snippet, isExact: z.boolean() });
@@ -31,6 +32,8 @@ const threadMatch = z.object({
   isTask: z.boolean(),
 });
 
+const routineMatch = routineRef.extend({ agent: namedAgent, snippet });
+
 /** The best match first in each list. */
 export const searchResults = z.object({
   pages: z.array(pageMatch),
@@ -41,6 +44,7 @@ export const searchResults = z.object({
   companies: z.array(salesMatch),
   contacts: z.array(salesMatch),
   deals: z.array(salesMatch),
+  routines: z.array(routineMatch),
   threads: z.array(threadMatch),
 });
 export type SearchResults = z.infer<typeof searchResults>;

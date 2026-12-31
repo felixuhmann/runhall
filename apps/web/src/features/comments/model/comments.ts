@@ -193,7 +193,7 @@ export function toTyped(
 }
 
 /**
- * Each address of an issue, a page or a customer of this workspace as a link that says what it is called now.
+ * Each address of an issue, a page, a customer or a routine of this workspace as a link that says what it is called now.
  * Code and what is a link already are found too, and stay as they are.
  */
 export const withLinks = (text: string, here: Here): string =>

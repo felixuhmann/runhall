@@ -280,9 +280,9 @@ const counted = (count: number | null, one: string, many: string, hasMore = fals
 function labelOf(lookup: Lookup): string {
   switch (lookup.kind) {
     case "search": {
-      const { query, found, inSales } = lookup;
-      const pages = found === 0 && inSales > 0 ? "" : counted(found, "page", "pages");
-      return `Searched for “${query}”${pages}${inSales > 0 ? ` · ${inSales} in Sales` : ""}`;
+      const { query, found, inSales, inRoutines } = lookup;
+      const pages = found === 0 && inSales + inRoutines > 0 ? "" : counted(found, "page", "pages");
+      return `Searched for “${query}”${pages}${inSales > 0 ? ` · ${inSales} in Sales` : ""}${inRoutines > 0 ? counted(inRoutines, "routine", "routines") : ""}`;
     }
     case "read":
       return lookup.page

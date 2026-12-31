@@ -29,13 +29,15 @@ const WITHOUT_SESSION = [
 const OLD_FORM = new Set([
   "agentRoutines",
   "changeRoutine",
-  "deleteRoutine",
   "inbox",
   "readRoutineNews",
+  "restoreRoutine",
   "routine",
   "routineHistory",
   "routines",
   "startRoutine",
+  "trashRoutine",
+  "trashedRoutines",
 ]);
 
 const contract = contracts.map(([, { method, path }]) => method + " " + path);

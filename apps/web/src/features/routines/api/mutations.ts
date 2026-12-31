@@ -1,10 +1,15 @@
-import type { Routine } from "@company/shared";
+import { endpoints } from "@company/shared";
+import type { ListedRoutine, Routine } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { canRun } from "@/features/routines/model/routines";
 import { threadsKey } from "@/features/threads/api/queries";
+import { useShell } from "@/hooks/use-shell";
+import { call } from "@/lib/api/call";
+import { useChange } from "@/lib/api/use-change";
 import { routineQuery } from "./queries.ts";
 
 /** A change to a routine that answers with it as it is now. */
-export function useRoutineChange<Input = void>(
+function useRoutineChange<Input = void>(
   workspaceId: string,
   mutationFn: (input: Input) => Promise<Routine>,
 ) {
@@ -15,5 +20,66 @@ export function useRoutineChange<Input = void>(
       client.setQueryData(routineQuery(workspaceId, routine.id).queryKey, routine);
     },
     onSettled: () => client.invalidateQueries({ queryKey: threadsKey(workspaceId) }),
+  });
+}
+
+const useTarget = (routineId: string) => ({ workspaceId: useShell().workspace.id, routineId });
+
+/** Resumes a routine with true, and pauses it with false. */
+export function useSwitch(routineId: string) {
+  const target = useTarget(routineId);
+  return useRoutineChange(target.workspaceId, (isOn: boolean) =>
+    call(endpoints.changeRoutine, target, { change: isOn ? "resume" : "pause" }),
+  );
+}
+
+/** Ends it for good, as when its work is over. */
+export function useStop(routineId: string) {
+  const target = useTarget(routineId);
+  return useRoutineChange(target.workspaceId, () =>
+    call(endpoints.changeRoutine, target, { change: "stop" }),
+  );
+}
+
+export function useStart(routineId: string) {
+  const target = useTarget(routineId);
+  return useRoutineChange(target.workspaceId, () =>
+    call(endpoints.startRoutine, target, { runId: crypto.randomUUID() }),
+  );
+}
+
+/** Runs it now, and switches one on again that was paused. */
+export function useRetry(routine: ListedRoutine) {
+  const target = useTarget(routine.id);
+  return useRoutineChange(target.workspaceId, async () => {
+    if (routine.state === "paused" && canRun(routine)) {
+      await call(endpoints.changeRoutine, target, { change: "resume" });
+    }
+    return call(endpoints.startRoutine, target, { runId: crypto.randomUUID() });
+  });
+}
+
+export function useTrash(routineId: string) {
+  const target = useTarget(routineId);
+  return useChange(target.workspaceId, () => call(endpoints.trashRoutine, target, null));
+}
+
+export function useRestore(routineId: string) {
+  const target = useTarget(routineId);
+  return useRoutineChange(target.workspaceId, () => call(endpoints.restoreRoutine, target, null));
+}
+
+/** Its trouble so far is no longer news to this person, here and in the inbox. */
+export function useRead({ id, trouble }: Pick<ListedRoutine, "id" | "trouble">) {
+  const target = useTarget(id);
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const [latest] = trouble;
+      if (latest) {
+        await call(endpoints.readRoutineNews, target, { through: latest.at });
+      }
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: threadsKey(target.workspaceId) }),
   });
 }

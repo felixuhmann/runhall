@@ -69,13 +69,14 @@ import {
 } from "../../sales-fields/sales-fields.text.ts";
 import { linkFields } from "../../tools/links.ts";
 import { memberCalled } from "../../tools/people.ts";
-import { prepared, withId, refused, saved, signerOf } from "../../tools/plan.ts";
+import { prepared, refused, saved, signerOf } from "../../tools/plan.ts";
 import { reads, writes } from "../../tools/tool.ts";
 import type { Approvable, Call, Reading } from "../../tools/tool.ts";
 import { ended, listOf, problemsIn, LINKED_ALREADY, NOT_FOUND } from "../../tools/wording.text.ts";
 import { filterOfPeople } from "../../workspaces/people-by-name.rules.ts";
 import type { CompanyRow, ContactRow } from "../activity.schemas.ts";
 import { noCustomerCalled } from "../by-name.rules.ts";
+import { customerWith } from "../by-name.service.ts";
 import {
   activityOfCompany,
   addCompany,
@@ -682,7 +683,7 @@ async function planCompanyPart(
   value: NamedValue | null,
 ): Promise<Approvable | string> {
   const { records } = call;
-  const row = await withId(records.companies, "company", given);
+  const row = await customerWith(records, "company", given);
   if (typeof row === "string") {
     return refused(row);
   }
@@ -755,7 +756,7 @@ async function planContactPart(
   value: NamedValue | null,
 ): Promise<Approvable | string> {
   const { records } = call;
-  const row = await withId(records.contacts, "contact", given);
+  const row = await customerWith(records, "contact", given);
   if (typeof row === "string") {
     return refused(row);
   }
@@ -894,7 +895,7 @@ export const customerTools = {
         const ownOf = (of: SalesKind) => fields.filter((field) => field.kind === of);
         const own = ownOf(kind);
         if (kind === "contact") {
-          const row = await withId(contacts, kind, given);
+          const row = await customerWith(records, kind, given);
           if (typeof row === "string") {
             return row;
           }
@@ -908,7 +909,7 @@ export const customerTools = {
             ...newestOf(activity, workspace.timeZone, olderActivity),
           };
         }
-        const row = await withId(companies, kind, given);
+        const row = await customerWith(records, kind, given);
         if (typeof row === "string") {
           return row;
         }

@@ -30,12 +30,13 @@ export type TrashItem = z.infer<typeof trashItem>;
 export const runSkill = z.object({ id, name: z.string(), version: versionNumber });
 /** What a step looked at. `found` is null until it is known. A page or thread is null until it opens. */
 export const lookup = z.discriminatedUnion("kind", [
-  /** `found` counts pages, and `inSales` companies, contacts and deals. */
+  /** `found` counts pages, `inSales` companies, contacts and deals, and `inRoutines` routines. */
   z.object({
     kind: z.literal("search"),
     query: z.string(),
     found: z.int().nullable(),
     inSales: z.int(),
+    inRoutines: z.int(),
   }),
   z.object({
     kind: z.literal("read"),
@@ -158,7 +159,16 @@ export const change = z.discriminatedUnion("kind", [
   /** Null when nothing changed. `text` says when it runs, or why nothing changed. */
   z.object({
     kind: z.literal("routine"),
-    did: z.enum(["created", "changed", "paused", "resumed", "started", "ended", "deleted"]),
+    did: z.enum([
+      "created",
+      "changed",
+      "paused",
+      "resumed",
+      "started",
+      "ended",
+      "trashed",
+      "restored",
+    ]),
     text: z.string(),
     routine: routineRef.nullable(),
   }),

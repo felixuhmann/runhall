@@ -13,17 +13,7 @@ export const shadcn = [
  * Features where something beside api/ still works with the cache, or model/ still holds hooks and
  * components. Each split removes its line.
  */
-const unsplit = [
-  "agents",
-  "chat",
-  "computers",
-  "inbox",
-  "issues",
-  "pages",
-  "projects",
-  "routines",
-  "skills",
-];
+const unsplit = ["agents", "chat", "computers", "inbox", "issues", "pages", "projects", "skills"];
 
 /** What no file of a feature imports. */
 const everywhere = [
@@ -332,14 +322,6 @@ export const lint: OxlintConfig = {
     {
       files: unsplit.map((feature) => `apps/web/src/features/${feature}/hooks/**/*.{ts,tsx}`),
       rules: { "no-restricted-imports": bans([], [...calls, ...shown]) },
-    },
-    {
-      // These still ask the server themselves, until the work on routines is done.
-      files: [
-        "apps/web/src/features/routines/parts/{comes-back,routine-switch}.tsx",
-        "apps/web/src/features/inbox/screens/inbox.tsx",
-      ],
-      rules: { "no-restricted-imports": bans([]) },
     },
     {
       files: [
