@@ -19,9 +19,16 @@ import type { z } from "zod";
 import { noCustomerCalled } from "../customers/by-name.rules.ts";
 import { idsInWords, LINKED_ALREADY, NOT_FOUND, lower } from "../tools/wording.text.ts";
 import { countProject, countProjects } from "./projects.rules.ts";
-import type { ProjectEvent, ProjectRow, ProjectValues } from "./projects.rules.ts";
 import { findProjectsTool, readProjectTool, changedProject } from "./projects.schemas.ts";
-import type { FoundProject, progress, aProject, anObjective } from "./projects.schemas.ts";
+import type {
+  FoundProject,
+  progress,
+  aProject,
+  anObjective,
+  ProjectEvent,
+  ProjectRow,
+  ProjectValues,
+} from "./projects.schemas.ts";
 
 export function projectLookup(toolName: string, input: unknown, output?: unknown): Lookup | null {
   if (toolName === "find_projects") {
@@ -80,45 +87,46 @@ const progressIn = (
     | Pick<z.infer<typeof anObjective>, "kind" | "completed">,
 ) => (it.kind === "project" ? done(it.issues) : done(it.completed, "projects"));
 
+type Words = Record<"escaped" | "oneLine", (text: string) => string>;
+
+const inOneLine = (it: FoundProject, { escaped, oneLine }: Words) =>
+  [
+    `- **${escaped(oneLine(it.name))}**`,
+    projectStatusName[it.kind][it.status],
+    it.latest ? healthName[it.latest.health] : NO_UPDATE,
+    progressIn(it),
+  ].join(" · ");
+
 /** What the tools found, as Markdown for the person who asked. */
-export function projectsInWords(
-  output: unknown,
-  { escaped, oneLine }: Record<"escaped" | "oneLine", (text: string) => string>,
-): string | null {
-  const line = (it: FoundProject) =>
-    [
-      `- **${escaped(oneLine(it.name))}**`,
-      projectStatusName[it.kind][it.status],
-      it.latest ? healthName[it.latest.health] : NO_UPDATE,
-      progressIn(it),
-    ].join(" · ");
+export function projectsInWords(output: unknown, words: Words): string | null {
   const { data: found } = findProjectsTool.output.safeParse(output);
   if (found) {
     const { projects, total } = found;
     const more = total > projects.length ? `\n\nThe first ${projects.length} of ${total}.` : "";
-    return projects.map(line).join("\n") + more || "It found none.";
+    return projects.map((it) => inOneLine(it, words)).join("\n") + more || "It found none.";
   }
   const { data: project } = readProjectTool.output.safeParse(output);
-  if (!project) {
-    return null;
-  }
+  return project ? inFull(project, words) : null;
+}
+
+function inFull(project: z.infer<typeof readProjectTool.output>, words: Words) {
+  const { escaped } = words;
   const { kind, summary, status, lead, start, target, latest: update, home } = project;
-  const parts =
+  const [parts, links] =
     project.kind === "objective"
-      ? project.projects.map(line)
-      : project.milestones.map(
-          ({ name, due, issues, isDone }) =>
-            `- **${escaped(name)}** · ${due} · ${done(issues)}${isDone ? " · Complete" : ""}`,
-        );
-  const links =
-    project.kind === "objective"
-      ? []
+      ? [project.projects.map((it) => inOneLine(it, words)), []]
       : [
-          ...project.links.map((link) =>
-            "url" in link ? `- [${escaped(link.title)}](${link.url})` : `- <page:${link.pageId}>`,
+          project.milestones.map(
+            ({ name, due, issues, isDone }) =>
+              `- **${escaped(name)}** · ${due} · ${done(issues)}${isDone ? " · Complete" : ""}`,
           ),
-          ...project.deals.map(({ id }) => `- <deal:${id}>`),
-          ...project.objectives.map(({ name }) => `- Serves **${escaped(name)}**`),
+          [
+            ...project.links.map((link) =>
+              "url" in link ? `- [${escaped(link.title)}](${link.url})` : `- <page:${link.pageId}>`,
+            ),
+            ...project.deals.map(({ id }) => `- <deal:${id}>`),
+            ...project.objectives.map(({ name }) => `- Serves **${escaped(name)}**`),
+          ],
         ];
   return [
     ...(summary ? [summary] : []),
@@ -215,11 +223,14 @@ export const sayMilestone = ({ name, dueOn }: { name: string; dueOn: string }) =
   `${name}, ${dueOn}`;
 
 /** Why a link or a project cannot be there. Of everything else the agent saw what stands there now. */
-export const whyNot = (input: ChangeProjectInput | ChangeObjectiveInput) =>
-  input.property === "project"
-    ? noProjectCalled(input.projectId)
-    : input.property === "customer"
-      ? noCustomerCalled(input.to ?? "", "company")
-      : input.property === "link" && input.to.kind === "web"
-        ? LINKED_ALREADY
-        : NOT_FOUND;
+export function whyNot(input: ChangeProjectInput | ChangeObjectiveInput) {
+  if (input.property === "project") {
+    return noProjectCalled(input.projectId);
+  }
+  if (input.property === "customer") {
+    return noCustomerCalled(input.to ?? "", "company");
+  }
+  return input.property === "link" && input.to.kind === "web" ? LINKED_ALREADY : NOT_FOUND;
+}
+
+export const NO_CUSTOMER_HERE = "Only a project has a customer. An objective has none.";

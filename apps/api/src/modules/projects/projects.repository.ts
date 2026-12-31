@@ -1,16 +1,15 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
+import { isOpenProject, projectStatus } from "@company/shared";
 import { actorFields, authorOf, namesOf, runFields, threadOf } from "../../database/actors.ts";
 import type { Signer } from "../../database/actors.ts";
 import { closeToBest, ranked, rankedBy } from "../../database/ranking.ts";
 import type { Wanted } from "../../database/ranking.ts";
-import {
-  OPEN_PROJECT_STATUSES,
-  leadsIn,
-  projectEvent,
-  toProjectActivity,
-} from "./projects.rules.ts";
-import type { ProjectEvent, ProjectRow, ProjectValues } from "./projects.rules.ts";
+import { toProjectActivity } from "./activity.rules.ts";
+import { leadsIn, projectEvent } from "./projects.schemas.ts";
+import type { ProjectEvent, ProjectRow, ProjectValues } from "./projects.schemas.ts";
+
+const OPEN_STATUSES = projectStatus.options.filter(isOpenProject);
 
 type Kind = Prisma.ProjectCreateManyInput["kind"];
 interface Named {
@@ -357,7 +356,7 @@ export function projectRecords(tx: Transaction, workspaceId: string, kind: Kind)
         WITH cleared AS (
           UPDATE "project" SET "lead_id" = NULL
           WHERE "workspace_id" = ${workspaceId}::uuid AND "lead_id" = ${userId}::uuid
-            AND "status" = ANY(${OPEN_PROJECT_STATUSES}::project_status[])
+            AND "status" = ANY(${OPEN_STATUSES}::project_status[])
           RETURNING "id"
         )
         INSERT INTO "work_event" ("workspace_id", "project_id", "actor_id", "kind", "detail")

@@ -20,7 +20,21 @@ it("says which deals it looks for before it knows what it finds", () => {
   };
   const find = (output?: unknown) => lookupOf({ toolName: "find_deals", input }, output);
   expect(find()).toEqual({ ...asked, filter: [...asked.filter, "No closing day"], found: null });
-  expect(find({ total: 0, sum, stages: [], deals: [], ownFields: [] })).toMatchObject({ found: 0 });
+  expect(
+    find({ total: 0, sum, stages: [], deals: [], ownFields: [], ofCustomers: [] }),
+  ).toMatchObject({ found: 0 });
+});
+
+it("names the customers that it looks for, also by the ID of one that was merged", () => {
+  const input = { customer: [deal.id, "5c9e2a34-1a0f-4d0e-8f43-6d1f0f6a7b21"] };
+  const find = (output?: unknown) => lookupOf({ toolName: "find_deals", input }, output);
+  expect(find()).toMatchObject({ filter: ["A customer", "A customer"] });
+  const customers = ["Northstar", "Harbor"];
+  expect(
+    find({ total: 0, sum, stages: [], deals: [], ownFields: [], ofCustomers: customers }),
+  ).toMatchObject({
+    filter: customers,
+  });
 });
 
 it("says which deal it opened, and that it found none", () => {

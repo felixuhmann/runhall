@@ -1,6 +1,7 @@
 import type { CreateLabelInput, Label } from "@company/shared";
 import type { Actor, Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 
 interface Target {
@@ -16,14 +17,18 @@ export function listLabels(
   return enter(database, { userId: actor.id, workspaceId }, ({ records }) => records.labels.all());
 }
 
+/** With the same ID or name there is one already, and it stays as it is. */
+export const addLabel = ({ labels }: WorkspaceRecords, { id, name }: CreateLabelInput) =>
+  labels.create(id, name);
+
 export function createLabel(
   { database }: Runtime,
   actor: Actor,
   workspaceId: string,
-  { id, name }: CreateLabelInput,
+  input: CreateLabelInput,
 ): Promise<Label> {
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, ({ records }) =>
-    records.labels.create(id, name),
+    addLabel(records, input),
   );
 }
 
