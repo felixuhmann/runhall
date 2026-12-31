@@ -40,7 +40,8 @@ import { flagTools } from "../modules/threads/tools/flag-result.ts";
 import { threadTools } from "../modules/threads/tools/message-thread.ts";
 import { organizeTools } from "../modules/threads/tools/organize-thread.ts";
 import type { Family } from "../modules/tools/registry.ts";
-import { trashTools } from "../modules/workspaces/tools/move-to-trash.ts";
+import { moveToTrash } from "../modules/workspaces/tools/move-to-trash.ts";
+import { restore } from "../modules/workspaces/tools/restore.ts";
 
 /** What each area lets an agent do. The order is the one in which a model gets the tools. */
 export const toolFamilies: Array<Family> = [
@@ -93,7 +94,8 @@ export const toolFamilies: Array<Family> = [
     rule: "ask",
     tools: {
       close_deal: closeDeal,
-      ...trashTools,
+      move_to_trash: moveToTrash,
+      restore,
       change_sales_settings: changeSalesSettings,
       merge_customers: mergeCustomers,
       ...salesImportTools,
