@@ -4,7 +4,7 @@ import { Box, Plus, RotateCcw, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
-import { ErrorText, Loading } from "@/components/common/feedback";
+import { ErrorText, Loading, SmallError } from "@/components/common/feedback";
 import { RowMenu } from "@/components/common/row-menu";
 import {
   Command,
@@ -62,11 +62,7 @@ export function ServedBy({ objective }: { objective: Objective }) {
           Add project
         </PendingButton>
       </div>
-      {edit.refusal ? (
-        <p role="alert" className="text-sm wrap-anywhere text-destructive">
-          {edit.refusal}
-        </p>
-      ) : null}
+      <SmallError>{edit.refusal}</SmallError>
       {projects.length > 0 ? (
         <ProjectTable
           kind="project"

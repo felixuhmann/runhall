@@ -2,6 +2,7 @@ import type { Company, CustomerName } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useState } from "react";
+import { SmallError } from "@/components/common/feedback";
 import { Button } from "@/components/ui/button";
 import { companyQuery } from "@/features/customers/api/queries";
 import { useCompanyEdit } from "@/features/customers/hooks/use-customer-edit";
@@ -30,11 +31,7 @@ export function CompanyContacts({ company }: { company: Company }) {
           ))}
         </ul>
       ) : null}
-      {refusal ? (
-        <p role="alert" className="wrap-anywhere text-destructive">
-          {refusal}
-        </p>
-      ) : null}
+      <SmallError>{refusal}</SmallError>
       <div>
         <AddContact company={company} isQuiet />
       </div>

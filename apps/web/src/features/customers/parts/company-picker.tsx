@@ -5,6 +5,7 @@ import { Building2, Plus } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
+import { SmallError } from "@/components/common/feedback";
 import { FirstOptions } from "@/components/common/first-options";
 import { pickerTrigger } from "@/components/common/picker";
 import type { PickerProps } from "@/components/common/picker";
@@ -176,11 +177,7 @@ export function CompanyProperty({
           {company ? <OpenCompany company={company} /> : null}
         </>
       ))}
-      {create.error ? (
-        <p role="alert" className="text-sm wrap-anywhere text-destructive">
-          {explain(create.error)}
-        </p>
-      ) : null}
+      <SmallError>{create.error ? explain(create.error) : null}</SmallError>
     </>
   );
 }

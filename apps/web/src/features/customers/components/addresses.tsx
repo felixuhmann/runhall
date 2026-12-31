@@ -3,6 +3,7 @@ import type { Contact } from "@company/shared";
 import { Copy, Mail, Pencil, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { SmallError } from "@/components/common/feedback";
 import { RowMenu } from "@/components/common/row-menu";
 import { TextDialog } from "@/components/common/text-dialog";
 import { Outside } from "@/components/common/text-property";
@@ -82,11 +83,7 @@ export function Addresses({ contact }: { contact: Contact }) {
           </Button>
         </div>
       ) : null}
-      {edit.refusal && !open ? (
-        <p role="alert" className="wrap-anywhere text-destructive">
-          {edit.refusal}
-        </p>
-      ) : null}
+      <SmallError>{edit.refusal && !open ? edit.refusal : null}</SmallError>
       {open ? (
         <TextDialog
           title={open.from === null ? "Add address" : "Edit address"}

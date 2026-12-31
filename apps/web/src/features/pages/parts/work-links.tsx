@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
+import { SmallError } from "@/components/common/feedback";
 import { TextDialog } from "@/components/common/text-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -90,11 +91,7 @@ export function WorkLinks({
           Add link
         </PendingButton>
       </div>
-      {edit.refusal && url === null ? (
-        <p role="alert" className="wrap-anywhere text-destructive">
-          {edit.refusal}
-        </p>
-      ) : null}
+      <SmallError>{edit.refusal && url === null ? edit.refusal : null}</SmallError>
       {isPicking ? (
         <LinkPicker
           without={

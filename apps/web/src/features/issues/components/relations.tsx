@@ -5,6 +5,7 @@ import type { LucideIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { PendingButton } from "@/components/common/buttons";
+import { SmallError } from "@/components/common/feedback";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -130,11 +131,7 @@ export function Relations({ issue }: { issue: Issue }) {
             )}
           </DropdownMenuContent>
         </DropdownMenu>
-        {refusal ? (
-          <p role="alert" className="wrap-anywhere text-destructive">
-            {refusal}
-          </p>
-        ) : null}
+        <SmallError>{refusal}</SmallError>
       </div>
       {picking ? (
         <IssuePicker

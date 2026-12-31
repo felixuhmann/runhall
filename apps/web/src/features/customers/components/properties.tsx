@@ -3,6 +3,7 @@ import type { ChangeCompanyInput, ChangeContactInput, Company, Contact } from "@
 import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
 import type { ComponentProps } from "react";
+import { SmallError } from "@/components/common/feedback";
 import { Fact, PropertyRow } from "@/components/common/property-row";
 import { Outside, TextProperty } from "@/components/common/text-property";
 import { Switch } from "@/components/ui/switch";
@@ -205,11 +206,7 @@ function DoNotContact({ contact }: { contact: Contact }) {
           }}
         />
       </div>
-      {refusal ? (
-        <p role="alert" className="wrap-anywhere text-destructive">
-          {refusal}
-        </p>
-      ) : null}
+      <SmallError>{refusal}</SmallError>
     </div>
   );
 }

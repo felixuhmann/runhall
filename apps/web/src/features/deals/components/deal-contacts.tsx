@@ -1,6 +1,7 @@
 import type { Deal } from "@company/shared";
 import { CircleUserRound, Plus, UserMinus } from "lucide-react";
 import { useState } from "react";
+import { SmallError } from "@/components/common/feedback";
 import { Button } from "@/components/ui/button";
 import { CommandGroup, CommandItem, CommandSeparator } from "@/components/ui/command";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -45,11 +46,7 @@ export function DealContacts({ deal }: { deal: Deal }) {
           ))}
         </ul>
       ) : null}
-      {refusal ? (
-        <p role="alert" className="wrap-anywhere text-destructive">
-          {refusal}
-        </p>
-      ) : null}
+      <SmallError>{refusal}</SmallError>
       <div>
         <Popover
           open={isPicking}
