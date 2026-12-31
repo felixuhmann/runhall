@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { z } from "zod";
-import { api, endpoints, FILE_NAME_HEADER } from "../../packages/shared/src/index.ts";
+import { api, FILE_NAME_HEADER } from "../../packages/shared/src/index.ts";
 import { databaseUrl, runSql } from "../../scripts/fresh-database.mts";
 import {
   addCompany,
@@ -354,26 +354,26 @@ async function fill(mira: Page, ana: Page, workspace: string) {
   ];
   const routine = { name: "Weekly summary", instruction: LONG, when };
   await ask(calls({ name: "save_routine", input: routine }), "complete");
-  const [saved] = await callApi(mira, endpoints.agentRoutines, { ...at, agentId }, null);
+  const [saved] = await callApi(mira, api.routines.listOfAgent, { ...at, agentId }, null);
   await runSql(databaseUrl("runhall_test_e2e"), {
     text: `UPDATE routine SET next_at = now() - interval '13 hours' WHERE workspace_id = $1`,
     values: [workspaceId],
   });
   // A worker looks at the clock every ten seconds.
   await expect
-    .poll(async () => (await callApi(mira, endpoints.inbox, at, null)).routines.length, {
+    .poll(async () => (await callApi(mira, api.inbox.list, at, null)).routines.length, {
       timeout: 60_000,
     })
     .toBe(1);
   // One that answers in the thread where someone asked for it, came back there and will again.
   const back = { name: "Look again", instruction: TEXT, when, runs: 3, answersIn: "this_thread" };
   const cameBack = await ask(calls({ name: "save_routine", input: back }), "complete");
-  const routines = await callApi(mira, endpoints.agentRoutines, { ...at, agentId }, null);
+  const routines = await callApi(mira, api.routines.listOfAgent, { ...at, agentId }, null);
   const returning = routines.find(({ name }) => name === back.name)?.id ?? "";
   const ofReturning = { ...at, routineId: returning };
-  await callApi(mira, endpoints.startRoutine, ofReturning, { runId: randomUUID() });
+  await callApi(mira, api.routines.start, ofReturning, { runId: randomUUID() });
   await expect
-    .poll(async () => (await callApi(mira, endpoints.routine, ofReturning, null)).runs[0]?.state, {
+    .poll(async () => (await callApi(mira, api.routines.read, ofReturning, null)).runs[0]?.state, {
       timeout: 60_000,
     })
     .toBe("done");

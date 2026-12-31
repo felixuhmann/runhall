@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Transaction } from "@company/db";
-import { api, endpoints, nextTime } from "@company/shared";
+import { api, nextTime } from "@company/shared";
 import type { RoutineChange, RoutineRunState, When } from "@company/shared";
 import { afterAll, expect, vi } from "vite-plus/test";
 import { createRuntime } from "../src/app/create-runtime.ts";
@@ -191,14 +191,14 @@ export async function askToComeBack(
 }
 
 export const routineOf = (who: Person, { workspaceId }: { workspaceId: string }, id: string) =>
-  who.ask(endpoints.routine, { workspaceId, routineId: id }, null);
+  who.ask(api.routines.read, { workspaceId, routineId: id }, null);
 
 export const changeTo = (
   who: Person,
   { workspaceId }: { workspaceId: string },
   id: string,
   change: RoutineChange,
-) => who.ask(endpoints.changeRoutine, { workspaceId, routineId: id }, { change });
+) => who.ask(api.routines.change, { workspaceId, routineId: id }, { change });
 
 /** Makes it due since a minute. Returns that time. Tests at once do not disturb each other so. */
 export async function makeDue(routineId: string, at = new Date(Date.now() - 60_000)) {
@@ -302,7 +302,7 @@ export const untilLast = (
   );
 
 export const runNow = (who: Person, { workspaceId }: { workspaceId: string }, routineId: string) =>
-  who.ask(endpoints.startRoutine, { workspaceId, routineId }, { runId: randomUUID() });
+  who.ask(api.routines.start, { workspaceId, routineId }, { runId: randomUUID() });
 
 /** How many runs it had, whoever sees them. */
 export const runsOf = (routineId: string) =>
@@ -373,23 +373,19 @@ export const troubleOf = async (
   { workspaceId }: Pick<Office, "workspaceId">,
   id: string,
 ) => {
-  const { routines } = await who.ask(endpoints.inbox, { workspaceId }, null);
+  const { routines } = await who.ask(api.inbox.list, { workspaceId }, null);
   return routines.find(({ routine }) => routine.id === id)?.items ?? [];
 };
 /** What waits for this person in the inbox. */
 export const waitingFor = async (who: Person, { workspaceId }: Pick<Office, "workspaceId">) =>
-  (await who.ask(endpoints.inbox, { workspaceId }, null)).waiting.map(({ card }) => card.id);
+  (await who.ask(api.inbox.list, { workspaceId }, null)).waiting.map(({ card }) => card.id);
 export const see = (who: Person, { workspaceId }: Pick<Office, "workspaceId">, routineId: string) =>
-  who.ask(
-    endpoints.readRoutineNews,
-    { workspaceId, routineId },
-    { through: new Date().toISOString() },
-  );
+  who.ask(api.routines.markRead, { workspaceId, routineId }, { through: new Date().toISOString() });
 export const remove = (
   who: Person,
   { workspaceId }: Pick<Office, "workspaceId">,
   routineId: string,
-) => who.ask(endpoints.trashRoutine, { workspaceId, routineId }, null);
+) => who.ask(api.routines.trash, { workspaceId, routineId }, null);
 export async function cardOf(who: Person, target: Target) {
   const [card] = (await read(who, target)).requests;
   if (!card) {

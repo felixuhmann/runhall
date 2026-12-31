@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type {
   ChangeObjectiveInput,
   CreateProjectInput,
@@ -399,10 +399,10 @@ describe("an update", () => {
     const { workspaceId, addProject, post } = await team();
     const { id } = await addProject({ leadId: sam.id });
     const before = (await stored(workspaceId)).log;
-    const inbox = await sam.ask(endpoints.inbox, { workspaceId }, null);
+    const inbox = await sam.ask(api.inbox.list, { workspaceId }, null);
     await post(id, update("off_track"));
     expect((await stored(workspaceId)).log).toEqual(before);
-    await expect(sam.ask(endpoints.inbox, { workspaceId }, null)).resolves.toEqual(inbox);
+    await expect(sam.ask(api.inbox.list, { workspaceId }, null)).resolves.toEqual(inbox);
   });
 
   it("goes with its project after 30 days, and with its workspace", async () => {

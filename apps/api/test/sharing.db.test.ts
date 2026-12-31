@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { CreateAgentInput, ShareInput, SharePreview } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -155,7 +155,7 @@ describe.concurrent("sharing an Only me thread", () => {
     await say(jay, copy, calls({ name: "flag_result", input: { line } }));
     await untilRun(jay, copy, "complete");
     expect(JSON.stringify(sentAbout(line)[0])).not.toContain("For work on");
-    const { news } = await mira.ask(endpoints.inbox, { workspaceId }, null);
+    const { news } = await mira.ask(api.inbox.list, { workspaceId }, null);
     expect(JSON.stringify(news)).toContain(line);
 
     // The agent that has the copy gets a thread of its own on the issue.
@@ -623,7 +623,7 @@ describe("a copy", () => {
       },
     ]);
     for (const who of [mira, jay]) {
-      expect(await who.ask(endpoints.inbox, { workspaceId }, null)).toMatchObject({
+      expect(await who.ask(api.inbox.list, { workspaceId }, null)).toMatchObject({
         waiting: [],
         news: [],
       });

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import {
   bareDevice,
@@ -66,7 +66,7 @@ async function desk(more: object = {}) {
   await line.next("result");
   say(3, stepOf("Every Friday."));
   await untilRun(mira, thread, "complete");
-  const [routine] = await mira.ask(endpoints.agentRoutines, at.agentOf(), null);
+  const [routine] = await mira.ask(api.routines.listOfAgent, at.agentOf(), null);
   const leave = async (from: Awaited<ReturnType<typeof device.dial>>) => {
     await from.hangUp();
     await heardSecondsAgo(deviceId, 61);
@@ -149,8 +149,8 @@ describe.concurrent("a routine that someone asks for on their own computer", () 
     expect(run).toMatchObject({ computer: "Sam’s MacBook", reason: null });
     await untilWaits(mira, run);
 
-    await expect(jay.ask(endpoints.agentRoutines, at.agentOf(), null)).resolves.toEqual([]);
-    const inbox = await jay.ask(endpoints.inbox, { workspaceId }, null);
+    await expect(jay.ask(api.routines.listOfAgent, at.agentOf(), null)).resolves.toEqual([]);
+    const inbox = await jay.ask(api.inbox.list, { workspaceId }, null);
     expect(inbox).toMatchObject({ waiting: [], news: [], routines: [] });
 
     const back = await at.device.dial();
@@ -175,7 +175,7 @@ describe.concurrent("a routine that someone asks for on their own computer", () 
     await untilRuns(mira, at, id, ["waits", "missed"]);
     const { runs } = await routineOf(mira, at, id);
     expect(runs[1]).toMatchObject({ id: old.id, computer: "Sam’s MacBook" });
-    const { routines } = await mira.ask(endpoints.inbox, { workspaceId }, null);
+    const { routines } = await mira.ask(api.inbox.list, { workspaceId }, null);
     expect(routines).toMatchObject([
       {
         routine: { id },
@@ -302,7 +302,7 @@ describe.concurrent("a routine that someone asks for on their own computer", () 
     expect(refused).toMatchObject({ routine: null });
     await expect(routineOf(mira, at, id)).resolves.toMatchObject({ isShared: false });
     await expect(
-      outcome(jay.call(endpoints.routine, { workspaceId, routineId: id }, null)),
+      outcome(jay.call(api.routines.read, { workspaceId, routineId: id }, null)),
     ).resolves.toEqual(problem(404, "not_found"));
   });
 

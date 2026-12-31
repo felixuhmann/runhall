@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import { linkFor } from "./mail.ts";
 import {
   addAgent,
@@ -561,7 +561,7 @@ test("news of issues and threads stand in one list, and Next goes through both",
       "Calls: " + JSON.stringify([{ name: "flag_result", input: { line: "The report is ready" } }]),
   });
   await expect
-    .poll(async () => (await callApi(ana, endpoints.inbox, { workspaceId }, null)).news.length)
+    .poll(async () => (await callApi(ana, api.inbox.list, { workspaceId }, null)).news.length)
     .toBe(1);
   await say(mira, "Newer than the report.");
   await ana.goto(workspace + "/inbox");
