@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
-import { LoadedScreen, UnknownScreen } from "@/components/common/loaded-screen";
+import { Loaded } from "@/components/common/feedback";
+import { KeptText } from "@/components/common/kept-text";
+import { UnknownScreen } from "@/components/common/loaded-screen";
 import { Screen } from "@/components/common/screen";
 import { AddressTabs } from "@/components/common/screen-tabs";
 import { Badge } from "@/components/ui/badge";
@@ -26,7 +28,17 @@ export function SkillScreen() {
   const { skillId = "", tab = "" } = useParams();
   const query = useQuery(skillQuery(workspace.id, skillId));
   return (
-    <LoadedScreen query={query}>
+    <Loaded
+      query={query}
+      workspace={workspace}
+      frame={(state) => (
+        <Screen>
+          {state}
+          {/* Not while it loads. That can be another skill, after someone left this one unsaved. */}
+          {query.isError ? <KeptText /> : null}
+        </Screen>
+      )}
+    >
       {(skill) => {
         const open = tabs.find(({ path }) => path === tab);
         if (!open) {
@@ -69,6 +81,6 @@ export function SkillScreen() {
           </Screen>
         );
       }}
-    </LoadedScreen>
+    </Loaded>
   );
 }

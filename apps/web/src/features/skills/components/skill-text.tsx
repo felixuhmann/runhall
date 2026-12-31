@@ -2,6 +2,7 @@ import type { Skill } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Bot } from "lucide-react";
 import { Link } from "react-router";
+import { KeptText } from "@/components/common/kept-text";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { agentsQuery } from "@/features/agents/api/queries";
 import { EditSkill } from "@/features/skills/components/edit-skill";
@@ -55,7 +56,11 @@ export function SkillText({ skill }: { skill: Skill }) {
         </p>
       )}
       {skill.source.kind === "github" || !skill.canEdit ? (
-        <ReadVersion skillId={skill.id} version={skill.newest} />
+        <>
+          {/* Someone else took their right to change it away while they were writing. */}
+          {draft.isUnsaved ? <KeptText /> : null}
+          <ReadVersion skillId={skill.id} version={skill.newest} />
+        </>
       ) : (
         <EditSkill skill={skill} draft={draft} />
       )}

@@ -10,7 +10,13 @@ import { AudienceField } from "@/features/skills/components/audience-field";
 import { SkillForm } from "@/features/skills/components/skill-form";
 import { useGivenAudience } from "@/features/skills/hooks/use-given-audience";
 import { skillPath } from "@/features/skills/model/address";
-import { NO_SKILL, isChosen, isSameSkill, newFiles } from "@/features/skills/model/skill";
+import {
+  NO_SKILL,
+  isChosen,
+  isSameSkill,
+  newFiles,
+  writtenIn,
+} from "@/features/skills/model/skill";
 import type { AudienceChoice } from "@/features/skills/model/skill";
 import { explainAdded } from "@/features/skills/model/wording";
 import { useFormDraft } from "@/hooks/use-form-draft";
@@ -25,7 +31,7 @@ export function WriteSkill() {
   const given = useGivenAudience();
   const [audience, setAudience] = useState<AudienceChoice>(given ?? { kind: "team" });
   const create = useCreateSkill(workspace.id, skillId);
-  const draft = useFormDraft(!isSameSkill(values, NO_SKILL), "");
+  const draft = useFormDraft(!isSameSkill(values, NO_SKILL), writtenIn(values));
   return (
     <SkillForm
       values={values}

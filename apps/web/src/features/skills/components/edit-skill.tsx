@@ -11,6 +11,7 @@ import { ReadVersion } from "@/features/skills/components/read-version";
 import { Details } from "@/features/skills/components/skill-details";
 import { SkillForm } from "@/features/skills/components/skill-form";
 import { skillPath } from "@/features/skills/model/address";
+import { writtenIn } from "@/features/skills/model/skill";
 import type { SkillValues } from "@/features/skills/model/skill";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
@@ -36,7 +37,7 @@ export function EditSkill({
   });
   // While it saves, a newer version is most likely this one.
   const isBehind = draft.isBehind && !change.isPending;
-  const guard = useFormDraft(isUnsaved, "");
+  const guard = useFormDraft(isUnsaved, writtenIn(values));
   const save = () => {
     change.mutate(
       { ...values, reason, base: skill.newest.number },

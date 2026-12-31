@@ -381,6 +381,45 @@ test("keeps a file that was still being read when the skill was saved", async ({
   await expect(page.getByText("late.txt")).toBeVisible();
 });
 
+test("keeps the text of someone who may no longer change or see the skill", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const workspaceId = workspaceIn(workspace);
+  const model = await pickModel(mira, workspace, "works");
+  const [agentId, roleId, skillId] = [randomUUID(), randomUUID(), randomUUID()];
+  const { user } = await callApi(ana, api.accounts.me, {}, null);
+  const role = { name: "Finance", unrestricted: false, memberIds: [user.id] };
+  await callApi(mira, api.people.saveReadRole, { workspaceId, roleId }, role);
+  const desk = { name: "Desk", face: "🛎️", instructions: "Help.", model, skillIds: [] };
+  const access = { kind: "public" as const, reads: [], edits: [roleId] };
+  const agent = { workspaceId, agentId };
+  await callApi(mira, api.agents.create, agent, { ...desk, access });
+  const skill = { name: "notes", description: "Writes the notes", body: "First", files: [] };
+  const audience = { kind: "agent" as const, agentId };
+  await callApi(mira, api.skills.create, { workspaceId, skillId }, { ...skill, audience });
+
+  await ana.goto(`${workspace}/connections/skills/${skillId}`);
+  await ana.getByLabel("Instructions", { exact: true }).fill("By Ana");
+  await callApi(mira, api.agents.setRoles, agent, {
+    reads: [],
+    edits: [],
+    base: { reads: [], edits: [roleId] },
+  });
+  await comeBack(ana);
+  await expect(ana.getByText("Whoever can edit Desk changes this skill.")).toBeVisible();
+  await expect(ana.getByLabel("Your text")).toHaveValue(/By Ana/u);
+
+  await callApi(mira, api.people.saveReadRole, { workspaceId, roleId }, { ...role, memberIds: [] });
+  await callApi(mira, api.agents.setRoles, agent, {
+    reads: [roleId],
+    edits: [],
+    base: { reads: [], edits: [] },
+  });
+  await comeBack(ana);
+  await expect(ana.getByRole("heading", { name: "This item is unavailable" })).toBeVisible();
+  await expect(ana.getByLabel("Your text")).toHaveValue(/By Ana/u);
+});
+
 test("shows what was saved when nothing loads after it", async ({ solo: { page, workspace } }) => {
   const { target, path } = await addSkill(page, workspace, "notes", "First");
   await page.goto(path);

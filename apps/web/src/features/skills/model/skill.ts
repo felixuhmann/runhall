@@ -35,6 +35,10 @@ export const isSameSkill = (one: SkillValues, other: SkillValues) =>
     other.files.some(({ path, content }) => path === file.path && content === file.content),
   );
 
+/** The words in it, as text to copy. */
+export const writtenIn = ({ name, description, body }: SkillValues) =>
+  [name, description, body].join("\n\n");
+
 /** Adds files. One that is there already gets the new text and keeps whether it can run. */
 export function withFiles(
   files: Array<SkillFileInput>,
