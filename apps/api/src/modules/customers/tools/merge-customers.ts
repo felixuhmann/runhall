@@ -1,10 +1,11 @@
 import { customerKind, isToChoose, movesInWords, uuid } from "@company/shared";
 import type { MergeProperty } from "@company/shared";
 import { z } from "zod";
-import { prepared, withId, unchanged } from "../../tools/plan.ts";
+import { prepared, unchanged } from "../../tools/plan.ts";
 import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { listOf } from "../../tools/wording.text.ts";
+import { customerWith } from "../by-name.service.ts";
 import type { ChangedCustomer } from "../customers.schemas.ts";
 import { mergeOf } from "../merge.service.ts";
 
@@ -36,10 +37,9 @@ async function planMerge(
   { kind, take = [], ...given }: z.output<typeof input>,
 ): Promise<Approvable | string> {
   const { records, agentId, run } = call;
-  const own = kind === "company" ? records.companies : records.contacts;
   const [stays, other] = [
-    await withId<{ id: string; trashedAt: Date | null }>(own, kind, given.stays),
-    await withId<{ id: string; trashedAt: Date | null }>(own, kind, given.other),
+    await customerWith(records, kind, given.stays),
+    await customerWith(records, kind, given.other),
   ];
   if (typeof stays === "string" || typeof other === "string") {
     return unchanged([stays, other].filter((it) => typeof it === "string").join(" "));

@@ -66,6 +66,12 @@ export function customerLookup(toolName: string, input: unknown, output?: unknow
     : null;
 }
 
+/** What stays when one with projects, issues or follow-ups goes to Trash. */
+export const STAYS = {
+  company: "Its projects and issues, without this customer until it is restored",
+  deal: "Its follow-ups, without this deal until it is restored",
+};
+
 const didToCustomer = {
   create_customer: "created",
   change_customer: "changed",

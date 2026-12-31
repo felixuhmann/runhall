@@ -153,6 +153,12 @@ export const projectCalled = <Project extends { id: string }>(
 export const noProjectCalled = (id: string, kind: ProjectKind = "project") =>
   `There is no ${kind} with the ID “${id}”. It may be in Trash. Look with find_projects.`;
 
+/** What stays when one goes to Trash. */
+export const STAYS = {
+  project: "Its issues and its pages",
+  objective: "Its projects and its home page",
+};
+
 const valuesFor = (row: ProjectRow) => ({
   id: row.id,
   name: row.name,
