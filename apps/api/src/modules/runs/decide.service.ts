@@ -7,41 +7,13 @@ import { Problem } from "../../platform/problem.ts";
 import { settingOf } from "../tools/registry.ts";
 import type { AgentTools } from "../tools/registry.ts";
 import { asksEachTime } from "./approvals.rules.ts";
-import { answersTo, carryOn } from "./decisions.service.ts";
+import { outcomeOf } from "./decisions.rules.ts";
+import { carryOn } from "./decisions.service.ts";
 import type { RunKey } from "./events.repository.ts";
 import type { Found, Target } from "./requests.service.ts";
 import { routinesOf, existing, describe } from "./requests.service.ts";
 
 type Allowed = Extract<DecideInput, { decision: "allow" }>;
-
-/** What the row and the history keep of a decision. Refuses one that does not fit the card. */
-function outcomeOf(request: Found, input: DecideInput) {
-  if (
-    request.kind === "takeover" ||
-    (request.kind === "question") !== (input.decision === "answer")
-  ) {
-    throw new Problem("invalid");
-  }
-  switch (input.decision) {
-    case "answer": {
-      const answered = answersTo(request, input.answers);
-      if (!answered) {
-        throw new Problem("invalid");
-      }
-      return answered;
-    }
-    case "allow":
-      return {
-        saved: { state: "allowed" as const, allowance: input.allowance },
-        told: { kind: "allow" as const },
-      };
-    case "decline":
-      return {
-        saved: { state: "declined" as const, reason: input.reason },
-        told: { kind: "decline" as const, reason: input.reason },
-      };
-  }
-}
 
 /**
  * Saves what the person allowed beyond this one call. Under the lock that an editor takes as well,

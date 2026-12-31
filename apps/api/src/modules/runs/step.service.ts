@@ -23,7 +23,8 @@ import { connectedLines, instructionsFor } from "./instructions.text.ts";
 import { asReader, finish, pause } from "./outcome.service.ts";
 import type { Ask, Asked, Work } from "./outcome.service.ts";
 import { isWaitingForPerson, reasonToPause, stepsSinceContinue } from "./pause.rules.ts";
-import { newPictures, pictureFor } from "./pictures.service.ts";
+import { newPictures } from "./pictures.rules.ts";
+import { pictureFor } from "./pictures.service.ts";
 import { namedIn } from "./runs.schemas.ts";
 import type { Draft, OfRun } from "./runs.schemas.ts";
 import { historyFor } from "./step.rules.ts";
@@ -45,8 +46,8 @@ const readRun = (work: Work) =>
       thread,
       agent,
       agentId: thread.agent.id,
-      harness: device && device.harness,
-      deviceId: device && device.deviceId,
+      harness: device?.harness ?? null,
+      deviceId: device?.deviceId ?? null,
       connected: await toolsAtStart(records, claim, agent),
       open: {
         pending: await events.pending(runId),
