@@ -4,7 +4,6 @@ import type {
   InstallSkillsInput,
   SkillPreview as Preview,
   SkillSummary,
-  SkillVersion,
 } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Download, TriangleAlert } from "lucide-react";
@@ -26,18 +25,19 @@ import { agentsQuery } from "@/features/agents/api/queries";
 import { useInstallSkills } from "@/features/skills/api/mutations";
 import { skillsQuery } from "@/features/skills/api/queries";
 import { AudienceField } from "@/features/skills/components/audience-field";
-import { OfferedFiles } from "@/features/skills/components/skill-files";
+import { OfferedFiles } from "@/features/skills/components/file-list";
+import { InstalledPlugin } from "@/features/skills/components/installed-plugin";
+import { Details, Instructions, Skipped } from "@/features/skills/components/skill-details";
 import { SkillUpdate } from "@/features/skills/components/skill-update";
 import { skillPath } from "@/features/skills/model/address";
 import { isChosen, isSameAudience } from "@/features/skills/model/skill";
 import type { AudienceChoice } from "@/features/skills/model/skill";
-import { gitHubLink, placeOf, shortCommit } from "@/features/skills/model/source";
+import { gitHubLink, shortCommit } from "@/features/skills/model/source";
 import { explainAdded } from "@/features/skills/model/wording";
 import { Part } from "@/features/skills/parts/part";
 import { SkillNeeds } from "@/features/skills/parts/skill-needs";
 import { useShell } from "@/hooks/use-shell";
 import { codeOf } from "@/lib/api/refusal";
-import { formatNames } from "@/lib/format/names";
 
 const status = {
   new: "New",
@@ -48,7 +48,7 @@ const status = {
 };
 
 /** Servers are never Mine: those of a Mine plugin are for everyone. */
-const audienceOfServers = (audience: AudienceChoice): AudienceChoice =>
+export const audienceOfServers = (audience: AudienceChoice): AudienceChoice =>
   audience.kind === "mine" ? { kind: "team" } : audience;
 
 /** What is behind a link or in an upload. Nothing is stored until someone installs it. */
@@ -373,109 +373,3 @@ export function SkillPreview({
     </form>
   );
 }
-
-/** What is here of it already, and which parts its new version no longer has. */
-function InstalledPlugin({
-  plugin: { name, installed, others, gone },
-  audience,
-  hasServers,
-}: {
-  plugin: NonNullable<Preview["plugin"]>;
-  audience: AudienceChoice;
-  hasServers: boolean;
-}) {
-  const { workspace } = useShell();
-  const ofServers = audienceOfServers(audience);
-  const isHere = (it: { audience: Audience }) =>
-    isSameAudience(it.audience, audience) || isSameAudience(it.audience, ofServers);
-  const here =
-    installed.find((it) => isSameAudience(it.audience, audience)) ?? installed.find(isHere);
-  const before = others.filter(isHere).map((it) => it.name);
-  const parts = gone.filter((part) =>
-    isSameAudience(part.audience, part.kind === "server" ? ofServers : audience),
-  );
-  return (
-    <div className="grid grid-cols-1 gap-3">
-      <h2 className="font-medium wrap-anywhere">Plugin · {name}</h2>
-      {before.length > 0 ? (
-        <Alert>
-          <TriangleAlert />
-          <AlertDescription className="wrap-anywhere">
-            This is a different plugin from {formatNames([...new Set(before)])}, because its
-            plugin.json has another name. Nothing moves by itself.
-            {hasServers ? " A server that you add here comes in addition to the one there." : null}
-          </AlertDescription>
-        </Alert>
-      ) : null}
-      {here ? (
-        <p className="text-sm wrap-anywhere text-muted-foreground">
-          You have this plugin already, from{" "}
-          {here.source.kind === "github" ? placeOf(here.source) : "an upload"}. Switch on what to
-          add or update.
-        </p>
-      ) : null}
-      {parts.length > 0 ? (
-        <Part title="No longer in this plugin">
-          <ul className="grid gap-1 text-sm">
-            {parts.map((part) => (
-              <li key={part.id} className="wrap-anywhere">
-                <Link
-                  className="underline underline-offset-3"
-                  to={
-                    part.kind === "skill"
-                      ? skillPath(workspace.id, part.id)
-                      : `/w/${workspace.id}/connections/mcp-servers`
-                  }
-                >
-                  {part.name}
-                </Link>{" "}
-                stays until someone {part.kind === "skill" ? "archives" : "removes"} it.
-              </li>
-            ))}
-          </ul>
-        </Part>
-      ) : null}
-    </div>
-  );
-}
-
-function Skipped({ files }: { files: Array<{ path: string; reason: string }> }) {
-  return files.length > 0 ? (
-    <Part title="Left out">
-      <ul className="grid gap-1 text-sm text-muted-foreground">
-        {files.map(({ path, reason }) => (
-          <li key={path} className="wrap-anywhere">
-            <span className="text-foreground">{path}</span>: {reason}
-          </li>
-        ))}
-      </ul>
-    </Part>
-  ) : null;
-}
-
-/** What a `SKILL.md` says besides its name, description and instructions. */
-export function Details({ details }: { details: SkillVersion["details"] }) {
-  return details.length > 0 ? (
-    <Part title="More from its SKILL.md">
-      <dl className="grid gap-1 text-sm">
-        {details.map(({ name, value }) => (
-          <div key={name} className="flex flex-wrap gap-x-2 wrap-anywhere">
-            <dt className="text-muted-foreground">{name}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
-    </Part>
-  ) : null;
-}
-
-/** The text exactly as an agent gets it, not as the formatted page it could be. */
-export const Instructions = ({ text }: { text: string }) => (
-  <pre
-    // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the keyboard can scroll it too
-    tabIndex={0}
-    className="max-h-96 overflow-auto rounded-lg border bg-muted/40 p-3 font-sans text-sm wrap-anywhere whitespace-pre-wrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-  >
-    {text}
-  </pre>
-);

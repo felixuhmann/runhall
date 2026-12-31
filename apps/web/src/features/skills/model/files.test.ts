@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { decodeText, encode, encodeText } from "./skill.ts";
+import { decodeText, encode, encodeText } from "./files.ts";
 
 it("keeps every byte of a file, and knows which are text", () => {
   const long = "Grüße 👋\n".repeat(20_000);

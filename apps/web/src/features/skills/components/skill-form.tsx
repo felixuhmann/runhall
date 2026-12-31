@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { FormField } from "@/components/common/form-field";
 import { TextField } from "@/components/common/text-field";
 import { Textarea } from "@/components/ui/textarea";
-import { FilesField } from "@/features/skills/components/skill-files";
+import { FilesField } from "@/features/skills/components/files-field";
 import { skillProblemsOf } from "@/features/skills/model/skill";
 import type { SkillValues } from "@/features/skills/model/skill";
 
