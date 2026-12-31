@@ -19,11 +19,12 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { changes } from "@/features/issues/components/change-dialog";
+import { changeIcon } from "@/features/issues/components/change-icon";
 import { copyLink } from "@/features/issues/components/copy-link";
 import { Quiet } from "@/features/issues/components/item-parts";
 import type { ItemProps } from "@/features/issues/hooks/use-item";
 import { issuePath } from "@/features/issues/model/address";
+import { changes } from "@/features/issues/model/changes";
 import { useShell } from "@/hooks/use-shell";
 
 export function IssueMenu({ issue, index, group, items, name }: ItemProps & { name: string }) {
@@ -38,17 +39,20 @@ export function IssueMenu({ issue, index, group, items, name }: ItemProps & { na
           <MoreHorizontal aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-56">
-          {changes.map(({ what, words, shortcut, icon: Icon }) => (
-            <DropdownMenuItem
-              key={what}
-              onClick={() => {
-                ask(what, [issue]);
-              }}
-            >
-              <Icon />
-              {words}…<DropdownMenuShortcut aria-hidden>{shortcut}</DropdownMenuShortcut>
-            </DropdownMenuItem>
-          ))}
+          {changes.map(({ what, words, shortcut }) => {
+            const Icon = changeIcon[what];
+            return (
+              <DropdownMenuItem
+                key={what}
+                onClick={() => {
+                  ask(what, [issue]);
+                }}
+              >
+                <Icon />
+                {words}…<DropdownMenuShortcut aria-hidden>{shortcut}</DropdownMenuShortcut>
+              </DropdownMenuItem>
+            );
+          })}
           <DropdownMenuItem
             disabled={issue.assignee?.userId === me.user.id}
             onClick={() => {

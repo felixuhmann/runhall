@@ -1,9 +1,9 @@
 import { customerOf, issueKey } from "@company/shared";
 import type { ArrangedGroup, IssueSummary, Looker, NamedAgent } from "@company/shared";
 import { cn } from "cn";
-import type { Changed } from "@/features/issues/components/change-dialog";
 import { issuePath } from "@/features/issues/model/address";
 import type { IssueAddress } from "@/features/issues/model/address";
+import type { Changed } from "@/features/issues/model/changes";
 import type { Ties } from "@/features/issues/model/relations";
 import type { Dragging } from "@/hooks/use-drag";
 import { useShell } from "@/hooks/use-shell";

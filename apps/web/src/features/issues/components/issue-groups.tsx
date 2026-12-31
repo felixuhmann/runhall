@@ -21,6 +21,7 @@ import { IconButton } from "@/components/common/icon-button";
 import { ShowMore } from "@/components/common/show-more";
 import { IssueCard } from "@/features/issues/components/issue-card";
 import { IssueRow } from "@/features/issues/components/issue-row";
+import { LIST } from "@/features/issues/hooks/use-issue-rows";
 import type { Items } from "@/features/issues/hooks/use-item";
 import { PriorityIcon, StatusIcon } from "@/features/issues/parts/icons";
 import { AssigneeIcon } from "@/features/people/parts/assignee-icon";
@@ -123,8 +124,6 @@ function useGroup(
     ),
   };
 }
-
-export const LIST = "list";
 
 export function IssueList({ groups, end, ...rest }: Props) {
   const { shown } = rest.items;
