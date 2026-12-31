@@ -12,12 +12,12 @@ import { reads } from "../../tools/tool.ts";
 import type { Reading } from "../../tools/tool.ts";
 import { ownersCalled } from "../by-name.service.ts";
 import { PERIODS } from "../deals.text.ts";
-import { USUAL_PERIOD, readSalesReportTool } from "../report.text.ts";
+import { USUAL_PERIOD, readSalesReportTool } from "../report.schemas.ts";
 
 /** So many closed deals come with their names. */
 const FEW = 10;
 
-function readSalesReport(
+function read(
   { reader, inRecords }: Reading,
   { period = USUAL_PERIOD, owner: called }: z.output<typeof readSalesReportTool.input>,
 ): Promise<z.output<typeof readSalesReportTool.output> | string> {
@@ -76,14 +76,12 @@ function readSalesReport(
   });
 }
 
-export const salesReportTools = {
-  read_sales_report: reads({
-    setting: {
-      title: "Read the sales report",
-      about: "What was won and lost in a period, from where and why, and what is open.",
-    },
-    description: `Returns the numbers of Reports in Sales, already counted, so never add them up yourself. Use it for how much was won, how often and how fast the team wins, where won deals come from and why deals are lost. period is ${PERIODS}, and the last 12 months without it. owner is the name of one person, me or none, and without it everyone counts. won and lost count by the day a deal was won or lost. wonMonthly is new money each month: a renewal counts only with what it adds. sources say how many of the closed deals from there were won. daysToWin is the median. openNow is what is open today, whatever the period. A few closed deals come with names, and find_deals finds the others with closed.`,
-    input: readSalesReportTool.input,
-    run: readSalesReport,
-  }),
-};
+export const readSalesReport = reads({
+  setting: {
+    title: "Read the sales report",
+    about: "What was won and lost in a period, from where and why, and what is open.",
+  },
+  description: `Returns the numbers of Reports in Sales, already counted, so never add them up yourself. Use it for how much was won, how often and how fast the team wins, where won deals come from and why deals are lost. period is ${PERIODS}, and the last 12 months without it. owner is the name of one person, me or none, and without it everyone counts. won and lost count by the day a deal was won or lost. wonMonthly is new money each month: a renewal counts only with what it adds. sources say how many of the closed deals from there were won. daysToWin is the median. openNow is what is open today, whatever the period. A few closed deals come with names, and find_deals finds the others with closed.`,
+  input: readSalesReportTool.input,
+  run: read,
+});

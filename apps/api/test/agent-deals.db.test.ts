@@ -50,35 +50,47 @@ async function results(target: Target) {
 async function desk() {
   const { ask, ...rest } = await team();
   const { workspaceId } = rest;
-  const [companyId, contactId] = [randomUUID(), randomUUID()];
-  await owner.ask(
-    api.companies.create,
-    { workspaceId },
-    {
-      id: companyId,
-      name: "Northstar",
-      website: null,
-      about: null,
-      relationship: "prospect",
-      ownerId: null,
-      labelIds: [],
-    },
-  );
-  await owner.ask(
-    api.contacts.create,
-    { workspaceId },
-    {
-      id: contactId,
-      name: "Ren Ito",
-      role: "Head of Product",
-      company: { kind: "known", id: companyId },
-      emails: [],
-      phone: null,
-      link: null,
-      ownerId: null,
-      doNotContact: false,
-    },
-  );
+  const addCompany = async (name: string) => {
+    const id = randomUUID();
+    const none = { website: null, about: null, ownerId: null, labelIds: [] };
+    await owner.ask(
+      api.companies.create,
+      { workspaceId },
+      { ...none, id, name, relationship: "prospect" },
+    );
+    return id;
+  };
+  const addContact = async (name: string, at: string | null = null) => {
+    const id = randomUUID();
+    await owner.ask(
+      api.contacts.create,
+      { workspaceId },
+      {
+        id,
+        name,
+        role: "Head of Product",
+        company: at === null ? { kind: "none" } : { kind: "known", id: at },
+        emails: [],
+        phone: null,
+        link: null,
+        ownerId: null,
+        doNotContact: false,
+      },
+    );
+    return id;
+  };
+  const mergeCompany = async (otherId: string, intoId: string) => {
+    const both = { workspaceId, companyId: intoId, otherId };
+    const { state } = await owner.ask(api.companies.previewMerge, both, null);
+    await owner.ask(api.companies.merge, both, { take: [], state });
+  };
+  const mergeContact = async (otherId: string, intoId: string) => {
+    const both = { workspaceId, contactId: intoId, otherId };
+    const { state } = await owner.ask(api.contacts.previewMerge, both, null);
+    await owner.ask(api.contacts.merge, both, { take: [], state });
+  };
+  const companyId = await addCompany("Northstar");
+  const contactId = await addContact("Ren Ito", companyId);
   const { stages } = await listDeals(workspaceId);
   const addDeal = (input: Partial<CreateDealInput> = {}, stage = "Lead") =>
     owner.ask(
@@ -110,6 +122,10 @@ async function desk() {
     ...rest,
     companyId,
     contactId,
+    addCompany,
+    addContact,
+    mergeCompany,
+    mergeContact,
     addDeal,
     start,
     run: async (...tools: Array<Call>) => results(await start(tools)),
@@ -342,6 +358,143 @@ describe.concurrent("tools for deals", () => {
       stage: { name: "Qualified" },
       once: null,
     });
+  });
+
+  it("take the ID of a customer that was merged for the one that stayed", async () => {
+    const { workspaceId, companyId, contactId, run, start, ...add } = await desk();
+    const oldCompany = await add.addCompany("Northstar GmbH");
+    const oldContact = await add.addContact("R. Ito");
+    await add.mergeCompany(oldCompany, companyId);
+    await add.mergeContact(oldContact, contactId);
+    const [created] = await run(
+      create({ name: "Audit", customer: oldCompany, sentBy: oldContact, contacts: [oldContact] }),
+    );
+    expect(created).toBe("Created the deal “Audit” for “Northstar” in Lead.");
+    const [audit] = (await listDeals(workspaceId)).deals;
+    const ren = { id: contactId, name: "Ren Ito" };
+    expect(audit).toMatchObject({ company: { id: companyId }, sentBy: ren, mainContact: ren });
+    const { id } = audit!;
+    await expect(
+      run(
+        find({ customer: [oldCompany] }),
+        change(id, { mainContact: null, sentBy: null }),
+        change(id, { customer: oldCompany, mainContact: oldContact, sentBy: oldContact }),
+        {
+          name: "log_activity",
+          input: {
+            on: "deal",
+            id,
+            kind: "call",
+            day: "2026-01-05",
+            text: "They need it in spring.",
+            contacts: [oldContact],
+          },
+        },
+      ),
+    ).resolves.toEqual([
+      expect.stringContaining("- **Audit** · Northstar · Lead"),
+      expect.stringContaining("Changed the deal “Audit”"),
+      "Changed the deal “Audit”: sent by None → Ren Ito, main contact None → Ren Ito.",
+      "Logged a call with Ren Ito of 2026-01-05 on the deal “Audit”.",
+    ]);
+    const { events } = await read(owner, await start([find({ customer: [oldCompany] })]));
+    expect(events.flatMap((it) => (it.kind === "step" ? it.lookups : []))).toMatchObject([
+      { kind: "customers", filter: ["Northstar"], found: 1 },
+    ]);
+  });
+
+  it("save nothing when a customer of the card was merged into another of the same name", async () => {
+    const { workspaceId, agentId, companyId, contactId, setRule, addDeal, start, ...add } =
+      await desk();
+    for (const tool of ["create_deal", "change_deal", "log_activity"]) {
+      await setRule("ask", "on", agentId, tool);
+    }
+    const [otherCompany, otherContact] = [
+      await add.addCompany("Northstar"),
+      await add.addContact("Ren Ito", companyId),
+    ];
+    const harbor = await add.addCompany("Harbor");
+    const { id } = await addDeal({ companyId: harbor });
+    const call = { kind: "call", day: "2026-01-05", text: "They need it." };
+    const log = (input: object): Call => ({ name: "log_activity", input: { ...call, ...input } });
+    const asked = await Promise.all(
+      [
+        create({ name: "Of the company", customer: companyId }),
+        create({ name: "With the contact", customer: harbor, contacts: [contactId] }),
+        create({ name: "Sent", customer: harbor, sentBy: contactId }),
+        change(id, { addContacts: [contactId] }),
+        change(id, { sentBy: contactId }),
+        change(id, { mainContact: contactId }),
+        change(id, { customer: companyId }),
+        log({ on: "deal", id, contacts: [contactId] }),
+        log({ on: "company", id: companyId }),
+      ].map((tool) => start([tool])),
+    );
+    const open = await Promise.all(
+      asked.map(async (target) => ({ target, card: await onlyCard(target) })),
+    );
+    await add.mergeCompany(companyId, otherCompany);
+    await add.mergeContact(contactId, otherContact);
+    for (const { target, card } of open) {
+      await allow(owner, target, card);
+    }
+    await Promise.all(open.map(({ target }) => untilRun(owner, target, "complete")));
+    const { deals } = await listDeals(workspaceId);
+    expect(deals.map(({ name }) => name)).toEqual(["Customer portal"]);
+    const { company, contacts, sentBy, activity } = await dealNow(workspaceId, id);
+    expect({ company: company.name, contacts, sentBy }).toEqual({
+      company: "Harbor",
+      contacts: [],
+      sentBy: null,
+    });
+    expect(activity.map(({ kind }) => kind)).toEqual(["created"]);
+    const northstar = { workspaceId, companyId: otherCompany };
+    const now = await owner.ask(api.companies.read, northstar, null);
+    expect(now.activity.filter(({ kind }) => kind === "logged")).toEqual([]);
+  });
+
+  it("take off a contact by the ID of one that was merged into it", async () => {
+    const { workspaceId, contactId, addDeal, run, ...add } = await desk();
+    const first = await add.addContact("R. Ito");
+    const second = await add.addContact("Ren I.");
+    await add.mergeContact(first, second);
+    await add.mergeContact(second, contactId);
+    const gone = await add.addContact("Ida Berg");
+    const { id } = await addDeal({ contactIds: [contactId, gone] });
+    await owner.ask(api.contacts.trash, { workspaceId, contactId: gone }, null);
+    await expect(
+      run(
+        change(id, { removeContacts: [gone] }),
+        change(id, { removeContacts: [randomUUID()] }),
+        change(id, { removeContacts: [first] }),
+      ),
+    ).resolves.toEqual([
+      "“Customer portal” is already so. Nothing was changed.",
+      "“Customer portal” is already so. Nothing was changed.",
+      "Changed the deal “Customer portal”: removes the contact Ren Ito.",
+    ]);
+    await expect(dealNow(workspaceId, id)).resolves.toMatchObject({ contacts: [] });
+  });
+
+  it("add and remove a contact once, whichever of its IDs a call names", async () => {
+    const { workspaceId, companyId, contactId, addDeal, run, ...add } = await desk();
+    const old = await add.addContact("R. Ito");
+    const ida = await add.addContact("Ida Berg");
+    await add.mergeContact(old, contactId);
+    const { id } = await addDeal();
+    await expect(
+      run(
+        change(id, { addContacts: [old, ida, contactId] }),
+        change(id, { removeContacts: [contactId, old] }),
+        create({ name: "Audit", customer: companyId, contacts: [old, contactId, ida] }),
+      ),
+    ).resolves.toEqual([
+      "Changed the deal “Customer portal”: adds the contact Ren Ito, adds the contact Ida Berg.",
+      "Changed the deal “Customer portal”: removes the contact Ren Ito.",
+      "Created the deal “Audit” for “Northstar” in Lead.",
+    ]);
+    const { activity } = await dealNow(workspaceId, id);
+    expect(activity.filter(({ kind }) => kind === "contact")).toHaveLength(3);
   });
 
   it("move a deal to Trash, and restore it only after its company", async () => {

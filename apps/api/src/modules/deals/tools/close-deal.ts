@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import {
   NO_OWNER,
   closeDealInput,
-  currency as currencies,
   dealState,
   describeDealClash,
   followUpsIn,
@@ -26,13 +25,13 @@ import { prepared, refused, saved, signerOf } from "../../tools/plan.ts";
 import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { listOf, problemsIn } from "../../tools/wording.text.ts";
+import { NO_CENTS, hundredths, isAmount } from "../amounts.rules.ts";
 import { dealWith } from "../by-name.service.ts";
 import { checkClosing, setClosed } from "../closing.service.ts";
+import { text } from "../deals.schemas.ts";
 import type { DealRow } from "../deals.schemas.ts";
 import { todayAt } from "../deals.service.ts";
-import { NO_CENTS, hundredths, isAmount } from "./change-deal.ts";
 
-const text = z.string().nullable();
 const amount = z.number().nullable();
 const input = z.object({
   id: z.string(),
@@ -93,6 +92,13 @@ function chosenFollowUps(
   return chosen;
 }
 
+/** Who leads the new project. The owner of the deal, if the call says nothing and they are still here. */
+async function leadOf(call: Call, { owner }: DealRow, given: string | null | undefined) {
+  if (given === undefined) {
+    return owner && (await call.records.members.find(owner.userId)) ? owner : null;
+  }
+  return given === null ? null : memberCalled(call, given);
+}
 /** The project that the call names, with what it leaves out taken from the deal. */
 async function projectGiven(call: Call, row: DealRow, { project }: Given) {
   if (project === undefined || project === null) {
@@ -106,14 +112,7 @@ async function projectGiven(call: Call, row: DealRow, { project }: Given) {
   if (project.id !== undefined) {
     return { lead: null, wanted: { kind: "known", id: project.id.trim(), withLinks } };
   }
-  const owner =
-    row.owner && (await call.records.members.find(row.owner.userId)) ? { ...row.owner } : null;
-  const lead =
-    project.lead === undefined
-      ? owner
-      : project.lead === null
-        ? null
-        : await memberCalled(call, project.lead);
+  const lead = await leadOf(call, row, project.lead);
   if (typeof lead === "string") {
     return lead;
   }
@@ -152,18 +151,15 @@ const runs = ({ startsOn, endsOn }: Pick<Winning, "startsOn" | "endsOn">) =>
 const overwriting = (before: string | undefined, now: string) =>
   before && before !== now ? `${before} → ${now || "None"}` : now;
 
-/** What the card says about the project of a won deal, and what it is called. */
+/** What the card says about the project of a won deal. */
 async function projectFields(
   records: WorkspaceRecords,
   row: DealRow,
   { project }: Winning,
   lead: string | null,
-): Promise<{ name: string | null; fields: Array<Field> }> {
+): Promise<Array<Field>> {
   if (project.kind === "none") {
-    return {
-      name: null,
-      fields: [{ name: "Project", value: overwriting(row.project?.name, "None") }],
-    };
+    return [{ name: "Project", value: overwriting(row.project?.name, "None") }];
   }
   const links = project.withLinks ? await records.deals.links(row.id) : [];
   const along =
@@ -175,24 +171,165 @@ async function projectFields(
     const name = known?.name ?? "";
     const gets = known?.company ? "" : `, which gets the customer ${row.company.name}`;
     const value = `${overwriting(row.project?.name, name)}${gets}`;
-    return { name, fields: [{ name: "Project", value }, ...along] };
+    return [{ name: "Project", value }, ...along];
   }
   const isDescribed = project.withDescription && row.description !== "";
-  return {
-    name: project.name,
-    fields: [
-      { name: "Project", value: overwriting(row.project?.name, `New: ${project.name}`) },
-      { name: "Lead", value: lead ?? noLead.project },
-      ...(project.targetOn ? [{ name: "Target", value: project.targetOn }] : []),
-      {
-        name: "Home page",
-        value: isDescribed
-          ? "A new page that begins with the description of the deal"
-          : "A new page that everyone can read",
-      },
-      ...along,
-    ],
+  return [
+    { name: "Project", value: overwriting(row.project?.name, `New: ${project.name}`) },
+    { name: "Lead", value: lead ?? noLead.project },
+    ...(project.targetOn ? [{ name: "Target", value: project.targetOn }] : []),
+    {
+      name: "Home page",
+      value: isDescribed
+        ? "A new page that begins with the description of the deal"
+        : "A new page that everyone can read",
+    },
+    ...along,
+  ];
+}
+
+/** What closes or reopens the deal, and what the agent then hears of it and of the project it won. */
+const saving =
+  (call: Call, { id, name }: DealRow, data: CloseDealInput, said: string) =>
+  async () => {
+    const { records } = call;
+    await setClosed(records, signerOf(call), id, data);
+    const project = data.to === "won" ? (await records.deals.find(id))?.project : null;
+    return saved({
+      text: `${said}${project ? ` Its project is “${project.name}” with the ID ${project.id}.` : ""}`,
+      customer: { kind: "deal", id, name },
+    });
   };
+
+async function reopening(call: Call, row: DealRow): Promise<Approvable> {
+  const isOwned =
+    row.owner !== null && (await call.records.members.find(row.owner.userId)) !== null;
+  return {
+    title: `Reopen the deal “${row.name}”`,
+    content: {
+      kind: "fields",
+      fields: [
+        { name: "Customer", value: row.company.name },
+        { name: "Stage", value: row.stage.name },
+        { name: "Owner", value: isOwned && row.owner ? row.owner.name : NO_OWNER },
+        ...(row.project ? [{ name: "Project", value: `${row.project.name} stays` }] : []),
+      ],
+    },
+    run: saving(
+      call,
+      row,
+      { to: "open", id: randomUUID() },
+      `Reopened the deal “${row.name}” in ${row.stage.name}.`,
+    ),
+  };
+}
+
+async function losing(
+  call: Call,
+  row: DealRow,
+  data: Losing,
+  followUps: Array<Field>,
+): Promise<Approvable> {
+  const currency = await call.records.workspaces.currency();
+  const reason = lostReasonName[data.reason];
+  return {
+    title: `Mark the deal “${row.name}” as lost`,
+    content: {
+      kind: "fields",
+      fields: [
+        { name: "Customer", value: row.company.name },
+        { name: "Result", value: `Lost on ${data.on}` },
+        { name: "Reason", value: reason },
+        ...(data.note ? [{ name: "Note", value: data.note }] : []),
+        { name: "Value", value: formatValue(row, currency) },
+        ...followUps,
+      ],
+    },
+    run: saving(call, row, data, `Marked the deal “${row.name}” as lost: ${reason}.`),
+  };
+}
+
+async function winning(
+  call: Call,
+  row: DealRow,
+  data: Winning,
+  followUps: Array<Field>,
+  lead: { userId: string; name: string } | null,
+): Promise<Approvable> {
+  const { records } = call;
+  const currency = await records.workspaces.currency();
+  const time = overwriting(runs(row), runs(data));
+  const project = await projectFields(records, row, data, lead?.name ?? null);
+  const { customerFrom } = data;
+  return {
+    title: `Mark the deal “${row.name}” as won`,
+    content: {
+      kind: "fields",
+      fields: [
+        { name: "Customer", value: row.company.name },
+        { name: "Result", value: `Won on ${data.on}` },
+        {
+          name: "Value",
+          value: overwriting(formatValue(row, currency), formatValue(data, currency)),
+        },
+        ...(time === "" ? [] : [{ name: "Runs", value: time }]),
+        ...project,
+        ...followUps,
+        ...(customerFrom
+          ? [
+              {
+                name: "Relationship",
+                value: `${relationshipName[customerFrom]} → ${relationshipName.customer}`,
+              },
+            ]
+          : []),
+      ],
+    },
+    plan: {
+      ids: [
+        ...(lead ? [lead.userId] : []),
+        ...(data.project.kind === "known" ? [data.project.id] : []),
+        ...(row.project ? [row.project.id] : []),
+      ],
+    },
+    run: saving(call, row, data, `Marked the deal “${row.name}” as won.`),
+  };
+}
+
+/** What the company was until now, if it becomes a customer with this deal. */
+async function relationshipBefore(
+  { companies }: WorkspaceRecords,
+  row: DealRow,
+  { makeCustomer }: Given,
+) {
+  const now = (await companies.find(row.company.id))?.relationship;
+  if (now === undefined || now === "customer") {
+    return null;
+  }
+  return (makeCustomer ?? (now === "prospect" || now === "former_customer")) ? now : null;
+}
+
+/** Why the deal cannot end like this. */
+async function whyNotClosed(
+  records: WorkspaceRecords,
+  row: DealRow,
+  data: Winning | Losing,
+  projectId: string | undefined,
+): Promise<string | null> {
+  try {
+    await checkClosing(records, row, data);
+    return null;
+  } catch (error) {
+    if (!isProblem(error)) {
+      throw error;
+    }
+    if (error.clash) {
+      return describeDealClash(error.clash);
+    }
+    return data.on > (await todayAt(records))
+      ? "The day cannot be one to come."
+      : noProjectCalled(projectId ?? "");
+  }
 }
 
 async function planClosing(call: Call, given: Given): Promise<Approvable | string> {
@@ -201,40 +338,14 @@ async function planClosing(call: Call, given: Given): Promise<Approvable | strin
   if (typeof row === "string") {
     return refused(row);
   }
-  const deal = { kind: "deal", id: row.id, name: row.name } as const;
   if (row.state === given.to) {
     return `“${row.name}” is ${row.state} already. Nothing was changed.`;
   }
   if (row.state !== "open" && given.to !== "open") {
     return refused(`“${row.name}” is ${row.state}. Reopen it first.`);
   }
-  const save = (data: CloseDealInput, said: string, project: string | null) => async () => {
-    await setClosed(records, signerOf(call), row.id, data);
-    const now = (await records.deals.find(row.id))?.project ?? null;
-    return saved({
-      text: `${said}${project && now ? ` Its project is “${now.name}” with the ID ${now.id}.` : ""}`,
-      customer: deal,
-    });
-  };
   if (given.to === "open") {
-    const isOwned = row.owner !== null && (await records.members.find(row.owner.userId)) !== null;
-    return {
-      title: `Reopen the deal “${row.name}”`,
-      content: {
-        kind: "fields",
-        fields: [
-          { name: "Customer", value: row.company.name },
-          { name: "Stage", value: row.stage.name },
-          { name: "Owner", value: isOwned && row.owner ? row.owner.name : NO_OWNER },
-          ...(row.project ? [{ name: "Project", value: `${row.project.name} stays` }] : []),
-        ],
-      },
-      run: save(
-        { to: "open", id: randomUUID() },
-        `Reopened the deal “${row.name}” in ${row.stage.name}.`,
-        null,
-      ),
-    };
+    return reopening(call, row);
   }
   if (!isAmount(given.once) || !isAmount(given.monthly)) {
     return refused(NO_CENTS);
@@ -249,9 +360,6 @@ async function planClosing(call: Call, given: Given): Promise<Approvable | strin
   if (typeof project === "string") {
     return refused(project);
   }
-  const company = await records.companies.find(row.company.id);
-  const isNew = company?.relationship === "prospect" || company?.relationship === "former_customer";
-  const isMade = (given.makeCustomer ?? isNew) && company && company.relationship !== "customer";
   const on = given.on ?? (await todayAt(records));
   const { data, error } = closeDealInput.safeParse({
     to: given.to,
@@ -265,7 +373,7 @@ async function planClosing(call: Call, given: Given): Promise<Approvable | strin
           startsOn: given.startsOn === undefined ? (row.startsOn ?? on) : given.startsOn,
           endsOn: given.endsOn === undefined ? row.endsOn : given.endsOn,
           project: project.wanted,
-          customerFrom: isMade ? company.relationship : null,
+          customerFrom: await relationshipBefore(records, row, given),
           saw: sawOf(row),
         }
       : { reason: given.reason, note: given.note ?? null }),
@@ -273,91 +381,25 @@ async function planClosing(call: Call, given: Given): Promise<Approvable | strin
   if (error || data.to === "open") {
     return refused(error ? problemsIn(error) : "");
   }
-  try {
-    await checkClosing(records, row, data);
-  } catch (error_) {
-    if (!isProblem(error_)) {
-      throw error_;
-    }
-    if (error_.clash) {
-      return refused(describeDealClash(error_.clash));
-    }
-    return refused(
-      data.on > (await todayAt(records))
-        ? "The day cannot be one to come."
-        : noProjectCalled(given.project?.id ?? ""),
-    );
+  const why = await whyNotClosed(records, row, data, given.project?.id);
+  if (why !== null) {
+    return refused(why);
   }
-  const currency = currencies.parse((await records.workspaces.find())?.currency);
-  if (data.to === "lost") {
-    return {
-      title: `Mark the deal “${row.name}” as lost`,
-      content: {
-        kind: "fields",
-        fields: [
-          { name: "Customer", value: row.company.name },
-          { name: "Result", value: `Lost on ${data.on}` },
-          { name: "Reason", value: lostReasonName[data.reason] },
-          ...(data.note ? [{ name: "Note", value: data.note }] : []),
-          { name: "Value", value: formatValue(row, currency) },
-          ...followUpFields(open, data, prefix),
-        ],
-      },
-      run: save(
-        data,
-        `Marked the deal “${row.name}” as lost: ${lostReasonName[data.reason]}.`,
-        null,
-      ),
-    };
-  }
-  const time = overwriting(runs(row), runs(data));
-  const place = await projectFields(records, row, data, project.lead?.name ?? null);
-  return {
-    title: `Mark the deal “${row.name}” as won`,
-    content: {
-      kind: "fields",
-      fields: [
-        { name: "Customer", value: row.company.name },
-        { name: "Result", value: `Won on ${data.on}` },
-        {
-          name: "Value",
-          value: overwriting(formatValue(row, currency), formatValue(data, currency)),
-        },
-        ...(time === "" ? [] : [{ name: "Runs", value: time }]),
-        ...place.fields,
-        ...followUpFields(open, data, prefix),
-        ...(isMade
-          ? [
-              {
-                name: "Relationship",
-                value: `${relationshipName[company.relationship]} → ${relationshipName.customer}`,
-              },
-            ]
-          : []),
-      ],
-    },
-    plan: {
-      ids: [
-        ...(project.lead ? [project.lead.userId] : []),
-        ...(data.project.kind === "known" ? [data.project.id] : []),
-        ...(row.project ? [row.project.id] : []),
-      ],
-    },
-    run: save(data, `Marked the deal “${row.name}” as won.`, place.name),
-  };
+  const fields = followUpFields(open, data, prefix);
+  return data.to === "lost"
+    ? losing(call, row, data, fields)
+    : winning(call, row, data, fields, project.lead);
 }
 
-export const closingTools = {
-  close_deal: writes({
-    setting: {
-      title: "Win, lose and reopen deals",
-      about: "Closes a deal with its project and follow-ups, or opens it again.",
-    },
-    description:
-      "Marks a deal as won or lost, or opens it again, under your name. Read it with read_deal first. All of it is saved together or not at all. on is the day of the answer, and today unless you say otherwise. For won, once and monthly are amounts in the currency of the workspace, startsOn and endsOn the days from which and until which it runs, and what you leave out stays as it is on the deal. project makes a new project with name, lead, which is the name of a member, and target, a day, or takes one that exists by its id. It is for the same customer, its home page begins with the description of the deal, and the pages and links of the deal go along, unless withDescription or withLinks is false. Never make the project with create_project. The answer has its ID, so that you can add issues to it with create_issue afterwards. Without project there is none. followUps say what happens to the open follow-ups, by key: for won done or move, which puts them into the project, and for lost cancel. Those that you do not name stay as they are. So think about each: what the answer made unnecessary is done, and work that is still to do moves. makeCustomer false keeps a prospect a prospect. For lost, reason is price, timing, competitor, no_need, no_answer or other, and note says more in one line. open brings back a won or lost deal in the stage it had, and a project that was made stays. Write down what the customer said with log_activity.",
-    input,
-    // Of two that win at once, the second one finds it won.
-    exclusive: () => true,
-    ...prepared(planClosing),
-  }),
-};
+export const closeDeal = writes({
+  setting: {
+    title: "Win, lose and reopen deals",
+    about: "Closes a deal with its project and follow-ups, or opens it again.",
+  },
+  description:
+    "Marks a deal as won or lost, or opens it again, under your name. Read it with read_deal first. All of it is saved together or not at all. on is the day of the answer, and today unless you say otherwise. For won, once and monthly are amounts in the currency of the workspace, startsOn and endsOn the days from which and until which it runs, and what you leave out stays as it is on the deal. project makes a new project with name, lead, which is the name of a member, and target, a day, or takes one that exists by its id. It is for the same customer, its home page begins with the description of the deal, and the pages and links of the deal go along, unless withDescription or withLinks is false. Never make the project with create_project. The answer has its ID, so that you can add issues to it with create_issue afterwards. Without project there is none. followUps say what happens to the open follow-ups, by key: for won done or move, which puts them into the project, and for lost cancel. Those that you do not name stay as they are. So think about each: what the answer made unnecessary is done, and work that is still to do moves. makeCustomer false keeps a prospect a prospect. For lost, reason is price, timing, competitor, no_need, no_answer or other, and note says more in one line. open brings back a won or lost deal in the stage it had, and a project that was made stays. Write down what the customer said with log_activity.",
+  input,
+  // Of two that win at once, the second one finds it won.
+  exclusive: () => true,
+  ...prepared(planClosing),
+});
