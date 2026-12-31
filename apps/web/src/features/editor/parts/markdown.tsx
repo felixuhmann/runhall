@@ -71,11 +71,14 @@ export function Markdown({
   workspaceId,
   text,
   people = NOBODY,
+  isPage = false,
 }: {
   workspaceId: string;
   text: string;
   /** Whom `<person:ID>` and `<agent:ID>` stand for in a comment. */
   people?: Array<Named>;
+  /** Looks like the text of a page, with more room and larger headings. */
+  isPage?: boolean;
 }) {
   const components = useMemo(() => componentsFor(workspaceId, people), [workspaceId, people]);
   const isQuick = useMemo(() => isQuickToRender(text), [text]);
@@ -85,7 +88,7 @@ export function Markdown({
   }
   return (
     <Boundary resetKey={text} fallback={asWritten}>
-      <div className="typeset min-w-0 wrap-anywhere">
+      <div className={`typeset min-w-0 wrap-anywhere ${isPage ? "typeset-page" : ""}`}>
         <ReactMarkdown
           remarkPlugins={[remarkGfm, remarkCallouts]}
           rehypePlugins={[limitDepth]}

@@ -28,7 +28,7 @@ const shared = [
   ),
   Tables,
   Paste,
-  Selection.configure({ className: "kept-selection" }),
+  Selection.configure({ className: "bg-primary/18" }),
   Placeholder.configure({
     showOnlyCurrent: false,
     placeholder: ({ editor, node, hasAnchor }) => {
@@ -59,12 +59,15 @@ export function useTextEditor({
   ref,
   start,
   extensions,
+  className,
   onEdit,
 }: {
   ref: Ref<TextHandle>;
   /** The Markdown to begin with, which `readMarkdown` accepts. */
   start: string;
   extensions: Array<AnyExtension>;
+  /** How much room it takes. */
+  className: string;
   onEdit: () => void;
 }) {
   const { workspace } = useShell();
@@ -93,7 +96,7 @@ export function useTextEditor({
       attributes: {
         "aria-label": "Text",
         "aria-multiline": "true",
-        class: "typeset wrap-anywhere",
+        class: `typeset typeset-page wrap-anywhere outline-none ${className}`,
       },
       handleDOMEvents: {
         // Someone who reads follows a link with a click. Someone who writes puts the caret there.

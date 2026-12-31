@@ -129,7 +129,8 @@ export const Search = Extension.create({
             state.doc,
             matches.map(({ from, to }, index) =>
               Decoration.inline(from, to, {
-                class: index === current ? "found found-current" : "found",
+                class: `rounded-[0.15rem] ${index === current ? "bg-found-current" : "bg-found"}`,
+                ...(index === current && { "data-current": "" }),
               }),
             ),
           );

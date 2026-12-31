@@ -13,7 +13,6 @@ import { useView } from "@/features/editor/parts/use-view";
 import { NEW_PAGE_TITLE } from "@/features/pages/model/address";
 import { PageRelations } from "@/features/pages/parts/page-relations";
 import { useShell } from "@/hooks/use-shell";
-import "@/editor.css";
 
 /** A page someone writes in place: its title, its text and the tools for both. */
 export function DocumentEditor({
