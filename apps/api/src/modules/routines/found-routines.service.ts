@@ -1,15 +1,8 @@
-import { isTimed, shownIn, whens, whensInWords } from "@company/shared";
-import type { Routine, When } from "@company/shared";
+import { shownIn, whens, whensInZones, zonesOf } from "@company/shared";
+import type { Routine } from "@company/shared";
 import type { RoutineRow } from "./routines.repository.ts";
 
 export const timesOf = (row: Pick<RoutineRow, "when">) => whens.parse(row.when);
-
-const zonesOf = (all: Array<When>) => [
-  ...new Set(all.flatMap((start) => (isTimed(start) ? [start.timeZone] : []))),
-];
-
-/** All its starts, and the time zones of those that are times. */
-export const startsInWords = (all: Array<When>) => [whensInWords(all), ...zonesOf(all)].join(", ");
 
 /** Its next time in the zone of its first start by time. */
 function nextInWords({ nextAt, ...row }: Pick<RoutineRow, "when" | "nextAt">) {
@@ -26,7 +19,7 @@ export function found(row: RoutineRow, [last]: Routine["runs"]) {
     id: row.id,
     name: row.name,
     state: row.state,
-    when: startsInWords(timesOf(row)),
+    when: whensInZones(timesOf(row)),
     next: nextInWords(row),
     runsLeft: row.runsLeft,
     answersInThread: row.answersIn,

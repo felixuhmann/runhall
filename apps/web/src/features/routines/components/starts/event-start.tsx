@@ -56,12 +56,15 @@ export function EventStartFields({ start, kind, onChange }: StartProps<"event">)
                   ]}
                   onChange={(next) => {
                     const chosen = known.find((option) => option.id === next);
-                    onChange(
-                      startOn(event, {
-                        ...filled,
-                        [filter]: chosen && valueOf(filter, chosen),
-                      }),
-                    );
+                    // One that is gone stays as it is, because Any would start far more.
+                    if (chosen || next === ANY) {
+                      onChange(
+                        startOn(event, {
+                          ...filled,
+                          [filter]: chosen && valueOf(filter, chosen),
+                        }),
+                      );
+                    }
                   }}
                 />
               )}

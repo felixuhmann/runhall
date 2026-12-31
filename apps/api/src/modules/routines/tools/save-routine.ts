@@ -8,6 +8,7 @@ import {
   NO_RUN_LEFT,
   routineChoices,
   runsInWords,
+  whensInZones,
 } from "@company/shared";
 import type { RoutineChoices, SaveProblem, When } from "@company/shared";
 import { z } from "zod";
@@ -20,7 +21,7 @@ import type { Approvable, Call, Outcome } from "../../tools/tool.ts";
 import { peopleCalled } from "../../workspaces/people-by-name.rules.ts";
 import { calledWhen, oneCalled } from "../events.rules.ts";
 import { startsCalled } from "../events.service.ts";
-import { nextToTell, startsInWords } from "../found-routines.service.ts";
+import { nextToTell } from "../found-routines.service.ts";
 import type { RoutineRow } from "../routines.repository.ts";
 import { computerOf } from "../routines.rules.ts";
 import type { ChangedRoutine } from "../routines.schemas.ts";
@@ -214,14 +215,13 @@ const inWords = ({ text }: SaveProblem) =>
 async function chosenIn(
   call: Call,
   old: RoutineRow | undefined,
-  personId: string,
+  { personId, timeZone }: { personId: string; timeZone: string },
   { when: called, ...others }: z.output<typeof saveInput>,
 ): Promise<
   | { given: Given; privateTo: string | null; answersIn: string | null; isOnComputer: boolean }
   | string
 > {
   const { records, job } = call;
-  const { timeZone } = await records.members.clockOf(personId);
   const when = await startsCalled(call, called, timeZone);
   if (typeof when === "string") {
     return `${when} Nothing was saved.`;
@@ -288,7 +288,8 @@ async function prepareSave(
   if (input.routineId && old?.agentId !== agentId) {
     return NO_ROUTINE;
   }
-  const chosen = await chosenIn(call, old, personId, input);
+  const { timeZone } = await records.members.clockOf(personId);
+  const chosen = await chosenIn(call, old, { personId, timeZone }, input);
   if (typeof chosen === "string") {
     return chosen;
   }
@@ -301,7 +302,6 @@ async function prepareSave(
   if (!saving) {
     return "A new routine needs a name, an instruction and when. Nothing was saved.";
   }
-  const { timeZone } = await records.members.clockOf(personId);
   const plan = await planSave(records, saving, timeZone, looks ?? []);
   if ("problem" in plan) {
     return inWords(plan.problem);
@@ -319,7 +319,7 @@ async function prepareSave(
       fields: [
         { name: "Name", value: name },
         { name: "Instruction", value: instruction },
-        { name: "When to run", value: startsInWords(when) },
+        { name: "When to run", value: whensInZones(when) },
         ...(inputs.length > 0 ? [{ name: "Looks at", value: inputs.join(" · ") }] : []),
         ...(runsLeft === null ? [] : [{ name: "How often", value: runsInWords(runsLeft) }]),
         { name: "Answers in", value: placeInWords(answersIn, job) },
@@ -334,7 +334,7 @@ async function prepareSave(
       await plan.write();
       const text = [
         `${old ? "Changed" : "Created"} the routine “${name}”.`,
-        `It runs: ${startsInWords(when)}.`,
+        `It runs: ${whensInZones(when)}.`,
         ...(runsLeft === null ? [] : [`${runsInWords(runsLeft)}.`]),
         `It answers in: ${placeInWords(answersIn, job)}.`,
         state === "on"

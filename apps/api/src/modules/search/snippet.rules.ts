@@ -2,6 +2,9 @@ import { literal } from "../../platform/regexp.ts";
 
 export type Snippet = Array<{ text: string; hit: boolean }>;
 
+/** The length of a snippet for a model. */
+export const PASSAGE_LENGTH = 400;
+
 /** Without the Markdown of links, headings, bold text, code and tables. */
 const plain = (markdown: string) =>
   markdown

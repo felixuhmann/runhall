@@ -107,7 +107,10 @@ function WhereField({ routine, isShared, values, words, choices, onChange }: Pro
             ]}
             onChange={(next) => {
               const [first] = choices.computers.find(({ id }) => id === next)?.models ?? [];
-              onChange({ computer: next === REMOVED ? REMOVED : (first ?? null) });
+              // One that offers nothing now stays as it is, and never becomes the workspace.
+              if (first || next === WORKSPACE) {
+                onChange({ computer: first ?? null });
+              }
             }}
           />
         )}
@@ -151,7 +154,10 @@ function HearsField({ routine, isShared, values, words, choices, onChange }: Pro
   const always = routine
     ? routine.owners.filter(({ id }) => !known.some((it) => it.id === id)).map(({ id }) => id)
     : [me.user.id];
-  const lost = known.filter(({ id }) => !choices.people.some((it) => it.userId === id));
+  // Also one who cannot use the agent that someone chose since, so that they can be taken off.
+  const lost = [...new Set([...known.map(({ id }) => id), ...values.alsoHear])].filter(
+    (id) => !choices.people.some(({ userId }) => userId === id),
+  );
   return (
     <FieldSet className="min-w-0" aria-describedby={noteId}>
       <FieldLegend variant="label">Who hears about it</FieldLegend>
@@ -160,10 +166,10 @@ function HearsField({ routine, isShared, values, words, choices, onChange }: Pro
           <PeopleGroup
             members={[
               ...choices.people,
-              ...lost.map(({ id, name }) => ({
+              ...lost.map((id) => ({
                 userId: id,
-                name,
-                email: "Cannot use its agent now",
+                name: choices.names.get(id) ?? known.find((it) => it.id === id)?.name ?? "Someone",
+                email: choices.arePeopleKnown ? "Cannot use this agent" : "",
               })),
             ]}
             chosen={values.alsoHear}

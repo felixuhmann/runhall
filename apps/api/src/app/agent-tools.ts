@@ -1,5 +1,6 @@
 import { delegate } from "../modules/agents/tools/delegate.ts";
 import { listAgents } from "../modules/agents/tools/list-agents.ts";
+import { remember } from "../modules/agents/tools/remember.ts";
 import { tasks } from "../modules/agents/tools/tasks.ts";
 import { askToTakeOver } from "../modules/computers/tools/ask-to-take-over.ts";
 import { attachFile } from "../modules/computers/tools/attach-file.ts";
@@ -32,8 +33,10 @@ import { readIssue } from "../modules/issues/tools/read-issue.ts";
 import { changeOwnSettings } from "../modules/learning/tools/change-own-settings.ts";
 import { changeSkill } from "../modules/learning/tools/change-skill.ts";
 import { createSkill } from "../modules/learning/tools/create-skill.ts";
-import { pageTools } from "../modules/pages/tools/search-pages.ts";
-import { writingTools } from "../modules/pages/tools/write-page.ts";
+import { editPage } from "../modules/pages/tools/edit-page.ts";
+import { readPage } from "../modules/pages/tools/read-page.ts";
+import { searchPages } from "../modules/pages/tools/search-pages.ts";
+import { writePage } from "../modules/pages/tools/write-page.ts";
 import { changeProject } from "../modules/projects/tools/change-project.ts";
 import { createProject } from "../modules/projects/tools/create-project.ts";
 import { findProjects } from "../modules/projects/tools/find-projects.ts";
@@ -52,6 +55,7 @@ import { loadSkill } from "../modules/skills/tools/load-skill.ts";
 import { flagTools } from "../modules/threads/tools/flag-result.ts";
 import { threadTools } from "../modules/threads/tools/message-thread.ts";
 import { organizeTools } from "../modules/threads/tools/organize-thread.ts";
+import { readStep } from "../modules/threads/tools/read-step.ts";
 import type { Family } from "../modules/tools/registry.ts";
 import { moveToTrash } from "../modules/workspaces/tools/move-to-trash.ts";
 import { restore } from "../modules/workspaces/tools/restore.ts";
@@ -61,7 +65,9 @@ export const toolFamilies: Array<Family> = [
   {
     rule: "on",
     tools: {
-      ...pageTools,
+      search_pages: searchPages,
+      read_page: readPage,
+      read_step: readStep,
       // Everyone in a workspace can see and change its issues, projects and objectives, and so can every agent.
       find_issues: findIssues,
       read_issue: readIssue,
@@ -87,7 +93,9 @@ export const toolFamilies: Array<Family> = [
       list_agents: listAgents,
       delegate,
       tasks,
-      ...writingTools,
+      write_page: writePage,
+      edit_page: editPage,
+      remember,
       ...peopleTools,
       ...organizeTools,
       ...threadTools,

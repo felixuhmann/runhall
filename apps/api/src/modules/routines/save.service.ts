@@ -144,7 +144,9 @@ export async function planSave(
         return false;
       }
       await records.watches.keep(routine.id, watchesOf(when, looks), now);
-      await routines.setAlsoHear(routine.id, alsoHear);
+      if (given.alsoHear) {
+        await routines.setAlsoHear(routine.id, alsoHear);
+      }
       if (routine.privateTo === null && routine.answersIn) {
         // So that they hear of what comes back, also in the thread of someone else.
         for (const id of old ? told.added : [routine.ownerId, ...alsoHear]) {

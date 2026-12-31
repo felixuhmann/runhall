@@ -37,9 +37,10 @@ export function NewRoutine({ onClose }: { onClose: () => void }) {
   const [values, setValues] = useState(start);
   const [picked, setPicked] = useState<string | null>(null);
   const [isForAll, setIsForAll] = useState(false);
-  const agents = (useQuery(agentsQuery(workspace.id)).data ?? []).filter(({ canUse }) => canUse);
-  const [only] = agents;
-  const agent = agents.find((it) => it.id === picked) ?? (agents.length === 1 ? only : undefined);
+  const { data } = useQuery(agentsQuery(workspace.id));
+  const agents = (data ?? []).filter(({ canUse }) => canUse);
+  const only = agents.length === 1 ? agents[0]?.id : undefined;
+  const agent = agents.find(({ id }) => id === (picked ?? only));
   const agentId = agent?.id ?? null;
   const isPublic = agent?.access.kind === "public";
   const isShared = isPublic && isForAll;
@@ -64,6 +65,11 @@ export function NewRoutine({ onClose }: { onClose: () => void }) {
     // The form says it at the field.
     onRefused: (error) => (refusedIn(error) ? undefined : explain(error)),
   });
+  /** What was wrong with the last try, because it can be right now. */
+  const forget = () => {
+    mutation.reset();
+    create.setProblem({});
+  };
   return (
     <FormSheet
       title="New routine"
@@ -80,9 +86,13 @@ export function NewRoutine({ onClose }: { onClose: () => void }) {
           <AgentField
             agents={agents}
             value={agentId}
+            isGone={picked !== null && agentId === null}
             isMissing={isTried && agentId === null}
             isOnComputer={fits.computer !== null}
-            onChange={setPicked}
+            onChange={(chosen) => {
+              setPicked(chosen);
+              forget();
+            }}
           />
         )}
         audience={
@@ -100,6 +110,7 @@ export function NewRoutine({ onClose }: { onClose: () => void }) {
                   ]}
                   onChange={(who) => {
                     setIsForAll(who === "everyone");
+                    setPicked(agentId);
                   }}
                 />
               )}
@@ -127,8 +138,9 @@ export function NewRoutine({ onClose }: { onClose: () => void }) {
         }}
         onChange={(change) => {
           setValues({ ...values, ...change });
-          mutation.reset();
-          create.setProblem({});
+          // What someone writes is for the agent that stands there, also for the only one.
+          setPicked(picked ?? agentId);
+          forget();
         }}
         onSave={() => {
           if (agentId !== null) {
@@ -143,12 +155,15 @@ export function NewRoutine({ onClose }: { onClose: () => void }) {
 function AgentField({
   agents,
   value,
+  isGone,
   isMissing,
   isOnComputer,
   onChange,
 }: {
   agents: Array<{ id: string; name: string; face: string }>;
   value: string | null;
+  /** Whether someone chose one that they can no longer use. */
+  isGone: boolean;
   isMissing: boolean;
   isOnComputer: boolean;
   onChange: (agentId: string) => void;
@@ -164,7 +179,13 @@ function AgentField({
           ? `${data.name} has no model, so its runs fail until someone chooses one in its settings.`
           : undefined
       }
-      error={isMissing ? "Choose an agent." : undefined}
+      error={
+        isGone
+          ? "You can no longer use the agent that you chose. Choose an agent."
+          : isMissing
+            ? "Choose an agent."
+            : undefined
+      }
     >
       {(control) => (
         <OptionSelect

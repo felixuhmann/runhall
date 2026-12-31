@@ -12,8 +12,8 @@ import { routineQuery } from "@/features/routines/api/queries";
 import { FixedField } from "@/features/routines/components/fixed-field";
 import { RoutineForm } from "@/features/routines/components/routine-form";
 import { useInChat } from "@/features/routines/hooks/use-in-chat";
-import { changedIn, sentOf, valuesOf } from "@/features/routines/model/form";
-import type { RoutineValues } from "@/features/routines/model/form";
+import { noDraft, shownWith, withChange, writtenIn } from "@/features/routines/model/draft";
+import { sentOf, valuesOf } from "@/features/routines/model/form";
 import { routinePath } from "@/features/routines/model/routines";
 import { useShell } from "@/hooks/use-shell";
 
@@ -77,13 +77,10 @@ function EditForm({
 }) {
   const { workspace } = useShell();
   const edit = useEditRoutine(routine.id);
-  const [draft, setDraft] = useState<{ revision: number; changes: Partial<RoutineValues> }>({
-    revision: routine.revision,
-    changes: {},
-  });
+  const [draft, setDraft] = useState(() => noDraft(routine.revision));
   const { id, agent, isShared, revision, answersIn } = routine;
   const now = valuesOf(routine);
-  const written = changedIn(now, draft.changes);
+  const written = writtenIn(now, draft);
   const isUnsaved = Object.keys(written).length > 0;
   const isBehind = isUnsaved && draft.revision !== revision;
   const send = () => {
@@ -111,7 +108,7 @@ function EditForm({
         what="routine"
         path={routinePath(workspace.id, id)}
         onDiscard={() => {
-          setDraft({ revision, changes: {} });
+          setDraft(noDraft(revision));
           edit.reset();
         }}
         onOverwrite={save}
@@ -122,7 +119,7 @@ function EditForm({
       routine={routine}
       agentId={agent.id}
       isShared={isShared}
-      values={{ ...now, ...draft.changes }}
+      values={shownWith(now, draft)}
       written={written}
       notice={isGone || isBehind ? notice : null}
       agent={() => (
@@ -154,11 +151,7 @@ function EditForm({
         open: onChat,
       }}
       onChange={(change) => {
-        setDraft(
-          isUnsaved
-            ? { ...draft, changes: { ...draft.changes, ...change } }
-            : { revision, changes: change },
-        );
+        setDraft(withChange({ now, revision }, draft, change));
         edit.reset();
       }}
       onSave={send}

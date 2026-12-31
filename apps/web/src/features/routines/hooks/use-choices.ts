@@ -3,6 +3,7 @@ import { mentionsQuery } from "@/features/chat/api/queries";
 import { modelChoicesQuery } from "@/features/models/api/queries";
 import { devicesOf } from "@/features/models/model/sources";
 import { watchableQuery } from "@/features/routines/api/queries";
+import { peopleQuery } from "@/features/workspace/api/queries";
 import { useShell } from "@/hooks/use-shell";
 
 export type Choices = ReturnType<typeof useChoices>;
@@ -22,7 +23,11 @@ export function useChoices(agentId: string | null) {
     ...watchableQuery(workspace.id, agentId ?? ""),
     enabled: agentId !== null,
   });
+  const everyone = useQuery(peopleQuery(workspace.id));
   return {
+    arePeopleKnown: mentions.data !== undefined,
+    /** Of all in the workspace, also of those who cannot use this agent. */
+    names: new Map((everyone.data?.members ?? []).map(({ userId, name }) => [userId, name])),
     people: (mentions.data ?? []).flatMap((it) =>
       it.kind === "person" ? [{ userId: it.id, name: it.name, email: it.email }] : [],
     ),

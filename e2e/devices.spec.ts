@@ -443,11 +443,27 @@ test("someone chooses their own computer for a routine in its form", async ({
   await page.getByRole("button", { name: "Run now" }).click();
   await expect(page.getByText("Done", { exact: true })).toBeVisible();
 
-  await page.goto(`${workspace}/settings/devices`);
-  await page.getByRole("button", { name: "Disconnect Studio" }).click();
-  await confirm(page, "Disconnect");
-  await expect(devices(page)).toHaveCount(0);
+  // One that is disconnected meanwhile is an error, and the workspace does not get its work.
   await page.goto(`${workspace}/agents/routines`);
+  await page.getByRole("button", { name: "New routine" }).click();
+  await added.getByLabel("Name").fill("Too late");
+  await added.getByLabel("Instruction").fill("Look it up");
+  await added.getByRole("button", { name: /^More/u }).click();
+  const chosen = added.getByRole("combobox", { name: "Where it runs" });
+  await chosen.click();
+  await page.getByRole("option", { name: "Studio" }).click();
+  const other = await page.context().newPage();
+  await other.goto(`${workspace}/settings/devices`);
+  await other.getByRole("button", { name: "Disconnect Studio" }).click();
+  await confirm(other, "Disconnect");
+  await expect(devices(other)).toHaveCount(0);
+  await other.close();
+  await added.getByRole("button", { name: "Save" }).click();
+  await expect(added.getByText("Your computer does not offer this model now.")).toBeVisible();
+  await expect(chosen).not.toContainText("In the workspace");
+  await added.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Leave without saving" }).click();
+  await expect(added).toHaveCount(0);
   await page.getByRole("link", { name: "Brief", exact: true }).click();
   await page.getByRole("button", { name: "Edit" }).click();
   const edited = page.getByRole("dialog", { name: "Edit routine" });

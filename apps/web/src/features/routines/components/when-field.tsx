@@ -3,6 +3,7 @@ import type { When } from "@company/shared";
 import { Plus, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { IconButton } from "@/components/common/icon-button";
 import { OptionSelect } from "@/components/common/option-select";
 import { Button } from "@/components/ui/button";
 import { FieldDescription, FieldError, FieldLegend, FieldSet } from "@/components/ui/field";
@@ -69,11 +70,9 @@ export function WhenField({
               }}
             />
             {value.length > 1 ? (
-              <Button
+              <IconButton
                 type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Remove start ${index + 1}`}
+                label={`Remove start ${index + 1}`}
                 onClick={() => {
                   setKeys(all.toSpliced(index, 1));
                   onChange(value.toSpliced(index, 1));
@@ -81,7 +80,7 @@ export function WhenField({
                 }}
               >
                 <X aria-hidden />
-              </Button>
+              </IconButton>
             ) : null}
           </div>
         ))}

@@ -84,7 +84,7 @@ export function RoutineForm({
   const isTried = tries > 0;
   const names = new Map([
     ...(routine?.alsoHear ?? []).map(({ id, name }) => [id, name] as const),
-    ...choices.people.map(({ userId, name }) => [userId, name] as const),
+    ...choices.names,
   ]);
   const told = inWords(written, {
     namesOf: (ids) => formatNames(ids.flatMap((id) => names.get(id) ?? [])),
