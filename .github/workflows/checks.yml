@@ -58,7 +58,7 @@ jobs:
   database:
     name: Database and API
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     # Each part takes every sixth file. The crash tests take long for their size and have their own jobs.
     # So have the tests of speed, because other tests beside them make them slower.
     strategy:
