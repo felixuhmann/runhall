@@ -30,7 +30,7 @@ async function desk() {
   const { workspaceId } = rest;
   const [companyId, contactId, dealId] = [randomUUID(), randomUUID(), randomUUID()];
   await owner.ask(
-    endpoints.createCompany,
+    api.companies.create,
     { workspaceId },
     {
       id: companyId,
@@ -43,7 +43,7 @@ async function desk() {
     },
   );
   await owner.ask(
-    endpoints.createContact,
+    api.contacts.create,
     { workspaceId },
     {
       id: contactId,
@@ -57,9 +57,9 @@ async function desk() {
       doNotContact: true,
     },
   );
-  const { stages } = await owner.ask(endpoints.deals, { workspaceId }, null);
+  const { stages } = await owner.ask(api.deals.list, { workspaceId }, null);
   await owner.ask(
-    endpoints.createDeal,
+    api.deals.create,
     { workspaceId },
     {
       id: dealId,
@@ -91,7 +91,7 @@ async function desk() {
     agent = rest.agentId,
     who = owner,
   ) => results(await start(tools, agent, who), who);
-  const dealNow = () => owner.ask(endpoints.deal, { workspaceId, dealId }, null);
+  const dealNow = () => owner.ask(api.deals.read, { workspaceId, dealId }, null);
   const logged = async () =>
     (await dealNow()).activity.flatMap((line) => (line.kind === "logged" ? [line] : []));
   return { ...rest, companyId, contactId, dealId, start, run, dealNow, logged };
@@ -132,7 +132,7 @@ describe.concurrent("the tool for activity", () => {
     expect(contact).toContain(`2026-12-03 Research: Customer portal: ${line}`);
     expect(contact).toContain("Do not contact");
     await expect(
-      owner.ask(endpoints.company, { workspaceId, companyId }, null),
+      owner.ask(api.companies.read, { workspaceId, companyId }, null),
     ).resolves.toMatchObject({ lastContact: { kind: "call", day: "2026-12-03" } });
   });
 

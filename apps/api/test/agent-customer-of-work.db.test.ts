@@ -53,7 +53,7 @@ async function desk() {
   const { workspaceId, agentId } = rest;
   const company = async (name: string) => {
     const { id } = await owner.ask(
-      endpoints.createCompany,
+      api.companies.create,
       { workspaceId },
       {
         id: randomUUID(),
@@ -86,10 +86,10 @@ async function desk() {
     return id;
   };
   const pilot = await project("Pilot", northstar);
-  const { stages } = await owner.ask(endpoints.deals, { workspaceId }, null);
+  const { stages } = await owner.ask(api.deals.list, { workspaceId }, null);
   const deal = async (name: string, companyId: string) => {
     const { id } = await owner.ask(
-      endpoints.createDeal,
+      api.deals.create,
       { workspaceId },
       {
         id: randomUUID(),

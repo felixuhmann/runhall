@@ -25,8 +25,8 @@ const trash = (kind: string, id: string): Call => ({ name: "move_to_trash", inpu
 const restore = (kind: string, id: string): Call => ({ name: "restore", input: { kind, id } });
 
 const dealNow = (workspaceId: string, dealId: string) =>
-  owner.ask(endpoints.deal, { workspaceId, dealId }, null);
-const listDeals = (workspaceId: string) => owner.ask(endpoints.deals, { workspaceId }, null);
+  owner.ask(api.deals.read, { workspaceId, dealId }, null);
+const listDeals = (workspaceId: string) => owner.ask(api.deals.list, { workspaceId }, null);
 const contentOf = (workspaceId: string, requestId: string) =>
   jay.ask(endpoints.requestContent, { workspaceId, requestId }, null);
 
@@ -48,7 +48,7 @@ async function desk() {
   const { workspaceId } = rest;
   const [companyId, contactId] = [randomUUID(), randomUUID()];
   await owner.ask(
-    endpoints.createCompany,
+    api.companies.create,
     { workspaceId },
     {
       id: companyId,
@@ -61,7 +61,7 @@ async function desk() {
     },
   );
   await owner.ask(
-    endpoints.createContact,
+    api.contacts.create,
     { workspaceId },
     {
       id: contactId,
@@ -78,7 +78,7 @@ async function desk() {
   const { stages } = await listDeals(workspaceId);
   const addDeal = (input: Partial<CreateDealInput> = {}, stage = "Lead") =>
     owner.ask(
-      endpoints.createDeal,
+      api.deals.create,
       { workspaceId },
       {
         id: randomUUID(),
@@ -202,7 +202,7 @@ describe.concurrent("tools for deals", () => {
     const { workspaceId, contactId, addDeal, run } = await desk();
     const harbor = randomUUID();
     await owner.ask(
-      endpoints.createCompany,
+      api.companies.create,
       { workspaceId },
       {
         id: harbor,
@@ -291,7 +291,7 @@ describe.concurrent("tools for deals", () => {
     ];
     for (const page of [notes, prices]) {
       await owner.ask(
-        endpoints.changeDeal,
+        api.deals.change,
         { workspaceId, dealId: id },
         { property: "link", to: { kind: "page", pageId: page.id } },
       );
@@ -328,7 +328,7 @@ describe.concurrent("tools for deals", () => {
     const { stages } = await listDeals(workspaceId);
     const to = stages.find(({ name }) => name === "Qualified")!.id;
     await owner.ask(
-      endpoints.changeDeal,
+      api.deals.change,
       { workspaceId, dealId: id },
       { property: "stage", from: stage.id, to },
     );

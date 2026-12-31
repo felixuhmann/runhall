@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
-import { api, endpoints, noDealFilter } from "@company/shared";
+import { api, noDealFilter } from "@company/shared";
 import type { DealViewSettings, IssueViewSettings, SavedView } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import {
@@ -171,7 +171,7 @@ describe("the saved views of a workspace", () => {
 });
 
 const dealViews = async (workspaceId: string) =>
-  (await sam.ask(endpoints.deals, { workspaceId }, null)).views;
+  (await sam.ask(api.deals.list, { workspaceId }, null)).views;
 
 describe("saved views of deals", () => {
   const ours: DealViewSettings = {
@@ -290,7 +290,7 @@ describe("a view with something that somebody deletes", () => {
 
   it("loses a stage", async () => {
     const workspaceId = await team();
-    const { stages } = await ana.ask(endpoints.deals, { workspaceId }, null);
+    const { stages } = await ana.ask(api.deals.list, { workspaceId }, null);
     const [first, second] = stages.map(({ id }) => id);
     const view = await addOfDeals(workspaceId, { stage: [first!], company: [keptId] });
     await ana.ask(

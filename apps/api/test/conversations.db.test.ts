@@ -1063,7 +1063,7 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
     );
     const companyId = randomUUID();
     const { id: contactId } = await owner.ask(
-      endpoints.createContact,
+      api.contacts.create,
       { workspaceId: place },
       {
         id: randomUUID(),
@@ -1078,16 +1078,16 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
       },
     );
     await owner.ask(
-      endpoints.changeCompany,
+      api.companies.change,
       { workspaceId: place, companyId },
       { property: "mainContact", from: null, to: contactId },
     );
     await owner.ask(
-      endpoints.changeCompany,
+      api.companies.change,
       { workspaceId: place, companyId },
       { property: "label", labelId: label.id, isOn: true },
     );
-    const { stages } = await owner.ask(endpoints.deals, { workspaceId: place }, null);
+    const { stages } = await owner.ask(api.deals.list, { workspaceId: place }, null);
     const dealId = randomUUID();
     const [fieldId, choiceId] = [randomUUID(), randomUUID()];
     await owner.ask(
@@ -1103,7 +1103,7 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
       },
     );
     await owner.ask(
-      endpoints.createDeal,
+      api.deals.create,
       { workspaceId: place },
       {
         id: dealId,
@@ -1122,7 +1122,7 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
       },
     );
     await owner.ask(
-      endpoints.changeDeal,
+      api.deals.change,
       { workspaceId: place, dealId },
       { property: "field", fieldId, from: null, to: choiceId },
     );

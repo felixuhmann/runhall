@@ -27,7 +27,7 @@ async function team() {
   await join(ana, workspaceId, sam);
   const company = async (name: string) => {
     const { id } = await ana.ask(
-      endpoints.createCompany,
+      api.companies.create,
       { workspaceId },
       {
         id: randomUUID(),
@@ -75,11 +75,11 @@ async function team() {
     sam.ask(api.issues.list, { workspaceId }, { since });
   const trash = (kind: "company" | "project", id: string) =>
     kind === "company"
-      ? ana.ask(endpoints.trashCompany, { workspaceId, companyId: id }, null)
+      ? ana.ask(api.companies.trash, { workspaceId, companyId: id }, null)
       : ana.ask(endpoints.trashProject, { workspaceId, projectId: id }, null);
   const restore = (kind: "company" | "project", id: string) =>
     kind === "company"
-      ? ana.ask(endpoints.restoreCompany, { workspaceId, companyId: id }, null)
+      ? ana.ask(api.companies.restore, { workspaceId, companyId: id }, null)
       : ana.ask(endpoints.restoreProject, { workspaceId, projectId: id }, null);
   return {
     workspaceId,

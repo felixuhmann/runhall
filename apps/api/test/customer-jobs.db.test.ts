@@ -66,7 +66,7 @@ it.runIf(TASKS_ADDRESS)(
       const id = randomUUID();
       const none = { website: null, about: null, ownerId: null, labelIds: [] };
       await owner.ask(
-        endpoints.createCompany,
+        api.companies.create,
         { workspaceId },
         { id, name, relationship: "customer", ...none },
       );

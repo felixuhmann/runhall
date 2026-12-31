@@ -440,10 +440,10 @@ describe.concurrent("a thread on a device", () => {
     const settings = { name: "Scout", face: "🔭", instructions: "Help.", skillIds: [] };
     await mira.ask(endpoints.createAgent, { workspaceId, agentId }, { ...settings, model, access });
     const [companyId, dealId] = [randomUUID(), randomUUID()];
-    const { stages } = await mira.ask(endpoints.deals, { workspaceId }, null);
+    const { stages } = await mira.ask(api.deals.list, { workspaceId }, null);
     const nobody = { ownerId: null, labelIds: [] };
     await mira.ask(
-      endpoints.createCompany,
+      api.companies.create,
       { workspaceId },
       {
         ...nobody,
@@ -455,7 +455,7 @@ describe.concurrent("a thread on a device", () => {
       },
     );
     await mira.ask(
-      endpoints.createDeal,
+      api.deals.create,
       { workspaceId },
       {
         ...nobody,
@@ -484,7 +484,7 @@ describe.concurrent("a thread on a device", () => {
           body: `<agent:${agentId}> ${words}`,
         },
       );
-    const deal = () => mira.ask(endpoints.deal, { workspaceId, dealId }, null);
+    const deal = () => mira.ask(api.deals.read, { workspaceId, dealId }, null);
     await comment("look");
     const [thread] = (await deal()).threads;
     const target = { workspaceId, conversationId: thread!.id };

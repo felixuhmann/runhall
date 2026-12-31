@@ -215,14 +215,14 @@ const inputs = (
     ["createObjective", newProject()],
     ["changeObjective", { property: "name", from: "Salaries", to: "Taken" }],
     ["postObjectiveUpdate", newUpdate()],
-    ["createCompany", newCompany()],
-    ["changeCompany", { property: "name", from: "Salaries", to: "Taken" }],
-    ["createContact", newContact()],
-    ["changeContact", { property: "name", from: "Salaries", to: "Taken" }],
-    ["createDeal", newDeal(companyId, stageId)],
-    ["changeDeal", { property: "name", from: "Salaries", to: "Taken" }],
+    ["companies.create", newCompany()],
+    ["companies.change", { property: "name", from: "Salaries", to: "Taken" }],
+    ["contacts.create", newContact()],
+    ["contacts.change", { property: "name", from: "Salaries", to: "Taken" }],
+    ["deals.create", newDeal(companyId, stageId)],
+    ["deals.change", { property: "name", from: "Salaries", to: "Taken" }],
     [
-      "closeDeal",
+      "deals.close",
       {
         to: "lost",
         id: randomUUID(),
@@ -232,15 +232,15 @@ const inputs = (
         followUps: [],
       },
     ],
-    ["startRenewal", { id: randomUUID() }],
+    ["deals.startRenewal", { id: randomUUID() }],
     ["salesActivity.log", newCall(companyId)],
     ["salesActivity.change", { kind: "logged", body: "Taken", day: "2026-12-19", contactIds: [] }],
     ["salesActivity.follow", { about: { kind: "company", id: companyId }, following: false }],
     ["salesActivity.markRead", { about: { kind: "company", id: companyId }, through: 1 }],
     ["salesImports.preview", { ...newImport(customersId), columns: null }],
     ["salesImports.start", { ...newImport(customersId), id: randomUUID() }],
-    ["mergeCompanies", { take: [], state: companyState }],
-    ["mergeContacts", { take: [], state: contactState }],
+    ["companies.merge", { take: [], state: companyState }],
+    ["contacts.merge", { take: [], state: contactState }],
     ["salesFields.changeSettings", { change: "currency", from: "EUR", to: "USD" }],
     ["issues.comment", { id: randomUUID(), parentId: null, body: "Taken" }],
     ["issues.editComment", { body: "Taken" }],
@@ -373,28 +373,28 @@ async function world() {
     newProject(),
   );
   const [company, contact] = [newCompany(), newContact()];
-  await owner.ask(endpoints.createCompany, { workspaceId }, company);
-  await owner.ask(endpoints.createContact, { workspaceId }, contact);
+  await owner.ask(api.companies.create, { workspaceId }, company);
+  await owner.ask(api.contacts.create, { workspaceId }, contact);
   // One of each kind to merge, with the same ID.
   const otherId = randomUUID();
-  await owner.ask(endpoints.createCompany, { workspaceId }, { ...newCompany(), id: otherId });
-  await owner.ask(endpoints.createContact, { workspaceId }, { ...newContact(), id: otherId });
+  await owner.ask(api.companies.create, { workspaceId }, { ...newCompany(), id: otherId });
+  await owner.ask(api.contacts.create, { workspaceId }, { ...newContact(), id: otherId });
   const both = { workspaceId, companyId: company.id, contactId: contact.id, otherId };
-  const { state: companyState } = await owner.ask(endpoints.previewCompanyMerge, both, null);
-  const { state: contactState } = await owner.ask(endpoints.previewContactMerge, both, null);
+  const { state: companyState } = await owner.ask(api.companies.previewMerge, both, null);
+  const { state: contactState } = await owner.ask(api.contacts.previewMerge, both, null);
   const { id: customersId } = await owner.upload(workspaceId, "customers.csv", "Name\nNorthstar");
   const { id: importId } = await owner.ask(
     api.salesImports.start,
     { workspaceId },
     { ...newImport(customersId), id: randomUUID() },
   );
-  const { stages } = await owner.ask(endpoints.deals, { workspaceId }, null);
+  const { stages } = await owner.ask(api.deals.list, { workspaceId }, null);
   const deal = newDeal(company.id, stages[0]!.id);
-  await owner.ask(endpoints.createDeal, { workspaceId }, deal);
+  await owner.ask(api.deals.create, { workspaceId }, deal);
   const wonDeal = newDeal(company.id, stages[0]!.id);
-  await owner.ask(endpoints.createDeal, { workspaceId }, wonDeal);
+  await owner.ask(api.deals.create, { workspaceId }, wonDeal);
   await owner.ask(
-    endpoints.closeDeal,
+    api.deals.close,
     { workspaceId, dealId: wonDeal.id },
     {
       to: "won",
@@ -826,7 +826,7 @@ describe.concurrent("from inside", () => {
           conversationId: made.agentThreadId,
         }),
         // Only a won deal can be renewed.
-        ...(name === "startRenewal" && { dealId: made.wonDealId }),
+        ...(name === "deals.startRenewal" && { dealId: made.wonDealId }),
         // Only a skill from GitHub has updates.
         ...(FROM_GITHUB.has(name) && { skillId: made.installedId }),
       };

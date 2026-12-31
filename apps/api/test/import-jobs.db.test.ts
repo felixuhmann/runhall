@@ -30,8 +30,8 @@ it.runIf(TASKS_ADDRESS)(
   async () => {
     const { owner, workspaceId, agentId, ask, done } = await office();
     const address = { workspaceId };
-    const companies = () => owner.ask(endpoints.companies, address, null);
-    const contacts = () => owner.ask(endpoints.contacts, address, null);
+    const companies = () => owner.ask(api.companies.list, address, null);
+    const contacts = () => owner.ask(api.contacts.list, address, null);
     const company = async (name: string) => (await companies()).find((it) => it.name === name);
     const contact = async (name: string) => (await contacts()).find((it) => it.name === name);
     const allowAll = async (conversationId: string) => {
@@ -69,7 +69,7 @@ it.runIf(TASKS_ADDRESS)(
       return { answer, cards: await allowAll(conversationId) };
     };
     const addCompany = (name: string, input: Partial<CreateCompanyInput>) =>
-      owner.ask(endpoints.createCompany, address, {
+      owner.ask(api.companies.create, address, {
         id: randomUUID(),
         name,
         website: null,
@@ -115,7 +115,7 @@ it.runIf(TASKS_ADDRESS)(
       "Import our deals from Pipedrive. “Offer sent” is what we call Proposal here, and “Talks” is Negotiation.",
       { name: "deals.csv", text: DEALS },
     );
-    const { deals } = await owner.ask(endpoints.deals, address, null);
+    const { deals } = await owner.ask(api.deals.list, address, null);
     const short = deals.map((it) =>
       [it.name, it.company.name, it.stage.name, it.once, it.closesOn].join(", "),
     );
@@ -152,7 +152,7 @@ it.runIf(TASKS_ADDRESS)(
     });
 
     const addJon = (name: string, email: string, phone: string) =>
-      owner.ask(endpoints.createContact, address, {
+      owner.ask(api.contacts.create, address, {
         id: randomUUID(),
         name,
         role: null,

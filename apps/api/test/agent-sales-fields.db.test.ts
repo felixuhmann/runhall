@@ -43,7 +43,7 @@ async function desk() {
   const { workspaceId } = rest;
   const companyId = randomUUID();
   await owner.ask(
-    endpoints.createCompany,
+    api.companies.create,
     { workspaceId },
     {
       id: companyId,
@@ -55,11 +55,11 @@ async function desk() {
       labelIds: [],
     },
   );
-  const { stages } = await owner.ask(endpoints.deals, { workspaceId }, null);
+  const { stages } = await owner.ask(api.deals.list, { workspaceId }, null);
   const addDeal = async (name: string) =>
     (
       await owner.ask(
-        endpoints.createDeal,
+        api.deals.create,
         { workspaceId },
         {
           id: randomUUID(),
@@ -125,7 +125,7 @@ async function desk() {
     start,
     run: async (...tools: Array<Call>) => results(await start(tools)),
     dealNow: async (dealId: string) => {
-      const deal = await owner.ask(endpoints.deal, { workspaceId, dealId }, null);
+      const deal = await owner.ask(api.deals.read, { workspaceId, dealId }, null);
       return { ...deal, values: await valuesOf(deal.fields) };
     },
     valuesOf,
@@ -305,10 +305,10 @@ describe.concurrent("tools for fields of your own", () => {
       "- **Halden** · Prospect\n- **Northstar** · Prospect",
       expect.stringContaining("Size: 400"),
     ]);
-    const contacts = await owner.ask(endpoints.contacts, { workspaceId }, null);
+    const contacts = await owner.ask(api.contacts.list, { workspaceId }, null);
     expect(contacts).toHaveLength(1);
     await expect(valuesOf(contacts[0]!.fields)).resolves.toEqual({ "Met at": "Fair" });
-    const { deals } = await owner.ask(endpoints.deals, { workspaceId }, null);
+    const { deals } = await owner.ask(api.deals.list, { workspaceId }, null);
     await expect(valuesOf(deals[0]!.fields)).resolves.toEqual({ Hours: 40 });
   });
 });
@@ -381,7 +381,7 @@ describe.concurrent("the fields themselves", () => {
       kind: "fields",
       fields: [{ name: "Used by", value: "2. Their values go too." }],
     });
-    await owner.ask(endpoints.trashDeal, { workspaceId, dealId: deals[0]! }, null);
+    await owner.ask(api.deals.trash, { workspaceId, dealId: deals[0]! }, null);
     const again = await onlyCard(
       await start([settings({ what: "deleteField", of: "deal", field: "hours" })]),
     );

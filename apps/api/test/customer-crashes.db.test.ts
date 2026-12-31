@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import {
   db,
@@ -37,7 +37,7 @@ it(
     const companyId = randomUUID();
     const values = { website: null, about: null, ownerId: null, labelIds: [] };
     await owner.ask(
-      endpoints.createCompany,
+      api.companies.create,
       { workspaceId },
       { id: companyId, name: "Harbor", relationship: "prospect", ...values },
     );
@@ -85,9 +85,9 @@ it(
     });
 
     const state = async () => {
-      const companies = await owner.ask(endpoints.companies, { workspaceId }, null);
-      const contacts = await owner.ask(endpoints.contacts, { workspaceId }, null);
-      const trashed = await owner.ask(endpoints.trashedCustomers, { workspaceId }, null);
+      const companies = await owner.ask(api.companies.list, { workspaceId }, null);
+      const contacts = await owner.ask(api.contacts.list, { workspaceId }, null);
+      const trashed = await owner.ask(api.customers.listTrash, { workspaceId }, null);
       const { events } = await read(owner, target);
       return {
         companies: companies.map(({ name }) => name),

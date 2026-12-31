@@ -411,7 +411,7 @@ export const addProject = (page: Page, workspace: string, more: Partial<CreatePr
 export const addCompany = (page: Page, workspace: string, more: Partial<CreateCompanyInput> = {}) =>
   callApi(
     page,
-    endpoints.createCompany,
+    api.companies.create,
     { workspaceId: workspaceIn(workspace) },
     {
       id: randomUUID(),
@@ -429,7 +429,7 @@ export const addCompany = (page: Page, workspace: string, more: Partial<CreateCo
 export const addContact = (page: Page, workspace: string, more: Partial<CreateContactInput> = {}) =>
   callApi(
     page,
-    endpoints.createContact,
+    api.contacts.create,
     { workspaceId: workspaceIn(workspace) },
     {
       id: randomUUID(),
@@ -452,8 +452,8 @@ export async function addDeal(
   more: Pick<CreateDealInput, "companyId"> & Partial<CreateDealInput>,
 ) {
   const target = { workspaceId: workspaceIn(workspace) };
-  const { stages } = await callApi(page, endpoints.deals, target, null);
-  return callApi(page, endpoints.createDeal, target, {
+  const { stages } = await callApi(page, api.deals.list, target, null);
+  return callApi(page, api.deals.create, target, {
     id: randomUUID(),
     name: "Customer portal",
     description: "",

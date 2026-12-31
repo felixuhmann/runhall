@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import { say, withDesk } from "./desk.ts";
 import {
   actOn,
@@ -36,7 +36,7 @@ async function setAmount(page: Page, label: string, from: string, to: string) {
 async function stagesOf(page: Page, workspace: string) {
   const { stages } = await callApi(
     page,
-    endpoints.deals,
+    api.deals.list,
     { workspaceId: workspaceIn(workspace) },
     null,
   );
@@ -52,7 +52,7 @@ for (const width of [1280, 390]) {
     const ren = await addContact(mira, workspace, { company: { kind: "known", id: company.id } });
     await callApi(
       mira,
-      endpoints.changeCompany,
+      api.companies.change,
       { workspaceId: workspaceIn(workspace), companyId: company.id },
       { property: "mainContact", from: null, to: ren.id },
     );
@@ -112,7 +112,7 @@ test("two people change the same deal, and the second one sees what the first on
   await mira.goto(`${workspace}/sales/deals/${deal.id}`);
   await ana.goto(`${workspace}/sales/deals/${deal.id}`);
   await button(ana, "Stage: Lead").click();
-  await callApi(mira, endpoints.changeDeal, target, {
+  await callApi(mira, api.deals.change, target, {
     property: "stage",
     from: stage("Lead"),
     to: stage("Proposal"),
@@ -127,7 +127,7 @@ test("two people change the same deal, and the second one sees what the first on
   // The same in a list, where a notice says so.
   await ana.goto(`${workspace}/sales/deals?layout=table`);
   await button(ana, "Stage: Proposal").click();
-  await callApi(mira, endpoints.changeDeal, target, {
+  await callApi(mira, api.deals.change, target, {
     property: "stage",
     from: stage("Proposal"),
     to: stage("Qualified"),
@@ -143,7 +143,7 @@ test("two people change the same deal, and the second one sees what the first on
   // Nobody loses a text either.
   await button(mira, "Add description").click();
   await dialog(mira).getByRole("textbox").fill("Invoices **and** tickets");
-  await callApi(ana, endpoints.changeDeal, target, {
+  await callApi(ana, api.deals.change, target, {
     property: "description",
     from: "",
     to: "Only invoices",

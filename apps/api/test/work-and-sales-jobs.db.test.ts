@@ -16,7 +16,7 @@ it.runIf(TASKS_ADDRESS)(
     const address = { workspaceId };
     const today = todayIn("Europe/Vienna", new Date());
     const inDays = (days: number) => dayAfter(today, days);
-    const { stages } = await owner.ask(endpoints.deals, address, null);
+    const { stages } = await owner.ask(api.deals.list, address, null);
 
     const addCustomer = async (
       name: string,
@@ -24,7 +24,7 @@ it.runIf(TASKS_ADDRESS)(
       relationship: "customer" | "prospect",
     ) => {
       const [companyId, contactId] = [randomUUID(), randomUUID()];
-      await owner.ask(endpoints.createCompany, address, {
+      await owner.ask(api.companies.create, address, {
         id: companyId,
         name,
         website: null,
@@ -33,7 +33,7 @@ it.runIf(TASKS_ADDRESS)(
         ownerId: null,
         labelIds: [],
       });
-      await owner.ask(endpoints.createContact, address, {
+      await owner.ask(api.contacts.create, address, {
         id: contactId,
         name: contact,
         role: null,
@@ -64,7 +64,7 @@ it.runIf(TASKS_ADDRESS)(
       { companyId, contactId }: Customer,
       input: Pick<CreateDealInput, "name"> & Partial<CreateDealInput>,
     ) =>
-      owner.ask(endpoints.createDeal, address, {
+      owner.ask(api.deals.create, address, {
         id: randomUUID(),
         description: "",
         companyId,
@@ -98,7 +98,7 @@ it.runIf(TASKS_ADDRESS)(
       const { on, startsOn, endsOn, projectId } = rest;
       const deal = await addDeal(customer, { name, once, monthly });
       await owner.ask(
-        endpoints.closeDeal,
+        api.deals.close,
         { workspaceId, dealId: deal.id },
         {
           to: "won",
@@ -264,7 +264,7 @@ it.runIf(TASKS_ADDRESS)(
     expect.soft(targetOn).toBe(inDays(-11));
     // Nobody said where, so it can stand on the company or on the deal behind the project.
     const { activity } = await owner.ask(
-      endpoints.contact,
+      api.contacts.read,
       { workspaceId, contactId: brightwater.contactId },
       null,
     );

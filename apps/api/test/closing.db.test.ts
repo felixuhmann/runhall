@@ -32,7 +32,7 @@ async function team() {
   await join(ana, workspaceId, sam);
   const addCompany = async (name: string) => {
     const { id } = await ana.ask(
-      endpoints.createCompany,
+      api.companies.create,
       { workspaceId },
       {
         id: randomUUID(),
@@ -47,10 +47,10 @@ async function team() {
     return { id, name };
   };
   const [northstar, halden] = [await addCompany("Northstar"), await addCompany("Halden Studio")];
-  const { stages } = await ana.ask(endpoints.deals, { workspaceId }, null);
+  const { stages } = await ana.ask(api.deals.list, { workspaceId }, null);
   const addDeal = (input: Partial<CreateDealInput> = {}) =>
     ana.ask(
-      endpoints.createDeal,
+      api.deals.create,
       { workspaceId },
       {
         id: randomUUID(),
@@ -71,11 +71,11 @@ async function team() {
     );
   const deal = await addDeal();
   const at = (dealId = deal.id) => ({ workspaceId, dealId });
-  const read = (dealId?: string, who = ana) => who.ask(endpoints.deal, at(dealId), null);
+  const read = (dealId?: string, who = ana) => who.ask(api.deals.read, at(dealId), null);
   const close = (who: Person, input: CloseDealInput, dealId?: string) =>
-    who.call(endpoints.closeDeal, at(dealId), input);
+    who.call(api.deals.close, at(dealId), input);
   const change = (input: ChangeDealInput, dealId?: string) =>
-    outcome(ana.call(endpoints.changeDeal, at(dealId), input));
+    outcome(ana.call(api.deals.change, at(dealId), input));
   const addProject = async (name: string, companyId: string | null) => {
     const { id } = await ana.ask(
       endpoints.createProject,
@@ -237,7 +237,7 @@ describe("winning", () => {
     });
     await expect(issue(visit)).resolves.toMatchObject({ status: "todo", dealId: deal.id });
     await expect(
-      ana.ask(endpoints.company, { workspaceId, companyId: northstar.id }, null),
+      ana.ask(api.companies.read, { workspaceId, companyId: northstar.id }, null),
     ).resolves.toMatchObject({ relationship: "customer" });
     expect(made.activity.map(({ kind }) => kind)).toEqual(["created", "deal"]);
   });
@@ -364,7 +364,7 @@ describe("winning what somebody else changed meanwhile", () => {
     const { projects } = await ana.ask(api.issues.list, { workspaceId }, { since: null });
     expect(projects.map(({ name }) => name).toSorted()).toEqual(["Portal", "Shop"]);
     await ana.ask(
-      endpoints.changeCompany,
+      api.companies.change,
       { workspaceId, companyId: northstar.id },
       { property: "relationship", from: "prospect", to: "partner" },
     );
@@ -474,7 +474,7 @@ describe("a renewal", () => {
     const people = [];
     for (const name of ["Ren Ito", "Kai Brandt"]) {
       const { id } = await ana.ask(
-        endpoints.createContact,
+        api.contacts.create,
         { workspaceId },
         {
           id: randomUUID(),
@@ -493,7 +493,7 @@ describe("a renewal", () => {
     }
     await change({ property: "mainContact", from: null, to: people[0]! });
     const renew = (who: Person) =>
-      who.call(endpoints.startRenewal, { workspaceId, dealId: deal.id }, { id: randomUUID() });
+      who.call(api.deals.startRenewal, { workspaceId, dealId: deal.id }, { id: randomUUID() });
     await expect(outcome(renew(ana))).resolves.toEqual(invalid);
     await close(ana, won({ endsOn: "2027-12-31", project: newProject() }));
     const both = await Promise.all([renew(ana), renew(sam)]);
@@ -522,11 +522,11 @@ describe("a renewal", () => {
       project: old.project,
     });
     expect(one!.contacts.map(({ name }) => name)).toEqual(["Kai Brandt", "Ren Ito"]);
-    await ana.ask(endpoints.trashDeal, { workspaceId, dealId: one!.id }, null);
+    await ana.ask(api.deals.trash, { workspaceId, dealId: one!.id }, null);
     await expect(read()).resolves.toMatchObject({ renewal: null });
     const next = await made(await renew(ana));
     expect(next.id).not.toBe(one!.id);
-    await ana.ask(endpoints.restoreDeal, { workspaceId, dealId: one!.id }, null);
+    await ana.ask(api.deals.restore, { workspaceId, dealId: one!.id }, null);
     await expect(read(one!.id)).resolves.toMatchObject({ renews: null });
   });
 });

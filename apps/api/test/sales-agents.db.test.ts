@@ -36,8 +36,8 @@ type Place = ActivityTarget & { workspaceId: string; name: string };
 const inAddress = ({ workspaceId, id }: Place) => ({ workspaceId, dealId: id, companyId: id });
 const see = (who: Person, at: Place): Promise<Company | Deal> =>
   at.kind === "deal"
-    ? who.ask(endpoints.deal, inAddress(at), null)
-    : who.ask(endpoints.company, inAddress(at), null);
+    ? who.ask(api.deals.read, inAddress(at), null)
+    : who.ask(api.companies.read, inAddress(at), null);
 const write = (
   who: Person,
   { workspaceId, kind, id: about }: Place,
@@ -97,12 +97,12 @@ async function team() {
     );
     return agentId;
   };
-  const { stages } = await mira.ask(endpoints.deals, { workspaceId }, null);
+  const { stages } = await mira.ask(api.deals.list, { workspaceId }, null);
   const addCompany = async (name = "Northstar"): Promise<Place> => {
     const id = randomUUID();
     const rest = { website: null, about: null, ownerId: null, labelIds: [] };
     await mira.ask(
-      endpoints.createCompany,
+      api.companies.create,
       { workspaceId },
       { ...rest, id, name, relationship: "prospect" },
     );
@@ -112,7 +112,7 @@ async function team() {
     const { id: companyId } = await addCompany();
     const id = randomUUID();
     await mira.ask(
-      endpoints.createDeal,
+      api.deals.create,
       { workspaceId },
       {
         id,
@@ -156,15 +156,11 @@ async function team() {
   };
   const inbox = (who: Person) => who.ask(endpoints.inbox, { workspaceId }, null);
   const trash = (at: Place) =>
-    mira.ask(
-      at.kind === "deal" ? endpoints.trashDeal : endpoints.trashCompany,
-      inAddress(at),
-      null,
-    );
+    mira.ask(at.kind === "deal" ? api.deals.trash : api.companies.trash, inAddress(at), null);
   const restore = async (at: Place) => {
     await (at.kind === "deal"
-      ? mira.ask(endpoints.restoreDeal, inAddress(at), null)
-      : mira.ask(endpoints.restoreCompany, inAddress(at), null));
+      ? mira.ask(api.deals.restore, inAddress(at), null)
+      : mira.ask(api.companies.restore, inAddress(at), null));
   };
   /** Everything that a refusal could leave behind. */
   const everything = async () => {

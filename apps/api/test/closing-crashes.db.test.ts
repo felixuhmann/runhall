@@ -41,7 +41,7 @@ it(
     );
     const [companyId, dealId] = [randomUUID(), randomUUID()];
     await owner.ask(
-      endpoints.createCompany,
+      api.companies.create,
       { workspaceId },
       {
         id: companyId,
@@ -53,9 +53,9 @@ it(
         labelIds: [],
       },
     );
-    const { stages } = await owner.ask(endpoints.deals, { workspaceId }, null);
+    const { stages } = await owner.ask(api.deals.list, { workspaceId }, null);
     await owner.ask(
-      endpoints.createDeal,
+      api.deals.create,
       { workspaceId },
       {
         id: dealId,
@@ -103,7 +103,7 @@ it(
       question: `Work. Calls: ${JSON.stringify([[call]])}`,
     });
     const state = async () => {
-      const deal = await owner.ask(endpoints.deal, { workspaceId, dealId }, null);
+      const deal = await owner.ask(api.deals.read, { workspaceId, dealId }, null);
       const { assignment } = await owner.ask(api.issues.read, { workspaceId, number: "1" }, null);
       return {
         state: deal.state,

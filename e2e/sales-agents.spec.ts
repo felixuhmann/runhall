@@ -130,12 +130,12 @@ test("a pasted address in Sales becomes a link with the name of now, on a page a
   // It follows what a teammate does, without a reload.
   await callApi(
     ana,
-    endpoints.changeDeal,
+    api.deals.change,
     { ...target, dealId: deal.id },
     { property: "name", from: "Customer portal", to: "Client portal" },
   );
   await expect(linkIn("Client portal")).toBeVisible();
-  await callApi(ana, endpoints.trashContact, { ...target, contactId: contact.id }, null);
+  await callApi(ana, api.contacts.trash, { ...target, contactId: contact.id }, null);
   await expect(linkIn("A contact that is gone")).toBeVisible();
   await linkIn("Client portal").click();
   await expect(mira).toHaveURL(new RegExp(`${deal.path}$`, "u"));

@@ -46,13 +46,13 @@ const bringIn = async (...[workspaceId, kind, content, more]: Parameters<typeof 
 };
 const undo = (workspaceId: string, importId: string, by = ana) =>
   by.ask(api.salesImports.undo, { workspaceId, importId }, null);
-const listCompanies = (workspaceId: string) => ana.ask(endpoints.companies, { workspaceId }, null);
-const listContacts = (workspaceId: string) => ana.ask(endpoints.contacts, { workspaceId }, null);
-const listDeals = (workspaceId: string) => ana.ask(endpoints.deals, { workspaceId }, null);
+const listCompanies = (workspaceId: string) => ana.ask(api.companies.list, { workspaceId }, null);
+const listContacts = (workspaceId: string) => ana.ask(api.contacts.list, { workspaceId }, null);
+const listDeals = (workspaceId: string) => ana.ask(api.deals.list, { workspaceId }, null);
 const names = ({ changed }: SalesImportDetail) => changed.map(({ name }) => name);
 const addContact = (workspaceId: string, name: string, email: string, company: string | null) =>
   ana.ask(
-    endpoints.createContact,
+    api.contacts.create,
     { workspaceId },
     {
       id: randomUUID(),
@@ -208,7 +208,7 @@ describe("a file with contacts", () => {
     const workspaceId = await team();
     const { id } = await addContact(workspaceId, "Ren Ito", "ren@northstar.example", "Northstar");
     await ana.ask(
-      endpoints.changeContact,
+      api.contacts.change,
       { workspaceId, contactId: id },
       { property: "role", from: null, to: "Founder" },
     );
@@ -221,7 +221,7 @@ describe("a file with contacts", () => {
         ["Lea", "lea@else.example", "", "", "Sam"],
       ]),
     );
-    const contact = await ana.ask(endpoints.contact, { workspaceId, contactId: id }, null);
+    const contact = await ana.ask(api.contacts.read, { workspaceId, contactId: id }, null);
     expect(contact).toMatchObject({
       name: "Ren Ito",
       role: "Founder",
@@ -237,7 +237,7 @@ describe("a file with contacts", () => {
     const inbox = await sam.ask(endpoints.inbox, { workspaceId }, null);
     expect(JSON.stringify(inbox)).not.toContain("Ren Ito");
     await undo(workspaceId, done.id);
-    const now = await ana.ask(endpoints.contact, { workspaceId, contactId: id }, null);
+    const now = await ana.ask(api.contacts.read, { workspaceId, contactId: id }, null);
     expect(now).toMatchObject({ role: "Founder", phone: null, owner: null });
     expect(now.activity.map(({ kind }) => kind)).toEqual(["created", "role"]);
   });
@@ -259,7 +259,7 @@ describe("a file with contacts", () => {
     const contacts = await listContacts(workspaceId);
     const contactId = (name: string) => contacts.find((it) => it.name === name)!.id;
     await sam.ask(
-      endpoints.changeContact,
+      api.contacts.change,
       { workspaceId, contactId: contactId("Changed") },
       { property: "role", from: null, to: "Buyer" },
     );
@@ -277,7 +277,7 @@ describe("a file with contacts", () => {
         contactIds: [contactId("Called")],
       },
     );
-    await sam.ask(endpoints.trashCompany, { workspaceId, companyId: companyId("Four") }, null);
+    await sam.ask(api.companies.trash, { workspaceId, companyId: companyId("Four") }, null);
     const stay = ["Called", "Changed", "Four", "Lost", "One", "Two"];
     await expect(
       ana.ask(api.salesImports.read, { workspaceId, importId: done.id }, null).then(names),
@@ -427,7 +427,7 @@ describe("a file with deals", () => {
 async function withFields() {
   const workspaceId = await team();
   const { id: knownId } = await ana.ask(
-    endpoints.createCompany,
+    api.companies.create,
     { workspaceId },
     {
       id: randomUUID(),
@@ -589,22 +589,22 @@ describe("the new fields of an import", () => {
   it("stay when something still has a value, also in Trash", async () => {
     const { workspaceId, knownId, size, fields, left, undo: takeBack } = await withFields();
     const target = { workspaceId, companyId: knownId };
-    await ana.ask(endpoints.changeCompany, target, {
+    await ana.ask(api.companies.change, target, {
       property: "field",
       fieldId: size.id,
       from: 12,
       to: 13,
     });
     // The value that the file gave it for Status stays with it too.
-    await ana.ask(endpoints.trashCompany, target, null);
+    await ana.ask(api.companies.trash, target, null);
     await expect(fields()).resolves.toMatchObject([
       { name: "Size", stays: true },
       { name: "Status", stays: true },
     ]);
     await takeBack();
     await expect(left()).resolves.toEqual(["Size", "Status"]);
-    await ana.ask(endpoints.restoreCompany, target, null);
-    const { fields: values } = await ana.ask(endpoints.company, target, null);
+    await ana.ask(api.companies.restore, target, null);
+    const { fields: values } = await ana.ask(api.companies.read, target, null);
     expect(values).toMatchObject({ [size.id]: 13 });
   });
 });

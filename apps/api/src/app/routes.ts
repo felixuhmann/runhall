@@ -44,34 +44,6 @@ import {
 } from "../modules/connections/connections.service.ts";
 import { callbackPath } from "../modules/connections/oauth.client.ts";
 import {
-  changeCompany,
-  createCompany,
-  listCompanies,
-  readCompany,
-} from "../modules/customers/companies.service.ts";
-import {
-  changeContact,
-  createContact,
-  deleteContact,
-  listContacts,
-  readContact,
-} from "../modules/customers/contacts.service.ts";
-import { mergeCompanies, mergeContacts, previewMerge } from "../modules/customers/merge.service.ts";
-import {
-  listTrashedCustomers,
-  restoreCompany,
-  restoreContact,
-  trashCustomer,
-} from "../modules/customers/trash.service.ts";
-import { closeDeal, renewDeal } from "../modules/deals/closing.service.ts";
-import {
-  changeDeal,
-  createDeal,
-  listDeals,
-  readDeal,
-  restoreDeal,
-} from "../modules/deals/deals.service.ts";
-import {
   allowDevice,
   deviceOf,
   disconnectDevice,
@@ -306,12 +278,6 @@ const aProject = ({ workspaceId, projectId }: { workspaceId: string; projectId: 
   ({ workspaceId, kind: "project", id: projectId }) as const;
 const anObjective = ({ workspaceId, objectiveId }: { workspaceId: string; objectiveId: string }) =>
   ({ workspaceId, kind: "objective", id: objectiveId }) as const;
-const aCompany = ({ workspaceId, companyId }: { workspaceId: string; companyId: string }) =>
-  ({ workspaceId, kind: "company", id: companyId }) as const;
-const aContact = ({ workspaceId, contactId }: { workspaceId: string; contactId: string }) =>
-  ({ workspaceId, kind: "contact", id: contactId }) as const;
-const aDeal = ({ workspaceId, dealId }: { workspaceId: string; dealId: string }) =>
-  ({ workspaceId, kind: "deal", id: dealId }) as const;
 
 export function registerRoutes(
   app: Hono<AppEnv>,
@@ -506,77 +472,6 @@ export function registerRoutes(
   );
   signedIn(endpoints.postObjectiveUpdate, (actor, { input, params }) =>
     postUpdate(runtime, actor, anObjective(params), input),
-  );
-
-  signedIn(endpoints.companies, (actor, { params }) =>
-    listCompanies(runtime, actor, params.workspaceId),
-  );
-  signedIn(endpoints.createCompany, (actor, { input, params }) =>
-    createCompany(runtime, actor, params.workspaceId, input),
-  );
-  signedIn(endpoints.company, (actor, { params }) => readCompany(runtime, actor, aCompany(params)));
-  signedIn(endpoints.changeCompany, (actor, { input, params }) =>
-    changeCompany(runtime, actor, aCompany(params), input),
-  );
-  signedIn(endpoints.trashCompany, (actor, { params }) =>
-    trashCustomer(runtime, actor, aCompany(params)),
-  );
-  signedIn(endpoints.restoreCompany, (actor, { params }) =>
-    restoreCompany(runtime, actor, aCompany(params)),
-  );
-  signedIn(endpoints.previewCompanyMerge, (actor, { params }) =>
-    previewMerge(runtime, actor, "company", { ...aCompany(params), otherId: params.otherId }),
-  );
-  signedIn(endpoints.mergeCompanies, (actor, { input, params }) =>
-    mergeCompanies(runtime, actor, { ...aCompany(params), otherId: params.otherId }, input),
-  );
-  signedIn(endpoints.contacts, (actor, { params }) =>
-    listContacts(runtime, actor, params.workspaceId),
-  );
-  signedIn(endpoints.createContact, (actor, { input, params }) =>
-    createContact(runtime, actor, params.workspaceId, input),
-  );
-  signedIn(endpoints.contact, (actor, { params }) => readContact(runtime, actor, aContact(params)));
-  signedIn(endpoints.changeContact, (actor, { input, params }) =>
-    changeContact(runtime, actor, aContact(params), input),
-  );
-  signedIn(endpoints.trashContact, (actor, { params }) =>
-    trashCustomer(runtime, actor, aContact(params)),
-  );
-  signedIn(endpoints.restoreContact, (actor, { params }) =>
-    restoreContact(runtime, actor, aContact(params)),
-  );
-  signedIn(endpoints.previewContactMerge, (actor, { params }) =>
-    previewMerge(runtime, actor, "contact", { ...aContact(params), otherId: params.otherId }),
-  );
-  signedIn(endpoints.mergeContacts, (actor, { input, params }) =>
-    mergeContacts(runtime, actor, { ...aContact(params), otherId: params.otherId }, input),
-  );
-  signedIn(endpoints.deleteContact, (actor, { params }) =>
-    deleteContact(runtime, actor, aContact(params)),
-  );
-  signedIn(endpoints.deals, (actor, { params }) => listDeals(runtime, actor, params.workspaceId));
-  signedIn(endpoints.createDeal, (actor, { input, params }) =>
-    createDeal(runtime, actor, params.workspaceId, input),
-  );
-  signedIn(endpoints.deal, (actor, { params }) => readDeal(runtime, actor, aDeal(params)));
-  signedIn(endpoints.changeDeal, (actor, { input, params }) =>
-    changeDeal(runtime, actor, aDeal(params), input),
-  );
-  signedIn(endpoints.closeDeal, (actor, { input, params }) =>
-    closeDeal(runtime, actor, aDeal(params), input),
-  );
-  signedIn(endpoints.startRenewal, (actor, { input, params }) =>
-    renewDeal(runtime, actor, aDeal(params), input),
-  );
-  signedIn(endpoints.trashDeal, (actor, { params }) =>
-    trashCustomer(runtime, actor, aDeal(params)),
-  );
-  signedIn(endpoints.restoreDeal, (actor, { params }) =>
-    restoreDeal(runtime, actor, aDeal(params)),
-  );
-  signedIn(endpoints.trashedCustomers, (actor, { params }) =>
-    listTrashedCustomers(runtime, actor, params.workspaceId),
   );
 
   signedIn(endpoints.pages, (actor, { params }) => listPages(runtime, actor, params.workspaceId));

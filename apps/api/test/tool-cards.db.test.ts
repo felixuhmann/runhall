@@ -89,12 +89,12 @@ async function office() {
   const company = async (name: string) => {
     const id = called(randomUUID(), name);
     const input = { id, name, website: null, about: null, relationship: "prospect" as const };
-    await owner.ask(endpoints.createCompany, at, { ...input, ownerId: owner.id, labelIds: [] });
+    await owner.ask(api.companies.create, at, { ...input, ownerId: owner.id, labelIds: [] });
     return id;
   };
   const contact = async (name: string, companyId: string) => {
     const id = called(randomUUID(), name);
-    await owner.ask(endpoints.createContact, at, {
+    await owner.ask(api.contacts.create, at, {
       id,
       name,
       role: "Buyer",
@@ -107,13 +107,13 @@ async function office() {
     });
     return id;
   };
-  const { stages } = await owner.ask(endpoints.deals, at, null);
+  const { stages } = await owner.ask(api.deals.list, at, null);
   for (const { id, name } of stages) {
     called(id, "stage " + name);
   }
   const deal = async (name: string, companyId: string, contactIds: Array<string> = []) => {
     const id = called(randomUUID(), name);
-    await owner.ask(endpoints.createDeal, at, {
+    await owner.ask(api.deals.create, at, {
       id,
       name,
       description: "Everything about " + name,

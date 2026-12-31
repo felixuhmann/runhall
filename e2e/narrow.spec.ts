@@ -125,7 +125,7 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
   const { id: goneId } = await addContact(page, workspace, { name: LONG });
   await callApi(
     page,
-    endpoints.trashContact,
+    api.contacts.trash,
     { workspaceId: workspaceIn(workspace), contactId: goneId },
     null,
   );

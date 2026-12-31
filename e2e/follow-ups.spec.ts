@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import {
   addCompany,
   addContact,
@@ -190,7 +190,7 @@ for (const width of [1280, 390]) {
     await expect(region(ana, "Overdue")).toContainText("Send the offer");
     await callApi(
       mira,
-      endpoints.trashDeal,
+      api.deals.trash,
       { workspaceId: workspaceIn(workspace), dealId: portal.id },
       null,
     );
@@ -274,7 +274,7 @@ test("the deal of an issue is chosen, filtered and saved, and goes to Trash and 
   const ren = await addContact(mira, workspace, { company: { kind: "known", id: halden.id } });
   await callApi(
     mira,
-    endpoints.changeDeal,
+    api.deals.change,
     { workspaceId: workspaceIn(workspace), dealId: spring.id },
     { property: "contact", contactId: ren.id, isOn: true },
   );
@@ -320,7 +320,7 @@ test("the deal of an issue is chosen, filtered and saved, and goes to Trash and 
   await expect(button(ana, "Customer: No customer")).toBeVisible();
   await callApi(
     mira,
-    endpoints.restoreDeal,
+    api.deals.restore,
     { workspaceId: workspaceIn(workspace), dealId: spring.id },
     null,
   );

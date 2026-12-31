@@ -3,8 +3,8 @@ import { accounts } from "./accounts/endpoints.ts";
 import { agentsEndpoints } from "./agents/endpoints.ts";
 import { computersEndpoints } from "./computers/endpoints.ts";
 import { connectionsEndpoints } from "./connections/endpoints.ts";
-import { customersEndpoints } from "./customers/endpoints.ts";
-import { dealsEndpoints } from "./deals/endpoints.ts";
+import { companies, contacts, customers } from "./customers/endpoints.ts";
+import { deals } from "./deals/endpoints.ts";
 import { devicesEndpoints } from "./devices/endpoints.ts";
 import { nothing } from "./endpoint.ts";
 import type { Endpoints } from "./endpoint.ts";
@@ -34,6 +34,10 @@ export type { Contract, PathParam } from "./endpoint.ts";
 /** What the server registers and the browser calls, by what it is about. */
 export const api = {
   accounts,
+  companies,
+  contacts,
+  customers,
+  deals,
   files,
   issues,
   labels,
@@ -52,8 +56,6 @@ export const endpoints = {
   ...agentsEndpoints,
   ...computersEndpoints,
   ...connectionsEndpoints,
-  ...customersEndpoints,
-  ...dealsEndpoints,
   ...devicesEndpoints,
   ...inboxEndpoints,
   ...learningEndpoints,

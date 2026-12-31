@@ -35,7 +35,7 @@ const restore = (kind: string, id: string): Call => ({ name: "restore", input: {
 
 const addCompany = (workspaceId: string, input: Partial<CreateCompanyInput> = {}) =>
   owner.ask(
-    endpoints.createCompany,
+    api.companies.create,
     { workspaceId },
     {
       id: randomUUID(),
@@ -50,7 +50,7 @@ const addCompany = (workspaceId: string, input: Partial<CreateCompanyInput> = {}
   );
 const addContact = (workspaceId: string, input: Partial<CreateContactInput> = {}) =>
   owner.ask(
-    endpoints.createContact,
+    api.contacts.create,
     { workspaceId },
     {
       id: randomUUID(),
@@ -83,11 +83,11 @@ const addProject = (workspaceId: string, input: Partial<CreateProjectInput> = {}
   );
 const at = (id: string) => ({ kind: "known", id }) as const;
 const companyNow = (workspaceId: string, companyId: string): Promise<Company> =>
-  owner.ask(endpoints.company, { workspaceId, companyId }, null);
+  owner.ask(api.companies.read, { workspaceId, companyId }, null);
 const contactNow = (workspaceId: string, contactId: string): Promise<Contact> =>
-  owner.ask(endpoints.contact, { workspaceId, contactId }, null);
-const companies = (workspaceId: string) => owner.ask(endpoints.companies, { workspaceId }, null);
-const contacts = (workspaceId: string) => owner.ask(endpoints.contacts, { workspaceId }, null);
+  owner.ask(api.contacts.read, { workspaceId, contactId }, null);
+const companies = (workspaceId: string) => owner.ask(api.companies.list, { workspaceId }, null);
+const contacts = (workspaceId: string) => owner.ask(api.contacts.list, { workspaceId }, null);
 const contentOf = (workspaceId: string, requestId: string) =>
   jay.ask(endpoints.requestContent, { workspaceId, requestId }, null);
 
@@ -184,7 +184,7 @@ describe.concurrent("tools for customers", () => {
     ];
     for (const page of [notes, prices]) {
       await owner.ask(
-        endpoints.changeCompany,
+        api.companies.change,
         { workspaceId, companyId: id },
         { property: "link", to: { kind: "page", pageId: page.id } },
       );
@@ -252,7 +252,7 @@ describe.concurrent("tools for customers", () => {
     expect(first).toBe("Created the company “Northstar”.");
     const known = `The company “Northstar” (${company!.id}) has this domain already.`;
     expect(second).toBe(`${known} Use that one. Nothing was saved.`);
-    await owner.ask(endpoints.trashCompany, { workspaceId, companyId: company!.id }, null);
+    await owner.ask(api.companies.trash, { workspaceId, companyId: company!.id }, null);
     await expect(run(create("company", input))).resolves.toEqual([
       `${known} It is in Trash. Bring it back with restore instead. Nothing was saved.`,
     ]);
@@ -367,7 +367,7 @@ describe.concurrent("tools for customers", () => {
     );
     const card = await onlyCard(asked);
     await owner.ask(
-      endpoints.changeCompany,
+      api.companies.change,
       { workspaceId, companyId: id },
       { property: "website", from: website, to: null },
     );
@@ -437,7 +437,7 @@ describe.concurrent("Trash", () => {
     const first = await addContact(workspaceId, { company: at(id) });
     const moving = await start(trash("company", id));
     const card = await onlyCard(moving);
-    await owner.ask(endpoints.deleteContact, { workspaceId, contactId: first.id }, null);
+    await owner.ask(api.contacts.delete, { workspaceId, contactId: first.id }, null);
     await addContact(workspaceId, { company: at(id) });
     await allow(owner, moving, card);
     await untilRun(owner, moving, "complete");

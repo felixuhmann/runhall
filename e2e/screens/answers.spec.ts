@@ -136,7 +136,7 @@ async function fill(mira: Page, ana: Page, workspace: string) {
   });
   await addContact(mira, workspace, { name: LONG, doNotContact: true });
   const gone = await addContact(mira, workspace, { name: "Kim Berg" });
-  await callApi(mira, endpoints.trashContact, { ...at, contactId: gone.id }, null);
+  await callApi(mira, api.contacts.trash, { ...at, contactId: gone.id }, null);
   await callApi(mira, api.salesFields.changeSettings, at, {
     change: "addField",
     id: randomUUID(),
@@ -161,7 +161,7 @@ async function fill(mira: Page, ana: Page, workspace: string) {
   const won = await addDeal(mira, workspace, { name: "Hosting", companyId: company.id });
   await callApi(
     mira,
-    endpoints.closeDeal,
+    api.deals.close,
     { ...at, dealId: won.id },
     {
       to: "won",
@@ -180,7 +180,7 @@ async function fill(mira: Page, ana: Page, workspace: string) {
   const lost = await addDeal(mira, workspace, { name: "Shop", companyId: company.id });
   await callApi(
     mira,
-    endpoints.closeDeal,
+    api.deals.close,
     { ...at, dealId: lost.id },
     {
       to: "lost",

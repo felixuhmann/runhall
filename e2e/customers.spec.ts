@@ -110,7 +110,7 @@ test("a customer is changed with the keyboard, and nobody saves over what they h
 
   // Ana is faster while the menu of Mira is open.
   await button(mira, "Relationship: Prospect").click();
-  await callApi(ana, endpoints.changeCompany, target, {
+  await callApi(ana, api.companies.change, target, {
     property: "relationship",
     from: "prospect",
     to: "partner",

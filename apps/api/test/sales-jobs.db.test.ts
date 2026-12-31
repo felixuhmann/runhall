@@ -14,14 +14,14 @@ it.runIf(TASKS_ADDRESS)(
   async () => {
     const { owner, ana, workspaceId, agentId, ask, done } = await office();
     const address = { workspaceId };
-    const { stages } = await owner.ask(endpoints.deals, address, null);
+    const { stages } = await owner.ask(api.deals.list, address, null);
     const addCustomer = async (
       name: string,
       contact: { name: string; role: string | null },
       deal: Pick<CreateDealInput, "name" | "description" | "once" | "closesOn"> & { stage: string },
     ) => {
       const [companyId, contactId, dealId] = [randomUUID(), randomUUID(), randomUUID()];
-      await owner.ask(endpoints.createCompany, address, {
+      await owner.ask(api.companies.create, address, {
         id: companyId,
         name,
         website: null,
@@ -30,7 +30,7 @@ it.runIf(TASKS_ADDRESS)(
         ownerId: null,
         labelIds: [],
       });
-      await owner.ask(endpoints.createContact, address, {
+      await owner.ask(api.contacts.create, address, {
         id: contactId,
         ...contact,
         company: { kind: "known", id: companyId },
@@ -41,7 +41,7 @@ it.runIf(TASKS_ADDRESS)(
         doNotContact: false,
       });
       const { stage, ...rest } = deal;
-      await owner.ask(endpoints.createDeal, address, {
+      await owner.ask(api.deals.create, address, {
         id: dealId,
         ...rest,
         companyId,
@@ -141,8 +141,8 @@ it.runIf(TASKS_ADDRESS)(
       await comment({ kind, id }, `<agent:${agentId}> ${words}`);
       const shown = () =>
         kind === "deal"
-          ? owner.ask(endpoints.deal, { workspaceId, dealId: id }, null)
-          : owner.ask(endpoints.company, { workspaceId, companyId: id }, null);
+          ? owner.ask(api.deals.read, { workspaceId, dealId: id }, null)
+          : owner.ask(api.companies.read, { workspaceId, companyId: id }, null);
       const { threads } = await shown();
       expect.soft(threads).toHaveLength(1);
       await done(threads[0]!.id, words);
@@ -162,7 +162,7 @@ it.runIf(TASKS_ADDRESS)(
     );
     expect.soft(later).toHaveLength(2);
     const { closesOn } = await owner.ask(
-      endpoints.deal,
+      api.deals.read,
       { workspaceId, dealId: northstar.deal.id },
       null,
     );
@@ -173,7 +173,7 @@ it.runIf(TASKS_ADDRESS)(
       "I spoke to Kai on the phone on 22 December 2026. They want to start in February. Please write that down as a call.",
     );
     const { lastContact } = await owner.ask(
-      endpoints.company,
+      api.companies.read,
       { workspaceId, companyId: halden.company.id },
       null,
     );

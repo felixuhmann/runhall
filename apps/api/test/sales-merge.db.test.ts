@@ -39,10 +39,10 @@ beforeAll(async () => {
 async function team() {
   const workspaceId = await found(ana);
   await join(ana, workspaceId, sam);
-  const { stages } = await ana.ask(endpoints.deals, { workspaceId }, null);
+  const { stages } = await ana.ask(api.deals.list, { workspaceId }, null);
   const addCompany = async (name: string, input: Partial<CreateCompanyInput> = {}) => {
     const { id } = await ana.ask(
-      endpoints.createCompany,
+      api.companies.create,
       { workspaceId },
       {
         id: randomUUID(),
@@ -59,7 +59,7 @@ async function team() {
   };
   const addContact = async (name: string, input: Partial<CreateContactInput> = {}) => {
     const { id } = await ana.ask(
-      endpoints.createContact,
+      api.contacts.create,
       { workspaceId },
       {
         id: randomUUID(),
@@ -78,7 +78,7 @@ async function team() {
   };
   const addDeal = async (name: string, companyId: string, input: Partial<CreateDealInput> = {}) => {
     const { id } = await ana.ask(
-      endpoints.createDeal,
+      api.deals.create,
       { workspaceId },
       {
         id: randomUUID(),
@@ -124,22 +124,22 @@ async function team() {
     return id;
   };
   const company = (companyId: string, who = ana) =>
-    who.ask(endpoints.company, { workspaceId, companyId }, null);
+    who.ask(api.companies.read, { workspaceId, companyId }, null);
   const contact = (contactId: string, who = ana) =>
-    who.ask(endpoints.contact, { workspaceId, contactId }, null);
+    who.ask(api.contacts.read, { workspaceId, contactId }, null);
   const changeCompany = (companyId: string, input: ChangeCompanyInput) =>
-    ana.ask(endpoints.changeCompany, { workspaceId, companyId }, input);
+    ana.ask(api.companies.change, { workspaceId, companyId }, input);
   const changeContact = (contactId: string, input: ChangeContactInput) =>
-    ana.ask(endpoints.changeContact, { workspaceId, contactId }, input);
+    ana.ask(api.contacts.change, { workspaceId, contactId }, input);
   const mergeCompanies = async (companyId: string, otherId: string, take: Array<string> = []) => {
     const target = { workspaceId, companyId, otherId };
-    const { state } = await ana.ask(endpoints.previewCompanyMerge, target, null);
-    return ana.ask(endpoints.mergeCompanies, target, { take, state });
+    const { state } = await ana.ask(api.companies.previewMerge, target, null);
+    return ana.ask(api.companies.merge, target, { take, state });
   };
   const mergeContacts = async (contactId: string, otherId: string, take: Array<string> = []) => {
     const target = { workspaceId, contactId, otherId };
-    const { state } = await ana.ask(endpoints.previewContactMerge, target, null);
-    return ana.ask(endpoints.mergeContacts, target, { take, state });
+    const { state } = await ana.ask(api.contacts.previewMerge, target, null);
+    return ana.ask(api.contacts.merge, target, { take, state });
   };
   /** A comment that names it gives it a thread. */
   const addAgent = async (name: string) => {
@@ -330,7 +330,7 @@ describe.concurrent("two companies that become one", () => {
       await all.changeCompany(id, { property: "field", fieldId: field, from: null, to });
     }
     const target = { workspaceId: all.workspaceId, companyId: stays, otherId: other };
-    const seen = await sam.ask(endpoints.previewCompanyMerge, target, null);
+    const seen = await sam.ask(api.companies.previewMerge, target, null);
     expect(seen).toMatchObject({
       stays: { id: stays, name: "Kestrel" },
       other: { id: other, name: "Kestrel Health GmbH" },
@@ -348,7 +348,7 @@ describe.concurrent("two companies that become one", () => {
       ],
     });
     const merge = (take: Array<string>, state = seen.state) =>
-      sam.call(endpoints.mergeCompanies, target, { take, state });
+      sam.call(api.companies.merge, target, { take, state });
     for (const take of [["about"], ["mainContact"], ["else"]]) {
       await expect(outcome(merge(take))).resolves.toEqual(problem(400, "invalid"));
     }
@@ -380,8 +380,8 @@ describe.concurrent("two companies that become one", () => {
       await all.addCompany("Osprey", { website: "https://osprey.example" }),
     ];
     const target = { workspaceId, companyId: stays, otherId: other };
-    const { state } = await ana.ask(endpoints.previewCompanyMerge, target, null);
-    const send = () => ana.ask(endpoints.mergeCompanies, target, { take: [], state });
+    const { state } = await ana.ask(api.companies.previewMerge, target, null);
+    const send = () => ana.ask(api.companies.merge, target, { take: [], state });
     const done = await send();
     await expect(send()).resolves.toEqual(done);
     await expect(all.company(other, sam)).resolves.toMatchObject({ id: stays, name: "Kestrel" });
@@ -399,14 +399,14 @@ describe.concurrent("two companies that become one", () => {
       await expect(all.contact(id)).resolves.toMatchObject({ company: { id: last } });
     }
     await all.bringIn("company", "Name,Website,About\nFalcon Inc,falcon.example,Birds");
-    const companies = await ana.ask(endpoints.companies, { workspaceId }, null);
+    const companies = await ana.ask(api.companies.list, { workspaceId }, null);
     expect(companies).toMatchObject([{ id: last, name: "Osprey", about: "Birds" }]);
     // Making the merged one once more is the same request as the one that made it.
     await all.addCompany("Falcon", { id: other });
-    expect(await ana.ask(endpoints.companies, { workspaceId }, null)).toHaveLength(1);
+    expect(await ana.ask(api.companies.list, { workspaceId }, null)).toHaveLength(1);
     // A list that is out of date puts nothing else in Trash.
     await expect(
-      outcome(ana.call(endpoints.trashCompany, { workspaceId, companyId: other }, null)),
+      outcome(ana.call(api.companies.trash, { workspaceId, companyId: other }, null)),
     ).resolves.toEqual(problem(404, "not_found"));
   });
 
@@ -420,7 +420,7 @@ describe.concurrent("two companies that become one", () => {
     ];
     await all.mergeCompanies(stays, other);
     await ana.ask(
-      endpoints.changeCompany,
+      api.companies.change,
       { workspaceId, companyId: stays },
       { property: "website", from: "https://kestrel.example", to: "https://falcon.example" },
     );
@@ -435,15 +435,15 @@ describe.concurrent("two companies that become one", () => {
     const elsewhere = await team();
     const [stays, trashed] = [await all.addCompany("Kestrel"), await all.addCompany("Falcon")];
     const { workspaceId } = all;
-    await ana.ask(endpoints.trashCompany, { workspaceId, companyId: trashed }, null);
+    await ana.ask(api.companies.trash, { workspaceId, companyId: trashed }, null);
     const secret = await elsewhere.addCompany("Osprey");
     const stranger = await person("Nia");
     const input = { take: [], state: "" };
     const ask = async (otherId: string, who = ana, companyId = stays) => {
       const target = { workspaceId, companyId, otherId };
       const answers = [
-        await outcome(who.call(endpoints.previewCompanyMerge, target, null)),
-        await outcome(who.call(endpoints.mergeCompanies, target, input)),
+        await outcome(who.call(api.companies.previewMerge, target, null)),
+        await outcome(who.call(api.companies.merge, target, input)),
       ];
       expect(answers[0]).toEqual(answers[1]);
       return answers[0];
@@ -491,7 +491,7 @@ describe.concurrent("two companies that become one", () => {
     const own = await all.callAgent(sam, cleo, stays, "look into it");
     const old = await all.callAgent(sam, cleo, other, "look into this one");
     const target = { workspaceId, companyId: stays, otherId: other };
-    await expect(ana.ask(endpoints.previewCompanyMerge, target, null)).resolves.toMatchObject({
+    await expect(ana.ask(api.companies.previewMerge, target, null)).resolves.toMatchObject({
       agents: ["Cleo"],
       moves: { contacts: 0, deals: 0, projects: 0, issues: 0, activity: 1 },
     });
@@ -541,7 +541,7 @@ describe.concurrent("two companies that become one", () => {
       );
     }
     await all.mergeCompanies(stays, other);
-    const { views } = await ana.ask(endpoints.deals, { workspaceId }, null);
+    const { views } = await ana.ask(api.deals.list, { workspaceId }, null);
     expect(views.map(({ settings, revision }) => [settings.company, revision])).toEqual([
       [[stays], 2],
       [[stays], 2],
@@ -577,7 +577,7 @@ describe.concurrent("two contacts that become one", () => {
     await all.addDeal("Portal", kestrel, { contactIds: [stays] });
     const dealId = await all.addDeal("Pilot", kestrel, { contactIds: [other], sentById: other });
     await ana.ask(
-      endpoints.changeDeal,
+      api.deals.change,
       { workspaceId: all.workspaceId, dealId },
       { property: "mainContact", from: null, to: other },
     );
@@ -614,7 +614,7 @@ describe.concurrent("two contacts that become one", () => {
       fields: { [own]: "German", [more]: "In May" },
     });
     await expect(all.contact(other)).resolves.toMatchObject({ id: stays });
-    const deal = await ana.ask(endpoints.deal, { workspaceId: all.workspaceId, dealId }, null);
+    const deal = await ana.ask(api.deals.read, { workspaceId: all.workspaceId, dealId }, null);
     expect(deal).toMatchObject({
       mainContact: { id: stays },
       sentBy: { id: stays },

@@ -39,7 +39,7 @@ async function desk() {
   const { ask, setRule, agentId, workspaceId } = await team();
   const companyId = randomUUID();
   await owner.ask(
-    endpoints.createCompany,
+    api.companies.create,
     { workspaceId },
     {
       id: companyId,
@@ -51,10 +51,10 @@ async function desk() {
       labelIds: [],
     },
   );
-  const { stages } = await owner.ask(endpoints.deals, { workspaceId }, null);
+  const { stages } = await owner.ask(api.deals.list, { workspaceId }, null);
   const addDeal = (input: Partial<CreateDealInput> = {}) =>
     owner.ask(
-      endpoints.createDeal,
+      api.deals.create,
       { workspaceId },
       {
         id: randomUUID(),
@@ -82,7 +82,7 @@ async function desk() {
     await untilRun(owner, target, "complete");
     return target;
   };
-  const dealNow = (dealId = deal.id) => owner.ask(endpoints.deal, { workspaceId, dealId }, null);
+  const dealNow = (dealId = deal.id) => owner.ask(api.deals.read, { workspaceId, dealId }, null);
   return {
     workspaceId,
     companyId,
@@ -93,7 +93,7 @@ async function desk() {
     allowClosing: () => setRule("on", "ask", agentId, "close_deal"),
     run: async (...tools: Array<Call>) => results(await start(...tools)),
     closeAsOwner: (input: CloseDealInput, dealId = deal.id) =>
-      owner.ask(endpoints.closeDeal, { workspaceId, dealId }, input),
+      owner.ask(api.deals.close, { workspaceId, dealId }, input),
     contentOf: (requestId: string) =>
       jay.ask(endpoints.requestContent, { workspaceId, requestId }, null),
   };
@@ -120,7 +120,7 @@ describe.concurrent("an agent closes deals", () => {
     const { workspaceId, companyId, deal, dealNow, start, contentOf } = await desk();
     const page = await addPage(owner, workspaceId, { title: "Proposal" });
     await owner.ask(
-      endpoints.changeDeal,
+      api.deals.change,
       { workspaceId, dealId: deal.id },
       { property: "link", to: { kind: "page", pageId: page.id } },
     );
@@ -205,7 +205,7 @@ describe.concurrent("an agent closes deals", () => {
       await expect(contentOf(card.id)).resolves.toMatchObject({
         fields: expect.arrayContaining([{ name, value }]),
       });
-      await owner.ask(endpoints.changeDeal, { workspaceId, dealId: deal.id }, change);
+      await owner.ask(api.deals.change, { workspaceId, dealId: deal.id }, change);
       await allow(owner, target, card);
       await untilRun(owner, target, "complete");
       await expect(dealNow()).resolves.toMatchObject({
@@ -236,7 +236,7 @@ describe.concurrent("an agent closes deals", () => {
       },
     );
     await owner.ask(
-      endpoints.changeDeal,
+      api.deals.change,
       { workspaceId, dealId: deal.id },
       { property: "project", from: null, to: projectId },
     );
@@ -246,7 +246,7 @@ describe.concurrent("an agent closes deals", () => {
     const next = await start(close(deal.id, win));
     const other = await onlyCard(next);
     await owner.ask(
-      endpoints.changeCompany,
+      api.companies.change,
       { workspaceId, companyId },
       { property: "relationship", from: "prospect", to: "partner" },
     );
@@ -338,7 +338,7 @@ describe.concurrent("an agent closes deals", () => {
     expect(again).toContain("renews “Customer portal” already");
     expect(wrong).toContain("Nothing was saved.");
     expect(other).toContain("Changed the deal “Hosting”");
-    const { deals } = await owner.ask(endpoints.deals, { workspaceId }, null);
+    const { deals } = await owner.ask(api.deals.list, { workspaceId }, null);
     expect(deals.filter(({ renews }) => renews !== null)).toMatchObject([
       { renews: { id: deal.id }, state: "open", monthly: 200_000, source: "existing_customer" },
     ]);

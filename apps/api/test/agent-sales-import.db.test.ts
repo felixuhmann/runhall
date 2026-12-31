@@ -60,7 +60,7 @@ async function desk() {
   };
   const addCompany = (name: string, input: Partial<CreateCompanyInput> = {}) =>
     owner.ask(
-      endpoints.createCompany,
+      api.companies.create,
       { workspaceId },
       {
         id: randomUUID(),
@@ -74,10 +74,8 @@ async function desk() {
       },
     );
   const names = async () => ({
-    companies: (await owner.ask(endpoints.companies, { workspaceId }, null)).map(
-      ({ name }) => name,
-    ),
-    contacts: (await owner.ask(endpoints.contacts, { workspaceId }, null)).map(({ name }) => name),
+    companies: (await owner.ask(api.companies.list, { workspaceId }, null)).map(({ name }) => name),
+    contacts: (await owner.ask(api.contacts.list, { workspaceId }, null)).map(({ name }) => name),
   });
   const contentOf = (requestId: string) =>
     jay.ask(endpoints.requestContent, { workspaceId, requestId }, null);
@@ -170,7 +168,7 @@ describe.concurrent("an agent that imports a file", () => {
     const { workspaceId, start } = await desk();
     const contactId = randomUUID();
     await owner.ask(
-      endpoints.createContact,
+      api.contacts.create,
       { workspaceId },
       {
         id: contactId,
@@ -190,7 +188,7 @@ describe.concurrent("an agent that imports a file", () => {
     await allow(jay, target, card);
     await untilSaid(target, "Imported Trade fair.csv");
     await expect(
-      owner.ask(endpoints.contact, { workspaceId, contactId }, null),
+      owner.ask(api.contacts.read, { workspaceId, contactId }, null),
     ).resolves.toMatchObject({ name: "Ren", role: "Buyer" });
   });
 
@@ -324,7 +322,7 @@ describe.concurrent("an agent that merges two customers", () => {
     await allow(jay, target, card);
     await untilSaid(target, "Merged the company");
     await expect(names()).resolves.toMatchObject({ companies: ["Kestrel"] });
-    const now = await jay.ask(endpoints.company, { workspaceId, companyId: other.id }, null);
+    const now = await jay.ask(api.companies.read, { workspaceId, companyId: other.id }, null);
     expect(now).toMatchObject({
       id: stays.id,
       about: "Hospitals",
@@ -340,7 +338,7 @@ describe.concurrent("an agent that merges two customers", () => {
     const target = await start([], [merging(two)]);
     const card = await onlyCard(target);
     await owner.ask(
-      endpoints.changeCompany,
+      api.companies.change,
       { workspaceId, companyId: other.id },
       { property: "name", from: "Falcon", to: "Osprey" },
     );

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import type { DealViewSettings } from "../packages/shared/src/index.ts";
 import {
   addCompany,
@@ -44,7 +44,7 @@ async function addFour(page: Page, workspace: string) {
   await addDeal(page, workspace, { companyId, name: "Care", monthly: 40_000 });
   await callApi(
     page,
-    endpoints.closeDeal,
+    api.deals.close,
     { workspaceId, dealId: portal.id },
     {
       to: "won",
@@ -62,7 +62,7 @@ async function addFour(page: Page, workspace: string) {
   );
   await callApi(
     page,
-    endpoints.closeDeal,
+    api.deals.close,
     { workspaceId, dealId: shop.id },
     { to: "lost", id: randomUUID(), on, reason: "price", note: null, followUps: [] },
   );
@@ -192,7 +192,7 @@ test("a view loses a stage and a field that are deleted, and keeps a customer in
     { workspaceId },
     { change: "addField", id: fieldId, kind: "deal", name: "Budget", type: "number", choices: [] },
   );
-  const { stages } = await callApi(page, endpoints.deals, { workspaceId }, null);
+  const { stages } = await callApi(page, api.deals.list, { workspaceId }, null);
   const [lead, qualified] = stages.map(({ id }) => id);
   const { id } = await addView(page, workspace, "Old", {
     stage: [lead ?? ""],
@@ -216,7 +216,7 @@ test("a view loses a stage and a field that are deleted, and keeps a customer in
   await expect(button(page, "Remove filter Stage")).toHaveCount(0);
   await expect(deals(page)).toHaveCount(2);
   await expect(button(page, "Update view")).toHaveCount(0);
-  await callApi(page, endpoints.trashCompany, { workspaceId, companyId }, null);
+  await callApi(page, api.companies.trash, { workspaceId, companyId }, null);
   await expect(main(page).getByText("Customer without deals")).toBeVisible();
   await button(page, "Remove filter Customer").click();
   await expect(button(page, "Update view")).toBeVisible();

@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type {
   ChangeDealInput,
   CloseDealInput,
@@ -9,7 +9,7 @@ import { call } from "@/lib/api/call";
 import { useChange } from "@/lib/api/use-change";
 
 export const changeDeal = (workspaceId: string, dealId: string, input: ChangeDealInput) =>
-  call(endpoints.changeDeal, { workspaceId, dealId }, input);
+  call(api.deals.change, { param: { workspaceId, dealId }, json: input });
 
 /** Changes deals in a list, one after another. */
 export const useChangeDeal = (workspaceId: string) =>
@@ -22,27 +22,29 @@ export const useChangeDeal = (workspaceId: string) =>
 
 export const useCreateDeal = (workspaceId: string) =>
   useChange(workspaceId, (input: CreateDealInput) =>
-    call(endpoints.createDeal, { workspaceId }, input),
+    call(api.deals.create, { param: { workspaceId }, json: input }),
   );
 
 export const useCloseDeal = (workspaceId: string, dealId: string) =>
   useChange(workspaceId, (input: CloseDealInput) =>
-    call(endpoints.closeDeal, { workspaceId, dealId }, input),
+    call(api.deals.close, { param: { workspaceId, dealId }, json: input }),
   );
 
 export const useReopenDeal = (workspaceId: string) =>
   useChange(workspaceId, (deal: Pick<DealSummary, "id">) =>
-    call(
-      endpoints.closeDeal,
-      { workspaceId, dealId: deal.id },
-      { to: "open", id: crypto.randomUUID() },
-    ),
+    call(api.deals.close, {
+      param: { workspaceId, dealId: deal.id },
+      json: { to: "open", id: crypto.randomUUID() },
+    }),
   );
 
 export const useStartRenewal = (workspaceId: string) =>
   useChange(workspaceId, (deal: Pick<DealSummary, "id">) =>
-    call(endpoints.startRenewal, { workspaceId, dealId: deal.id }, { id: crypto.randomUUID() }),
+    call(api.deals.startRenewal, {
+      param: { workspaceId, dealId: deal.id },
+      json: { id: crypto.randomUUID() },
+    }),
   );
 
 export const useTrashDeal = (workspaceId: string, dealId: string) =>
-  useChange(workspaceId, () => call(endpoints.trashDeal, { workspaceId, dealId }, null));
+  useChange(workspaceId, () => call(api.deals.trash, { param: { workspaceId, dealId } }));
