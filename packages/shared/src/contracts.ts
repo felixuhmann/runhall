@@ -880,7 +880,10 @@ const startedSkills = z.array(runSkill);
  */
 export const conversationEvent = z.discriminatedUnion("kind", [
   z.object({ position, kind: z.literal("task"), text: z.string(), by: id, for: id, files }),
-  /** A routine began the thread, with this instruction and for this time. A person can start one by hand. */
+  /**
+   * A routine began the thread with this instruction and for this time, or came back to it. A person can
+   * start one by hand.
+   */
   z.object({
     position,
     kind: z.literal("routine"),
@@ -888,7 +891,8 @@ export const conversationEvent = z.discriminatedUnion("kind", [
     text: z.string(),
     at: instant,
     startedBy: routineStart,
-    /** When it really began, for one that came late because Runhall was off. */
+    isBack: z.boolean(),
+    /** When it really began, for one that came late because Runhall was off or its thread was busy. */
     lateAt: instant.nullable(),
   }),
   /**
@@ -1278,8 +1282,10 @@ export const thread = z.object({
   issueNumber: z.int().nullable(),
   /** The company or deal that it is the work on, by the same rule. */
   sales: aboutSales.nullable(),
-  /** The routine that it is a run of. Null for any other thread, and once that was deleted. */
+  /** The routine that opened it for a run. Null for any other thread, and once that was deleted. */
   routine: routineRef.nullable(),
+  /** The routines that answer here, and when each runs next. A time that has passed waits for this thread. */
+  returns: z.array(routineRef.extend({ nextAt: instant })),
   /** When something last happened in it, or a snooze ended. */
   at: instant,
   /** `by` is the person or agent that put it there. Null when it settled after seven quiet days. */
@@ -1521,6 +1527,7 @@ export const problemCode = z.enum([
   "not_a_reader",
   "still_working",
   "already_running",
+  "nothing_left",
   "not_finished",
   "request_open",
   "page_loop",

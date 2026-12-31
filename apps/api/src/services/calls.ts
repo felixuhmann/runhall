@@ -58,7 +58,7 @@ export async function ruleFor(
   context: Call,
   tool: string,
   write: Write | Outside | null,
-  connected?: Connected,
+  { routineId, connected }: { routineId: string | null; connected?: Connected | undefined },
 ) {
   const { records, reader, job, agentId } = context;
   if (write?.kind === "write") {
@@ -72,7 +72,7 @@ export async function ruleFor(
   const { conversationId } = job;
   const place = await placeOf(records, reader, {
     conversationId,
-    routineId: await routineOf(context),
+    routineId,
   });
   const own = ruleOf(saved, tool, place, connected && defaultRule(connected.readOnly));
   const also = write?.kind === "write" ? write.also : undefined;
@@ -107,7 +107,10 @@ async function settle(
   if (!write) {
     return told(unavailable);
   }
-  const { rule, refusal } = await ruleFor(context, tool, write, connected);
+  const { rule, refusal } = await ruleFor(context, tool, write, {
+    routineId: await routineOf(context),
+    connected,
+  });
   if (rule === "off") {
     return told(refusal);
   }
@@ -202,7 +205,9 @@ async function runDue(
   due: Due,
   write: Write | Outside | null,
 ): Promise<Answer | Outside> {
-  const { rule, refusal } = await ruleFor(call, due.tool, write);
+  const { rule, refusal } = await ruleFor(call, due.tool, write, {
+    routineId: await routineOf(call),
+  });
   if (rule === "off") {
     return refuse(refusal);
   }

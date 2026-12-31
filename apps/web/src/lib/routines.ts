@@ -1,10 +1,13 @@
+import { nextTime } from "@company/shared";
 import type {
   ConversationEvent,
+  MissedBecause,
   PauseReason,
   RoutineRun,
   RoutineRunState,
   RoutineSummary,
   RoutineTrouble,
+  Thread,
 } from "@company/shared";
 import { useLocation, useSearchParams } from "react-router";
 import { formatDay, pauseText } from "./messages.ts";
@@ -44,6 +47,16 @@ export const routineStates: Record<RoutineSummary["state"], string> = {
   finished: "Finished",
 };
 
+/** Whether it runs now or could again. One that only ran once has nothing left to resume. */
+export const canRun = (
+  { state, runsLeft, when }: Pick<RoutineSummary, "state" | "runsLeft" | "when">,
+  now = new Date(),
+) => state === "on" || (runsLeft !== 0 && nextTime(when, now) !== null);
+
+/** Whether its time has come. It stays while other work goes on in the thread where it answers. */
+export const isDue = ({ nextAt }: Thread["returns"][number], now = Date.now()) =>
+  Date.parse(nextAt) <= now;
+
 export const runStates: Record<RoutineRunState, string> = {
   working: "Working",
   waits: "Waiting for a person",
@@ -61,23 +74,31 @@ export const failureText = (reason: PauseReason) =>
     ? "The model of its agent was removed, or its computer was disconnected. Choose a model in the settings of the agent, or ask the agent to run it in the workspace."
     : pauseText(reason, "Try again");
 
-type Went = Pick<RoutineRun, "state" | "reason" | "computer" | "conversationId">;
+const missedText = (because: MissedBecause, computer: string | null) =>
+  ({
+    off: "Runhall was off",
+    away: `${computer ?? "The computer"} was away until the next run`,
+    busy: "Other work went on in its thread",
+    working: "The last run still worked",
+    failed: "The runs before it failed",
+    access: "You could not use its agent then",
+  })[because];
+
+type Went = Pick<RoutineRun, "state" | "reason" | "computer" | "missedBecause">;
 
 /**
  * Why a run did not do its work, or what it waits for. Null when its state says enough, or when it
  * failed for the reason why its routine was paused, which stands above all runs.
  */
 export function whyOf(
-  { state, reason, computer, conversationId }: Went,
+  { state, reason, computer, missedBecause }: Went,
   pausedBecause: PauseReason | null = null,
 ): string | null {
   switch (state) {
     case "waits":
       return computer && `Begins once ${computer} is back`;
     case "missed":
-      return conversationId === null
-        ? "Runhall was off"
-        : `${computer ?? "The computer"} was away until the next run`;
+      return missedBecause && missedText(missedBecause, computer);
     case "skipped":
       return reason
         ? `The run before it failed. ${failureText(reason)}`
@@ -99,9 +120,11 @@ export function whyOf(
 export function describeTrouble(trouble: RoutineTrouble): { line: string; why: string } {
   switch (trouble.kind) {
     case "missed": {
-      const { computer, conversationId, dueAt } = trouble;
-      const why = whyOf({ state: "missed", reason: null, computer, conversationId });
-      return { line: "Missed a run", why: `${formatDay(dueAt)}. ${why}` };
+      const { because, computer, dueAt } = trouble;
+      return {
+        line: "Missed a run",
+        why: `${formatDay(dueAt)}. ${missedText(because, computer)}`,
+      };
     }
     case "failed":
       return { line: "Its last run failed", why: failureText(trouble.reason) };

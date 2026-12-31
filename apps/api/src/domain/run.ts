@@ -229,9 +229,9 @@ export interface Saved {
 export const routineIn = ({ kind, content }: RunEvent): string | null =>
   kind === "routine" ? content.routine.id : "routineId" in content ? content.routineId : null;
 
-/** The person who gave the work of this event, or for whom an agent did. */
+/** The person who gave the work of this event, or for whom an agent did. Null when a routine did. */
 export const personIn = ({ content }: RunEvent): string | null =>
-  "by" in content && "for" in content ? (content.for ?? content.by) : null;
+  "for" in content && content.for !== null ? content.for : "by" in content ? content.by : null;
 
 export const readEvent = (stored: { kind: string; content: unknown }): RunEvent =>
   runEvent.parse(stored);
@@ -900,8 +900,9 @@ export function toScreen({
         files: content.files,
       };
     case "routine": {
-      const { routine, text, at, startedBy, late } = content;
-      return { position, kind, routine, text, at, startedBy, lateAt: late?.at ?? null };
+      const { routine, text, at, startedBy, isBack, late } = content;
+      const lateAt = late?.at ?? null;
+      return { position, kind, routine, text, at, startedBy, isBack, lateAt };
     }
     case "step":
       return { position, kind, ...replyOf(content.messages) };

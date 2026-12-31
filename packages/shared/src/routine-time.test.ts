@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
 import { routineSettings } from "./routine-contracts.ts";
 import type { StartDays, Times, When } from "./routine-contracts.ts";
-import { lastCome, nextTime, timeAfter, whensInWords, zoneInWords } from "./routine-time.ts";
+import {
+  lastCome,
+  nextTime,
+  runsInWords,
+  timeAfter,
+  whensInWords,
+  zoneInWords,
+} from "./routine-time.ts";
 
 const weekdays: StartDays = { week: ["monday", "tuesday", "wednesday", "thursday", "friday"] };
 const everyDay: StartDays = { week: [...(weekdays.week ?? []), "saturday", "sunday"] };
@@ -16,7 +23,7 @@ const start = (days: StartDays, times: Times, timeZone = "Europe/Vienna"): When 
 function between(all: Array<When>, from: string, to: string): Array<string> {
   const found = [];
   let next = nextTime(all, new Date(from));
-  while (next <= new Date(to)) {
+  while (next && next <= new Date(to)) {
     found.push(next.toISOString().slice(0, 16));
     next = nextTime(all, next);
   }
@@ -124,10 +131,10 @@ it.each([
 it("finds a time that clocks move past midnight, also when that day has begun", () => {
   // On Saturday 27 March 2027 the clocks in Nuuk go from 23:00 to midnight, so 23:30 becomes 00:30.
   const all = [start({ week: ["saturday"] }, { at: ["23:30"] }, "America/Nuuk")];
-  expect(nextTime(all, new Date("2027-03-28T00:10Z")).toISOString()).toBe(
+  expect(nextTime(all, new Date("2027-03-28T00:10Z"))?.toISOString()).toBe(
     "2027-03-28T01:30:00.000Z",
   );
-  expect(nextTime(all, new Date("2027-03-28T01:10Z")).toISOString()).toBe(
+  expect(nextTime(all, new Date("2027-03-28T01:10Z"))?.toISOString()).toBe(
     "2027-03-28T01:30:00.000Z",
   );
 });
@@ -199,6 +206,48 @@ it.each([
   ],
 ])("reads %j back", (all, sentence) => {
   expect(whensInWords(all)).toBe(sentence);
+});
+
+const once = (day: string, timeZone = "Europe/Vienna"): When => ({ on: "once", at: day, timeZone });
+describe("a start that comes only once", () => {
+  it.each([
+    ["in winter", once("2027-01-07T09:00"), "2027-01-07T08:00Z"],
+    ["in summer", once("2027-07-07T09:00"), "2027-07-07T07:00Z"],
+    ["elsewhere", once("2027-01-07T09:00", "America/New_York"), "2027-01-07T14:00Z"],
+    ["when clocks skip it", once("2027-03-28T02:30"), "2027-03-28T01:30Z"],
+    ["when clocks show it twice", once("2027-10-31T02:30"), "2027-10-31T00:30Z"],
+  ])("comes at what clocks show %s, and then never again", (_, start, at) => {
+    const due = new Date(at);
+    expect(nextTime([start], new Date("2027-01-01T00:00Z"))).toEqual(due);
+    expect(nextTime([start], new Date(due.getTime() - 1))).toEqual(due);
+    expect(nextTime([start], due)).toBeNull();
+    expect(timeAfter([start], due, due)).toBeNull();
+  });
+
+  it("leaves the other times of its routine", () => {
+    // 7 January 2027 is a Thursday.
+    const all = [once("2027-01-07T09:00"), start({ week: ["friday"] }, { at: ["16:00"] })];
+    expect(between(all, "2027-01-06T12:00Z", "2027-01-16T00:00Z")).toEqual([
+      "2027-01-07T08:00",
+      "2027-01-08T15:00",
+      "2027-01-15T15:00",
+    ]);
+  });
+
+  it("is not a day that no calendar has, or a time in another form", () => {
+    const { when } = routineSettings.shape;
+    expect(when.safeParse([once("2028-02-29T09:00")]).success).toBe(true);
+    const wrong = ["2027-02-29T09:00", "2027-01-07T24:00", "2027-01-07", "2027-01-07T09:00Z"];
+    expect(wrong.filter((day) => when.safeParse([once(day)]).success)).toEqual([]);
+  });
+
+  it("reads as a day and a time", () => {
+    expect(whensInWords([once("2027-01-07T09:00")])).toBe("Once, on Thu 7 Jan at 09:00");
+  });
+});
+
+it("says how many runs are left", () => {
+  expect([1, 3].map(runsInWords)).toEqual(["One run left", "3 runs left"]);
 });
 
 it("names a time zone by its city", () => {
@@ -302,6 +351,12 @@ describe("the last time that came while no worker looked", () => {
   it("is one that still helps, also when the first one no longer does", () => {
     expect(last(hourly, "2027-01-01T08:00Z", "2027-01-04T10:59Z")).toBe("2027-01-04T10:00");
     expect(last(daily, "2027-01-01T08:00Z", "2027-01-04T10:59Z")).toBe("2027-01-04T08:00");
+  });
+
+  it("is the only one of a start that comes once, until that is too long ago", () => {
+    const once: Array<When> = [{ on: "once", at: "2027-01-04T08:00", timeZone: "UTC" }];
+    expect(last(once, "2027-01-04T08:00Z", "2027-01-04T19:59Z")).toBe("2027-01-04T08:00");
+    expect(last(once, "2027-01-04T08:00Z", "2027-01-04T20:01Z")).toBeUndefined();
   });
 
   it("is none when all of them are too long ago", () => {

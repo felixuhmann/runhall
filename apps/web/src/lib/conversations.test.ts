@@ -378,11 +378,37 @@ describe("the messages of a conversation", () => {
       text: "Tell which issues are late.",
       at: "2027-01-08T15:00:00.000Z",
       startedBy: "time" as const,
+      isBack: false,
       lateAt: null,
     };
     expect(messages([began, step(2, { text: "None." })], { status: "complete" })).toMatchObject([
       { role: "user", text: "", began },
       { role: "assistant", text: "None.", ending: { answer: "None." } },
+    ]);
+  });
+
+  it("shows a routine that came back below what was said before", () => {
+    const back = {
+      position: 3,
+      kind: "routine" as const,
+      routine: { id: "77777777-6f0c-4d0e-9d3b-0a4a3c1f7e11", name: "Look again" },
+      text: "Is it paid?",
+      at: "2027-01-08T15:00:00.000Z",
+      startedBy: "time" as const,
+      lateAt: null,
+      isBack: true,
+    };
+    const events = [question, step(2, { text: "Not yet." }), back, step(4, { text: "It is." })];
+    const turns = turnsOf({
+      ...conversation(events, { status: "complete" }),
+      earlier: [{ ...first, status: "complete" }],
+      run: { ...second, status: "complete" },
+    });
+    expect(messagesOf(turns)).toMatchObject([
+      { role: "user", text: question.text },
+      { role: "assistant", text: "Not yet." },
+      { role: "user", text: "", began: back },
+      { role: "assistant", text: "It is.", ending: { answer: "It is." } },
     ]);
   });
 

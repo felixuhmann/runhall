@@ -1,12 +1,15 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import type { Outcome, RunState } from "../domain/routine.ts";
+import type { MissedBecause, Outcome, RunState } from "../domain/routine.ts";
 import { WAITS_FOR_DEVICE } from "./thread-records.ts";
 
 type Row = Prisma.RoutineModel;
 type Saved = Omit<Row, "workspaceId" | "createdAt">;
-/** Whose routine it is stays, and the database refuses to change it. */
-type Changeable = Omit<Saved, "id" | "agentId" | "agentKind" | "privateTo" | "ownerId">;
+/** Whose routine it is and where it answers stays, and the database refuses to change it. */
+type Changeable = Omit<
+  Saved,
+  "id" | "agentId" | "agentKind" | "privateTo" | "ownerId" | "answersIn"
+>;
 /** How Prisma takes a column with JSON, where null could also be a value in it. */
 const orNothing = (value: Prisma.JsonValue) => value ?? Prisma.DbNull;
 /** `computer` is the name of the one that it runs on, which only its person sees and no agent. */
@@ -22,6 +25,8 @@ export interface RunRow {
   state: RunState;
   /** Why it failed, as `pauseReason` in the contract. */
   reason: unknown;
+  /** Null unless it was missed. */
+  missedBecause: MissedBecause | null;
   /** Whether it waits for a computer, and the name of the one it waits for or that was away. */
   isAway: boolean;
   computer: string | null;
@@ -34,6 +39,7 @@ export interface RunRow {
 const COLUMNS = Prisma.sql`"id", "agent_id" AS "agentId", "agent_kind"::text AS "agentKind",
   "private_to" AS "privateTo", "owner_id" AS "ownerId", "name", "instruction", "when", "state"::text,
   "state_at" AS "stateAt", "paused_because" AS "pausedBecause", "next_at" AS "nextAt",
+  "answers_in" AS "answersIn", "runs_left" AS "runsLeft",
   "device_id" AS "deviceId", "harness", "model", "unavailable", (
     SELECT d."name" FROM "device" d
     WHERE d."workspace_id" = "routine"."workspace_id" AND d."id" = "routine"."device_id"
@@ -44,15 +50,12 @@ type OwnedRow = Pick<Row, "id" | "name" | "state" | "stateAt" | "pausedBecause" 
   readAt: Date | null;
 };
 
-/** Enough to find the first of the failures in a row, of which there are a few at most. */
-const RECENT = 10;
-
 /**
  * How these rows of `routine_run` went, the newest first. It is their outcome, or else read from the
  * thread: from the last run of a model that belongs to it, its cards and its tasks. What a person began
  * there later does not count.
  */
-const described = (rows: Prisma.Sql) => Prisma.sql`
+export const described = (rows: Prisma.Sql) => Prisma.sql`
   SELECT s."id", s."routine_id" AS "routineId", s."conversation_id" AS "conversationId", s."due_at" AS "dueAt",
     s."started_by"::text AS "startedBy", latest."id" AS "latestId",
     CASE
@@ -67,11 +70,12 @@ const described = (rows: Prisma.Sql) => Prisma.sql`
         SELECT 1 FROM "request" q
         JOIN "run" r ON r."workspace_id" = q."workspace_id" AND r."id" = q."run_id"
         WHERE q."workspace_id" = s."workspace_id" AND q."conversation_id" = s."conversation_id"
-          AND q."state" = 'open' AND r."routine_id" = s."routine_id"
+          AND q."state" = 'open' AND r."routine_run_id" = s."id"
       ) THEN 'waits'
       ELSE 'done'
     END AS "state",
     coalesce(s."outcome"->'reason', latest."reason", below."reason") AS "reason",
+    s."outcome"->>'because' AS "missedBecause",
     s."outcome" IS NULL AND (latest."isAway" OR coalesce(below."areAway" AND NOT below."areWorking", false)) AS "isAway",
     d."name" AS "computer",
     coalesce(s."ended_at", latest."paused_at", below."paused_at", s."created_at") AS "at"
@@ -81,7 +85,7 @@ const described = (rows: Prisma.Sql) => Prisma.sql`
   LEFT JOIN LATERAL (
     SELECT r."id", r."status", r."reason", r."paused_at", ${WAITS_FOR_DEVICE} AS "isAway" FROM "run" r
     WHERE r."workspace_id" = s."workspace_id" AND r."conversation_id" = s."conversation_id"
-      AND r."routine_id" = s."routine_id"
+      AND r."routine_run_id" = s."id"
     ORDER BY r."created_at" DESC LIMIT 1
   ) latest ON true
   CROSS JOIN LATERAL (
@@ -96,7 +100,7 @@ const described = (rows: Prisma.Sql) => Prisma.sql`
       ORDER BY r."created_at" DESC LIMIT 1
     ) own ON true
     WHERE t."workspace_id" = s."workspace_id" AND t."caller_conversation_id" = s."conversation_id"
-      AND t."reported_at" IS NULL AND caller."routine_id" = s."routine_id"
+      AND t."reported_at" IS NULL AND caller."routine_run_id" = s."id"
   ) below
   ORDER BY s."due_at" DESC, s."id"`;
 
@@ -203,24 +207,24 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
     },
 
     /**
-     * The last few of each routine, without the times that were skipped or missed, and the last time
-     * that was missed, however long ago.
+     * The last ones of each routine, at most `limit`, without the times that were skipped or missed. Also
+     * what was found missed last, however long ago. A run that waited can be missed long after its time.
      */
-    recent: (routineIds: Array<string>) =>
+    recent: (routineIds: Array<string>, limit: number) =>
       tx.$queryRaw<Array<RunRow>>`${described(Prisma.sql`
         SELECT s.* FROM unnest(${routineIds}::uuid[]) chosen("id") CROSS JOIN LATERAL (
           (
             SELECT * FROM "routine_run" r
             WHERE r."workspace_id" = ${workspaceId}::uuid AND r."routine_id" = chosen."id"
               AND (r."outcome"->>'kind' IN ('skipped', 'missed')) IS NOT TRUE
-            ORDER BY r."due_at" DESC, r."id" LIMIT ${RECENT}
+            ORDER BY r."due_at" DESC, r."id" LIMIT ${limit}
           )
           UNION ALL
           (
             SELECT * FROM "routine_run" r
             WHERE r."workspace_id" = ${workspaceId}::uuid AND r."routine_id" = chosen."id"
               AND r."outcome"->>'kind' = 'missed'
-            ORDER BY r."due_at" DESC, r."id" LIMIT 1
+            ORDER BY r."ended_at" DESC, r."id" LIMIT 1
           )
         ) s`)}`,
 

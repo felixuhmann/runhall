@@ -1,10 +1,11 @@
-import { endpoints, isUnderWay } from "@company/shared";
+import { endpoints } from "@company/shared";
 import type { SayInput, ThreadModel } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { call, codeOf, fillPath } from "./api.ts";
 import { mergeConversation, mergeResponse } from "./conversations.ts";
 import { conversationQuery, modelChoicesQuery } from "./queries.ts";
+import { useIsSeen } from "./use-is-seen.ts";
 
 const RETRY_MS = 2000;
 
@@ -12,20 +13,14 @@ export function useConversation(workspaceId: string, conversationId: string) {
   const client = useQueryClient();
   const query = useQuery(conversationQuery(workspaceId, conversationId));
   const [attempt, setAttempt] = useState(0);
-  const run = query.data?.run;
-  // Each run has its own stream, which goes on while a card waits, because someone can decide in
-  // another thread, and while the agent looks back, because what it learns still shows. A shared thread is followed all the time, because teammates write in it too.
-  const openRunId =
-    run &&
-    (isUnderWay(run.status) ||
-      query.data?.isLookingBack ||
-      query.data?.tasks.some((it) => it.open) ||
-      query.data?.requests.some((it) => it.state === "open"))
-      ? run.id
-      : undefined;
+  const isSeen = useIsSeen();
+  // Teammates and routines write in a thread too, so it is followed also while nothing goes on. Each
+  // run has its own stream, because a quiet one looks only every two seconds. A new stream begins with
+  // the whole thread, so whoever comes back to the window has missed nothing.
+  const runId = query.data?.run.id;
   // Once the thread is gone for this person, nothing is tried again. Other failures pass.
   const isGone = codeOf(query.error) === "not_found";
-  const isFollowed = !isGone && (openRunId !== undefined || query.data?.shared === true);
+  const isFollowed = isSeen && !isGone && runId !== undefined;
 
   useEffect(() => {
     if (!isFollowed) {
@@ -52,7 +47,7 @@ export function useConversation(workspaceId: string, conversationId: string) {
       source.close();
       clearTimeout(retry);
     };
-  }, [client, workspaceId, conversationId, isFollowed, openRunId, attempt]);
+  }, [client, workspaceId, conversationId, isFollowed, runId, attempt]);
 
   return query;
 }

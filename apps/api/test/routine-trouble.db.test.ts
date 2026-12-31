@@ -16,26 +16,39 @@ import {
   usedUp,
   work,
 } from "./harness.ts";
-import type { Person, Target } from "./harness.ts";
+import type { Target } from "./harness.ts";
 import {
   addMailRoutine,
   addRoutine,
+  allow,
+  askFirst,
+  cardOf,
   changeTo,
+  clockOf,
   comeDue,
   connectMail,
   daily,
   doing,
   FRIDAY,
+  HOUR_MS,
+  hoursAgo,
   look,
+  loseModel,
   makeDue,
   office,
+  page,
   PLAIN,
+  question,
+  remove,
   routineOf,
   runNow,
   save,
+  see,
   tell,
+  troubleOf,
   untilLast,
   untilRuns,
+  waitingFor,
 } from "./routines.ts";
 import type { Office } from "./routines.ts";
 
@@ -45,49 +58,6 @@ beforeAll(async () => {
   await work();
 });
 
-const HOUR_MS = 60 * 60_000;
-const hoursAgo = (hours: number) => new Date(Date.now() - hours * HOUR_MS);
-/** The minutes of a time that comes every day, without its seconds. */
-const clockOf = (at: Date) => at.toISOString().slice(11, 16);
-const question = {
-  name: "ask_person",
-  input: { questions: [{ question: "Which month?", choices: [] }] },
-};
-const page = (title: string) => ({
-  name: "write_page",
-  input: { title, body: "Quarterly summary.", readers: "everyone" },
-});
-
-const troubleOf = async (who: Person, { workspaceId }: Pick<Office, "workspaceId">, id: string) => {
-  const { routines } = await who.ask(endpoints.inbox, { workspaceId }, null);
-  return routines.find(({ routine }) => routine.id === id)?.items ?? [];
-};
-/** What waits for this person in the inbox. */
-const waitingFor = async (who: Person, { workspaceId }: Pick<Office, "workspaceId">) =>
-  (await who.ask(endpoints.inbox, { workspaceId }, null)).waiting.map(({ card }) => card.id);
-const see = (who: Person, { workspaceId }: Pick<Office, "workspaceId">, routineId: string) =>
-  who.ask(
-    endpoints.readRoutineNews,
-    { workspaceId, routineId },
-    { through: new Date().toISOString() },
-  );
-const remove = (who: Person, { workspaceId }: Pick<Office, "workspaceId">, routineId: string) =>
-  who.ask(endpoints.deleteRoutine, { workspaceId, routineId }, null);
-async function cardOf(who: Person, target: Target) {
-  const [card] = (await read(who, target)).requests;
-  if (!card) {
-    throw new Error("No card");
-  }
-  return card;
-}
-const allow = (
-  who: Person,
-  { workspaceId }: Pick<Office, "workspaceId">,
-  requestId: string,
-  allowance: "once" | "always" | "routine" = "once",
-) => who.ask(endpoints.decide, { workspaceId, requestId }, { decision: "allow", allowance });
-const askFirst = (at: Office, tool: string) =>
-  at.mira.ask(endpoints.setAgentTool, { ...at.agentOf(), tool }, { rule: "ask", base: "on" });
 /** Whether a call of this thread did something after a person allowed it. */
 const hasRun = async ({ workspaceId, conversationId }: Target) =>
   (await stored(workspaceId)).log.some(
@@ -128,14 +98,6 @@ const later = ({ workspaceId }: Pick<Office, "workspaceId">, routineId: string, 
         endedAt: new Date(),
       })),
     }),
-  );
-
-/** Takes the model of the agent away, so that each run fails before it asks one. */
-const loseModel = (at: Office) =>
-  at.mira.ask(
-    endpoints.removeModel,
-    { workspaceId: at.workspaceId, connectionId: at.model.connectionId },
-    { name: at.model.model },
   );
 
 describe.concurrent("after Runhall was off", () => {
@@ -202,7 +164,7 @@ describe.concurrent("after Runhall was off", () => {
     await untilLast(at.jay, at, failed, "failed");
     // More runs after it than the inbox looks at.
     await later(at, missed, { kind: "expired" });
-    await later(at, failed, { kind: "missed" });
+    await later(at, failed, { kind: "missed", because: "off" });
     await expect(troubleOf(at.jay, at, missed)).resolves.toMatchObject([
       { kind: "missed", dueAt: then.toISOString() },
     ]);

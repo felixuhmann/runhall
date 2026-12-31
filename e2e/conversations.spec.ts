@@ -451,6 +451,50 @@ test("a late response does not hide what happens now", async ({ solo: { page, wo
   await expect(page.getByRole("status")).toContainText("Trying again");
 });
 
+/** The browser of a test shows every window at once, so this tells a page what hiding it would. */
+const turn = (page: Page, state: "hidden" | "visible") =>
+  page.evaluate((visibilityState) => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: visibilityState,
+    });
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+  }, state);
+
+test("windows that nobody sees take no connection from the others, and catch up once seen", async ({
+  solo: { page, workspace },
+}) => {
+  test.slow();
+  const model = await pickModel(page, workspace, "teammate");
+  const helper = await addAgent(page, workspace, "Helper", model);
+  await ask(page, helper, "Hello. Continue.");
+  await expect(page.getByText("Continued.", { exact: true })).toHaveCount(1);
+  // With that of the page itself, one more than a browser opens to one address.
+  const others: Array<Page> = [];
+  for (let count = 0; count < 6; count += 1) {
+    const other = await page.context().newPage();
+    const followed = other.waitForResponse((it) => it.url().endsWith("/stream") && it.ok());
+    await other.goto(page.url());
+    await followed;
+    await turn(other, "hidden");
+    others.push(other);
+  }
+  const say = async (words: string, count: number) => {
+    await message(page).fill(words);
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Continued.", { exact: true })).toHaveCount(count);
+  };
+  await say("Again. Continue.", 2);
+  const [other = page] = others;
+  await expect(other.getByText("Continued.", { exact: true })).toHaveCount(1);
+
+  await turn(other, "visible");
+  await expect(other.getByText("Continued.", { exact: true })).toHaveCount(2);
+  // It follows the thread from here on.
+  await say("Once more. Continue.", 3);
+  await expect(other.getByText("Continued.", { exact: true })).toHaveCount(3);
+});
+
 test("the old addresses of Ask lead nowhere", async ({ solo: { page, workspace } }) => {
   for (const path of ["/brain/ask", `/brain/ask/${crypto.randomUUID()}`]) {
     await page.goto(workspace + path);

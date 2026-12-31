@@ -320,9 +320,15 @@ export const endpoints = {
     output: z.array(routineSummary),
   },
   routine: { method: "GET", path: routinePath, input: nothing, output: routine },
-  /** What is as asked for already stays as it is. */
+  /**
+   * What is as asked for already stays as it is. Answers `nothing_left` to resume one that has no run or
+   * no time left. Stopping it ends its runs like deleting it.
+   */
   changeRoutine: { method: "PATCH", path: routinePath, input: changeRoutineInput, output: routine },
-  /** Its times stay the same. Answers `already_running` while an earlier run works. */
+  /**
+   * Its times stay the same. Answers `already_running` while an earlier run works, or while other work
+   * goes on in the thread where it answers.
+   */
   startRoutine: {
     method: "POST",
     path: `${routinePath}/runs`,

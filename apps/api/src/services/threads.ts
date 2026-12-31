@@ -47,6 +47,7 @@ const toThread = (row: ThreadRow): Thread => ({
   issueNumber: row.issueNumber,
   sales: row.sales,
   routine: row.routine,
+  returns: row.returns,
   at: row.at.toISOString(),
   place: placeOf(row),
   revision: row.revision,
@@ -122,7 +123,7 @@ export function listThreadPeople(
   );
 }
 
-/** Who changes a thread. An agent signs as itself, for the person whose words began its run. */
+/** Who changes a thread. An agent signs as itself, for the person whose work its step does. */
 interface Organizer {
   actorId: string;
   userId: string;

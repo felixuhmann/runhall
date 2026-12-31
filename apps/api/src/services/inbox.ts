@@ -8,9 +8,10 @@ import type {
   RoutineNews,
   SalesNews,
 } from "@company/shared";
-import { troubleOf } from "../domain/routine.ts";
+import { areFailures, troubleOf } from "../domain/routine.ts";
 import type { IssueNewsRow } from "../repositories/comment-records.ts";
 import type { NewsRow } from "../repositories/inbox-records.ts";
+import type { RunRow } from "../repositories/routine-records.ts";
 import type { SalesNewsRow } from "../repositories/sales-activity-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
@@ -66,15 +67,34 @@ function toSalesNews(rows: Array<SalesNewsRow>, nameOf: (id: string) => string):
   );
 }
 
+/**
+ * The last runs of these routines, by the ID of each, and further back while all of them failed. What
+ * someone has read is the trouble since the first failure, so that has to be there.
+ */
+async function untilFirstFailure(
+  routines: WorkspaceRecords["routines"],
+  ids: Array<string>,
+  limit = 10,
+): Promise<Map<string, Array<RunRow>>> {
+  const runs = Map.groupBy(await routines.recent(ids, limit), ({ routineId }) => routineId);
+  const failing = ids.filter((id) => {
+    const last = runs.get(id) ?? [];
+    return last.length >= limit && areFailures(last);
+  });
+  return failing.length > 0
+    ? new Map([...runs, ...(await untilFirstFailure(routines, failing, limit * 10))])
+    : runs;
+}
+
 /** What keeps the routines of this person from their work, read from their runs. */
 async function routineNews({ routines }: WorkspaceRecords, userId: string) {
   const owned = await routines.ownedBy(userId);
   if (owned.length === 0) {
     return [];
   }
-  const runs = Map.groupBy(
-    await routines.recent(owned.map(({ id }) => id)),
-    ({ routineId }) => routineId,
+  const runs = await untilFirstFailure(
+    routines,
+    owned.map(({ id }) => id),
   );
   return owned
     .flatMap((routine): Array<RoutineNews> => {

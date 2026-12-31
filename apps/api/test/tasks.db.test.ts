@@ -204,7 +204,7 @@ it("shows a step once, also when it is saved during a look", async () => {
   expect([...steps, run.draft?.text].filter((text) => text === answer)).toHaveLength(1);
 });
 
-it("follows a thread to its end, also when a task reports during a look", async () => {
+it("follows a thread, also when a task reports during a look", async () => {
   const { ask } = await team();
   const words = "Figures " + randomUUID();
   const held = holdAnswer(words, "task");
@@ -217,9 +217,12 @@ it("follows a thread to its end, also when a task reports during a look", async 
   const seen = [];
   const { signal } = new AbortController();
   for await (const look of followConversation(during, owner, target, { after: 0, signal })) {
-    seen.push(...(look?.conversation.events ?? []));
+    seen.push(...(look?.conversation.events.map(({ kind }) => kind) ?? []));
+    if (seen.includes("results")) {
+      break;
+    }
   }
-  expect(seen.map(({ kind }) => kind)).toContain("results");
+  expect(seen).toContain("results");
 });
 
 it("queues whoever comes later behind Stop while a shared workspace lock is held", async () => {

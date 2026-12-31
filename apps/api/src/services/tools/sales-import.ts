@@ -19,7 +19,7 @@ import { ended, listOf, noneCalled } from "../../domain/names.ts";
 import { isProblem } from "../problem.ts";
 import { describeImport, planOf, savePlan, tableIn } from "../sales-import.ts";
 import { stageCalled } from "./deals.ts";
-import { prepared, writes } from "./tool.ts";
+import { prepared, workOf, writes } from "./tool.ts";
 import type { Approvable, Call } from "./tool.ts";
 
 const refused = (why: string) => `${why} Nothing was changed.`;
@@ -118,7 +118,7 @@ async function planFile(call: Call, action: OfFile): Promise<Approvable | string
       return previewInWords(preview, kind, { fields, made: plan.fields, stages });
     }
     const workspace = await records.workspace();
-    const member = await records.member(run.forId);
+    const member = await records.member((await workOf(call)).personId);
     const canAddFields = workspace && member && can(roleOf(workspace, member), "workspace.edit");
     if (plan.fields.length > 0 && !canAddFields) {
       return refused(

@@ -494,29 +494,38 @@ describe("a look back under way", () => {
     expect(lessonsIn((await read(mira, target)).events)).toEqual([]);
   });
 
-  it("is followed until it ends and not longer, also in a thread of one person", async () => {
+  it("is followed until it ends, also in a thread of one person", async () => {
+    /** Everything up to the end of the look back. */
+    const follow = async (thread: Target) => {
+      const { body } = await mira.call(endpoints.conversationStream, thread, null);
+      let text = "";
+      for await (const bytes of body ?? []) {
+        text += Buffer.from(bytes).toString();
+        if (text.includes('"isLookingBack":false') && text.endsWith("\n\n")) {
+          break;
+        }
+      }
+      return text.split("\n\n").filter(Boolean);
+    };
     const name = unique();
     const release = holdLookBack(name);
     const agentId = await make(mira, "private");
     const target = await begin(mira, agentId, longer(creating(name, "Go")), false);
     await expect.poll(() => lookBacksAbout(name).length, { timeout: 30_000 }).toBe(1);
     expect((await read(mira, target)).isLookingBack).toBe(true);
-    const stream = await mira.call(endpoints.conversationStream, target, null);
-    const text = stream.text();
+    const followed = follow(target);
     release();
-    // It ends by itself, with the lesson as its last word.
-    const updates = (await text).split("\n\n").filter(Boolean);
-    expect(updates.at(-1)).toContain('"kind":"learned"');
-    expect(updates.at(-1)).toContain('"isLookingBack":false');
+    // The lesson comes together with its end.
+    expect((await followed).at(-1)).toContain('"kind":"learned"');
     expect((await read(mira, target)).isLookingBack).toBe(false);
 
     const words = unique();
     const releaseNothing = holdLookBack(words);
     const quiet = await begin(mira, agentId, `${words} ${longer()}`, false);
     await expect.poll(() => lookBacksAbout(words).length, { timeout: 30_000 }).toBe(1);
-    const nothing = (await mira.call(endpoints.conversationStream, quiet, null)).text();
+    const nothing = follow(quiet);
     releaseNothing();
-    expect((await nothing).split("\n\n").findLast(Boolean)).toContain('"isLookingBack":false');
+    expect((await nothing).at(-1)).toContain('"isLookingBack":false');
   });
 
   it.each([

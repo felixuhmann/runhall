@@ -1,7 +1,7 @@
-import type { PauseReason, RoutineRunState } from "@company/shared";
+import type { MissedBecause, PauseReason, RoutineRunState, RoutineSummary } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { formatDay } from "./messages.ts";
-import { describeTrouble, whyOf } from "./routines.ts";
+import { canRun, describeTrouble, isDue, whyOf } from "./routines.ts";
 
 const thread = "4d1c5a4e-6f0c-4d0e-9d3b-0a4a3c1f7e11";
 const limit: PauseReason = {
@@ -13,17 +13,25 @@ const limit: PauseReason = {
 };
 const run = (
   state: RoutineRunState,
-  more: { reason?: PauseReason; computer?: string; conversationId?: null } = {},
-) => ({ state, reason: null, computer: null, conversationId: thread, ...more });
+  more: { reason?: PauseReason; computer?: string; missedBecause?: MissedBecause } = {},
+) => ({ state, reason: null, computer: null, missedBecause: null, ...more });
 
 describe("the reason below a run", () => {
   it("tells apart why a time brought nothing", () => {
-    expect(whyOf(run("missed", { conversationId: null }))).toBe("Runhall was off");
-    expect(whyOf(run("missed", { computer: "MacBook" }))).toBe(
+    expect(whyOf(run("missed", { missedBecause: "off" }))).toBe("Runhall was off");
+    expect(whyOf(run("missed", { missedBecause: "away", computer: "MacBook" }))).toBe(
       "MacBook was away until the next run",
     );
-    expect(whyOf(run("skipped", { conversationId: null }))).toBe("The last run still worked");
-    expect(whyOf(run("skipped", { conversationId: null, reason: limit }))).toMatch(
+    expect(whyOf(run("missed", { missedBecause: "busy" }))).toBe(
+      "Other work went on in its thread",
+    );
+    expect(whyOf(run("missed", { missedBecause: "working" }))).toBe("The last run still worked");
+    expect(whyOf(run("missed", { missedBecause: "failed" }))).toBe("The runs before it failed");
+    expect(whyOf(run("missed", { missedBecause: "access" }))).toBe(
+      "You could not use its agent then",
+    );
+    expect(whyOf(run("skipped"))).toBe("The last run still worked");
+    expect(whyOf(run("skipped", { reason: limit }))).toMatch(
       /^The run before it failed\. Your Claude plan/u,
     );
     expect(whyOf(run("expired"))).toBe("Nobody answered before the next run");
@@ -50,7 +58,14 @@ describe("a routine in the inbox", () => {
 
   it("says in one line what happened, and why", () => {
     expect(
-      describeTrouble({ kind: "missed", dueAt: at, conversationId: null, computer: null, at }),
+      describeTrouble({
+        kind: "missed",
+        because: "off",
+        dueAt: at,
+        conversationId: null,
+        computer: null,
+        at,
+      }),
     ).toEqual({ line: "Missed a run", why: `${formatDay(at)}. Runhall was off` });
     expect(
       describeTrouble({ kind: "failed", conversationId: thread, reason: limit, at }).line,
@@ -62,4 +77,28 @@ describe("a routine in the inbox", () => {
       { line: "Works without some of its tools", why: "Mail: sign in\nCRM" },
     );
   });
+});
+
+const now = new Date("2027-01-07T08:00:00Z");
+const id = "aaaaaaaa-6f0c-4d0e-9d3b-0a4a3c1f7e11";
+const once = (at: string): RoutineSummary["when"] => [{ on: "once", at, timeZone: "UTC" }];
+const fridays: RoutineSummary["when"] = [
+  { on: "time", days: { week: ["friday"] }, times: { at: ["16:00"] }, timeZone: "UTC" },
+];
+
+it("offers to resume only a routine that has a run and a time left", () => {
+  const finished = { state: "finished" as const, runsLeft: null };
+  expect(canRun({ ...finished, when: once("2027-01-07T07:00") }, now)).toBe(false);
+  expect(canRun({ ...finished, when: once("2027-01-07T09:00") }, now)).toBe(true);
+  expect(canRun({ ...finished, when: fridays }, now)).toBe(true);
+  expect(canRun({ ...finished, when: fridays, runsLeft: 0 }, now)).toBe(false);
+  // Its time has just come, and the run begins in a moment.
+  expect(canRun({ state: "on", runsLeft: null, when: once("2027-01-07T08:00") }, now)).toBe(true);
+});
+
+it("knows that a time has come which waits for other work in the thread", () => {
+  const routine = { id, name: "Look again" };
+  const [soon, past] = ["2027-01-07T08:00:01.000Z", "2027-01-07T08:00:00.000Z"];
+  expect(isDue({ ...routine, nextAt: soon }, now.getTime())).toBe(false);
+  expect(isDue({ ...routine, nextAt: past }, now.getTime())).toBe(true);
 });

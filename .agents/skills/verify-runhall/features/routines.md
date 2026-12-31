@@ -1,6 +1,6 @@
 # Routines
 
-A person asks an agent for something regular, such as “every Friday at 4, summarize my projects”. The agent keeps a routine, and from then on the work begins by itself. Each run is a thread that people see only when there is something to say.
+A person asks an agent for something regular, such as “every Friday at 4, summarize my projects”. The agent keeps a routine, and from then on the work begins by itself. Each run is a thread that people see only when there is something to say. Or they ask it to “look again in an hour”, and it comes back once to the same thread.
 
 ## Sub-features
 
@@ -11,16 +11,21 @@ A person asks an agent for something regular, such as “every Friday at 4, summ
 - `pause` is the switch. A time that passes meanwhile starts nothing, and switching it on says when the next run is.
 - `run-now` starts one at once and leaves the times as they are. While the last run works, it says so. One that waits makes room.
 - `run` is a thread that begins with `Started by itself`, `Started late` or `Started by hand`, which opens the instruction it had. Its bar has the time and `Open routine`.
+- `comes-back` is a line above the thread that asked, with the time, the name of the routine and `Cancel`. At its time the agent answers in the thread below `Came back by itself`, and the line goes, in an open window without a reload, also in an Only me thread. While other work goes on there or is paused, the line says `once nothing else goes on here`. A run of its own that failed or waits for a computer makes room, unless a person continued it.
+- `cancel` ends it. The panel says `Finished`, and its switch turns it on again while the time is still ahead.
+- `runs` is a number of runs by time. The panel says how many are left, and after the last one `Finished`.
+- `finished` has no switch once no time or run is left, and leaves the list above the threads. One that was paused when its last time passed stays there as `Paused`, also without a switch. A last time without a run says `Missed` in the inbox.
 - `quiet` keeps a run with nothing to say out of the threads and the inbox. Only `Last runs` leads to it. A flagged result, a card, a pause or a message there brings it into the list, and so does a card or a pause in a task below it.
-- `who` is Only me, or everyone with access to a public agent, who can then also switch, run and delete it. It never changes, and the panel says so. For other people the agent adds a new routine.
+- `works-for` is the person whose words the run has read last, also when it began for someone else. Their time zone counts, and what the agent makes or hands on is theirs. When a task reports or someone decides a card, the agent goes on for whoever had asked, also when others asked something in between.
+- `who` is Only me, or everyone with access to a public agent, who can then also switch, run and delete it. It never changes, and neither does where it answers. For other people or another place the agent adds a new routine.
 - `history` is `Last runs`, with `Working`, `Waiting for a person`, `Waiting for a computer`, `Done`, `Stopped`, `Missed`, `Skipped`, `Expired` or `Failed`, and the reason below. While the routine is paused for the same reason, a run says only `Failed`. A time that brought no thread has no link.
 - `expired` is the card of a run that nobody answered before the next one. It cannot be allowed any more.
 - `allow-in-routine` stands under `More` on a card and on an expired one. The next runs use the tool without a card, also after a change of the instruction, and other routines still ask. `Ask again` on the card takes it back.
-- `late` is one run for all times that passed while no worker ran. After 12 hours it is `Missed`.
+- `late` is one run for all times that passed while no worker ran, or while its thread was busy. After 12 hours it is `Missed`.
 - `failed` is a run that paused. After five in a row the next time pauses the routine, and the panel says why.
 - `trouble` is one line for the routine in the inbox of whoever it falls to. `Missed a run` stays until they read it, however many runs follow.
-- `computer` is `Where it runs`, for an Only me routine that was asked for in a thread on one's own computer.
-- `delete` asks first. Every run that works or waits ends with its tasks and its cards, except in a thread where a person wrote or answered. Nobody can undo it.
+- `computer` is `Where it runs`, for an Only me routine that was asked for in a thread on one's own computer. One that comes back runs where its thread does.
+- `delete` asks first. Every run that works or waits ends with its tasks and its cards, except in a thread where a person wrote or answered, or to which it came back. Nobody can undo it.
 - `too-close` is what the agent hears when two times of one start are less than 15 minutes apart.
 
 ## How to get to it (user POV)
@@ -55,6 +60,23 @@ FLAG='Look at the projects. Calls: [{"name":"flag_result","input":{"line":"Two p
 - **Quiet.** Open `Contacts` and choose `Run now`. `Last runs` has it with `Working` and then `Done`, and the list of threads does not. Choose the run and write a message. Then it is in the list.
 - **Question of a task.** Create a routine whose instruction ends with `Calls: [{"name":"delegate","input":{"tasks":[{"title":"Figures","task":"Task now.\nCalls: [{\"name\":\"ask_person\",\"input\":{\"questions\":[{\"question\":\"Which month?\",\"choices\":[\"May\",\"June\"]}]}}]"}]}}]` and choose `Run now`. `Last runs` says `Waiting for a person`. The thread of the run comes into the list with `Waiting`, also for Ana, and Mira’s inbox has the question.
 - **Too close.** Create one for Mondays at `09:00` and `09:10`. The answer of the tool says `Leave at least 15 minutes between two starts`, and there is no new routine.
+- **Comes back.** Open Cleo as Mira and run the lines below. The line above the thread says `Cleo comes back today` with the time. `Look again` in it opens the panel with `Once, on` and the day, and `The thread where someone asked for it`. As Ana, open the same thread. Within ten seconds after the time and the length of the run, both see one answer below `Came back by itself`, and the line is gone. The panel says `Finished` without a switch, and a minute later there is still one answer.
+
+```sh
+come_back() { # person, minutes from now, more input of save_routine as JSON
+  app as "$1" goto "$AGENT"
+  tell "$1" "Please. Calls: $(node -p 'JSON.stringify([{ name: "save_routine", input: { name: "Look again", instruction: "Look at the projects.", when: [{ on: "once", at: new Date(Date.now() + process.argv[1] * 60000).toISOString().slice(0, 16), timeZone: "UTC" }], ...JSON.parse(process.argv[2]) } }])' "$2" "$3")"
+  app see "$1" "Cleo comes back"
+}
+come_back mira 2 '{}'
+```
+
+- **Comes back to one person.** As Ana, choose `Only me` before a message to Cleo that saves a routine for the next minute, with the instruction `Calls: [{"name":"ask_person","input":{"questions":[{"question":"Which month?","choices":[]}]}}]`. Leave the window as it is. Within ten seconds after the time, the line goes and the question is there without a reload. Mira sees nothing of it.
+- **Two people.** Set the time zone of Ana to another one than that of Mira. As Mira, tell Cleo in a shared thread to come back tomorrow. As Ana, tell it there to change the instruction of that routine, with its ID. The owners of the thread stay as they were. Then tell it as Ana to start a thread that adds a routine without a time zone. The panel of that routine has the time zone of Ana, and she owns the thread.
+- **Someone asks in between.** As Ana, tell Cleo in a shared thread `Then: [{"name":"change_sales_settings","input":{"change":{"what":"addStage","name":"Trial"}}}]` and on the next line `Calls: [{"name":"delegate","input":{"tasks":[{"title":"Look","task":"Task 1. Wait 20000"}]}}]`. Once it says that it handed over the work, ask as Mira `What day is it? Continue.` When the task is done, a card asks for the stage. Allow it as Mira. The answer says that Ana is neither owner nor admin, and Sales has no new stage.
+- **Settles itself.** Run `come_back mira 2 '{"instruction":"Calls: [{\"name\":\"organize_thread\",\"input\":{\"action\":\"settle\"}}]"}'` and wait. The thread is among the settled ones after the answer.
+- **Cancel.** Run `come_back mira 2 '{}'` and choose `Cancel` as Ana. The line goes for both. Wait until the time has passed. Nothing new is in the thread, and the panel says `Finished`.
+- **A number of runs.** Run `come_back mira 2 '{"runs":2,"when":[{"on":"time","days":{"week":["monday"]},"times":{"at":["09:00"]},"timeZone":"UTC"}],"answersIn":"this_thread"}'`. The panel says `2 runs left`. `Run now` answers in the thread and leaves the number.
 - **Change.** Choose `Edit`. The message box says `Edit your routine “Contacts”:` with the cursor behind it. With the ID behind `routine=` in the address, tell Cleo `Calls: [{"name":"save_routine","input":{"routineId":"<ID>","name":"Contacts without email"}}]`. The line says `Updated routine`, and the panel and the list have the new name.
 - **Only me.** Choose `Only me` before the first message to Cleo and create one. The panel says who can use it, and Ana’s list does not have it. With its ID, tell Cleo `Calls: [{"name":"save_routine","input":{"routineId":"<ID>","who":"everyone"}}]`. There is no line `Updated routine`, and Ana’s list still does not have it.
 - **Delete.** Choose `Delete` in the panel and confirm. The panel closes, and the row is gone for Ana within five seconds. The question says that a run which is working stops, unless someone wrote in it.
@@ -69,7 +91,8 @@ FLAG='Look at the projects. Calls: [{"name":"flag_result","input":{"line":"Two p
 ## Gotchas
 
 - The clock is in the worker. `/api/health` at the address that `app up` prints says when it last looked. More than ten seconds ago means that no worker runs.
-- A run without a model pauses. Then it is in the list and says `Failed`, and the routine is in the inbox.
+- A run without a model pauses. Then it is in the list and says `Failed`, and the routine is in the inbox. When a newer run is `Done` already, the inbox has the thread instead.
 - A new time passes without a run only while the last run works. A run that waits or failed makes room.
+- A line `once nothing else goes on here` that stays belongs to a thread whose work is paused. Stop or continue that.
 - A thread where someone wrote stays as it is when the next run begins.
 - `teammate` makes the calls in the instruction in each run. An instruction without calls says nothing.

@@ -8,6 +8,7 @@ import {
   shownIn,
 } from "@company/shared";
 import type {
+  MissedBecause as Because,
   PauseReason,
   RoutineChange,
   RoutineOutcome,
@@ -19,6 +20,7 @@ import { z } from "zod";
 
 export type RunState = RoutineRunState;
 export type Outcome = RoutineOutcome;
+export type MissedBecause = Because;
 
 const HOUR_MS = 60 * 60_000;
 /** A run still helps when its time was less long ago than this. An older time is missed. */
@@ -39,6 +41,7 @@ export const stateAfter = (state: RoutineState, change: RoutineChange): RoutineS
 interface Went {
   state: RunState;
   reason: unknown;
+  missedBecause: MissedBecause | null;
   conversationId: string | null;
   dueAt: Date;
   computer: string | null;
@@ -56,6 +59,10 @@ export function failuresIn<Run extends Went>(runs: ReadonlyArray<Run>, since: Da
     reason: pauseReason.parse(run.reason),
   }));
 }
+
+/** Whether all of these runs failed, so that the first failure can be further back than they go. */
+export const areFailures = (runs: ReadonlyArray<Pick<Went, "state">>) =>
+  runs.every(({ state }) => state === "failed" || SILENT.has(state));
 
 /**
  * Whether another run has no chance or could cost its person money, and until when. A plan or key that
@@ -88,7 +95,10 @@ export function outcomeOf({
   if (state === "failed") {
     return { kind: "failed", reason: pauseReason.parse(reason) };
   }
-  return state === "waits" ? { kind: isAway ? "missed" : "expired" } : null;
+  if (state !== "waits") {
+    return null;
+  }
+  return isAway ? { kind: "missed", because: "away" } : { kind: "expired" };
 }
 
 /** Tools that the agent of a routine could not use in its last run. `at` is since when. */
@@ -127,10 +137,11 @@ export function troubleOf(
     const at = (failures.at(-1) ?? newest).at.toISOString();
     found.push({ kind: "failed", conversationId, reason, at });
   }
-  if (missed) {
-    const { dueAt, at, conversationId, computer } = missed;
+  if (missed?.missedBecause) {
+    const { dueAt, at, conversationId, computer, missedBecause: because } = missed;
     found.push({
       kind: "missed",
+      because,
       dueAt: dueAt.toISOString(),
       conversationId,
       computer,
@@ -156,7 +167,10 @@ const lastRun = z.object({
 });
 export type LastRun = z.infer<typeof lastRun>;
 
-/** Begins the thread of a run. It keeps the instruction, so a later change of the routine is not here. */
+/**
+ * Begins a run, in a thread of its own or in the one where the routine answers. It keeps the
+ * instruction, so a later change of the routine is not here.
+ */
 export const routineStarted = z.object({
   routine: routineRef,
   text: z.string(),
@@ -164,10 +178,18 @@ export const routineStarted = z.object({
   at: z.iso.datetime(),
   timeZone: z.string(),
   startedBy: routineStart,
-  /** For one that began late because Runhall was off: when, and the first time that passed meanwhile. */
+  /** Whether it answers in a thread that was there before, where the agent sees what it did last. */
+  isBack: z.boolean(),
+  /** Whether its time does not come again. */
+  isLast: z.boolean(),
+  /**
+   * For one that began late, because Runhall was off or other work went on in its thread: when, and the
+   * first time that passed meanwhile.
+   */
   late: z.object({ since: z.iso.datetime(), at: z.iso.datetime() }).nullable(),
   /** Tools that its agent cannot use now, which its people have heard already. */
   unavailable: z.array(z.string()),
+  /** Null when there is none, and when the agent is back in the thread that has it. */
   last: lastRun.nullable(),
 });
 export type RoutineStarted = z.infer<typeof routineStarted>;
@@ -199,15 +221,17 @@ export function routineMessage({
   at,
   timeZone,
   startedBy,
+  isBack,
+  isLast,
   late,
   unavailable,
   last,
 }: RoutineStarted): string {
   return [
-    `This is a run of your routine “${routine.name}” (routine ID ${routine.id}) for ${shownIn(at, timeZone)}, ${timeZone}. ${startedBy === "hand" ? "A person started it by hand." : "It started by itself."} Nobody is watching this thread, and nobody reads your answer unless you say so.`,
+    `${isBack ? "You are back in this thread. " : ""}This is a run of your routine “${routine.name}” (routine ID ${routine.id}) for ${shownIn(at, timeZone)}, ${timeZone}. ${startedBy === "hand" ? "A person started it by hand." : "It started by itself."} Nobody is watching this thread, and nobody reads your answer unless you say so.`,
     ...(late
       ? [
-          `It begins late, on ${shownIn(late.at, timeZone)}, because Runhall was off.${
+          `It begins late, on ${shownIn(late.at, timeZone)}, because Runhall was off${isBack ? " or other work went on here" : ""}.${
             late.since === at
               ? ""
               : ` It stands for all times that passed since ${shownIn(late.since, timeZone)}.`
@@ -220,8 +244,14 @@ export function routineMessage({
           `Your people have already heard that you cannot use these tools now, so do not tell them again. Do the rest of the work.\n${unavailable.join("\n")}`,
         ]
       : []),
-    last ? lastInWords(last, timeZone) : "It is the first run.",
+    isBack
+      ? "What stands above is from before, so look again at what can have changed."
+      : last
+        ? lastInWords(last, timeZone)
+        : "It is the first run.",
     "When there is something to say, call flag_result with one line and give the whole result in your answer. There is something to say when the instruction asks for a result each time, or when you found or did what its people need to know. Otherwise do not call flag_result, and end with one short sentence. Then nobody is disturbed.",
-    "In this run you cannot add or change routines. When the work of this routine is over for good, end it with control_routine and stop.",
+    isLast
+      ? "This is its last run, so there is something to say in any case, also when nothing changed. You cannot add or change routines here. When someone should look again later, say so in your answer, and a person decides."
+      : "In this run you cannot add or change routines. When the work of this routine is over for good, end it with control_routine and stop.",
   ].join("\n\n");
 }

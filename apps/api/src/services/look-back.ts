@@ -131,9 +131,11 @@ async function look({
         return null;
       }
       const saved = await runs.events(conversationId);
+      const work = await runs.workOf(runId, saved.at(-1)?.position ?? 0);
       return {
         agent,
         saved,
+        clock: await runs.clockOf(work.personId),
         allowed,
         names: await runs.names(namedIn(saved)),
         skills: await skills.ofRun(runId),
@@ -170,8 +172,9 @@ async function look({
         harness: null,
         wasOnDevice: hasMacCalls(last.saved),
         // As in the run, because a provider reads what it has cached for less.
-        now: last.agent.beganAt.toISOString(),
+        clock: { now: last.agent.beganAt.toISOString(), ...last.clock },
         computerIn: runtime.computers && conversationId,
+        connected: [],
       }).text,
       messages: [
         ...messagesWithin(kept, last.names, thread.shared, {
@@ -225,7 +228,8 @@ async function look({
           write.card &&
           write.run &&
           (await isDue(records)) &&
-          (await ruleFor(call, tool, write)).rule === "on"
+          // It is no work of a routine, also in the thread of one.
+          (await ruleFor(call, tool, write, { routineId: null })).rule === "on"
           ? (await write.run(call)).output
           : REFUSED;
       });

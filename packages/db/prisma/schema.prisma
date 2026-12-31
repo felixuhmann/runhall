@@ -690,7 +690,8 @@ model Conversation {
   reads      ThreadRead[]
   files      File[]
   recordings Recording[]
-  routineRun RoutineRun?
+  began      RoutineRun[]
+  returns    Routine[]
 
   @@id([workspaceId, id])
   // The workspace comes last. Else the database can take these for a thread by its key when it last
@@ -752,9 +753,11 @@ model Run {
   connected      Json?
   /// The first run of the request, shared by every task it starts.
   requestId      String    @map("request_id") @db.Uuid
-  /// The routine that caused it, through any tasks, threads and messages. Null when a person asked. It
-  /// stays when the routine is deleted.
-  routineId      String?   @map("routine_id") @db.Uuid
+  /// The start of a routine that it belongs to, in the thread of that: the run which that began, and
+  /// those that went on from it after a card or a task. It stays when the routine is deleted.
+  routineRunId   String?   @map("routine_run_id") @db.Uuid
+  /// The event that gave the work of the run which it goes on from. Null when it goes on from none.
+  workPosition   Int?      @map("work_position")
   handOffs       Int       @default(0) @map("hand_offs")
   /// A new job on Continue makes any attempt of the old one stale. A queued run without one waits for
   /// the device of its thread, whose next report gives it a job.
@@ -939,14 +942,20 @@ model Routine {
   /// `Array<When>` in the contract.
   when          Json
   state         RoutineState @default(on)
-  /// Since when. Only runs that failed after it count for the next pause.
+  /// When someone or Runhall last paused, resumed or ended it. Only runs that failed after it count for
+  /// the next pause. That its last time came does not change it, so what failed before stays news.
   stateAt       DateTime     @default(now()) @map("state_at") @db.Timestamptz(3)
   /// Why Runhall paused it. Null when a person did, and while it is not paused.
   pausedBecause Json?        @map("paused_because")
+  /// The thread in which every run answers, which never changes. Null opens a new one for each.
+  answersIn     String?      @map("answers_in") @db.Uuid
+  /// How many more times it runs by time. Null when only a person or its agent ends it.
+  runsLeft      Int?         @map("runs_left")
   /// When it runs next. Only one that is on has a time.
   nextAt        DateTime?    @map("next_at") @db.Timestamptz(3)
-  /// The computer of `privateTo` that its runs use, with the harness and the model there. All three are
-  /// null for the model of its agent. Without the first only, that computer was removed.
+  /// The computer of `privateTo` that its new threads use, with the harness and the model there. All
+  /// three are null for the model of its agent, and for one that answers in a thread, which has its own.
+  /// Without the first only, that computer was removed.
   deviceId      String?      @map("device_id") @db.Uuid
   harness       String?
   model         String?
@@ -957,6 +966,7 @@ model Routine {
   agent  Agent         @relation(fields: [workspaceId, agentId, agentKind], references: [workspaceId, id, kind], onDelete: Cascade, onUpdate: NoAction)
   person Membership?   @relation(fields: [workspaceId, privateTo], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
   owner  Actor         @relation(fields: [workspaceId, ownerId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  thread Conversation? @relation(fields: [workspaceId, answersIn], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   /// The migration sets only `deviceId` to null.
   device Device?       @relation(fields: [workspaceId, privateTo, deviceId], references: [workspaceId, userId, id], onDelete: SetNull, onUpdate: NoAction)
   runs   RoutineRun[]
@@ -965,6 +975,7 @@ model Routine {
 
   @@id([workspaceId, id])
   @@index([agentId, workspaceId])
+  @@index([answersIn, workspaceId])
   @@index([nextAt])
   @@map("routine")
 }
@@ -980,7 +991,7 @@ enum RoutineStart {
 /// only what no thread can.
 model RoutineRun {
   workspaceId    String       @map("workspace_id") @db.Uuid
-  /// Also that of the first run in its thread.
+  /// Also that of the run of a model which it began.
   id             String       @db.Uuid
   routineId      String       @map("routine_id") @db.Uuid
   /// Null for a time that was missed or skipped.
@@ -999,7 +1010,7 @@ model RoutineRun {
 
   @@id([workspaceId, id])
   @@unique([workspaceId, routineId, dueAt])
-  @@unique([workspaceId, conversationId])
+  @@index([conversationId, workspaceId])
   @@map("routine_run")
 }
 

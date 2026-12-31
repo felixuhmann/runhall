@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import {
+  areFailures,
   failuresIn,
   heldBack,
   outcomeOf,
@@ -25,6 +26,8 @@ const started: RoutineStarted = {
   at: "2027-01-08T15:00:00.000Z",
   timeZone: "Europe/Vienna",
   startedBy: "time",
+  isBack: false,
+  isLast: false,
   late: null,
   unavailable: [],
   last: null,
@@ -59,6 +62,24 @@ it("tells the agent what the last run answered, and how it ended", () => {
   );
 });
 
+it("tells the agent that it is back in a thread, and what to do in its last run", () => {
+  const back = routineMessage({ ...started, isBack: true });
+  expect(back).toContain("You are back in this thread.");
+  expect(back).toContain("look again at what can have changed");
+  expect(back).not.toContain("It is the first run.");
+  expect(back).toContain("end it with control_routine and stop");
+  const last = routineMessage({ ...started, isBack: true, isLast: true });
+  expect(last).toContain("This is its last run, so there is something to say in any case");
+  expect(last).toContain("You cannot add or change routines here.");
+  expect(last).not.toContain("end it with control_routine");
+  expect(routineMessage(started)).not.toContain("You are back");
+  const late = { since: started.at, at: "2027-01-08T17:30:00.000Z" };
+  expect(routineMessage({ ...started, late })).toContain("because Runhall was off. Do");
+  expect(routineMessage({ ...started, isBack: true, late })).toContain(
+    "because Runhall was off or other work went on here. Do",
+  );
+});
+
 it("tells the agent that it is late, and which times the run stands for", () => {
   const late = { since: started.at, at: "2027-01-08T17:30:00.000Z" };
   const one = routineMessage({ ...started, late });
@@ -85,6 +106,7 @@ const went = (...states: Array<RunState>) =>
   states.map((state, index) => ({
     state,
     reason: state === "failed" ? "model_failed" : null,
+    missedBecause: state === "missed" ? ("off" as const) : null,
     conversationId: `thread ${index}`,
     dueAt: hour(-index),
     computer: null,
@@ -100,6 +122,11 @@ it("counts failures in a row over times that say nothing, and none from before i
   expect(count([failed, "expired", failed])).toBe(1);
   expect(count(["done", failed])).toBe(0);
   expect(count([failed, failed, failed], hour(-1))).toBe(2);
+});
+
+it("knows when the first failure can be further back than the runs that were read", () => {
+  expect(areFailures(went(failed, "missed", failed, "skipped"))).toBe(true);
+  expect(areFailures(went(failed, "waits", failed))).toBe(false);
 });
 
 const plan = (resetsAt: string | null) => ({
@@ -128,7 +155,10 @@ it("pauses after five failures, and at once for a plan that does not say when it
 it("says what became of a run that makes room, and nothing for one whose thread says it", () => {
   const run = { reason: null, isAway: false };
   expect(outcomeOf({ ...run, state: "waits" })).toEqual({ kind: "expired" });
-  expect(outcomeOf({ ...run, state: "waits", isAway: true })).toEqual({ kind: "missed" });
+  expect(outcomeOf({ ...run, state: "waits", isAway: true })).toEqual({
+    kind: "missed",
+    because: "away",
+  });
   expect(outcomeOf({ ...run, state: "failed", reason: "too_long" })).toEqual({
     kind: "failed",
     reason: "too_long",

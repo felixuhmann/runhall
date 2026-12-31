@@ -8,6 +8,7 @@ import {
   timeZone,
   uuid,
 } from "./contracts.ts";
+import { instantOf } from "./local-time.ts";
 import { namedAgent } from "./skill-contracts.ts";
 
 export const weekday = z.enum([
@@ -85,10 +86,18 @@ export function clockTimes(of: Times): Array<string> {
   );
 }
 
+/** What clocks and calendars show, such as 2027-01-07T09:00. */
+const clockDate = z
+  .string()
+  .refine((at) => instantOf(at, "UTC") !== null, "Write the day and time as 2027-01-07T09:00.");
+
 export const when = z.discriminatedUnion("on", [
   z.strictObject({ on: z.literal("time"), days: startDays, times, timeZone }),
+  z.strictObject({ on: z.literal("once"), at: clockDate, timeZone }),
 ]);
 export type When = z.infer<typeof when>;
+/** One that comes again and again. */
+export type Repeated = Extract<When, { on: "time" }>;
 
 export const whens = z
   .array(when)
@@ -97,12 +106,14 @@ export const whens = z
 
 const name = personName.shape.name;
 export const routineName = name;
+/** How many more times it runs by time. Null when nothing but a person or its agent ends it. */
+const runsLeft = z.int().min(0).max(1000).nullable();
 const instruction = z.string().trim().min(1, "Say what to do.").max(10_000);
 
 /** `finished` is one whose work is over. Only one that is on has a next time. */
 export const routineState = z.enum(["on", "paused", "finished"]);
 export type RoutineState = z.infer<typeof routineState>;
-/** What can happen to one. Only its agent says that its work is over. */
+/** What can happen to one. `stop` ends it, because its work is over or nobody wants it any more. */
 export const routineChange = z.enum(["pause", "resume", "stop"]);
 export type RoutineChange = z.infer<typeof routineChange>;
 
@@ -112,6 +123,9 @@ export const routineSettings = z.object({
   when: whens,
   /** Whether everyone who can use its agent sees it and its runs, or only one person. */
   isShared: z.boolean(),
+  runsLeft,
+  /** The thread in which every run answers. It never changes. Null opens a new one for each. */
+  answersIn: uuid.nullable(),
 });
 export type RoutineSettings = z.infer<typeof routineSettings>;
 
@@ -124,13 +138,20 @@ export const routineSummary = routineSettings.omit({ instruction: true }).extend
 });
 export type RoutineSummary = z.infer<typeof routineSummary>;
 /**
- * What no thread can say about a time. It was missed because Runhall was off, or because the computer
- * of the run was away until the next time. It was skipped because the last run still worked, or for the
+ * Why a time was missed. Runhall was off, the computer of the run was away until the next time, or other
+ * work went on in the thread where the routine answers. The last time of a routine is missed instead of
+ * skipped, because no other one makes up for it: the last run still worked, or it failed and its plan
+ * did not work yet, or its person had no access to the agent.
+ */
+export const missedBecause = z.enum(["off", "away", "busy", "working", "failed", "access"]);
+export type MissedBecause = z.infer<typeof missedBecause>;
+/**
+ * What no thread can say about a time. It was skipped because the last run still worked, or for the
  * reason why the plan of its person does not work yet. A run expired when the next one came before
  * anyone answered, and it failed when nobody continued it.
  */
 export const routineOutcome = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("missed") }),
+  z.object({ kind: z.literal("missed"), because: missedBecause }),
   z.object({ kind: z.literal("skipped"), reason: pauseReason.nullable() }),
   z.object({ kind: z.literal("expired") }),
   z.object({ kind: z.literal("failed"), reason: pauseReason }),
@@ -157,6 +178,8 @@ export const routineRun = z.object({
   state: routineRunState,
   /** Why it failed, or why the plan of its person did not work when it was skipped. */
   reason: pauseReason.nullable(),
+  /** Null unless it was missed. */
+  missedBecause: missedBecause.nullable(),
   /** The name of the computer that it waits for, or that was away until the next time. */
   computer: z.string().nullable(),
 });
@@ -172,7 +195,7 @@ export const routine = routineSummary.extend({
 });
 export type Routine = z.infer<typeof routine>;
 
-export const changeRoutineInput = z.object({ change: routineChange.extract(["pause", "resume"]) });
+export const changeRoutineInput = z.object({ change: routineChange });
 /** The client picks the ID, so that repeating the request starts no second run. */
 export const startRoutineInput = z.object({ runId: uuid });
 
@@ -181,9 +204,10 @@ export const MOST_FAILURES = 5;
 
 /** What keeps a routine from its work. */
 const routineTrouble = z.discriminatedUnion("kind", [
-  /** In a thread, its computer was away until the next time. Without one, Runhall was off. */
+  /** Only one whose computer was away has a thread. */
   z.object({
     kind: z.literal("missed"),
+    because: missedBecause,
     dueAt: instant,
     conversationId: uuid.nullable(),
     computer: z.string().nullable(),

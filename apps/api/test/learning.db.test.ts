@@ -594,7 +594,8 @@ describe("its own settings", () => {
     // Each request of the run that made the change says the same.
     const told = new Set(
       requestsOf(rename).map(
-        ({ messages }) => String(messages[0]?.content).split("set you up:")[1],
+        ({ messages }) =>
+          /set you up:(.+?)\n\nWhen you began/su.exec(String(messages[0]?.content))?.[1],
       ),
     );
     expect(told).toEqual(new Set(["\n\nHelp."]));

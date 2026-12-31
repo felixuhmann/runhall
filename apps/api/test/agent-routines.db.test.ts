@@ -102,7 +102,7 @@ describe.concurrent("an agent that is asked for a routine", () => {
     const call = save({ name: "Weekly", instruction: PLAIN, when: [FRIDAY] });
     const [change] = await tell(at.jay, at, [call], { shared: true });
     expect(change?.text).toBe(
-      `Created the routine “Weekly”. It runs: Fridays at 16:00, Europe/Vienna. Next: ${change?.text.split("Next: ")[1]}`,
+      `Created the routine “Weekly”. It runs: Fridays at 16:00, Europe/Vienna. It answers in: A new thread for each run. Next: ${change?.text.split("Next: ")[1]}`,
     );
     expect(change?.text).toContain("Who sees it and its runs: Everyone with access to Cleo.");
     await expect(routinesOf(at.mira, at)).resolves.toMatchObject([{ isShared: true }]);
@@ -129,7 +129,7 @@ describe.concurrent("an agent that is asked for a routine", () => {
       name: "Weekly summary",
       instruction: PLAIN,
       when,
-      nextAt: nextTime(when, new Date()).toISOString(),
+      nextAt: nextTime(when, new Date())?.toISOString(),
     });
     await expect(routinesOf(at.jay, at)).resolves.toHaveLength(1);
   });
@@ -236,7 +236,7 @@ describe.concurrent("an agent that is asked for a routine", () => {
     await comeDue(id);
     await untilLast(at.jay, at, id, "working");
     await expect(heard(at.jay, at, [control(id, "run_now")])).resolves.toContain(
-      "The last run of “Weekly summary” still works. Nothing was started.",
+      "The last run of “Weekly summary” is not over yet. Nothing was started.",
     );
     held.release();
   });
@@ -539,29 +539,6 @@ describe.concurrent("a run of a routine", () => {
     });
   });
 
-  it("adds one for whoever asks in a run that began for someone else, in their time zone", async () => {
-    const at = await office();
-    await at.mira.ask(endpoints.setTimeZone, {}, { timeZone: "America/New_York" });
-    await at.jay.ask(endpoints.setTimeZone, {}, { timeZone: "Asia/Kolkata" });
-    const words = `Look ${randomUUID()}.`;
-    const id = await addRoutine(at.mira, at, { instruction: words, who: "everyone" });
-    const held = holdAnswer(words);
-    await comeDue(id);
-    const run = await untilLast(at.mira, at, id, "working");
-    await held.entered;
-    const { timeZone: _, ...friday } = FRIDAY;
-    const input = { name: "Of Jay", instruction: PLAIN, when: [friday] };
-    await say(at.jay, run, doing(save(input)));
-    held.release();
-    await untilLast(at.jay, at, id, "done");
-    const added = (await routinesOf(at.jay, at)).find(({ name }) => name === "Of Jay");
-    expect(added?.when).toEqual([{ ...friday, timeZone: "Asia/Kolkata" }]);
-    const its = added?.id ?? "";
-    await comeDue(its);
-    const { owners } = await threadOf(at.jay, await untilLast(at.jay, at, its, "done"));
-    expect(owners.map(({ userId }) => userId)).toEqual([at.jay.id]);
-  });
-
   it("hears an old instruction after a change only in the threads before it", async () => {
     const at = await office();
     const [before, after] = [`Before ${randomUUID()}.`, `After ${randomUUID()}.`];
@@ -581,5 +558,242 @@ describe.concurrent("a run of a routine", () => {
     expect(runs.filter((body) => body.includes(after))).toHaveLength(1);
     const [event] = (await read(at.jay, first)).events;
     expect(event).toMatchObject({ kind: "routine", text: before });
+  });
+});
+
+/** Jay writes while the agent works for Mira. Returns what was said first, too. */
+async function join(at: Office, text: string, target?: Target) {
+  const words = `Wait ${randomUUID()}. Continue.`;
+  const held = holdAnswer(words);
+  if (target) {
+    await say(at.mira, target, words);
+  }
+  const thread = target ?? (await ask(at.mira, at, [], { words, shared: true }));
+  await held.entered;
+  await say(at.jay, thread, text);
+  held.release();
+  await untilRun(at.jay, thread, "complete");
+  return { thread, words };
+}
+
+const added = (at: Office, name: string) =>
+  vi.waitFor(
+    async () => {
+      const found = (await routinesOf(at.jay, at)).find((it) => it.name === name);
+      expect(found).toBeDefined();
+      return found?.id ?? "";
+    },
+    { timeout: 20_000, interval: 100 },
+  );
+
+/** The time zone of a new routine, and who owns the thread of its start. */
+const whoseIs = async (at: Office, name: string) => {
+  const id = await added(at, name);
+  const { when } = await routineOf(at.jay, at, id);
+  await comeDue(id);
+  const { owners } = await threadOf(at.jay, await untilLast(at.jay, at, id, "done"));
+  return { timeZone: when[0]?.timeZone, owners: owners.map(({ userId }) => userId) };
+};
+
+describe.concurrent("in a run that began for someone else, whoever asks", () => {
+  const { timeZone: _, ...friday } = FRIDAY;
+  const add = (name: string) => save({ name, instruction: PLAIN, when: [friday] });
+  const [NEW_YORK, KOLKATA] = ["America/New_York", "Asia/Kolkata"];
+  const ofJay = ({ jay }: Office) => ({ timeZone: KOLKATA, owners: [jay.id] });
+  /** Mira and Jay are half a day apart. */
+  async function apart() {
+    const at = await office();
+    await at.mira.ask(endpoints.setTimeZone, {}, { timeZone: NEW_YORK });
+    await at.jay.ask(endpoints.setTimeZone, {}, { timeZone: KOLKATA });
+    return at;
+  }
+
+  it("has the routine, in their time zone", async () => {
+    const at = await apart();
+    const words = `Look ${randomUUID()}.`;
+    const id = await addRoutine(at.mira, at, { instruction: words, who: "everyone" });
+    const held = holdAnswer(words);
+    await comeDue(id);
+    const run = await untilLast(at.mira, at, id, "working");
+    await held.entered;
+    await say(at.jay, run, doing(add("Of Jay")));
+    held.release();
+    await untilLast(at.jay, at, id, "done");
+    expect(await whoseIs(at, "Of Jay")).toEqual(ofJay(at));
+  });
+
+  it.each([
+    [
+      "a task",
+      (call: ToolCall) => ({
+        name: "delegate",
+        input: { tasks: [{ title: "Add", task: `Task now.\nCalls: ${JSON.stringify([call])}` }] },
+      }),
+    ],
+    [
+      "a thread that it starts",
+      (call: ToolCall) => ({ name: "start_thread", input: { text: doing(call) } }),
+    ],
+    [
+      "a message to another thread",
+      (call: ToolCall, threadId: string) => ({
+        name: "message_thread",
+        input: { threadId, text: doing(call), wake: true },
+      }),
+    ],
+  ])("has what the agent hands on in %s", async (_name, handOn) => {
+    const at = await apart();
+    const other = await ask(at.mira, at, [], { words: "Hello. Continue.", shared: true });
+    await untilRun(at.mira, other, "complete");
+    const { thread } = await join(at, doing(handOn(add("Handed on"), other.conversationId)));
+    expect(await whoseIs(at, "Handed on")).toEqual(ofJay(at));
+    const { runs } = await stored(at.workspaceId);
+    const handed = runs.filter(
+      ({ conversationId, forId }) =>
+        conversationId !== thread.conversationId &&
+        !(conversationId === other.conversationId && forId === at.mira.id),
+    );
+    expect(new Set(handed.map(({ forId }) => forId))).toEqual(new Set([at.jay.id]));
+  });
+
+  it("has what a task does after the agent answered it for them", async () => {
+    const at = await apart();
+    const questions = [{ question: "Which month?", choices: [] }];
+    const asks = { name: "ask_person", input: { questions } };
+    const task = `Task now.\nCalls: ${JSON.stringify([asks])}\nThen: ${JSON.stringify([add("After it")])}`;
+    const delegate = { name: "delegate", input: { tasks: [{ title: "Ask", task }] } };
+    const target = await ask(at.mira, at, [], { words: "Hello. Continue.", shared: true });
+    await untilRun(at.mira, target, "complete");
+    await say(at.mira, target, doing(delegate));
+    const questionId = await vi.waitFor(
+      async () => {
+        const { requests, run } = await read(at.jay, target);
+        expect(run.status).toBe("complete");
+        expect(requests).toHaveLength(1);
+        return requests[0]?.id;
+      },
+      { timeout: 40_000, interval: 100 },
+    );
+    const input = { action: "answer", questionId, answers: ["May"] };
+    await join(at, doing({ name: "tasks", input }), target);
+    expect(await whoseIs(at, "After it")).toEqual(ofJay(at));
+  });
+
+  it("has it also when they continue a paused one", async () => {
+    const at = await apart();
+    const find = { name: "find_routines", input: {} };
+    const target = await ask(at.mira, at, [find], { words: "Then fail.", shared: true });
+    await untilRun(at.mira, target, "paused");
+    await say(at.jay, target, doing(add("Continued")));
+    expect(await whoseIs(at, "Continued")).toEqual(ofJay(at));
+  });
+
+  it("is told their own clock, by which the tools read what the model gives", async () => {
+    const at = await apart();
+    const soon = new Date(Date.now() + 60 * 60_000);
+    const shown = soon.toLocaleString("sv", { timeZone: KOLKATA }).slice(0, 16).replace(" ", "T");
+    const once = save({
+      name: "In an hour",
+      instruction: PLAIN,
+      when: [{ on: "once", at: shown }],
+    });
+    const snooze = { name: "organize_thread", input: { action: "snooze", until: shown } };
+    const { thread, words } = await join(at, doing(once, snooze));
+    const clocks = requestsAbout(words).map(({ body }) =>
+      /in the time zone ([^,]+), which is that of ([^.]+)\./u.exec(JSON.stringify(body))?.slice(1),
+    );
+    expect(clocks).toEqual([
+      [NEW_YORK, "Mira Berg, for whom you work now"],
+      [KOLKATA, "Jay, for whom you work now"],
+      [KOLKATA, "Jay, for whom you work now"],
+    ]);
+    soon.setSeconds(0, 0);
+    const { nextAt } = await routineOf(at.jay, at, await added(at, "In an hour"));
+    expect(nextAt).toBe(soon.toISOString());
+    expect((await threadOf(at.jay, thread)).place).toMatchObject({
+      kind: "snoozed",
+      until: soon.toISOString(),
+    });
+  });
+
+  it("can do only what they may do themselves", async () => {
+    const at = await apart();
+    const change = { what: "addStage", name: "Trial" };
+    const { thread } = await join(at, doing({ name: "change_sales_settings", input: { change } }));
+    expect(await saidIn(thread)).toContain("you work for neither here");
+  });
+});
+
+/** A task that takes until `held` lets go of it. */
+function slowTask() {
+  const task = `Task ${randomUUID()}.`;
+  const delegate = { name: "delegate", input: { tasks: [{ title: "Look", task }] } };
+  return { delegate, held: holdAnswer(task, "task") };
+}
+/** What the agent does once a task or a decision comes back. */
+const later = (call: ToolCall) => `Then: ${JSON.stringify([call])}`;
+/** Mira owns the workspace. She asks something else and gets her answer. */
+async function askBetween({ mira }: Office, target: Target) {
+  await untilRun(mira, target, "complete");
+  await say(mira, target, "What day is it? Continue.");
+  await untilRun(mira, target, "complete");
+}
+const untilSaid = (target: Target, words: string) =>
+  vi.waitFor(async () => expect(await saidIn(target)).toContain(words), {
+    timeout: 40_000,
+    interval: 100,
+  });
+const stagesOf = async ({ workspaceId }: Office) =>
+  (await stored(workspaceId)).stages.map(({ name }) => name);
+
+describe.concurrent("a run that goes on after someone else asked in its thread", () => {
+  const change = { what: "addStage", name: "Trial" };
+  const addStage = { name: "change_sales_settings", input: { change } };
+  /** The agent may add stages without a card, and renames a thread only once someone allows it. */
+  async function shop() {
+    const at = await office();
+    const rule = (tool: string, input: { rule: "on" | "ask"; base: "on" | "ask" }) =>
+      at.mira.ask(endpoints.setAgentTool, { ...at.agentOf(), tool }, input);
+    await rule(addStage.name, { rule: "on", base: "ask" });
+    await rule("organize_thread", { rule: "ask", base: "on" });
+    return at;
+  }
+
+  it("works for whoever handed over a task, when that reports", async () => {
+    const at = await shop();
+    const { delegate, held } = slowTask();
+    const target = await ask(at.jay, at, [delegate], { words: later(addStage), shared: true });
+    await held.entered;
+    await askBetween(at, target);
+    held.release();
+    await untilSaid(target, "you work for neither here");
+    expect(await stagesOf(at)).not.toContain("Trial");
+  });
+
+  it("works for whoever asked before a card, also when someone else allows that", async () => {
+    const at = await shop();
+    const rename = { name: "organize_thread", input: { action: "rename", title: "Figures" } };
+    const target = await ask(at.jay, at, [rename], { words: later(addStage), shared: true });
+    await askBetween(at, target);
+    const [card] = (await read(at.mira, target)).requests;
+    const which = { workspaceId: at.workspaceId, requestId: card?.id ?? "" };
+    await at.mira.ask(endpoints.decide, which, { decision: "allow", allowance: "once" });
+    await untilSaid(target, "you work for neither here");
+    expect(await stagesOf(at)).not.toContain("Trial");
+  });
+
+  it("stays work of a routine, which cannot plan another one", async () => {
+    const at = await shop();
+    const { delegate, held } = slowTask();
+    const more = save({ name: "More", instruction: PLAIN, when: [FRIDAY] });
+    const instruction = `${doing(delegate)}\n${later(more)}`;
+    const id = await addRoutine(at.jay, at, { instruction, who: "everyone" });
+    await comeDue(id);
+    await held.entered;
+    const run = await untilLast(at.jay, at, id, "working");
+    await askBetween(at, run);
+    held.release();
+    await untilSaid(run, "you cannot add or change one here");
+    await expect(routinesOf(at.jay, at)).resolves.toHaveLength(1);
   });
 });

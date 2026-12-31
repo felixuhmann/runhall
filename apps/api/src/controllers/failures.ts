@@ -23,6 +23,7 @@ const statuses = {
   not_a_reader: 409,
   still_working: 409,
   already_running: 409,
+  nothing_left: 409,
   not_finished: 409,
   request_open: 409,
   page_loop: 409,

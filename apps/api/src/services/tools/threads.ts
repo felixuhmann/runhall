@@ -23,7 +23,7 @@ import { wantedBy } from "../passages.ts";
 import { transition } from "../tasks.ts";
 import { bringFiles, fileIdOf } from "./computer.ts";
 import { PASSAGE_LENGTH } from "./pages.ts";
-import { isPlanOut, modelChooser, prepared, reads, refusal, routineOf, writes } from "./tool.ts";
+import { isPlanOut, modelChooser, prepared, reads, refusal, workOf, writes } from "./tool.ts";
 import type { Approvable, Call, Outcome } from "./tool.ts";
 
 const LIST_LENGTH = 20;
@@ -195,12 +195,13 @@ async function prepareMessage(
     const thread = { conversationId: threadId, runId: latest.id };
     const ids = files.map((_, index) => fileIdOf(call, 0, index));
     const sent = await sendAsAgent(records, by, threadId, ids);
-    const said = { id: randomUUID(), text, by, for: run.forId, files: sent };
+    const { routineId, personId } = await workOf(call);
+    const said = { id: randomUUID(), text, by, for: personId, files: sent };
     if (!wake) {
       await runs.addNote(thread, { ...said, to: [] });
       return done("Left as a note. Nothing starts.");
     }
-    const work = { ...said, routineId: await routineOf(call), delegateTo: null };
+    const work = { ...said, routineId, delegateTo: null };
     const handOffs = run.handOffs + 1;
     if (OPEN.includes(latest.status)) {
       await runs.setHandOffs(latest.id, Math.max(latest.handOffs, handOffs));
@@ -219,7 +220,7 @@ async function prepareMessage(
     const requestId = isTask ? latest.requestId : run.requestId;
     await transition(records, threadId, () =>
       runs.start(
-        { userId: run.forId, version: agent.number },
+        { userId: personId, version: agent.number },
         { conversationId: threadId, runId: randomUUID() },
         { kind: "question", content: { ...work, skills: [] } },
         {
@@ -283,6 +284,7 @@ async function prepareThread(
       return refusal(PLAN_OUT);
     }
     const model = (await modelChooser(call))(agent);
+    const { routineId, personId } = await workOf(call);
     const [conversationId, runId] = [randomUUID(), randomUUID()];
     await runs.open({
       id: conversationId,
@@ -293,20 +295,20 @@ async function prepareThread(
       ...(model && modelColumns(model)),
     });
     if (!privateTo) {
-      await threads.addOwner(conversationId, run.forId);
+      await threads.addOwner(conversationId, personId);
     }
     const handOffs = run.handOffs + 1;
     const reason = reasonToWait(handOffs, !!model);
     await runs.start(
-      { userId: run.forId, version: agent.number },
+      { userId: personId, version: agent.number },
       { conversationId, runId },
       {
         kind: "question",
         content: {
           text,
           by,
-          for: run.forId,
-          routineId: await routineOf(call),
+          for: personId,
+          routineId,
           delegateTo: null,
           skills: [],
           files: [],

@@ -12,7 +12,7 @@ import { planSalesSettings } from "../sales-settings.ts";
 import { stageCalled, stagesCalled } from "./deals.ts";
 import { fieldCardOf, fieldChangeOf, fieldSettings, fieldsInWords } from "./field-settings.ts";
 import type { FieldCard } from "./field-settings.ts";
-import { prepared, writes } from "./tool.ts";
+import { prepared, workOf, writes } from "./tool.ts";
 import type { Approvable, Call } from "./tool.ts";
 
 const signerOf = ({ agentId, run }: Call): Signer => ({ id: agentId, runId: run.id });
@@ -125,9 +125,9 @@ async function planSettings(
   call: Call,
   { change: given }: z.output<typeof input>,
 ): Promise<Approvable | string> {
-  const { records, run } = call;
+  const { records } = call;
   const workspace = await records.workspace();
-  const member = await records.member(run.forId);
+  const member = await records.member((await workOf(call)).personId);
   if (!workspace || !member || !can(roleOf(workspace, member), "workspace.edit")) {
     return refused("Only the owner and admins can change this, and you work for neither here.");
   }

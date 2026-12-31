@@ -264,11 +264,11 @@ describe.concurrent("the clock of a person", () => {
     });
     await untilRun(traveller, target, "complete");
     expect(clocks("Clock one?")[0]).toMatch(
-      / in the time zone UTC, which is that of the person whose message began it\.$/u,
+      / in the time zone UTC, which is that of Tara, for whom you work now\.$/u,
     );
     const [first, second] = clocks("Clock two?");
     expect(first).toMatch(
-      / in the time zone Pacific\/Kiritimati, which is that of the person whose message began it\.$/u,
+      / in the time zone Pacific\/Kiritimati, which is that of Tara, for whom you work now\.$/u,
     );
     expect(second).toBe(first);
     const weekday = new Intl.DateTimeFormat("en", {

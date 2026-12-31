@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
 import { AlarmClockOff, CircleDot, Clock, RotateCcw, Users } from "lucide-react";
 import { useRef, useState } from "react";
+import { ComesBack } from "@/components/routines/comes-back";
 import { LinkButton, PendingButton } from "@/components/buttons";
 import { RowMenu } from "@/components/row-menu";
 import { customerIcon } from "@/components/sales/icons";
@@ -28,7 +29,7 @@ export function ThreadBar({
   began,
 }: {
   conversationId: string;
-  /** In the thread of a routine's run. */
+  /** In a thread that a run of a routine opened. */
   began: RunBegan | undefined;
 }) {
   const { me, workspace } = useShell();
@@ -45,7 +46,7 @@ export function ThreadBar({
     organize.mutate({ thread, change: next });
   };
   const state = describePlace(thread);
-  const { place, revision: base, issueNumber, sales, routine } = thread;
+  const { place, revision: base, issueNumber, sales, routine, returns } = thread;
   return (
     <div ref={bar} className="shrink-0 px-4 md:px-8">
       <div className="mx-auto flex min-h-10 w-full max-w-3xl items-center gap-3 border-b py-1 text-sm">
@@ -116,6 +117,9 @@ export function ThreadBar({
           <ThreadMenuItems thread={thread} userId={me.user.id} change={change} open={setForm} />
         </RowMenu>
       </div>
+      {returns.map((routine) => (
+        <ComesBack key={routine.id} routine={routine} agent={thread.agent.name} />
+      ))}
       {form ? (
         <ThreadDialog
           workspaceId={workspace.id}

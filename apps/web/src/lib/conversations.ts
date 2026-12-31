@@ -91,8 +91,8 @@ export type Turn = ReturnType<typeof turnsOf>[number];
 type Entry = Turn["entries"][number];
 
 /**
- * Each question with what followed it, oldest first. A shared thread can open with words for a
- * teammate, which then stand where a question would.
+ * Each question or run of a routine with what followed it, oldest first. A shared thread can open with
+ * words for a teammate, which then stand where a question would.
  */
 export function turnsOf({ events, earlier, run }: Conversation) {
   const runs = [...earlier, run];
@@ -101,6 +101,7 @@ export function turnsOf({ events, earlier, run }: Conversation) {
     if (
       event.position === 1 ||
       event.kind === "question" ||
+      event.kind === "routine" ||
       (beginsRun(event) && event.runId === runs[starts.length]?.id)
     ) {
       starts.push(index);

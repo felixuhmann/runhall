@@ -103,6 +103,7 @@ An agent keeps the model it was made with, so each `use_model` below is followed
 - A worker that is told to stop hands its work over at once. After one is killed, another notices within about fifteen seconds. Only `touch` starts a new one here.
 - `steps-N`, `notes-N-within-W` and `refuses-S` take any numbers. `steps-N` counts its earlier replies, so it goes on where a run paused.
 - `use_model` finds two options when a connection with that model exists. Remove it first.
+- A window that is hidden follows no thread. It catches up as soon as someone sees it. With `app as`, every tab counts as visible, so tell a page that it is hidden: set `document.visibilityState` and dispatch `visibilitychange`.
 - `use_model` changes the default, which only new agents start on. An agent and an open thread keep their model until that model is removed.
 - The picker is only a label when there is one model in the workspace.
 - What the agent did is one line, folded up from the start. The line says what happens now, and afterwards what it did.

@@ -1,7 +1,7 @@
-import { endpoints, whenInWords, zoneInWords } from "@company/shared";
+import { endpoints, runsInWords, whenInWords, zoneInWords } from "@company/shared";
 import type { Agent, Routine, RoutineRun } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Clock, Laptop, Lock, Pencil, Play, Trash2, Users, X } from "lucide-react";
+import { Clock, Laptop, Lock, MessageSquare, Pencil, Play, Trash2, Users, X } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
@@ -22,6 +22,7 @@ import { explain, formatDay } from "@/lib/messages";
 import { ROUTINE, usePanel } from "@/lib/panel";
 import { routineQuery, useChange, useRoutineChange } from "@/lib/queries";
 import {
+  canRun,
   failureText,
   routineStates,
   runStates,
@@ -176,7 +177,8 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
   const navigate = useNavigate();
   const at = useRoutineAt();
   const [isDeleting, setIsDeleting] = useState(false);
-  const { id, name, instruction, when, nextAt, state, pausedBecause, computer } = routine;
+  const { id, name, instruction, when, nextAt, state } = routine;
+  const { pausedBecause, computer, runsLeft, answersIn } = routine;
   const target = { workspaceId: workspace.id, routineId: id };
   const start = useRoutineChange(workspace.id, () =>
     call(endpoints.startRoutine, target, { runId: crypto.randomUUID() }),
@@ -196,7 +198,7 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
     <>
       <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4">
         <div className="flex items-center gap-3">
-          <RoutineSwitch routine={routine} />
+          {canRun(routine) ? <RoutineSwitch routine={routine} /> : null}
           <div>
             <p>{routineStates[state]}</p>
             {nextAt ? <p className="text-muted-foreground">Next run: {formatDay(nextAt)}</p> : null}
@@ -206,7 +208,8 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
           <div role="status" className="grid gap-1 rounded-lg border bg-muted/40 px-3 py-2">
             <p className="font-medium">Paused, because its runs failed</p>
             <p className="wrap-anywhere text-muted-foreground">
-              {failureText(pausedBecause)} Switch it on again once that is solved.
+              {failureText(pausedBecause)}
+              {canRun(routine) ? " Switch it on again once that is solved." : null}
             </p>
           </div>
         ) : null}
@@ -225,7 +228,21 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
               </li>
             ))}
           </ul>
+          {runsLeft ? <p className="text-muted-foreground">{runsInWords(runsLeft)}</p> : null}
         </Part>
+        {answersIn ? (
+          <Part title="Answers in">
+            <p className="flex gap-2">
+              <MessageSquare aria-hidden className="mt-0.5 size-4 shrink-0" />
+              <Link
+                to={conversationPath(workspace.id, agent.id, answersIn)}
+                className="underline underline-offset-4"
+              >
+                The thread where someone asked for it
+              </Link>
+            </p>
+          </Part>
+        ) : null}
         <Part title="Who can use it">
           <p className="flex gap-2">
             {routine.isShared ? (
@@ -305,7 +322,11 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
           routine.isShared
             ? `It goes for everyone with access to ${agent.name}`
             : "It does not run any more"
-        }, and a run that works or waits ends, unless someone wrote in it. The threads of runs that had something to say stay. The others can no longer be found. You cannot undo this.`}
+        }${
+          answersIn
+            ? ". The thread where it answers stays, with a run that works there and all cards."
+            : ", and a run that works or waits ends, unless someone wrote in it. The threads of runs that had something to say stay. The others can no longer be found."
+        } You cannot undo this.`}
         action="Delete routine"
         mutation={remove}
         onDone={close}

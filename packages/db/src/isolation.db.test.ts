@@ -5320,10 +5320,10 @@ describe("a routine", () => {
     ).rejects.toThrow(/row-level security/u);
   });
 
-  it("stays for whom it was added, and theirs", async () => {
+  it("stays for whom it was added, theirs, and where it answers", async () => {
     const agentId = await publicAgent(inForma(mira));
-    const { id } = await routine(inForma(mira), agentId, mira);
-    for (const data of [{ privateTo: null }, { ownerId: kim }]) {
+    const { id, conversationId } = await routine(inForma(mira), agentId, mira);
+    for (const data of [{ privateTo: null }, { ownerId: kim }, { answersIn: conversationId }]) {
       await expect(
         inScope(db, inForma(mira), (tx) => tx.routine.updateMany({ where: { id }, data })),
       ).rejects.toThrow(/permission denied/u);
@@ -5336,7 +5336,7 @@ describe("a routine", () => {
     await inScope(db, inForma(mira), async (tx) => {
       const run = { workspaceId: forma, conversationId, forId: mira, agentVersion: 1 };
       await tx.run.createMany({
-        data: { ...run, id: runId, requestId: runId, routineId: id, jobId: randomUUID() },
+        data: { ...run, id: runId, requestId: runId, routineRunId: runId, jobId: randomUUID() },
       });
     });
     const told = (scope: Parameters<typeof inScope>[1]) =>
@@ -5360,7 +5360,7 @@ describe("a routine", () => {
       dueAt: new Date("2099-12-31T09:00:00Z"),
       startedBy: "time" as const,
     };
-    const outcome = { kind: "missed", until: "2099-12-31T09:00:00.000Z" };
+    const outcome = { kind: "missed", because: "off" };
     const add = (scope: Parameters<typeof inScope>[1], more: object = {}) =>
       inScope(db, scope, (tx) => tx.routineRun.createMany({ data: { ...missed, ...more } }));
     await expect(add(inForma(mira))).rejects.toThrow(/routine_run_thread/u);

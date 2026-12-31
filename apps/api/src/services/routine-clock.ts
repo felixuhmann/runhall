@@ -1,81 +1,118 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { lastCome, whens } from "@company/shared";
-import type { RoutineOutcome } from "@company/shared";
+import { lastCome, MOST_FAILURES, whens } from "@company/shared";
+import type { MissedBecause, RoutineOutcome } from "@company/shared";
 import { failuresIn, heldBack, isLate, STILL_USEFUL_MS } from "../domain/routine.ts";
 import type { Database, Reader } from "../repositories/database.ts";
 import type { RoutineRow } from "../repositories/routine-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { logFailure } from "./failure-log.ts";
 import { enterAs } from "./gate.ts";
-import { beginRun, endRuns, nextOf } from "./routines.ts";
+import { beginRun, holdPlace, isAtWork, makeRoom, nextOf } from "./routines.ts";
+import type { Place } from "./routines.ts";
 
 const LOOK_MS = 10_000;
 const HEALTH_MS = 5000;
 
 /** Nobody works for a person who can no longer use the agent. */
-const isForSomeone = async ({ threads }: WorkspaceRecords, reader: Reader) =>
+const hasPerson = async ({ threads }: WorkspaceRecords, reader: Reader) =>
   !("agentId" in reader) ||
   !reader.privateTo ||
   (await threads.people(reader.agentId)).some(({ userId }) => userId === reader.privateTo);
 
+/** One without another time is over, whatever became of the last one. */
+const moveTo = (
+  { routines }: WorkspaceRecords,
+  { id, runsLeft }: Pick<RoutineRow, "id" | "runsLeft">,
+  nextAt: Date | null,
+) => routines.change(id, { runsLeft, nextAt, ...(!nextAt && { state: "finished" }) });
+
 /**
  * What becomes of a time that came. Two runs of a routine never stand side by side: while the last one
  * works, the time is skipped, and one that waits makes room. That needs the workspace alone, because it
- * walks down the tasks of that run. Without `isAlone`, it then does nothing yet and says so.
+ * walks down the tasks of that run. Without `isAlone`, it then does nothing yet and returns false.
+ * While other work goes on in the thread where the routine answers, the time stays due, and the next
+ * look comes back to it. Without `isForSomeone`, nobody is there for whom it could work.
  */
 async function meet(
   records: WorkspaceRecords,
   routine: RoutineRow & { nextAt: Date },
-  { now, isAlone }: { now: Date; isAlone: boolean },
-): Promise<"goes_on" | "pauses" | "needs_workspace"> {
+  {
+    now,
+    isAlone,
+    place,
+    isForSomeone,
+  }: { now: Date; isAlone: boolean; place: Place; isForSomeone: boolean },
+): Promise<boolean> {
   const { routines } = records;
   const { id: routineId, nextAt: first } = routine;
   const last = lastCome(whens.parse(routine.when), first, { now, within: STILL_USEFUL_MS });
-  const pass = async (outcome: RoutineOutcome) => {
+  const next = await nextOf(records, routine, now);
+  /** Its people hear only of a time that was missed, so the last one never ends as anything else. */
+  const pass = async (outcome: RoutineOutcome, because: MissedBecause) => {
     await routines.addRun({
       id: randomUUID(),
       routineId,
       dueAt: last ?? first,
       startedBy: "time",
-      outcome,
+      outcome: next ? outcome : { kind: "missed", because },
       endedAt: now,
     });
-    return "goes_on" as const;
+    await moveTo(records, routine, next);
+    return true;
   };
 
-  const open = await routines.open(routineId);
-  if (open.some(({ isWorking }) => isWorking)) {
-    return pass({ kind: "skipped", reason: null });
+  if (!isForSomeone && !next) {
+    return pass({ kind: "missed", because: "access" }, "access");
   }
-  const held = heldBack(failuresIn(await routines.recent([routineId]), routine.stateAt), now);
-  if (held?.isOver) {
+  if (!isForSomeone) {
+    await moveTo(records, routine, next);
+    return true;
+  }
+  const open = await routines.open(routineId);
+  if (await isAtWork(records, routine, open)) {
+    return pass({ kind: "skipped", reason: null }, "working");
+  }
+  const failures = failuresIn(
+    await routines.recent([routineId], 2 * MOST_FAILURES),
+    routine.stateAt,
+  );
+  const held = heldBack(failures, now);
+  if (held?.isOver && next) {
     await routines.change(routineId, {
       state: "paused",
       stateAt: now,
       pausedBecause: held.by,
       nextAt: null,
     });
-    return "pauses";
+    return true;
   }
   if (held) {
-    return pass({ kind: "skipped", reason: held.by });
+    return pass({ kind: "skipped", reason: held.by }, "failed");
   }
   if (!last) {
-    return pass({ kind: "missed" });
+    const because = place.isBusy ? "busy" : "off";
+    return pass({ kind: "missed", because }, because);
+  }
+  if (place.isBusy) {
+    return true;
   }
   if (open.length > 0 && !isAlone) {
-    return "needs_workspace";
+    return false;
   }
-  await endRuns(records, open);
+  await makeRoom(records, routine, { open, place });
+  const left = { ...routine, runsLeft: routine.runsLeft && routine.runsLeft - 1 };
+  const nextAt = await nextOf(records, left, now, last);
   const isDelayed = last > first || isLate(last, now);
   await beginRun(records, routine, {
     id: randomUUID(),
     dueAt: last,
     startedBy: "time",
+    isLast: nextAt === null,
     late: isDelayed ? { since: first.toISOString(), at: now.toISOString() } : null,
   });
-  return "goes_on";
+  await moveTo(records, left, nextAt);
+  return true;
 }
 
 /** Its run, the job of that run and its next time commit together. */
@@ -95,22 +132,18 @@ async function startOne(
       reader,
       async ({ records }) => {
         const { routines } = records;
-        const routine = await routines.lockDue(id, at);
+        const found = await routines.find(id);
+        const place = found && (await holdPlace(records, found));
+        const routine = place && (await routines.lockDue(id, at));
         if (!routine) {
-          return null;
+          return true;
         }
-        const became = (await isForSomeone(records, reader))
-          ? await meet(records, routine, { now: at, isAlone: lock === true })
-          : "goes_on";
-        if (became === "goes_on") {
-          const nextAt = await nextOf(records, id, whens.parse(routine.when), at);
-          await routines.change(id, { nextAt });
-        }
-        return became;
+        const isForSomeone = await hasPerson(records, reader);
+        return meet(records, routine, { now: at, isAlone: lock === true, place, isForSomeone });
       },
       lock,
     );
-  if ((await start("shared")) === "needs_workspace") {
+  if (!(await start("shared"))) {
     await start(true);
   }
 }

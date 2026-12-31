@@ -1,5 +1,6 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
+import { described } from "./routine-records.ts";
 import { FIRST_WORDS } from "./thread-records.ts";
 
 /** Where an entry of the inbox belongs. */
@@ -45,6 +46,12 @@ export function inboxRecords(tx: Transaction, workspaceId: string) {
       ORDER BY shown."is_origin" DESC, shown."conversation_id" = q."conversation_id" DESC LIMIT 1
     ) c ON true`;
 
+  /** The runs of the routine of `s` that are for a later time and began before `w` paused. */
+  const NEWER = described(Prisma.sql`
+    SELECT later.* FROM "routine_run" later
+    WHERE later."workspace_id" = s."workspace_id" AND later."routine_id" = s."routine_id"
+      AND later."due_at" > s."due_at" AND later."created_at" < w."since"`);
+
   return {
     /**
      * The open cards, and what happened in each thread since this person saw it, for the `limit`
@@ -67,10 +74,19 @@ export function inboxRecords(tx: Transaction, workspaceId: string) {
         UNION ALL
         -- Work that waits is news again when a snooze ends.
         SELECT w."thread", 'paused', w."agent", NULL, w."reason", greatest(w."since", w."snoozed_until")
-        -- The trouble of a routine is one line for all its runs, see troubleOf.
+        -- The trouble of a routine is one line for all its runs, which its owner gets, see troubleOf. That
+        -- line ends at a newer run that did not fail, or failed before someone turned the routine on again.
+        -- So a run that failed only after it is news here.
         FROM waits w WHERE w."request" IS NULL AND NOT EXISTS (
           SELECT 1 FROM "routine_run" s
-          WHERE s."workspace_id" = ${workspaceId}::uuid AND s."conversation_id" = w."thread" AND s."routine_id" = w."routine"
+          JOIN "routine" own ON own."workspace_id" = s."workspace_id" AND own."id" = s."routine_id"
+          WHERE s."workspace_id" = ${workspaceId}::uuid AND s."id" = w."routine_run"
+            AND routine_owner(own."id") = ${userId}::uuid
+            AND NOT EXISTS (
+              SELECT 1 FROM (${NEWER}) newer
+              WHERE newer."state" NOT IN ('working', 'missed', 'skipped')
+                AND (newer."state" <> 'failed' OR own."state_at" BETWEEN newer."at" AND w."since")
+            )
         )
       ), seen AS MATERIALIZED (
         -- One value for all threads. Looked up in the table for each, this read all of it every time

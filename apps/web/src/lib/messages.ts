@@ -111,7 +111,9 @@ const problems: Record<Exclude<ProblemCode, BudgetUsedUp["kind"]>, string> = {
   label_exists: "Another label already has this name.",
   not_a_reader: "Someone you wrote to cannot open this thread, so this was not sent.",
   request_open: "A request is still open in this thread. Answer it first.",
-  already_running: "Its last run still works. Start it again when that is done.",
+  already_running:
+    "Its last run, or other work in the thread where it answers, is not over yet. Start it again after that.",
+  nothing_left: "It has no run or no time left. Edit it to give it a new one.",
   still_working: "Agents still work in this thread. Settle it when they are done.",
   not_finished:
     "This thread is still working, waiting or paused. Share it once it is done or stopped.",
@@ -470,13 +472,19 @@ const farDay = new Intl.DateTimeFormat("en-GB", {
 const dayTime = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 const dateOf = (at: Date) => Date.UTC(at.getFullYear(), at.getMonth(), at.getDate());
 
-/** Such as “Today, 08:30” or “Fri 1 Jan, 16:00”. */
-export function formatDay(instant: string, now = new Date()): string {
+/** Within a sentence, such as “today, 08:30” or “Fri 1 Jan, 16:00”. */
+export function formatDayWithin(instant: string, now = new Date()): string {
   const at = new Date(instant);
   const ahead = (dateOf(at) - dateOf(now)) / DAY;
   const day =
     Math.abs(ahead) <= 1 ? nearDays.format(ahead, "day") : farDay.format(at).replace(",", "");
-  return `${day.slice(0, 1).toUpperCase()}${day.slice(1)}, ${dayTime.format(at)}`;
+  return `${day}, ${dayTime.format(at)}`;
+}
+
+/** Such as “Today, 08:30” or “Fri 1 Jan, 16:00”. */
+export function formatDay(instant: string, now?: Date): string {
+  const day = formatDayWithin(instant, now);
+  return `${day.slice(0, 1).toUpperCase()}${day.slice(1)}`;
 }
 
 const MINUTE = 60_000;
