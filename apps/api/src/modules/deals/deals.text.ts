@@ -35,7 +35,9 @@ import {
   fieldInWords,
 } from "../sales-fields/sales-fields.text.ts";
 import { isNone, said, LINKED_ALREADY, NOT_FOUND } from "../tools/wording.text.ts";
-import type { DealChange, FoundDeal } from "./deals.schemas.ts";
+import type { DealChange } from "./activity.rules.ts";
+import { valueOf } from "./amounts.rules.ts";
+import type { FoundDeal } from "./deals.schemas.ts";
 import { findDealsTool, readDealTool } from "./deals.schemas.ts";
 
 const filterInWords = (
@@ -53,15 +55,14 @@ const filterInWords = (
     followUp = [],
     fields = [],
   }: z.infer<typeof findDealsTool.input>,
-  found: Array<FoundDeal>,
+  /** Their names, once it is done. */
+  customers: Array<string> | undefined,
 ) => [
   ...state.map((value) => dealStateName[value]),
   ...renewal.map((value) => renewalWhenName[value]),
   ...said(owner, { me: "Me", none: NO_OWNER }),
   ...stage.map((name) => name.trim()),
-  ...customer.map(
-    (id) => found.find((deal) => deal.customer.id === id)?.customer.name ?? "A customer",
-  ),
+  ...(customers ?? customer.map(() => "A customer")),
   ...source.map((value) => (value === "none" ? "No source" : dealSourceName[value])),
   ...said(label, { none: NO_LABEL }),
   ...closes.map((value) => `${isNone(value) ? "" : "Closes: "}${closesInWords(value)}`),
@@ -80,7 +81,7 @@ export function dealLookup(toolName: string, input: unknown, output?: unknown): 
           kind: "customers",
           of: "deal",
           query: call.words ?? null,
-          filter: filterInWords(call, result?.deals ?? []),
+          filter: filterInWords(call, result?.ofCustomers),
           found: result?.total ?? null,
         }
       : null;
@@ -94,11 +95,6 @@ export function dealLookup(toolName: string, input: unknown, output?: unknown): 
       }
     : null;
 }
-
-export const toHundredths = (value: number) => Math.round(value * 100);
-const inHundredths = (value: number | null) => (value === null ? null : toHundredths(value));
-export const valueOf = (value: { once: number | null; monthly: number | null }, of: Currency) =>
-  formatValue({ once: inHundredths(value.once), monthly: inHundredths(value.monthly) }, of);
 
 const stands = ({ state, stage }: FoundDeal) => (state === "open" ? stage : dealStateName[state]);
 
@@ -166,8 +162,7 @@ interface Field {
 
 export const PERIODS =
   "month, last_month, quarter, last_quarter, year, last_year, twelve_months, which ends with this month, or two days such as 2026-03-01..2026-03-31";
-export const inCurrency = (hundredths: number | null) =>
-  hundredths === null ? null : hundredths / 100;
+const inCurrency = (hundredths: number | null) => (hundredths === null ? null : hundredths / 100);
 /** What a deal alone does not say. */
 export interface AboutDeals {
   currency: Currency;

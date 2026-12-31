@@ -186,8 +186,8 @@ const approvable = (
 ): Approvable => ({
   title: `Change the ${kind} “${name}”`,
   content: { kind: "fields", fields },
-  // The call names everything else by its ID.
-  plan: { ids },
+  // After a merge the ID of the call means another one, maybe of the same name.
+  plan: { ids: [id, ...ids] },
   run: async () => {
     await save();
     const what = fields.map((field) => `${field.name.toLowerCase()} ${field.value}`).join(", ");
