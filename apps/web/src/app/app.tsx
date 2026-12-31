@@ -50,6 +50,8 @@ import { History, OldRevision } from "@/features/pages/screens/page-history";
 import { Trash } from "@/features/pages/screens/trash";
 import { ObjectiveScreen, ProjectScreen } from "@/features/projects/screens/project";
 import { ObjectivesScreen, ProjectsScreen } from "@/features/projects/screens/projects";
+import { RoutineScreen } from "@/features/routines/screens/routine";
+import { RoutinesScreen } from "@/features/routines/screens/routines";
 import { SalesSettings } from "@/features/sales-fields/screens/sales-settings";
 import { ImportScreen, ImportedScreen } from "@/features/sales-import/screens/sales-import";
 import { SalesReportsScreen } from "@/features/sales-reports/screens/sales-reports";
@@ -198,6 +200,10 @@ function Screens({ me }: { me: Me | null }) {
             <Route path=":pageId" element={<PageScreen />} />
             <Route path=":pageId/history" element={<History />} />
             <Route path=":pageId/history/:revision" element={<OldRevision />} />
+          </Route>
+          <Route path="agents/routines">
+            <Route index element={<RoutinesScreen />} />
+            <Route path=":routineId" element={<RoutineScreen />} />
           </Route>
           <Route path="agents" element={<AgentsFrame />}>
             <Route index element={<AllAgents />} />

@@ -443,7 +443,7 @@ test("a routine from a thread on one's own computer waits for it, and nobody els
   await computer.away();
   await routine.getByRole("button", { name: "Run now" }).click();
   const run = routine.getByRole("list", { name: "Last runs" }).getByRole("listitem");
-  await expect(run).toContainText("Waiting for a computer");
+  await expect(run).toContainText("Waits for a computer");
   await expect(run).toContainText("Begins once Studio is back");
 
   const sam = await newPerson(browser, "Sam Ortiz");

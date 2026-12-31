@@ -57,6 +57,8 @@ export const inboxRequest = z.object({
   card: requestCard,
   thread: inboxThread,
   isOrigin: z.boolean(),
+  /** The start of a routine that asks, also from a task. Null for the work of a person. */
+  routineRun: z.object({ id, routineId: id }).nullable(),
 });
 /** What an agent put there, or work that only a person can continue. */
 const inboxItem = z.discriminatedUnion("kind", [

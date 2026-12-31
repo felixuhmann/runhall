@@ -337,6 +337,7 @@ const inputs = (
     ["answerDraft", { answer: "Ours" }],
     ["changeRoutine", { change: "pause" }],
     ["startRoutine", { runId: randomUUID() }],
+    ["routineHistory", { before: null }],
     ["readRoutineNews", { through: "2026-12-27T09:00:00.000Z" }],
     [
       "saveDraft",
