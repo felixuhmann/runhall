@@ -1,7 +1,7 @@
 import { endpoints, uuid } from "@company/shared";
 import type { PathParam } from "@company/shared";
 import type { Context, Hono } from "hono";
-import { z } from "zod";
+import type { z } from "zod";
 import { readInbox } from "../modules/inbox/inbox.service.ts";
 import {
   listAgentRoutines,
@@ -31,17 +31,7 @@ interface Call<Path extends string, Input extends z.ZodType> {
   input: z.output<Input>;
   /** What the names in the path stand for, already checked. */
   params: Record<PathParam<Path>, string>;
-  /** Aborts when the caller hangs up. */
-  signal: AbortSignal;
 }
-
-const countingNumber = z.string().regex(/^[1-9]\d{0,8}$/u);
-/** The names in a path that stand for a counting number. All others stand for an ID. */
-const numbers = new Set(["revision", "position", "number"]);
-/** The service knows which names there are. */
-const names = new Set(["tool", "commandId"]);
-const schemaOf = (param: string) =>
-  numbers.has(param) ? countingNumber : names.has(param) ? z.string() : uuid;
 
 function parse<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
   const { data, error } = schema.safeParse(value);
@@ -71,14 +61,14 @@ async function readCall<Path extends string, Input extends z.ZodType>(
   const input = schema.type === "null" ? parse(schema, null) : await readBody(c, schema);
   const params: Record<string, string> = Object.fromEntries(
     Object.entries(c.req.param()).map(([name, value]) => {
-      const { data, error } = schemaOf(name).safeParse(value);
+      const { data, error } = uuid.safeParse(value);
       if (error) {
         throw new Problem("not_found");
       }
       return [name, data];
     }),
   );
-  return { input, params, signal: c.req.raw.signal };
+  return { input, params };
 }
 
 export function registerRoutes(app: Hono<AppEnv>, runtime: Runtime) {
