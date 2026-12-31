@@ -333,3 +333,24 @@ it("refuses a column that cannot go where it should", () => {
     expect(() => plan("contact", rows, {}, { columns })).toThrow("do not fit");
   }
 });
+
+it("takes no name that every object has for a property, but a field of the team may have it", () => {
+  const rows = [
+    ["Name", "toString"],
+    ["Ida", "warm"],
+  ];
+  expect(() => plan("contact", rows, {}, { columns: ["name", "toString"] })).toThrow("do not fit");
+  const own = { id: "own", kind: "contact", name: "toString", type: "text" } as const;
+  const fields = [{ ...own, choices: [] }];
+  for (const columns of [null, ["name", "field:own"]]) {
+    const { preview, subjects } = plan("contact", rows, { fields }, { columns });
+    expect(preview.columns[1]).toMatchObject({ to: "field:own" });
+    expect(subjects[0]?.adds.fields.get("own")).toBe("warm");
+  }
+});
+
+it("keeps one example of what it cannot use, and counts the rest", () => {
+  const rows = Array.from({ length: 3 }, (_, n) => [`Person ${n}`, `Old ${n}; VIP; Gone ${n}`]);
+  const { preview } = plan("company", [["Name", "Label"], ...rows]);
+  expect(preview.ignored).toEqual([{ column: "Label", count: 6, example: "Old 0" }]);
+});

@@ -61,10 +61,14 @@ export const columnsShown = (
     };
   });
 export const ignoredShown = (columns: Array<Column>): ImportPreview["ignored"] =>
-  columns.flatMap(({ name, ignored: [example, ...others] }) =>
-    example === undefined
-      ? []
-      : { column: name, count: others.length + 1, example: example.slice(0, EXAMPLE_LENGTH) },
+  columns.flatMap(({ name, ignored }) =>
+    ignored
+      ? {
+          column: name,
+          count: ignored.count,
+          example: ignored.example.slice(0, EXAMPLE_LENGTH),
+        }
+      : [],
   );
 export const leftOutShown = (
   leftOut: Map<LeftOutReason, Array<number>>,

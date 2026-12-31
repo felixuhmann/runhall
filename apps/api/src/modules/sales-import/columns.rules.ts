@@ -132,8 +132,13 @@ export interface Column {
   /** Amounts in hundredths. Null when it goes to nothing that is a number. */
   readNumber: Read<number> | null;
   readDay: Read<string> | null;
-  /** What it says that cannot be used. */
-  ignored: Array<string>;
+  /** How many of its values cannot be used, and the first of them. */
+  ignored: { count: number; example: string } | null;
+}
+/** Counts a value that cannot be used. It keeps only the first, because a file can have very many. */
+export function ignore(column: Column, value: string) {
+  const { count, example } = column.ignored ?? { count: 0, example: value };
+  column.ignored = { count: count + 1, example };
 }
 export const isMoney = ({ property }: Pick<Column, "property">) =>
   property === "once" || property === "monthly";
@@ -212,7 +217,7 @@ export function readColumns(
       readNumber: numbersIn({ cells, property, field }, delimiter),
       readDay:
         property === "closesOn" || field?.type === "date" ? dayReader(cells, delimiter) : null,
-      ignored: [],
+      ignored: null,
     });
   }
   return { columns, made };

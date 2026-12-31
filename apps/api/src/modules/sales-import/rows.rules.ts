@@ -15,6 +15,7 @@ import type {
   SalesKind,
 } from "@company/shared";
 import { partsOf, readEmail, readLine, readPhone, readUrl, readYesNo } from "./cells.rules.ts";
+import { ignore } from "./columns.rules.ts";
 import type { Column, Property } from "./columns.rules.ts";
 import { byName, keyOf, nothing } from "./subjects.rules.ts";
 import type { Additions, ImportWorld, Subject, Values } from "./subjects.rules.ts";
@@ -84,7 +85,7 @@ const toValue =
   (cell, { adds: { values } }, column, named) => {
     const value = read(cell, column, named);
     if (value === null || value === undefined) {
-      column.ignored.push(cell);
+      ignore(column, cell);
     } else {
       values[key] ??= value;
     }
@@ -97,7 +98,7 @@ const toDraft =
   (cell, draft, column) => {
     const value = read(cell);
     if (value === null) {
-      column.ignored.push(cell);
+      ignore(column, cell);
     }
     draft[key] ??= value;
   };
@@ -106,7 +107,7 @@ const toAmount =
   (cell, { adds: { values } }, column) => {
     const amount = column.readNumber?.(cell) ?? null;
     if (amount === null || amount > AMOUNT_LIMIT) {
-      column.ignored.push(cell);
+      ignore(column, cell);
     } else if (amount !== 0) {
       // Other tools write 0 for no value.
       values[key] ??= amount;
@@ -139,7 +140,7 @@ const TAKE: Record<Property, Take> = {
   doNotContact: (cell, { adds: { values } }, column) => {
     const isSaid = readYesNo(cell);
     if (isSaid === null) {
-      column.ignored.push(cell);
+      ignore(column, cell);
     } else if (isSaid) {
       values.doNotContact = true;
     }
@@ -151,7 +152,7 @@ const TAKE: Record<Property, Take> = {
     for (const part of partsOf(cell, /[;,\s]+/u)) {
       const address = readEmail(part);
       if (address === null) {
-        column.ignored.push(part);
+        ignore(column, part);
       } else {
         adds.emails.add(address);
       }
@@ -167,7 +168,7 @@ const TAKE: Record<Property, Take> = {
       if (label) {
         adds.labelIds.add(label.id);
       } else {
-        column.ignored.push(part);
+        ignore(column, part);
       }
     }
   },
@@ -200,7 +201,7 @@ function fieldValueOf(cell: string, field: SalesField, column: Column): FieldVal
 function takeField(cell: string, { adds }: Draft, column: Column, field: SalesField) {
   const value = fieldValueOf(cell, field, column);
   if (value === null) {
-    column.ignored.push(cell);
+    ignore(column, cell);
   } else if (!adds.fields.has(field.id)) {
     adds.fields.set(field.id, value);
   }

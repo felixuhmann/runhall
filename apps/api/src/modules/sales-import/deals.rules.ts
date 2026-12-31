@@ -1,4 +1,5 @@
 import type { LeftOutReason } from "@company/shared";
+import { ignore } from "./columns.rules.ts";
 import { companiesOf, companyOf } from "./companies.rules.ts";
 import type { CompanyBook } from "./companies.rules.ts";
 import { byAddress } from "./contacts.rules.ts";
@@ -56,7 +57,7 @@ function contactFinder(contacts: Array<Subject>) {
     const [found, ...others] = atCompany.length > 0 ? atCompany : same;
     const contact = addresses.get(keyOf(text)) ?? (others.length === 0 ? found : undefined);
     if (!contact || contact.isTrashed) {
-      column.ignored.push(text);
+      ignore(column, text);
       return null;
     }
     return contact.id;
