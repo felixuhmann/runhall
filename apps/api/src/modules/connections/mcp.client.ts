@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { Tool, CallToolResult } from "@modelcontextprotocol/client";
 import { z } from "zod";
 import { Problem } from "../../platform/problem.ts";
-import { storable } from "../../platform/stored-json.ts";
+import { isStorable } from "../../platform/stored-json.ts";
 import { filesOf, manifest } from "../skills/server-skills.schemas.ts";
 import type { Manifest, Resource } from "../skills/server-skills.schemas.ts";
 import { beginningOf, invalidInput } from "./connected-tools.rules.ts";
@@ -46,7 +46,7 @@ async function listServerSkills({ client, signal, redact }: Session) {
       try {
         const skill = manifest.parse(entry);
         const raw = JSON.stringify(skill);
-        if (uris.has(skill.uri) || redact(raw) !== raw || raw.includes(String.raw`\u0000`)) {
+        if (uris.has(skill.uri) || redact(raw) !== raw || !isStorable(skill)) {
           throw new Error("Invalid skill");
         }
         filesOf(skill);
@@ -145,7 +145,12 @@ export function listCatalog(setup: Setup, server: Server, token: string | null, 
           };
         })
       : { skills: [], skillProblem: null };
-    return catalog.parse(storable({ tools: [...tools.values()].map(describe), ...listed }));
+    const found = { tools: [...tools.values()].map(describe), ...listed };
+    // Only descriptions were made to fit. With another name or schema a call would not be the same.
+    if (!isStorable(found)) {
+      throw new Problem("server_unavailable");
+    }
+    return catalog.parse(found);
   });
 }
 

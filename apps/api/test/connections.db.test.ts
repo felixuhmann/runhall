@@ -90,7 +90,7 @@ async function change(action: AccountAction["action"]) {
     action,
   });
 }
-async function choose(id: string, names: Array<string>) {
+async function choose(id: string, names: Array<string>, base = 1) {
   const [saved] = await owner.ask(api.toolServers.listOfAgent, { workspaceId, agentId: id }, null);
   const source = saved?.accounts[0];
   if (!source) {
@@ -99,11 +99,7 @@ async function choose(id: string, names: Array<string>) {
   const tools = source.tools
     .filter((tool) => names.includes(tool.name))
     .map((tool) => ({ ...tool, serverId }));
-  return owner.ask(
-    api.toolServers.setToolsOfAgent,
-    { workspaceId, agentId: id },
-    { base: 1, tools },
-  );
+  return owner.ask(api.toolServers.setToolsOfAgent, { workspaceId, agentId: id }, { base, tools });
 }
 const work = (id = agentId, user = owner.id, privateTo: string | null = null): AgentWork => ({
   ...target(),
@@ -672,10 +668,39 @@ it.each([
   expect(account?.tools.map((it) => it.description)).toEqual(["Read mail.", kept]);
 });
 
-it("keeps a tool that has NUL in its inputs", async () => {
-  fixture.schema = "Subject\0";
+it.each([
+  ["NUL", "Subject\0"],
+  ["half a letter", "Subject \ud83d"],
+])("refuses a server that has %s in a schema, which it would have to change", async (_, words) => {
+  fixture.schema = words;
+  const refused = await owner.call(api.toolServers.connect, target(), {
+    ...(await binding(agent)),
+    label: "Letters",
+    requestId: randomUUID(),
+    method: { kind: "key", key: "test-key" },
+  });
+  expect(refused.status).toBe(502);
+  expect(await refused.json()).toEqual({ error: "server_unavailable" });
+  expect((await server()).accounts).toHaveLength(1);
+});
+
+it("connects and calls a tool with the largest schema, and refuses one letter more", async () => {
+  const schema = {
+    type: "object",
+    properties: { subject: { type: "string", description: "" } },
+    required: ["subject"],
+  };
+  const room = 65_536 - Buffer.byteLength(JSON.stringify(schema));
+  fixture.schema = "a".repeat(room + 1);
+  await expect(connect(agent, "test-key")).rejects.toThrow("server_unavailable");
+  // Measured without NUL it would fit, and then no call would ever go out.
+  fixture.schema = "a".repeat(room) + "\0";
+  await expect(connect(agent, "test-key")).rejects.toThrow("server_unavailable");
+  fixture.schema = "a".repeat(room);
   await connect(agent, "test-key");
-  expect((await server()).accounts).toHaveLength(2);
+  // A changed schema is another tool, so someone chooses it again.
+  await choose(agentId, ["read", "send"], 2);
+  expect(await call({ ...work(), version: 3 })).toMatchObject({ kind: "success" });
 });
 
 it("returns a signed-out callback to sign-in", async () => {
@@ -702,6 +727,11 @@ it("distinguishes a changed definition, an outage and a stop before dispatch", a
   });
   fixture.answer = "ok";
   fixture.description = "Send a letter.";
+  // The last check, right before it goes out.
+  expect.soft(await caller.call(run, ready, hello, signal(), async () => false)).toMatchObject({
+    kind: "blocked",
+    why: "changed",
+  });
   expect(
     await caller.call(run, ready, hello, stop.signal, async () => {
       stop.abort();
