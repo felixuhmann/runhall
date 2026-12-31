@@ -1,4 +1,4 @@
-import { endpoints, isToChoose, movesInWords } from "@company/shared";
+import { isToChoose, movesInWords } from "@company/shared";
 import type { CustomerKind, CustomerName, MergePreview, MergeProperty } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeftRight, Merge } from "lucide-react";
@@ -29,14 +29,13 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { useMergeCustomers } from "@/features/customers/api/mutations";
 import { companiesQuery, contactsQuery, mergeQuery } from "@/features/customers/api/queries";
 import { customerPath, manyCustomers } from "@/features/customers/model/customers";
 import { customerIcon } from "@/features/deals/parts/icons";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
-import { useChange } from "@/lib/api/use-change";
 import { formatNames } from "@/lib/format/names";
 
 /** Makes this one and another one that someone picks a single one. */
@@ -156,34 +155,27 @@ function BothOf({
   const [take, setTake] = useState<Array<string>>([]);
   const [stays, other] = isSwapped ? [another, one] : [one, another];
   const query = useQuery(mergeQuery(workspace.id, { kind, id: stays.id }, other.id));
-  const merge = useChange(
-    workspace.id,
-    ({ state, properties }: MergePreview): Promise<CustomerName> => {
-      const [target, input] = [
-        { workspaceId: workspace.id, otherId: other.id },
-        { state, take: properties.flatMap((it) => (take.includes(it.key) ? [it.key] : [])) },
-      ];
-      return kind === "company"
-        ? call(endpoints.mergeCompanies, { ...target, companyId: stays.id }, input)
-        : call(endpoints.mergeContacts, { ...target, contactId: stays.id }, input);
-    },
-  );
+  const merge = useMergeCustomers(workspace.id, kind, stays.id, other.id);
   const change = (next: Array<string>) => {
     setTake(next);
     merge.reset();
   };
-  const save = (preview: MergePreview) => {
+  const save = ({ state, properties }: MergePreview) => {
     onSaving(true);
-    merge.mutate(preview, {
-      onSuccess: (made) => {
-        toast.success(`${other.name} is part of ${made.name} now.`);
-        onClose();
-        void navigate(customerPath(workspace.id, { kind, id: made.id }), { replace: true });
+    const taken = properties.flatMap(({ key }) => (take.includes(key) ? [key] : []));
+    merge.mutate(
+      { state, take: taken },
+      {
+        onSuccess: (made) => {
+          toast.success(`${other.name} is part of ${made.name} now.`);
+          onClose();
+          void navigate(customerPath(workspace.id, { kind, id: made.id }), { replace: true });
+        },
+        onSettled: () => {
+          onSaving(false);
+        },
       },
-      onSettled: () => {
-        onSaving(false);
-      },
-    });
+    );
   };
   return (
     <Loaded query={query}>
