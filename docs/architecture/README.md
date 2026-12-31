@@ -58,6 +58,8 @@ Every screen is built from [shadcn](https://ui.shadcn.com) components in their d
 
 Each form names what is not saved in it with a `LeaveGuard`. One `LeaveBlocker` above all screens holds back links, Back and closing the window. It saves what saves itself and asks once about the rest, also about what stands behind an open dialog. Closing a dialog asks only about its own words. A draft knows the records and the dialog around it, which `Shown` and `FormDialog` tell it, so nothing depends on what else is open or came later. A record that is gone stays on the screen only for words written on it. While a form is on its way nobody can take it back, so its dialog stays open until the answer comes. `FormDialog` does that for every dialog with such a form.
 
+A change that makes or sends something goes through `useOneAtATime` in `hooks/use-one-at-a-time.ts`, such as an invitation or a new page. It takes no second one until its own answer is here, so Enter twice sends once. Two others need no such care: a change with an ID from the browser, because the server knows a repeated request by its ID, and a change that sets a value.
+
 ## Foundation
 
 The founder approved building this slice on 25 December 2026. It covers sign-in, workspaces, isolation, teammates, permissions and the application shell. The [decision record](../meetings/2026-12-25/decisions.md#foundation-slice) lists the choices still open for review.

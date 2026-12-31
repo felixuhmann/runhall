@@ -2,6 +2,7 @@ import { api } from "@company/shared";
 import type { Computer, Desktop } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
+import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { call } from "@/lib/api/call";
 import { computerQuery, desktopQuery, recordingsQuery } from "./queries.ts";
 
@@ -69,14 +70,16 @@ const reloadDesktop = (client: QueryClient, workspaceId: string, conversationId:
 
 export function useStartRecording(workspaceId: string, conversationId: string) {
   const client = useQueryClient();
-  return useMutation({
-    mutationFn: () =>
-      call(api.recordings.start, {
-        param: { workspaceId, conversationId, recordingId: crypto.randomUUID() },
-      }),
-    onSuccess: (desktop) => showDesktop(client, workspaceId, conversationId, desktop),
-    onError: () => reloadDesktop(client, workspaceId, conversationId),
-  });
+  return useOneAtATime(
+    useMutation({
+      mutationFn: () =>
+        call(api.recordings.start, {
+          param: { workspaceId, conversationId, recordingId: crypto.randomUUID() },
+        }),
+      onSuccess: (desktop) => showDesktop(client, workspaceId, conversationId, desktop),
+      onError: () => reloadDesktop(client, workspaceId, conversationId),
+    }),
+  );
 }
 
 export function useCancelRecording(workspaceId: string, conversationId: string) {
