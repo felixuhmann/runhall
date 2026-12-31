@@ -39,7 +39,7 @@ it.runIf(TASKS_ADDRESS)(
       const { requests, events } = await read(owner, target);
       for (const { id } of requests) {
         await owner.ask(
-          endpoints.decide,
+          api.requests.decide,
           { workspaceId, requestId: id },
           { decision: "allow", allowance: "once" },
         );

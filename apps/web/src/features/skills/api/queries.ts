@@ -1,4 +1,4 @@
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { ApplySkillUpdateInput } from "@company/shared";
 import { queryOptions } from "@tanstack/react-query";
 import { call } from "@/lib/api/call";
@@ -90,7 +90,8 @@ export const skillCheckQuery = (workspaceId: string, skillId: string) =>
 export const recordingQuery = (workspaceId: string, recordingId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "recording", recordingId],
-    queryFn: ({ signal }) => call(endpoints.recording, { workspaceId, recordingId }, null, signal),
+    queryFn: ({ signal }) =>
+      call(api.recordings.read, { param: { workspaceId, recordingId } }, { signal }),
     // Nothing of a draft stays in the browser once its screen is closed.
     gcTime: 0,
   });

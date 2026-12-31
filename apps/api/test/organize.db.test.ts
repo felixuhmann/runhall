@@ -434,7 +434,7 @@ describe("a thread that handed work over", () => {
     // Whoever continues it from here works in this thread again.
     await organize(jay, waiting, { action: "settle" });
     const place = { ...waiting, taskId: task?.id ?? "" };
-    await jay.ask(endpoints.continueTask, place, null);
+    await jay.ask(api.tasks.continue, place, null);
     await expect(placeOf(mira, at, waiting)).resolves.toEqual({ kind: "active" });
     await untilResults(mira, waiting);
   });

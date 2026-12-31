@@ -39,7 +39,7 @@ it("asks with choices, and the next run has the answers under their questions", 
   const card = await onlyCard(target);
   expect(card).toMatchObject({ kind: "question", title: "2 questions", state: "open", by: null });
   await expect(
-    jay.ask(endpoints.requestContent, { workspaceId, requestId: card.id }, null),
+    jay.ask(api.requests.readContent, { workspaceId, requestId: card.id }, null),
   ).resolves.toEqual({
     kind: "questions",
     questions: [MONTH, { question: "For whom?", choices: [] }],
@@ -50,7 +50,7 @@ it("asks with choices, and the next run has the answers under their questions", 
     { decision: "decline" as const, reason: null },
   ]) {
     await expect(
-      outcome(owner.call(endpoints.decide, { workspaceId, requestId: card.id }, wrong)),
+      outcome(owner.call(api.requests.decide, { workspaceId, requestId: card.id }, wrong)),
     ).resolves.toEqual(problem(400, "invalid"));
   }
   await expect(
@@ -127,7 +127,7 @@ it("shows the exact call, keeps the card through a message, and makes the call o
   const card = await onlyCard(target);
   expect(card).toMatchObject({ kind: "approval", title: "Hand over a task" });
   await expect(
-    owner.ask(endpoints.requestContent, { workspaceId, requestId: card.id }, null),
+    owner.ask(api.requests.readContent, { workspaceId, requestId: card.id }, null),
   ).resolves.toEqual({
     kind: "fields",
     fields: [{ name: "Figures · Finance", value: "Wait 100 for the exact figures" }],
@@ -230,12 +230,12 @@ it("keeps Always in a private agent to the person who chose it", async () => {
   const mine = await ask(calls(delegate("Wait 100")), helper, jay, false);
   const card = await onlyCard(mine, jay);
   await expect(
-    outcome(owner.call(endpoints.requestContent, { workspaceId, requestId: card.id }, null)),
+    outcome(owner.call(api.requests.readContent, { workspaceId, requestId: card.id }, null)),
   ).resolves.toEqual(problem(404, "not_found"));
   await expect(
     outcome(
       owner.call(
-        endpoints.decide,
+        api.requests.decide,
         { workspaceId, requestId: card.id },
         { decision: "decline", reason: null },
       ),
@@ -311,7 +311,7 @@ it("shows the card of a task where the work began, to someone who cannot open th
   await expect(
     outcome(
       jay.call(
-        endpoints.decide,
+        api.requests.decide,
         { workspaceId, requestId: card.id },
         { decision: "allow", allowance: "always" },
       ),
@@ -320,7 +320,7 @@ it("shows the card of a task where the work began, to someone who cannot open th
   await expect(
     outcome(
       jay.call(
-        endpoints.decide,
+        api.requests.decide,
         { workspaceId, requestId: card.id },
         { decision: "allow", allowance: "thread", conversationId: card.conversationId },
       ),
@@ -468,7 +468,7 @@ it("closes the cards of a task with Stop, and tells its caller", async () => {
   );
   const [task] = waiting.tasks;
   const [card] = waiting.requests;
-  await owner.ask(endpoints.stopTask, { ...target, taskId: task?.id ?? "" }, null);
+  await owner.ask(api.tasks.stop, { ...target, taskId: task?.id ?? "" }, null);
   await untilSaid(target, "· stopped");
   await expect(read(owner, target)).resolves.toMatchObject({
     tasks: [{ state: "stopped" }],

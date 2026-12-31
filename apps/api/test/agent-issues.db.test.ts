@@ -382,7 +382,7 @@ describe.concurrent("tools for issues", () => {
         const asked = await start(true, [change("1", { addLabels: [name] })]);
         const card = await onlyCard(asked, mira);
         await expect(
-          jay.ask(endpoints.requestContent, { workspaceId, requestId: card.id }, null),
+          jay.ask(api.requests.readContent, { workspaceId, requestId: card.id }, null),
         ).resolves.toMatchObject({ fields: [{ name: "Labels", value: `No label → ${name}` }] });
         await meanwhile();
         await allow(mira, asked, card);
@@ -722,7 +722,7 @@ describe.concurrent("tools for issues", () => {
     const card = await onlyCard(target, mira);
     expect(card.title).toBe("Comment on FOR-1 “Invoice”");
     await expect(
-      jay.ask(endpoints.requestContent, { workspaceId, requestId: card.id }, null),
+      jay.ask(api.requests.readContent, { workspaceId, requestId: card.id }, null),
     ).resolves.toEqual({
       kind: "fields",
       fields: [
@@ -815,7 +815,7 @@ describe.concurrent("tools for issues", () => {
   it("show a card under Ask that says all of it, and do nothing when that is no longer so", async () => {
     const { workspaceId, agentId, start } = await team();
     const contentOf = (requestId: string) =>
-      jay.ask(endpoints.requestContent, { workspaceId, requestId }, null);
+      jay.ask(api.requests.readContent, { workspaceId, requestId }, null);
     for (const tool of ["create_issue", "change_issue"]) {
       await mira.ask(
         api.agentTools.set,
@@ -1000,7 +1000,7 @@ describe.concurrent("tools for issues", () => {
     );
     const asked = await start(true, [create({ title: "Terms", parent: "1" })]);
     const { id: requestId } = await onlyCard(asked, mira);
-    const card = await mira.ask(endpoints.requestContent, { workspaceId, requestId }, null);
+    const card = await mira.ask(api.requests.readContent, { workspaceId, requestId }, null);
     expect(card).toMatchObject({
       fields: expect.arrayContaining([
         { name: "Parent", value: "FOR-1 Shop" },
@@ -1177,7 +1177,7 @@ describe.concurrent("tools for issues", () => {
         const asked = await start(true, [call]);
         const card = await onlyCard(asked, mira);
         const shown = await jay.ask(
-          endpoints.requestContent,
+          api.requests.readContent,
           { workspaceId, requestId: card.id },
           null,
         );

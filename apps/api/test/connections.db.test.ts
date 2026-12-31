@@ -818,7 +818,7 @@ const run = async (name: string, person = owner, id: string = agentId) => {
   return { thread, result };
 };
 const approve = async (requestId: string, allowance: "once" | "always" = "once") =>
-  owner.ask(endpoints.decide, { workspaceId, requestId }, { decision: "allow", allowance });
+  owner.ask(api.requests.decide, { workspaceId, requestId }, { decision: "allow", allowance });
 
 describe("connected tools in an agent run", () => {
   beforeAll(async () => serve());
@@ -1206,7 +1206,7 @@ describe("connected tools in an agent run", () => {
     });
     const waiting = await untilRun(owner, thread, "complete");
     const requestId = waiting.requests[0]?.id ?? "";
-    const content = await owner.ask(endpoints.requestContent, { workspaceId, requestId }, null);
+    const content = await owner.ask(api.requests.readContent, { workspaceId, requestId }, null);
     expect(content).toMatchObject({
       kind: "connected",
       account: "Workspace default",
@@ -1265,7 +1265,7 @@ describe("connected tools in an agent run", () => {
     expect((await owner.ask(endpoints.inbox, { workspaceId }, null)).waiting).toMatchObject([
       { card: { id: requestId, connected: null, title: "Mail · send" } },
     ]);
-    expect(await owner.ask(endpoints.requestContent, { workspaceId, requestId }, null)).toEqual({
+    expect(await owner.ask(api.requests.readContent, { workspaceId, requestId }, null)).toEqual({
       kind: "connected",
       account: "Workspace default",
       label: "workspace mailbox",

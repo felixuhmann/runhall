@@ -230,7 +230,7 @@ describe.concurrent("when one provider has used its budget", () => {
     );
     const key = { ...target, taskId: row?.id ?? "" };
     const leaf = { workspaceId, conversationId: row?.conversationId ?? "" };
-    await expect(outcome(owner.call(endpoints.continueTask, key, null))).resolves.toEqual(
+    await expect(outcome(owner.call(api.tasks.continue, key, null))).resolves.toEqual(
       problem(409, "budget_used_up", {
         provider: "Hosted",
         blocked: { conversationId: leaf.conversationId, agent: "Helper" },

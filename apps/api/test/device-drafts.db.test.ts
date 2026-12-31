@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { controlServer, giveComputer } from "./control-server.ts";
 import { bareDesk, heardSecondsAgo, listen, stepOf } from "./devices.ts";
@@ -85,7 +85,7 @@ describe.concurrent("the draft of a skill on a device", () => {
     await teach(it);
     expect(await untilDraft(mira, take, "failed")).toMatchObject({ problem: "device_away" });
     const back = await device.dial();
-    await mira.ask(endpoints.retryDraft, take, null);
+    await mira.ask(api.recordings.retryDraft, take, null);
     (await draftOn({ line: back })).say(2, saves);
     await untilDraft(mira, take, "ready");
     expect(await leftOf(workspaceId)).toEqual([]);
@@ -98,7 +98,7 @@ describe.concurrent("the draft of a skill on a device", () => {
     (await draftOn(it)).say(2, refusedFor("limit", true));
     expect(await untilDraft(mira, take, "failed")).toMatchObject({ problem: pausedFor("limit") });
     expect(begunOn(it)).toEqual([]);
-    await mira.ask(endpoints.retryDraft, take, null);
+    await mira.ask(api.recordings.retryDraft, take, null);
     (await draftOn(it)).say(2, saves);
     await untilDraft(mira, take, "ready");
     expect(await leftOf(workspaceId)).toEqual([]);
@@ -129,7 +129,7 @@ describe.concurrent("the draft of a skill on a device", () => {
     const problem = pausedFor("extra_usage");
     expect(await untilDraft(mira, take, "failed")).toMatchObject({ problem });
     expect(begunOn(it)).toEqual([]);
-    await mira.ask(endpoints.retryDraft, take, null);
+    await mira.ask(api.recordings.retryDraft, take, null);
     (await draftOn(it)).say(2, saves);
     await untilDraft(mira, take, "ready");
     // That was the answer for the thread too.
@@ -142,11 +142,11 @@ describe.concurrent("the draft of a skill on a device", () => {
     const { mira, take, line, workspaceId } = it;
     await teach(it);
     const { turnId, say: tell } = await draftOn(it);
-    await mira.ask(endpoints.discardRecording, take, null);
+    await mira.ask(api.recordings.discard, take, null);
     expect(await line.next("stop")).toEqual({ type: "stop", turnId });
     tell(2, saves);
     await vi.waitFor(async () => expect(await leftOf(workspaceId)).toEqual([]));
-    expect((await mira.call(endpoints.recording, take, null)).status).toBe(404);
+    expect((await mira.call(api.recordings.read, take, null)).status).toBe(404);
   });
 });
 

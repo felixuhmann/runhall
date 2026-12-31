@@ -492,7 +492,7 @@ describe.concurrent("Allow in this routine", () => {
 
     // A person who writes there asks for work of their own.
     await at.mira.ask(
-      endpoints.askAgain,
+      api.requests.askAgain,
       { workspaceId: at.workspaceId, requestId: card.id },
       null,
     );
@@ -509,13 +509,13 @@ describe.concurrent("Allow in this routine", () => {
     const old = await untilLast(at.jay, at, id, "waits");
     const { id: requestId } = await cardOf(at.jay, old);
     const target = { workspaceId: at.workspaceId, requestId };
-    await expect(outcome(at.jay.call(endpoints.allowInRoutine, target, null))).resolves.toEqual(
+    await expect(outcome(at.jay.call(api.requests.allowInRoutine, target, null))).resolves.toEqual(
       problem(400, "invalid"),
     );
     await comeDue(id, hoursAgo(1));
     await untilRuns(at.jay, at, id, ["waits", "expired"]);
     for (const who of [at.jay, at.mira]) {
-      await expect(who.ask(endpoints.allowInRoutine, target, null)).resolves.toMatchObject({
+      await expect(who.ask(api.requests.allowInRoutine, target, null)).resolves.toMatchObject({
         state: "expired",
         isStillAllowed: true,
         routine: { id },
@@ -610,7 +610,7 @@ describe.concurrent("Allow in this routine", () => {
     const card = await vi.waitFor(() => cardOf(at.mira, run));
     const target = { workspaceId: at.workspaceId, requestId: card.id };
     const input = { decision: "allow", allowance: "routine" } as const;
-    await expect(outcome(at.mira.call(endpoints.decide, target, input))).resolves.toEqual(
+    await expect(outcome(at.mira.call(api.requests.decide, target, input))).resolves.toEqual(
       problem(400, "invalid"),
     );
   });

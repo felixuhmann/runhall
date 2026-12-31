@@ -62,7 +62,7 @@ it(
     const workers = await Promise.all(Array.from({ length: WORKERS }, startWorkerProcess));
     // Looking back after so many steps would make requests of its own.
     const agentId = await helperOf(owner, workspaceId);
-    await owner.ask(endpoints.setLearns, { workspaceId, agentId }, { learns: false });
+    await owner.ask(api.learning.setLearns, { workspaceId, agentId }, { learns: false });
     const before = modelServer.requests.length;
     const startedAt = Date.now();
     const targets = await Promise.all(

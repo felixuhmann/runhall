@@ -244,7 +244,7 @@ describe.concurrent("a thread on a device", () => {
       const waiting = await untilRun(mira, target, "complete");
       const [card] = waiting.requests;
       await mira.ask(
-        endpoints.decide,
+        api.requests.decide,
         { workspaceId, requestId: card?.id ?? "" },
         { decision: "allow", allowance: "once" },
       );

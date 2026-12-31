@@ -416,7 +416,7 @@ describe.concurrent("a run of a routine", () => {
     const run = await untilLast(at.jay, at, id, "waits");
     const [card] = (await read(at.jay, run)).requests;
     await at.jay.ask(
-      endpoints.decide,
+      api.requests.decide,
       { workspaceId: at.workspaceId, requestId: card?.id ?? "" },
       { decision: "allow", allowance: "once" },
     );
@@ -777,7 +777,7 @@ describe.concurrent("a run that goes on after someone else asked in its thread",
     await askBetween(at, target);
     const [card] = (await read(at.mira, target)).requests;
     const which = { workspaceId: at.workspaceId, requestId: card?.id ?? "" };
-    await at.mira.ask(endpoints.decide, which, { decision: "allow", allowance: "once" });
+    await at.mira.ask(api.requests.decide, which, { decision: "allow", allowance: "once" });
     await untilSaid(target, "you work for neither here");
     expect(await stagesOf(at)).not.toContain("Trial");
   });

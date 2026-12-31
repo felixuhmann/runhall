@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { queryOptions } from "@tanstack/react-query";
 import { call, fillPath } from "@/lib/api/call";
 import { workspaceKey } from "@/lib/api/keys";
@@ -14,7 +14,7 @@ export const recordingsQuery = (workspaceId: string, conversationId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "recordings", conversationId],
     queryFn: ({ signal }) =>
-      call(endpoints.recordings, { workspaceId, conversationId }, null, signal),
+      call(api.recordings.list, { param: { workspaceId, conversationId } }, { signal }),
   });
 
 /** The computer this person works on with an agent. */

@@ -1,4 +1,4 @@
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { ToolRule } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import { allow, calls, cards, onlyCard, owner, jay, team } from "./cards.ts";
@@ -17,7 +17,7 @@ async function asking(tool: string) {
   return { ...known, rule };
 }
 const contentOf = ({ workspaceId }: Target, card: { id: string }) =>
-  owner.ask(endpoints.requestContent, { workspaceId, requestId: card.id }, null);
+  owner.ask(api.requests.readContent, { workspaceId, requestId: card.id }, null);
 const agentOf = (workspaceId: string, agentId: string) =>
   owner.ask(api.agents.read, { workspaceId, agentId }, null);
 const settings = (input: object): Call => ({

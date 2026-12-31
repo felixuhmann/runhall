@@ -161,7 +161,7 @@ describe.concurrent("the parts of a turn", () => {
     const waiting = await untilRun(mira, target, "complete");
     expect(waiting.requests).toMatchObject([{ kind: "question" }]);
     await mira.ask(
-      endpoints.decide,
+      api.requests.decide,
       { workspaceId: target.workspaceId, requestId: waiting.requests[0]?.id ?? "" },
       { decision: "answer", answers: ["May"] },
     );

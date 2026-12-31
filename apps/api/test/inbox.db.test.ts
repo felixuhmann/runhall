@@ -106,7 +106,7 @@ describe("what waits", () => {
     for (const who of [owner, jay]) {
       await expect(waitingFor(who, target)).resolves.toEqual([]);
       const { workspaceId } = target;
-      const shown = await who.ask(endpoints.request, { workspaceId, requestId: card.id }, null);
+      const shown = await who.ask(api.requests.readCard, { workspaceId, requestId: card.id }, null);
       expect(shown.card).toMatchObject({ state: "answered", by: answers[0].by });
     }
   });
@@ -151,7 +151,7 @@ describe("what waits", () => {
     const hidden = await onlyCard(mine, jay);
     await expect(waitingFor(owner, first)).resolves.toEqual([named.id]);
     await expect(
-      outcome(owner.call(endpoints.request, { workspaceId, requestId: hidden.id }, null)),
+      outcome(owner.call(api.requests.readCard, { workspaceId, requestId: hidden.id }, null)),
     ).resolves.toEqual(problem(404, "not_found"));
   });
 
@@ -176,7 +176,7 @@ describe("what waits", () => {
       async () => expect((await read(jay, target)).tasks).toMatchObject([{ state: "complete" }]),
       { timeout: 15_000, interval: 100 },
     );
-    const shown = await jay.ask(endpoints.request, { workspaceId, requestId }, null);
+    const shown = await jay.ask(api.requests.readCard, { workspaceId, requestId }, null);
     expect(shown.thread.id).toBe(target.conversationId);
   });
 

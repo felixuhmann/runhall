@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { Computer, Desktop } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
@@ -71,11 +71,9 @@ export function useStartRecording(workspaceId: string, conversationId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: () =>
-      call(
-        endpoints.startRecording,
-        { workspaceId, conversationId, recordingId: crypto.randomUUID() },
-        null,
-      ),
+      call(api.recordings.start, {
+        param: { workspaceId, conversationId, recordingId: crypto.randomUUID() },
+      }),
     onSuccess: (desktop) => showDesktop(client, workspaceId, conversationId, desktop),
     onError: () => reloadDesktop(client, workspaceId, conversationId),
   });
@@ -85,7 +83,7 @@ export function useCancelRecording(workspaceId: string, conversationId: string) 
   const client = useQueryClient();
   return useMutation({
     mutationFn: (recordingId: string) =>
-      call(endpoints.cancelRecording, { workspaceId, conversationId, recordingId }, null),
+      call(api.recordings.cancel, { param: { workspaceId, conversationId, recordingId } }),
     onSuccess: (desktop) => showDesktop(client, workspaceId, conversationId, desktop),
     onError: () => reloadDesktop(client, workspaceId, conversationId),
   });
@@ -100,7 +98,7 @@ export function useFinishRecording(
   const client = useQueryClient();
   return useMutation({
     mutationFn: (recordingId: string) =>
-      call(endpoints.finishRecording, { workspaceId, conversationId, recordingId }, null),
+      call(api.recordings.finish, { param: { workspaceId, conversationId, recordingId } }),
     onSuccess: (saved) => {
       void client.invalidateQueries(recordingsQuery(workspaceId, conversationId));
       return onFinished(saved);

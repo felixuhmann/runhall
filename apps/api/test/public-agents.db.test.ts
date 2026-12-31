@@ -179,7 +179,7 @@ const attempts = (asker: Person, target: Target, thread: Thread) => [
   ),
   asker.call(endpoints.conversation, thread, null),
   asker.call(endpoints.say, thread, { files: [], skills: [], id: randomUUID(), text: "More" }),
-  asker.call(endpoints.stopRun, thread, { runId: randomUUID() }),
+  asker.call(api.runs.stop, thread, { runId: randomUUID() }),
   asker.call(endpoints.stepResults, { ...thread, position: "2" }, null),
   asker.send(
     "GET",
@@ -306,7 +306,7 @@ describe.concurrent("a public agent", () => {
             id: randomUUID(),
             text: "More",
           }),
-          other.call(endpoints.stopRun, mine, { runId: randomUUID() }),
+          other.call(api.runs.stop, mine, { runId: randomUUID() }),
           other.call(endpoints.stepResults, { ...mine, position: "2" }, null),
           other.send(
             "GET",
@@ -763,7 +763,7 @@ describe.concurrent("a run of a public agent", () => {
     }
     expect(signedOut).toBeGreaterThan(0);
     expect(Date.now() - signedOut).toBeLessThan(3000);
-    await jay.ask(endpoints.stopRun, thread, { runId: (await read(jay, thread)).run.id });
+    await jay.ask(api.runs.stop, thread, { runId: (await read(jay, thread)).run.id });
   });
 
   it("follows a quiet thread, and sends only what is new after some looks at nothing", async () => {

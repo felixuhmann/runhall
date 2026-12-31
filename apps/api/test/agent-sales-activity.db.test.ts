@@ -249,7 +249,7 @@ describe.concurrent("the tool for activity", () => {
     const card = await onlyCard(target);
     expect(card.title).toBe("Log a meeting on the deal “Customer portal”");
     await expect(
-      owner.ask(endpoints.requestContent, { workspaceId, requestId: card.id }, null),
+      owner.ask(api.requests.readContent, { workspaceId, requestId: card.id }, null),
     ).resolves.toEqual({
       kind: "fields",
       fields: [

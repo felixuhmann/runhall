@@ -106,7 +106,7 @@ it("counts what comes after Stop, and each new attempt on its own", async () => 
   const first = await line.begin();
   line.send({ type: "usage", turnId: first.turnId, models: [] });
   const { run } = await read(mira, target);
-  await mira.ask(endpoints.stopRun, target, { runId: run.id });
+  await mira.ask(api.runs.stop, target, { runId: run.id });
   await line.next("stop");
   line.send({ type: "usage", turnId: first.turnId, models: used({ input: 3 }) });
   await vi.waitFor(async () => expect(await inputs(mira, workspaceId)).toEqual([3]));

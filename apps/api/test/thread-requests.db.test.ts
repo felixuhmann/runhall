@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { describe, expect, it, vi } from "vite-plus/test";
 import {
   allow,
@@ -169,7 +169,7 @@ describe.concurrent("a thread with a card", () => {
     expect(assign.title).toBe("Assign a thread");
     await expect(
       owner.ask(
-        endpoints.requestContent,
+        api.requests.readContent,
         { workspaceId: assigned.workspaceId, requestId: assign.id },
         null,
       ),

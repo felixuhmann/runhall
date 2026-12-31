@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { recordedAction } from "@company/computer";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { controlServer, giveComputer } from "./control-server.ts";
@@ -61,12 +61,12 @@ it.runIf(SHOWN_TASK_ADDRESS)(
     await untilRun(owner, thread, "complete", 300_000);
 
     const take = { ...thread, recordingId: randomUUID() };
-    await owner.ask(endpoints.startRecording, take, null);
-    await owner.ask(endpoints.finishRecording, take, null);
+    await owner.ask(api.recordings.start, take, null);
+    await owner.ask(api.recordings.finish, take, null);
     const written = () =>
       vi.waitFor(
         async () => {
-          const it = await owner.ask(endpoints.recording, take, null);
+          const it = await owner.ask(api.recordings.read, take, null);
           expect(it.draft.state).not.toBe("writing");
           return it;
         },
@@ -75,7 +75,7 @@ it.runIf(SHOWN_TASK_ADDRESS)(
     const first = await written();
     const question = first.draft.state === "asking" ? first.draft.question : null;
     if (question) {
-      await owner.ask(endpoints.answerDraft, take, { answer: "" });
+      await owner.ask(api.recordings.answerDraft, take, { answer: "" });
     }
     const { draft } = await written();
     const report = [

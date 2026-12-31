@@ -70,7 +70,7 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 240_000 }, (
       { allowance: "thread" as const, conversationId },
       { allowance: "always" as const },
     ]) {
-      const longer = it.mira.call(endpoints.decide, params, { decision: "allow", ...more });
+      const longer = it.mira.call(api.requests.decide, params, { decision: "allow", ...more });
       expect(await outcome(longer)).toEqual(problem(400, "invalid"));
     }
     await it.decide(target, "decline");
@@ -169,7 +169,7 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 240_000 }, (
     ]);
     for (const { id: requestId } of cards) {
       const { workspaceId } = it;
-      const content = await it.mira.ask(endpoints.requestContent, { workspaceId, requestId }, null);
+      const content = await it.mira.ask(api.requests.readContent, { workspaceId, requestId }, null);
       expect(content).toMatchObject({ kind: "mac", isCut: true });
     }
     expect(existsSync(resolve(folder, "long.txt"))).toBe(false);

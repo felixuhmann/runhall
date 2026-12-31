@@ -126,7 +126,7 @@ it(
     };
 
     const take = { ...thread, recordingId: randomUUID() };
-    await mira.ask(endpoints.startRecording, take, null);
+    await mira.ask(api.recordings.start, take, null);
     if (!server.listening) {
       await once(server, "listening");
     }
@@ -157,7 +157,7 @@ it(
     const { recording } = z
       .object({ recording: z.object({ actions: z.number() }) })
       .parse(await mira.ask(endpoints.desktop, thread, null));
-    const done = await mira.ask(endpoints.finishRecording, take, null);
+    const done = await mira.ask(api.recordings.finish, take, null);
     const draft = await untilDraft(mira, take, "ready");
     screen.socket.terminate();
 

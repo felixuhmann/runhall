@@ -25,7 +25,7 @@ async function team() {
       return target;
     },
     content: (requestId: string) =>
-      owner.ask(endpoints.requestContent, { workspaceId, requestId }, null),
+      owner.ask(api.requests.readContent, { workspaceId, requestId }, null),
   };
 }
 
@@ -336,7 +336,7 @@ it("lets an agent write into its paused task while a person continues that task"
     await tx.$queryRaw`SELECT 1 FROM "run" WHERE "conversation_id" = ${leaf}::uuid FOR UPDATE`;
     await say(owner, between, calls(write(leaf, "Look at May.", true)));
     await untilBlocked(tx);
-    const pressed = owner.call(endpoints.continueTask, { ...top, taskId: middle.taskId }, null);
+    const pressed = owner.call(api.tasks.continue, { ...top, taskId: middle.taskId }, null);
     await untilBlocked(tx, 2);
     return [pressed];
   });

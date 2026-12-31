@@ -219,7 +219,7 @@ describe.concurrent("tools for objectives", () => {
     const card = await onlyCard(asked);
     expect(card.title).toBe("Post an update on the project “App”");
     await expect(
-      jay.ask(endpoints.requestContent, { workspaceId, requestId: card.id }, null),
+      jay.ask(api.requests.readContent, { workspaceId, requestId: card.id }, null),
     ).resolves.toEqual({
       kind: "fields",
       fields: [
@@ -247,7 +247,7 @@ describe.concurrent("tools for objectives", () => {
     const asked = await start(change("objective", id, { property: "lead", to: "Kim" }));
     const card = await onlyCard(asked);
     await expect(
-      jay.ask(endpoints.requestContent, { workspaceId, requestId: card.id }, null),
+      jay.ask(api.requests.readContent, { workspaceId, requestId: card.id }, null),
     ).resolves.toEqual({ kind: "fields", fields: [{ name: "Owner", value: "No owner → Kim" }] });
     await owner.ask(api.people.remove, { workspaceId, userId: kim.id }, null);
     await join(owner, workspaceId, await person("Kim"));

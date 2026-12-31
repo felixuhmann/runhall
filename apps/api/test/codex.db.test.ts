@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { asCodex, command, forever, script } from "../../runner/test/desk.ts";
 import type { OpenAiAnswer } from "../../runner/test/openai.ts";
@@ -47,7 +47,7 @@ describe.concurrent("Codex", { timeout: 120_000 }, () => {
     const { workspaceId } = it;
     const contents = await Promise.all(
       (await it.cards(target)).map(({ id: requestId }) =>
-        it.mira.ask(endpoints.requestContent, { workspaceId, requestId }, null),
+        it.mira.ask(api.requests.readContent, { workspaceId, requestId }, null),
       ),
     );
     // The harness of this test works somewhere else than the runner says.

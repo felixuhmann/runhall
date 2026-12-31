@@ -343,7 +343,7 @@ describe.concurrent("tools for projects", () => {
       await setRule("ask", "on", agentId, tool);
     }
     const contentOf = (requestId: string) =>
-      jay.ask(endpoints.requestContent, { workspaceId, requestId }, null);
+      jay.ask(api.requests.readContent, { workspaceId, requestId }, null);
     const offered = await start(create({ name: "App", lead: "Jay" }));
     const first = await onlyCard(offered);
     expect(first.title).toBe("Create the project “App”");

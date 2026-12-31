@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeAll, expect, it, onTestFinished, vi } from "vite-plus/test";
 import {
   askNew,
@@ -85,7 +85,7 @@ async function office(pause: string, approval = false) {
     const waiting = await untilRun(owner, target, "complete");
     const requestId = waiting.requests[0]?.id ?? "";
     await owner.ask(
-      endpoints.decide,
+      api.requests.decide,
       { workspaceId, requestId },
       { decision: "allow", allowance: "once" },
     );

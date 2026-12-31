@@ -95,7 +95,7 @@ async function desk() {
     closeAsOwner: (input: CloseDealInput, dealId = deal.id) =>
       owner.ask(api.deals.close, { workspaceId, dealId }, input),
     contentOf: (requestId: string) =>
-      jay.ask(endpoints.requestContent, { workspaceId, requestId }, null),
+      jay.ask(api.requests.readContent, { workspaceId, requestId }, null),
   };
 }
 

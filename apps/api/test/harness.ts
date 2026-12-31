@@ -536,7 +536,7 @@ export const say = (
 
 /** Stops the latest run. */
 export const stop = async (asker: Person, target: Target) =>
-  asker.ask(endpoints.stopRun, target, { runId: (await read(asker, target)).run.id });
+  asker.ask(api.runs.stop, target, { runId: (await read(asker, target)).run.id });
 
 export type Target = { workspaceId: string; conversationId: string };
 

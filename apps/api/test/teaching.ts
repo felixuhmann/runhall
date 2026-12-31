@@ -56,8 +56,8 @@ export async function teach(
   customer?: string,
 ) {
   computer.show(ordering(customer), "Order sent");
-  await owner.ask(endpoints.startRecording, take, null);
-  return owner.ask(endpoints.finishRecording, take, null);
+  await owner.ask(api.recordings.start, take, null);
+  return owner.ask(api.recordings.finish, take, null);
 }
 
 /** A shared thread of an agent that everyone uses, with its computer. */
@@ -110,7 +110,7 @@ export async function untilDraft<State extends Draft["state"]>(
 ) {
   const deadline = Date.now() + 30_000;
   for (;;) {
-    const { draft } = await who.ask(endpoints.recording, take, null);
+    const { draft } = await who.ask(api.recordings.read, take, null);
     if (isIn(draft, state)) {
       return draft;
     }

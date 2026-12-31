@@ -89,7 +89,7 @@ const contactNow = (workspaceId: string, contactId: string): Promise<Contact> =>
 const companies = (workspaceId: string) => owner.ask(api.companies.list, { workspaceId }, null);
 const contacts = (workspaceId: string) => owner.ask(api.contacts.list, { workspaceId }, null);
 const contentOf = (workspaceId: string, requestId: string) =>
-  jay.ask(endpoints.requestContent, { workspaceId, requestId }, null);
+  jay.ask(api.requests.readContent, { workspaceId, requestId }, null);
 
 async function results(target: Target) {
   const { events } = await read(owner, target);

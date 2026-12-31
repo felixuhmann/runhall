@@ -307,7 +307,7 @@ it("does not send a call that waits for approval once the server is gone", async
   const requestId = requests[0]?.id ?? "";
   await sam.ask(endpoints.removeServer, { workspaceId, serverId }, null);
   await sam.ask(
-    endpoints.decide,
+    api.requests.decide,
     { workspaceId, requestId },
     { decision: "allow", allowance: "once" },
   );

@@ -382,7 +382,7 @@ describe.concurrent("a person", () => {
     const answered = holdAnswer(month);
     const requestId = (await read(at.mira, asked)).requests[0]?.id ?? "";
     await at.mira.ask(
-      endpoints.decide,
+      api.requests.decide,
       { workspaceId: at.workspaceId, requestId },
       { decision: "answer", answers: [month] },
     );
@@ -412,7 +412,7 @@ describe.concurrent("a person", () => {
     const answered = holdAnswer(month);
     const requestId = (await read(at.mira, run)).requests[0]?.id ?? "";
     await at.mira.ask(
-      endpoints.decide,
+      api.requests.decide,
       { workspaceId: at.workspaceId, requestId },
       { decision: "answer", answers: [month] },
     );

@@ -225,7 +225,7 @@ describe.concurrent("a routine with a number of runs", () => {
     await untilRuns(at.jay, at, id, ["waits", "waits"]);
     const { workspaceId } = at;
     const answer = { decision: "answer" as const, answers: ["May"] };
-    await at.jay.ask(endpoints.decide, { workspaceId, requestId }, answer);
+    await at.jay.ask(api.requests.decide, { workspaceId, requestId }, answer);
     await untilRuns(at.jay, at, id, ["waits", "done"]);
     const { requests } = await read(at.jay, target);
     expect(requests.map(({ state }) => state)).toEqual(["answered", "open"]);
@@ -245,7 +245,7 @@ describe.concurrent("a routine with a number of runs", () => {
     const month = `June ${randomUUID()}`;
     const held = holdAnswer(month);
     const answer = { decision: "answer" as const, answers: [month] };
-    await at.jay.ask(endpoints.decide, { workspaceId, requestId }, answer);
+    await at.jay.ask(api.requests.decide, { workspaceId, requestId }, answer);
     await held.entered;
     await untilRuns(at.jay, at, id, ["done", "working"]);
     await stop(at.jay, target);
@@ -349,7 +349,7 @@ describe.concurrent("the thread to which a routine comes back", () => {
 
     // What goes on after it is still what Jay asked for, so it may add a routine.
     await at.jay.ask(
-      endpoints.decide,
+      api.requests.decide,
       { workspaceId: at.workspaceId, requestId: card?.id ?? "" },
       { decision: "allow", allowance: "once" },
     );

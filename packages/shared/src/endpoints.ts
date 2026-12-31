@@ -11,13 +11,13 @@ import type { Endpoints } from "./endpoint.ts";
 import { files } from "./files/endpoints.ts";
 import { inboxEndpoints } from "./inbox/endpoints.ts";
 import { issues, labels } from "./issues/endpoints.ts";
-import { learningEndpoints } from "./learning/endpoints.ts";
+import { learning, recordings } from "./learning/endpoints.ts";
 import { models, spending } from "./models/endpoints.ts";
 import { pages } from "./pages/endpoints.ts";
 import { instant } from "./primitives.ts";
 import { projects, objectives } from "./projects/endpoints.ts";
 import { routinesEndpoints } from "./routines/endpoints.ts";
-import { runsEndpoints } from "./runs/endpoints.ts";
+import { requests, runs, tasks, commands } from "./runs/endpoints.ts";
 import { salesActivity } from "./sales-activity/endpoints.ts";
 import { salesFields } from "./sales-fields/endpoints.ts";
 import { salesImports } from "./sales-import/endpoints.ts";
@@ -36,6 +36,7 @@ export const api = {
   accounts,
   agentTools,
   agents,
+  commands,
   companies,
   contacts,
   customers,
@@ -43,18 +44,23 @@ export const api = {
   files,
   issues,
   labels,
+  learning,
   models,
   objectives,
   pages,
   people,
   plugins,
   projects,
+  recordings,
+  requests,
+  runs,
   salesActivity,
   salesFields,
   salesImports,
   search,
   skills,
   spending,
+  tasks,
   views,
   workspaces,
 } as const;
@@ -68,9 +74,7 @@ export const endpoints = {
   ...connectionsEndpoints,
   ...devicesEndpoints,
   ...inboxEndpoints,
-  ...learningEndpoints,
   ...routinesEndpoints,
-  ...runsEndpoints,
   ...threadsEndpoints,
   /** For whoever watches the installation. A worker looks at the clock every ten seconds. */
   health: {

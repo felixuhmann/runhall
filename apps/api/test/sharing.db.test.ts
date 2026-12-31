@@ -259,7 +259,7 @@ describe.concurrent("sharing an Only me thread", () => {
       expect((await read(mira, source)).run.draft?.text).toContain("Let me see");
     }, WAIT);
     const { run } = await read(mira, source);
-    await mira.ask(endpoints.stopRun, source, { runId: run.id });
+    await mira.ask(api.runs.stop, source, { runId: run.id });
     await untilRun(mira, source, "stopped");
     const copy = await share(source, research);
     expect((await read(jay, copy)).events).toMatchObject([

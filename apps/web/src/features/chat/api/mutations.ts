@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { AskInput, CompanyInput, Conversation, SayInput, ThreadModel } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
@@ -138,7 +138,8 @@ export function useContinueOnCompany(
 export function useStopRun(workspaceId: string, conversationId: string, runId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => call(endpoints.stopRun, { workspaceId, conversationId }, { runId }),
+    mutationFn: () =>
+      call(api.runs.stop, { param: { workspaceId, conversationId }, json: { runId } }),
     onSuccess: (stopped) => {
       show(client, workspaceId, stopped);
     },
@@ -152,8 +153,8 @@ export function useStopRun(workspaceId: string, conversationId: string, runId: s
 export function useSteerTask(workspaceId: string, conversationId: string, taskId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (action: "stopTask" | "continueTask") =>
-      call(endpoints[action], { workspaceId, conversationId, taskId }, null),
+    mutationFn: (action: "stop" | "continue") =>
+      call(api.tasks[action], { param: { workspaceId, conversationId, taskId } }),
     onSuccess: (update) => {
       show(client, workspaceId, update);
     },
@@ -163,7 +164,8 @@ export function useSteerTask(workspaceId: string, conversationId: string, taskId
 export function useStopCommand(workspaceId: string, conversationId: string, commandId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => call(endpoints.stopCommand, { workspaceId, conversationId, commandId }, null),
+    mutationFn: () =>
+      call(api.commands.stop, { param: { workspaceId, conversationId, commandId } }),
     onSuccess: (command) => {
       client.setQueryData(commandQuery(workspaceId, conversationId, commandId).queryKey, command);
     },
@@ -174,11 +176,9 @@ export function useStopCommand(workspaceId: string, conversationId: string, comm
 export function useUndoLesson(workspaceId: string, conversationId: string, position: number) {
   const client = useQueryClient();
   return useChange(workspaceId, async () => {
-    const undone = await call(
-      endpoints.undoLesson,
-      { workspaceId, conversationId, position: String(position) },
-      null,
-    );
+    const undone = await call(api.learning.undoLesson, {
+      param: { workspaceId, conversationId, position: String(position) },
+    });
     addToThread(client, workspaceId, undone);
   });
 }

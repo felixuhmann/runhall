@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { InboxRequest } from "@company/shared";
 import { queryOptions } from "@tanstack/react-query";
 import { mergeRequests } from "@/features/requests/model/requests";
@@ -11,7 +11,11 @@ export const inboxRequestQuery = (workspaceId: string, requestId: string) =>
   queryOptions({
     queryKey: [...threadsKey(workspaceId), "request", requestId],
     queryFn: async ({ client, queryKey, signal }) => {
-      const loaded = await call(endpoints.request, { workspaceId, requestId }, null, signal);
+      const loaded = await call(
+        api.requests.readCard,
+        { param: { workspaceId, requestId } },
+        { signal },
+      );
       const known = client.getQueryData<InboxRequest>(queryKey);
       const [card = loaded.card] = mergeRequests(known ? [known.card] : [], [loaded.card]);
       return { ...loaded, card };
@@ -24,6 +28,6 @@ export const requestContentQuery = (workspaceId: string, requestId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "request", requestId],
     queryFn: ({ signal }) =>
-      call(endpoints.requestContent, { workspaceId, requestId }, null, signal),
+      call(api.requests.readContent, { param: { workspaceId, requestId } }, { signal }),
     staleTime: Infinity,
   });

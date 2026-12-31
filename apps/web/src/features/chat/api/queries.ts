@@ -45,7 +45,7 @@ export const commandQuery = (workspaceId: string, conversationId: string, comman
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "command", conversationId, commandId],
     queryFn: ({ signal }) =>
-      call(endpoints.command, { workspaceId, conversationId, commandId }, null, signal),
+      call(api.commands.read, { param: { workspaceId, conversationId, commandId } }, { signal }),
     refetchInterval: ({ state }) =>
       state.data?.outcome.kind === "running" ? COMMAND_POLL_MS : false,
   });

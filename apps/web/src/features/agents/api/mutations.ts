@@ -117,7 +117,7 @@ export function useSetAgentTool(
 
 export const useSetLearns = (workspaceId: string, agentId: string) =>
   useChange(workspaceId, (learns: boolean) =>
-    call(endpoints.setLearns, { workspaceId, agentId }, { learns }),
+    call(api.learning.setLearns, { param: { workspaceId, agentId }, json: { learns } }),
   );
 
 export const useDeleteAgent = (workspaceId: string, agentId: string) =>

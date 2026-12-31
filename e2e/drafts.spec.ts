@@ -66,7 +66,7 @@ test("a discarded draft is gone, and only text that was not saved stays to copy"
   const other = await draft();
   await mira.goto(other.path);
   await mira.getByLabel("Description").fill("Orders what the kitchen needs.");
-  await callApi(mira, endpoints.discardRecording, other.target, null);
+  await callApi(mira, api.recordings.discard, other.target, null);
   await mira.getByRole("button", { name: "Save" }).click();
   await expect(unavailable(mira)).toBeVisible();
   await expect(mira.getByLabel("Your text")).toHaveValue(/Orders what the kitchen needs\./u);

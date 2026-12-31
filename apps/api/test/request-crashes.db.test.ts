@@ -60,7 +60,7 @@ async function asked(tool: { name: string; input: object }) {
   await worker.end("SIGKILL");
   const requestId = requests[0]?.id ?? "";
   const decide = (input: DecideInput, who: Pick<Person, "ask"> = owner) =>
-    who.ask(endpoints.decide, { workspaceId, requestId }, input);
+    who.ask(api.requests.decide, { workspaceId, requestId }, input);
   return { target, workspaceId, decide };
 }
 

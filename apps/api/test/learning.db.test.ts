@@ -700,7 +700,7 @@ describe("its own settings", () => {
     );
     const asked = await begin(mira, agentId, doing(creating(unique(), "Go")), true);
     await jay.ask(
-      endpoints.decide,
+      api.requests.decide,
       { workspaceId, requestId: asked.requests[0]?.id ?? "" },
       { decision: "decline", reason: `${change}\nThat would be better.` },
     );

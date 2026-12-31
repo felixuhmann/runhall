@@ -124,7 +124,7 @@ async function desk() {
     const { id } = await onlyCard(target);
     return {
       id,
-      content: await jay.ask(endpoints.requestContent, { workspaceId, requestId: id }, null),
+      content: await jay.ask(api.requests.readContent, { workspaceId, requestId: id }, null),
     };
   };
   return {

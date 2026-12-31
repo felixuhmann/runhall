@@ -78,7 +78,7 @@ export const decide = (
   { workspaceId }: Target,
   { id }: Pick<Card, "id">,
   input: DecideInput,
-) => who.ask(endpoints.decide, { workspaceId, requestId: id }, input);
+) => who.ask(api.requests.decide, { workspaceId, requestId: id }, input);
 export const allow = (
   who: Person,
   target: Target,
@@ -94,7 +94,7 @@ export const allow = (
       : { decision: "allow", allowance },
   );
 export const askAgain = (who: Person, { workspaceId }: Target, { id }: Pick<Card, "id">) =>
-  who.ask(endpoints.askAgain, { workspaceId, requestId: id }, null);
+  who.ask(api.requests.askAgain, { workspaceId, requestId: id }, null);
 
 /** Waits for the answer that uses what came back. */
 export const untilSaid = (target: Target, text: string, who = owner) =>

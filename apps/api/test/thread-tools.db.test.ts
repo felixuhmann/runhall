@@ -584,7 +584,7 @@ describe("the search", () => {
     const target = await ask(calls(card));
     const [request] = (await untilRun(owner, target, "complete")).requests;
     await jay.ask(
-      endpoints.decide,
+      api.requests.decide,
       { workspaceId, requestId: request?.id ?? "" },
       { decision: "answer", answers: ["The wombat committee"] },
     );

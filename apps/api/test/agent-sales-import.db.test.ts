@@ -78,7 +78,7 @@ async function desk() {
     contacts: (await owner.ask(api.contacts.list, { workspaceId }, null)).map(({ name }) => name),
   });
   const contentOf = (requestId: string) =>
-    jay.ask(endpoints.requestContent, { workspaceId, requestId }, null);
+    jay.ask(api.requests.readContent, { workspaceId, requestId }, null);
   return {
     workspaceId,
     setRule: (tool: string, rule: "on" | "off" = "on") => setRule(rule, "ask", agentId, tool),

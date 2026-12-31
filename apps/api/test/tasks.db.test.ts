@@ -234,7 +234,7 @@ it("queues whoever comes later behind Stop while a shared workspace lock is held
   const { run } = await untilRun(owner, target, "complete");
   const [stopping, later] = await unrestricted(async (tx) => {
     await tx.$queryRaw`SELECT id FROM workspace WHERE id = ${workspaceId}::uuid FOR SHARE`;
-    const stopping = owner.ask(endpoints.stopRun, target, { runId: run.id });
+    const stopping = owner.ask(api.runs.stop, target, { runId: run.id });
     await untilBlocked(tx);
     // Without a queue, these words can join the existing holder ahead of Stop.
     const later = say(jay, target, "Go on");
@@ -267,7 +267,7 @@ it("stops a thread and a row and deletes an agent while circles hand work on", a
   );
   await Promise.all([
     stop(owner, root),
-    owner.ask(endpoints.stopTask, { ...branch, taskId }, null),
+    owner.ask(api.tasks.stop, { ...branch, taskId }, null),
     owner.ask(api.agents.delete, { workspaceId, agentId: third }, null),
   ]);
   expect((await read(owner, root)).tasks).toMatchObject([{ state: "stopped", open: false }]);
@@ -298,7 +298,7 @@ async function pausedTask() {
 
 it("continues once when two people press Continue on a row together", async () => {
   const { key, leaf } = await pausedTask();
-  await Promise.all([owner, jay].map((actor) => actor.ask(endpoints.continueTask, key, null)));
+  await Promise.all([owner, jay].map((actor) => actor.ask(api.tasks.continue, key, null)));
   await untilRun(owner, leaf, "complete");
   const { log } = await stored(key.workspaceId);
   expect(log.filter((it) => it.kind === "continued")).toHaveLength(1);
@@ -321,7 +321,7 @@ it.each(["budget_used_up", "model_removed"] as const)(
     );
     const named = reason === "budget_used_up" ? { provider: "Scripted" } : {};
     expect(inThread).toEqual(problem(409, reason, named));
-    const onRow = () => outcome(jay.call(endpoints.continueTask, key, null));
+    const onRow = () => outcome(jay.call(api.tasks.continue, key, null));
     const { agent } = await read(owner, leaf);
     const blocked = { conversationId: leaf.conversationId, agent: agent.name };
     expect(await onRow()).toEqual(problem(409, reason, { ...named, blocked }));
@@ -360,7 +360,7 @@ it("continues what is paused two levels down from the row in the thread that han
     { timeout: 15_000, interval: 100 },
   );
   const row = { ...target, taskId: paused?.id ?? "" };
-  await expect(jay.ask(endpoints.continueTask, row, null)).resolves.toMatchObject({
+  await expect(jay.ask(api.tasks.continue, row, null)).resolves.toMatchObject({
     id: target.conversationId,
   });
   const done = await received(target);
@@ -445,7 +445,7 @@ it("gives the work after a decision five places of its own", async () => {
   await vi.waitFor(async () => expect(await active()).toBe(5), { timeout: 15_000 });
   const [card] = (await untilRun(owner, target, "complete")).requests;
   await owner.ask(
-    endpoints.decide,
+    api.requests.decide,
     { workspaceId, requestId: card?.id ?? "" },
     { decision: "answer", answers: ["May"] },
   );
@@ -463,8 +463,8 @@ it("stops a row and its nested work, then reports it with the other row", async 
   });
   const nested = (await read(owner, target)).tasks.find((it) => it.title === "Nested");
   const row = { ...target, taskId: nested?.id ?? "" };
-  await owner.ask(endpoints.stopTask, row, null);
-  await owner.ask(endpoints.stopTask, row, null);
+  await owner.ask(api.tasks.stop, row, null);
+  await owner.ask(api.tasks.stop, row, null);
   const done = await received(target);
   expect(done.events.at(-1)).toMatchObject({ text: expect.stringContaining("Nested · stopped") });
   expect((await stored(workspaceId)).tasks.filter((it) => it.state === "stopped")).toHaveLength(2);
@@ -748,7 +748,7 @@ it.each(["call", "delivery"])(
           (other) =>
             other.$queryRaw`SELECT id FROM workspace WHERE id = ${workspaceId}::uuid FOR SHARE NOWAIT`,
         );
-        const stopping = owner.ask(endpoints.stopRun, target, { runId: run.id });
+        const stopping = owner.ask(api.runs.stop, target, { runId: run.id });
         await untilBlocked(tx, 2);
         return [target, stopping] as const;
       });

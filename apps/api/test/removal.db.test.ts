@@ -71,7 +71,7 @@ it.each(removals)("%s works while someone stops the run", async (_, remove) => {
       SELECT 1 FROM "conversation" WHERE "id" = ${conversationId}::uuid FOR UPDATE`;
     const removing = remove(setup);
     await untilBlocked(tx);
-    const stopping = setup.alex.call(endpoints.stopRun, target, { runId: run.id });
+    const stopping = setup.alex.call(api.runs.stop, target, { runId: run.id });
     await untilBlocked(tx, 2);
     return [removing, stopping] as const;
   });

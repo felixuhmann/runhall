@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { DecideInput, RequestCard } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
@@ -49,7 +49,7 @@ export function useDecide(
   const client = useQueryClient();
   return useMutation({
     mutationFn: (input: DecideInput) =>
-      call(endpoints.decide, { workspaceId, requestId: card.id }, input),
+      call(api.requests.decide, { param: { workspaceId, requestId: card.id }, json: input }),
     onSuccess: (decided, sent) => {
       onDecided(decided, sent);
       return showCard(client, workspaceId, card, decided);
@@ -60,7 +60,7 @@ export function useDecide(
 export function useAskAgain(workspaceId: string, card: RequestCard) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => call(endpoints.askAgain, { workspaceId, requestId: card.id }, null),
+    mutationFn: () => call(api.requests.askAgain, { param: { workspaceId, requestId: card.id } }),
     onSuccess: (asked) => showCard(client, workspaceId, card, asked),
   });
 }
@@ -69,7 +69,8 @@ export function useAskAgain(workspaceId: string, card: RequestCard) {
 export function useAllowInRoutine(workspaceId: string, card: RequestCard) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => call(endpoints.allowInRoutine, { workspaceId, requestId: card.id }, null),
+    mutationFn: () =>
+      call(api.requests.allowInRoutine, { param: { workspaceId, requestId: card.id } }),
     onSuccess: (allowed) => showCard(client, workspaceId, card, allowed),
   });
 }

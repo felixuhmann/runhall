@@ -274,7 +274,7 @@ async function several({ mira, ana, workspace }: { mira: Page; ana: Page; worksp
   await expect(rail(mira, 3)).toBeVisible();
   return (index: number) => {
     const target = { workspaceId, requestId: waiting[index]?.card.id ?? "" };
-    return callApi(ana, endpoints.decide, target, { decision: "answer", answers: ["May"] });
+    return callApi(ana, api.requests.decide, target, { decision: "answer", answers: ["May"] });
   };
 }
 

@@ -196,12 +196,12 @@ describe.concurrent("when one person has used their budget", () => {
     );
     const key = { ...target, taskId: row?.id ?? "" };
     for (const who of [sam, ana]) {
-      await expect(outcome(who.call(endpoints.continueTask, key, null))).resolves.toEqual(
+      await expect(outcome(who.call(api.tasks.continue, key, null))).resolves.toEqual(
         refusedFor(sam),
       );
     }
     await place.allow(sam, null);
-    await sam.ask(endpoints.continueTask, key, null);
+    await sam.ask(api.tasks.continue, key, null);
     await vi.waitFor(
       async () => expect((await read(sam, target)).tasks).toMatchObject([{ state: "complete" }]),
       { timeout: 30_000, interval: 100 },
@@ -258,7 +258,7 @@ describe.concurrent("beside the budget of a provider", () => {
         { timeout: 30_000, interval: 100 },
       );
     const key = await rowFor(usedUp("Hosted"));
-    const onRow = () => outcome(sam.call(endpoints.continueTask, key, null));
+    const onRow = () => outcome(sam.call(api.tasks.continue, key, null));
     expect((await onRow())[1]).toMatch(/"blocked"/u);
 
     // Going on asks no model and saves why it waits now.

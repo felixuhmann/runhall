@@ -83,10 +83,11 @@ async function macDesk<Given extends Answer | OpenAiAnswer | Same, Api extends S
 ) {
   const home = await realpath(await mkdtemp(resolve(tmpdir(), "runhall-mac-")));
   const answers = [...script];
-  const { api: provider, harness, model } = await open(
-    () => answers.shift() ?? { text: "Nothing is left in the script." },
-    home,
-  );
+  const {
+    api: provider,
+    harness,
+    model,
+  } = await open(() => answers.shift() ?? { text: "Nothing is left in the script." }, home);
   cleanups.push(async () => {
     provider.stop();
     await rm(home, { recursive: true, force: true, maxRetries: 5 });
@@ -110,7 +111,10 @@ async function macDesk<Given extends Answer | OpenAiAnswer | Same, Api extends S
   ];
   const connect = () => startDevice(mira, workspaceId, { origin, harnesses });
   const apart = isApart
-    ? await startDeviceProcess(mira, workspaceId, { origin, model: [provider.url, home, model.harness] })
+    ? await startDeviceProcess(mira, workspaceId, {
+        origin,
+        model: [provider.url, home, model.harness],
+      })
     : null;
   const device = apart ?? (await connect());
   /** The runner as a process, which a test can kill or freeze. */
@@ -147,7 +151,7 @@ async function macDesk<Given extends Answer | OpenAiAnswer | Same, Api extends S
   const decide = async (target: Target, decision: "allow" | "decline") => {
     const open = (await cards(target)).find(({ state }) => state === "open");
     await mira.ask(
-      endpoints.decide,
+      api.requests.decide,
       { workspaceId, requestId: open?.id ?? "" },
       decision === "allow" ? { decision, allowance: "once" } : { decision, reason: null },
     );

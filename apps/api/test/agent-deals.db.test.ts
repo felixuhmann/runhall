@@ -28,7 +28,7 @@ const dealNow = (workspaceId: string, dealId: string) =>
   owner.ask(api.deals.read, { workspaceId, dealId }, null);
 const listDeals = (workspaceId: string) => owner.ask(api.deals.list, { workspaceId }, null);
 const contentOf = (workspaceId: string, requestId: string) =>
-  jay.ask(endpoints.requestContent, { workspaceId, requestId }, null);
+  jay.ask(api.requests.readContent, { workspaceId, requestId }, null);
 
 async function results(target: Target) {
   const { events } = await read(owner, target);

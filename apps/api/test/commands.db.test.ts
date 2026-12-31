@@ -94,7 +94,7 @@ async function left() {
   const target = await its.ask([run("make", 0), run("make more", 0)]);
   await untilRun(mira, target, "complete");
   const at = { ...target, commandId: "2-1" };
-  const look = () => mira.ask(endpoints.command, at, null);
+  const look = () => mira.ask(api.commands.read, at, null);
   return { ...its, target, at, look };
 }
 
@@ -325,19 +325,19 @@ describe.concurrent("a command that outlives its run", () => {
     computer.write("make", "half\n");
     await expect(look()).resolves.toEqual({ outcome: { kind: "running" }, output: "half\n" });
     const stopped = { outcome: { kind: "stopped", because: "asked" }, output: "half\n" };
-    await expect(mira.ask(endpoints.stopCommand, at, null)).resolves.toEqual(stopped);
+    await expect(mira.ask(api.commands.stop, at, null)).resolves.toEqual(stopped);
     await expect(look()).resolves.toEqual(stopped);
     expect(computer.stateOf("make more")).toBe("running");
     computer.end("make more", 3);
     await expect(
-      mira.ask(endpoints.command, { ...target, commandId: "2-2" }, null),
+      mira.ask(api.commands.read, { ...target, commandId: "2-2" }, null),
     ).resolves.toEqual({ outcome: { kind: "ended", exitCode: 3 }, output: "" });
   });
 
   it("is only for people who see the thread, and only a command", async () => {
     const { computer, ask, workspaceId, at } = await left();
     await join(mira, workspaceId, ana);
-    for (const endpoint of [endpoints.command, endpoints.stopCommand]) {
+    for (const endpoint of [api.commands.read, api.commands.stop]) {
       expect((await ana.call(endpoint, at, null)).status).toBe(404);
       const none = { ...at, commandId: "../2-1" };
       expect((await mira.call(endpoint, none, null)).status).toBe(404);
@@ -345,7 +345,7 @@ describe.concurrent("a command that outlives its run", () => {
     computer.files.set("a.txt", Buffer.from("a"));
     const other = await ask([attach("~/a.txt")]);
     await untilRun(mira, other, "complete");
-    expect((await mira.call(endpoints.command, { ...other, commandId: "2-1" }, null)).status).toBe(
+    expect((await mira.call(api.commands.read, { ...other, commandId: "2-1" }, null)).status).toBe(
       404,
     );
     expect(computer.stateOf("make")).toBe("running");
@@ -354,7 +354,7 @@ describe.concurrent("a command that outlives its run", () => {
   it("is unknown once its computer sleeps, and not while the computer is only busy", async () => {
     const { computer, at, look } = await left();
     computer.fail(1);
-    expect((await mira.call(endpoints.command, at, null)).status).toBe(500);
+    expect((await mira.call(api.commands.read, at, null)).status).toBe(500);
     await expect(look()).resolves.toMatchObject({ outcome: { kind: "running" } });
     computer.close();
     await expect(look()).resolves.toEqual({
@@ -374,11 +374,11 @@ describe.concurrent("the settings of an agent", () => {
     expect(requests).toMatchObject([{ title: "Run a command", kind: "approval", state: "open" }]);
     const requestId = requests[0]?.id ?? "";
     await expect(
-      mira.ask(endpoints.requestContent, { workspaceId, requestId }, null),
+      mira.ask(api.requests.readContent, { workspaceId, requestId }, null),
     ).resolves.toEqual({ kind: "command", command });
     expect(computer.asked).toEqual([]);
     await mira.ask(
-      endpoints.decide,
+      api.requests.decide,
       { workspaceId, requestId },
       { decision: "allow", allowance: "once" },
     );
@@ -397,7 +397,7 @@ describe.concurrent("the settings of an agent", () => {
     const target = await ask([run("make")]);
     const { requests } = await untilRun(mira, target, "complete");
     const place = { workspaceId, requestId: requests[0]?.id ?? "" };
-    await mira.ask(endpoints.decide, place, { decision: "allow", allowance: "once" });
+    await mira.ask(api.requests.decide, place, { decision: "allow", allowance: "once" });
     await untilStarted(computer, "make");
     computer.write("make", "half");
     await until(async () => {
@@ -417,7 +417,7 @@ describe.concurrent("the settings of an agent", () => {
     const target = await ask([run("make")]);
     const { requests } = await untilRun(mira, target, "complete");
     const place = { workspaceId: target.workspaceId, requestId: requests[0]?.id ?? "" };
-    await mira.ask(endpoints.decide, place, { decision: "allow", allowance: "once" });
+    await mira.ask(api.requests.decide, place, { decision: "allow", allowance: "once" });
     await untilStarted(computer, "make");
     computer.write("make", "a\0\u0007b\uD800");
     computer.end("make");
@@ -587,11 +587,11 @@ describe.concurrent("files for another agent", () => {
     const { requests } = await untilRun(mira, target, "complete");
     const requestId = requests[0]?.id ?? "";
     const place = { workspaceId, requestId };
-    await expect(mira.ask(endpoints.requestContent, place, null)).resolves.toMatchObject({
+    await expect(mira.ask(api.requests.readContent, place, null)).resolves.toMatchObject({
       fields: [{ value: "Sum it up.\n\nFiles from its computer:\n~/may.csv" }],
     });
     computer.files.set("may.csv", Buffer.from("changed"));
-    await mira.ask(endpoints.decide, place, { decision: "allow", allowance: "once" });
+    await mira.ask(api.requests.decide, place, { decision: "allow", allowance: "once" });
     await until(async () => {
       const [file] = (await stored(workspaceId)).files;
       expect(file).toMatchObject({ name: "may.csv", size: 3 });
@@ -824,7 +824,7 @@ describe.concurrent("the browser in a run", () => {
       { action: "read", after: 345 },
     ]);
     await mira.ask(
-      endpoints.decide,
+      api.requests.decide,
       { workspaceId, requestId: requests[0]?.id ?? "" },
       { decision: "allow", allowance: "once" },
     );
@@ -965,7 +965,7 @@ describe("a person takes over", () => {
       { decision: "answer", answers: ["Done"] },
     ] as const) {
       const response = await mira.call(
-        endpoints.decide,
+        api.requests.decide,
         { workspaceId, requestId: card?.id ?? "" },
         input.decision === "answer" ? { decision: "answer", answers: [...input.answers] } : input,
       );

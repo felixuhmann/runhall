@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import {
   allow,
@@ -38,7 +38,7 @@ async function team() {
   await setRule("ask", "on", agentId, "write_page");
   await setRule("ask", "on", agentId, "edit_page");
   const contentOf = (requestId: string) =>
-    owner.ask(endpoints.requestContent, { workspaceId, requestId }, null);
+    owner.ask(api.requests.readContent, { workspaceId, requestId }, null);
   const pages = () => owner.ask(api.pages.list, { workspaceId }, null);
   const page = (pageId: string) => owner.ask(api.pages.read, { workspaceId, pageId }, null);
   return { ...all, agentId, roleId, saveRole, contentOf, pages, page };

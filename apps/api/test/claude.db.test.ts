@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { claude } from "../../runner/src/harnesses/claude/index.ts";
 import { startAnthropic } from "../../runner/test/anthropic.ts";
@@ -62,7 +62,7 @@ describe.concurrent("a call of Claude Code on the Mac", { timeout: 120_000 }, ()
     const { workspaceId } = it;
     const contents = await Promise.all(
       (await it.cards(target)).map(({ id: requestId }) =>
-        it.mira.ask(endpoints.requestContent, { workspaceId, requestId }, null),
+        it.mira.ask(api.requests.readContent, { workspaceId, requestId }, null),
       ),
     );
     // The harness of this test works somewhere else than the runner says.

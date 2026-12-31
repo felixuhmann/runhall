@@ -13,7 +13,6 @@ import { rateLimiter } from "hono-rate-limiter";
 import { streamSSE } from "hono/streaming";
 import { WebSocket } from "ws";
 import { z } from "zod";
-import { setLearns } from "../modules/agents/agents.service.ts";
 import { setAgentTools } from "../modules/agents/change.service.ts";
 import {
   readComputer,
@@ -21,7 +20,6 @@ import {
   wakeComputer,
 } from "../modules/computers/computers.service.ts";
 import { desktopFor, relay, screenFor } from "../modules/computers/desktop.service.ts";
-import { readCommand, stopCommand } from "../modules/computers/watched-commands.service.ts";
 import { changeAccount } from "../modules/connections/accounts.service.ts";
 import {
   listServers,
@@ -45,19 +43,7 @@ import {
 import type { RunnerFiles } from "../modules/devices/devices.service.ts";
 import { readPlanUsage } from "../modules/devices/plan-usage.service.ts";
 import type { deviceSockets } from "../modules/devices/sockets.routes.ts";
-import { markRead, readInbox, readRequest } from "../modules/inbox/inbox.service.ts";
-import {
-  answerDraft,
-  cancelRecording,
-  discardRecording,
-  finishRecording,
-  listRecordings,
-  readRecording,
-  retryDraft,
-  saveDraft,
-  startRecording,
-} from "../modules/learning/recordings.service.ts";
-import { undoLesson } from "../modules/learning/undo.service.ts";
+import { markRead, readInbox } from "../modules/inbox/inbox.service.ts";
 import { healthOf } from "../modules/routines/clock.service.ts";
 import {
   listAgentRoutines,
@@ -71,18 +57,13 @@ import {
   markRoutineRead,
   startRoutine,
 } from "../modules/routines/routines.service.ts";
-import { allowInRoutine, askAgain, decide } from "../modules/runs/decide.service.ts";
-import { readRequestContent } from "../modules/runs/requests.service.ts";
 import {
   ask,
   continueOnCompany,
-  continueTask,
   followConversation,
   readConversation,
   readStepResults,
   say,
-  stopRun,
-  stopTask,
 } from "../modules/threads/conversations.service.ts";
 import { previewShare, shareThread } from "../modules/threads/sharing.service.ts";
 import {
@@ -283,9 +264,6 @@ export function registerRoutes(
     markRoutineRead(runtime, actor, params, input),
   );
   open(endpoints.health, healthOf(runtime.database));
-  signedIn(endpoints.setLearns, (actor, { input, params }) =>
-    setLearns(runtime, actor, params, input.learns),
-  );
 
   signedIn(endpoints.conversations, (actor, { input, params }) =>
     listThreads(runtime, actor, params.workspaceId, input),
@@ -299,7 +277,6 @@ export function registerRoutes(
   signedIn(endpoints.readThread, (actor, { input, params }) =>
     markRead(runtime, actor, params, input),
   );
-  signedIn(endpoints.request, (actor, { params }) => readRequest(runtime, actor, params));
   signedIn(endpoints.ask, (actor, { input, params }) => ask(runtime, actor, params, input));
   signedIn(endpoints.conversation, (actor, { params }) => readConversation(runtime, actor, params));
   signedIn(endpoints.stepResults, (actor, { params }) =>
@@ -312,45 +289,12 @@ export function registerRoutes(
   signedIn(endpoints.share, (actor, { input, params }) =>
     shareThread(runtime, actor, params, input),
   );
-  signedIn(endpoints.requestContent, (actor, { params }) =>
-    readRequestContent(runtime, actor, params),
-  );
-  signedIn(endpoints.decide, (actor, { input, params }) => decide(runtime, actor, params, input));
-  signedIn(endpoints.allowInRoutine, (actor, { params }) => allowInRoutine(runtime, actor, params));
-  signedIn(endpoints.askAgain, (actor, { params }) => askAgain(runtime, actor, params));
-  signedIn(endpoints.stopTask, (actor, { params }) => stopTask(runtime, actor, params));
-  signedIn(endpoints.continueTask, (actor, { params }) => continueTask(runtime, actor, params));
-  signedIn(endpoints.undoLesson, (actor, { params }) =>
-    undoLesson(runtime, actor, params, Number(params.position)),
-  );
-  signedIn(endpoints.stopRun, (actor, { input, params }) => stopRun(runtime, actor, params, input));
   signedIn(endpoints.continueOnCompany, (actor, { input, params }) =>
     continueOnCompany(runtime, actor, params, input),
   );
-  signedIn(endpoints.command, (actor, { params }) => readCommand(runtime, actor, params));
-  signedIn(endpoints.stopCommand, (actor, { params }) => stopCommand(runtime, actor, params));
   signedIn(endpoints.desktop, (actor, { params }) => desktopFor(runtime, actor, params, "look"));
   signedIn(endpoints.takeOver, (actor, { params }) => desktopFor(runtime, actor, params, "take"));
   signedIn(endpoints.handBack, (actor, { params }) => desktopFor(runtime, actor, params, "give"));
-  signedIn(endpoints.startRecording, (actor, { params }) => startRecording(runtime, actor, params));
-  signedIn(endpoints.finishRecording, (actor, { params }) =>
-    finishRecording(runtime, actor, params),
-  );
-  signedIn(endpoints.cancelRecording, (actor, { params }) =>
-    cancelRecording(runtime, actor, params),
-  );
-  signedIn(endpoints.recordings, (actor, { params }) => listRecordings(runtime, actor, params));
-  signedIn(endpoints.recording, (actor, { params }) => readRecording(runtime, actor, params));
-  signedIn(endpoints.answerDraft, (actor, { input, params }) =>
-    answerDraft(runtime, actor, params, input),
-  );
-  signedIn(endpoints.retryDraft, (actor, { params }) => retryDraft(runtime, actor, params));
-  signedIn(endpoints.saveDraft, (actor, { input, params }) =>
-    saveDraft(runtime, actor, params, input),
-  );
-  signedIn(endpoints.discardRecording, (actor, { params }) =>
-    discardRecording(runtime, actor, params),
-  );
   const { screen } = endpoints;
   app.get(screen.path, authenticate, async (c, next) => {
     if (c.req.header("origin") !== runtime.baseUrl) {

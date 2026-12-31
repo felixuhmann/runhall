@@ -278,7 +278,7 @@ describe.concurrent("tasks that an agent on a device hands over", () => {
     const { requests } = await untilRun(mira, target, "complete");
     await mira.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
     const key = { workspaceId, requestId: requests[0]?.id ?? "" };
-    await mira.ask(endpoints.decide, key, { decision: "allow", allowance: "once" });
+    await mira.ask(api.requests.decide, key, { decision: "allow", allowance: "once" });
     const [task] = await untilTask(mira, target, { state: "waiting", reason: "model_removed" });
     const thread = { workspaceId, conversationId: task?.conversationId ?? "" };
     expect((await read(mira, thread)).run).toMatchObject({
@@ -623,7 +623,7 @@ it("does not try a failed plan again from the row of a task", async () => {
   of(0)?.say(2, { ...refused, isOver: true });
   await untilTask(mira, target, { state: "waiting", reason: { kind: "plan_failed" } });
   const key = { ...target, taskId: threads[0]!.taskId };
-  await mira.ask(endpoints.continueTask, key, null);
+  await mira.ask(api.tasks.continue, key, null);
   expect((await read(mira, threads[0]!)).run.status).toBe("paused");
   // In its own thread it does.
   await untilOffered(mira, target.workspaceId);
@@ -705,7 +705,7 @@ describe("a plan that begins to cost extra while others work", () => {
     await untilRun(mira, june, "complete");
     const [card] = (await read(mira, june)).requests;
     await mira.ask(
-      endpoints.decide,
+      api.requests.decide,
       { workspaceId, requestId: card!.id },
       { decision: "allow", allowance: "once" },
     );

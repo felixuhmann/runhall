@@ -327,7 +327,7 @@ export const allow = (
   { workspaceId }: Pick<Office, "workspaceId">,
   requestId: string,
   allowance: "once" | "always" | "routine" = "once",
-) => who.ask(endpoints.decide, { workspaceId, requestId }, { decision: "allow", allowance });
+) => who.ask(api.requests.decide, { workspaceId, requestId }, { decision: "allow", allowance });
 export const askFirst = (at: Office, tool: string) =>
   at.mira.ask(api.agentTools.set, { ...at.agentOf(), tool }, { rule: "ask", base: "on" });
 

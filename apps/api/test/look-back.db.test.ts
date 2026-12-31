@@ -135,7 +135,7 @@ describe("looking back", () => {
     // Only Mira reads this thread, and everyone who can use the agent reads its skills.
     const own = await begin(mira, agentId, longer(creating(name, "Go")), false);
     const off = await make(mira);
-    await mira.ask(endpoints.setLearns, { workspaceId, agentId: off }, { learns: false });
+    await mira.ask(api.learning.setLearns, { workspaceId, agentId: off }, { learns: false });
     const silent = await begin(mira, off, longer(creating(name, "Go")));
     const task = { title: "Figures", task: longer(creating(name, "Go")) };
     const caller = await begin(
@@ -329,7 +329,7 @@ describe("a look back and the rules of the tools", () => {
     expect(requests).toHaveLength(1);
     expect(await lookBackJobs(target)).toEqual([]);
     await mira.ask(
-      endpoints.decide,
+      api.requests.decide,
       { workspaceId, requestId: requests[0]?.id ?? "" },
       { decision: "decline", reason: null },
     );
@@ -536,7 +536,7 @@ describe("a look back under way", () => {
     [
       "is switched off",
       (agentId: string) =>
-        mira.ask(endpoints.setLearns, { workspaceId, agentId }, { learns: false }),
+        mira.ask(api.learning.setLearns, { workspaceId, agentId }, { learns: false }),
     ],
     [
       "is deleted",

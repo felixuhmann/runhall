@@ -870,7 +870,7 @@ describe.concurrent("going on with the company server", () => {
     const { mira, workspaceId, target, model } = it;
     const requestId = (await read(mira, target)).requests[0]?.id ?? "";
     await mira.ask(
-      endpoints.decide,
+      api.requests.decide,
       { workspaceId, requestId },
       { decision: "allow", allowance: "once" },
     );
@@ -892,11 +892,11 @@ describe.concurrent("going on with the company server", () => {
       const meanwhile = {
         Allow: () =>
           mira.call(
-            endpoints.decide,
+            api.requests.decide,
             { workspaceId, requestId },
             { decision: "allow", allowance: "once" },
           ),
-        Stop: () => mira.call(endpoints.stopRun, target, { runId: seen.run.id }),
+        Stop: () => mira.call(api.runs.stop, target, { runId: seen.run.id }),
         "the report": () => Promise.resolve(back.offer(["bare"])),
       }[other];
       const [went] = await Promise.all([goOn(mira, target, model), meanwhile?.()]);

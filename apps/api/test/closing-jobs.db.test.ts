@@ -118,13 +118,13 @@ it.runIf(TASKS_ADDRESS)(
         }
         cards.push(card.id);
         const content = await owner.ask(
-          endpoints.requestContent,
+          api.requests.readContent,
           { workspaceId, requestId: card.id },
           null,
         );
         console.info(JSON.stringify(content));
         await owner.ask(
-          endpoints.decide,
+          api.requests.decide,
           { workspaceId, requestId: card.id },
           { decision: "allow", allowance: "once" },
         );

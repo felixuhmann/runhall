@@ -265,7 +265,7 @@ describe.concurrent("asking", () => {
     for (const refused of [
       owner.call(endpoints.conversation, target, null),
       owner.call(endpoints.conversationStream, target, null),
-      owner.call(endpoints.stopRun, target, { runId: run.id }),
+      owner.call(api.runs.stop, target, { runId: run.id }),
     ]) {
       await expect(outcome(refused)).resolves.toEqual(problem(404, "not_found"));
     }
@@ -552,7 +552,7 @@ describe.concurrent("stopping", () => {
     const next = "And now, " + workspaceId;
     const held = holdAfter(next, "Done");
     await say(member, target, next);
-    const late = await member.ask(endpoints.stopRun, target, { runId: run.id });
+    const late = await member.ask(api.runs.stop, target, { runId: run.id });
     expect(late.run.status).toMatch(/queued|running/u);
     held.release();
     expect((await untilRun(member, target, "complete")).earlier).toEqual([run]);
@@ -952,7 +952,7 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
   await untilRun(member, asks, "complete");
   for (const { id: requestId } of (await read(member, asks)).requests) {
     const always = { decision: "allow", allowance: "always" } as const;
-    await member.ask(endpoints.decide, { workspaceId, requestId }, always);
+    await member.ask(api.requests.decide, { workspaceId, requestId }, always);
   }
   await untilRun(member, asks, "complete");
   const file = await member.upload(workspaceId, "wages.csv", "1");

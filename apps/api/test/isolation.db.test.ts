@@ -283,12 +283,12 @@ const inputs = (
     ["agents.restore", { base: 1 }],
     ["agents.share", { userIds: [memberId] }],
     ["agents.setRoles", { reads: [], edits: [], base: { reads: [], edits: [] } }],
-    ["setLearns", { learns: false }],
+    ["learning.setLearns", { learns: false }],
     ["agents.update", { version: 1 }],
     ["agents.saveNote", { text: "Taken", baseRevision: 0 }],
     ["pages.restoreRevision", { baseRevision: 1 }],
     ["agentTools.set", { rule: "off", base: "ask" }],
-    ["decide", { decision: "decline", reason: null }],
+    ["requests.decide", { decision: "decline", reason: null }],
     ["ask", { agentId: helperId, shared: false, question: "Who?", files: [], skills: [] }],
     ["say", { id: randomUUID(), text: "Only 2026", files: [], skills: [] }],
     ["skills.create", teamReport],
@@ -313,7 +313,7 @@ const inputs = (
     ],
     ["sharePreview", { agentId: publicAgentId }],
     ["share", { id: randomUUID(), agentId: publicAgentId, review, leftOut: [], files: [] }],
-    ["stopRun", { runId: randomUUID() }],
+    ["runs.stop", { runId: randomUUID() }],
     [
       "continueOnCompany",
       { id: randomUUID(), ...waitingRun, model: { connectionId, model: "works" } },
@@ -327,13 +327,13 @@ const inputs = (
     ["spending.readOwn", { month: null }],
     ["planUsage", { period: "7d" }],
     ["allowDevice", { ...asking, userId: owner.id }],
-    ["answerDraft", { answer: "Ours" }],
+    ["recordings.answerDraft", { answer: "Ours" }],
     ["changeRoutine", { change: "pause" }],
     ["startRoutine", { runId: randomUUID() }],
     ["routineHistory", { before: null }],
     ["readRoutineNews", { through: "2026-12-27T09:00:00.000Z" }],
     [
-      "saveDraft",
+      "recordings.saveDraft",
       {
         skillId: randomUUID(),
         name: "send-order",
@@ -815,8 +815,8 @@ describe.concurrent("from inside", () => {
         ...((name === "share" || name === "sharePreview") && { conversationId: made.finishedId }),
         ...(name === "continueOnCompany" && { conversationId: made.waitingId }),
         // Only a card that expired leaves this open.
-        ...(name === "allowInRoutine" && { requestId: made.expiredId }),
-        ...(name === "undoLesson" && { position: "2" }),
+        ...(name === "requests.allowInRoutine" && { requestId: made.expiredId }),
+        ...(name === "learning.undoLesson" && { position: "2" }),
         // The computer that is awake belongs to this agent.
         ...(endpoint.path.includes(":conversationId/computer") && {
           conversationId: made.agentThreadId,

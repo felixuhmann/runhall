@@ -376,7 +376,7 @@ describe.concurrent("the fields themselves", () => {
     const card = await onlyCard(asked);
     expect(card.title).toBe("Delete the field “Hours” of deals");
     await expect(
-      jay.ask(endpoints.requestContent, { workspaceId, requestId: card.id }, null),
+      jay.ask(api.requests.readContent, { workspaceId, requestId: card.id }, null),
     ).resolves.toEqual({
       kind: "fields",
       fields: [{ name: "Used by", value: "2. Their values go too." }],
@@ -386,7 +386,7 @@ describe.concurrent("the fields themselves", () => {
       await start([settings({ what: "deleteField", of: "deal", field: "hours" })]),
     );
     await expect(
-      jay.ask(endpoints.requestContent, { workspaceId, requestId: again.id }, null),
+      jay.ask(api.requests.readContent, { workspaceId, requestId: again.id }, null),
     ).resolves.toMatchObject({
       fields: [{ name: "Used by", value: "1, and 1 in Trash. Their values go too." }],
     });

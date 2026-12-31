@@ -344,7 +344,7 @@ describe.concurrent("a run that fails when no line of its routine says it", () =
     await happens(at, id, target);
     await loseModel(at);
     const answer = { decision: "answer" as const, answers: ["May"] };
-    await jay.ask(endpoints.decide, { workspaceId, requestId }, answer);
+    await jay.ask(api.requests.decide, { workspaceId, requestId }, answer);
     await untilRuns(jay, at, id, [state, "failed"]);
     await expect(jay.ask(endpoints.inbox, { workspaceId }, null)).resolves.toMatchObject({
       news: [{ thread: { id: target.conversationId }, items: [{ kind: "paused" }] }],

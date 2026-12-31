@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { describe, expect, it, vi } from "vite-plus/test";
 import {
   askPerson,
@@ -220,7 +220,7 @@ describe.concurrent("a question of a task", () => {
     expect(decisions).toHaveLength(8);
     await expect(eventsOf(target, "results")).resolves.toHaveLength(8);
     await owner.ask(
-      endpoints.continueTask,
+      api.tasks.continue,
       { ...target, taskId: (await read(owner, target)).tasks[0]?.id ?? "" },
       null,
     );

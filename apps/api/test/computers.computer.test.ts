@@ -629,7 +629,7 @@ describe("a worker that wakes a computer", () => {
     const report = await whileWaiting(
       () => send(place, conversation, { command: "touch ~/late" }),
       async () => {
-        await mira.ask(endpoints.stopRun, conversation, { runId });
+        await mira.ask(api.runs.stop, conversation, { runId });
         await endAll(place, runId);
       },
     );
