@@ -31,18 +31,18 @@ vi.mock(import("../src/platform/failure-log.ts"), async (original) => ({
 
 // A body would count before the path, so no endpoint wants one here. Routes keep the schemas that they
 // find while they load, so this happens before.
-const taken = vi.hoisted((): { params: object | null } => ({ params: null }));
-vi.mock(import("@company/shared"), async (original) => {
-  const shared = await original();
-  const groups: Record<string, Record<string, Contract>> = shared.api;
+const taken = await vi.hoisted(async () => {
+  const its: { params: object | null } = { params: null };
+  const { api } = await import("@company/shared");
+  const groups: Record<string, Record<string, Contract>> = api;
   for (const contract of Object.values(groups).flatMap((group) => Object.values(group))) {
     const param = contract.param?.transform((params) => {
-      taken.params = params;
+      its.params = params;
       return params;
     });
     Object.assign(contract, { json: undefined, param });
   }
-  return shared;
+  return its;
 });
 
 const ID = "0190a8f0-1234-7abc-8def-0123456789ab";
