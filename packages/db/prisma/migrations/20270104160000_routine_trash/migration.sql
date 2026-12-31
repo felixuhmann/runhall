@@ -13,6 +13,22 @@ ALTER TABLE "passage" ADD CONSTRAINT "passage_workspace_id_routine_id_fkey" FORE
 ALTER TABLE "routine" ADD CONSTRAINT "routine_in_trash_is_off" CHECK ("trashed_at" IS NULL OR "state" <> 'on');
 GRANT UPDATE ("trashed_at") ON "routine" TO company_app;
 
+-- As before, and for one in Trash too, which is paused there. So whoever restores it reads what is gone.
+CREATE OR REPLACE FUNCTION pause_routines_without() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  gone jsonb := to_jsonb(OLD);
+BEGIN
+  UPDATE public."routine" r SET state = 'paused', state_at = now(), next_at = NULL, paused_by = NULL,
+    paused_because = jsonb_build_object('kind', 'start_gone',
+      'what', CASE TG_TABLE_NAME WHEN 'deal_stage' THEN 'stage' WHEN 'membership' THEN 'person' ELSE TG_TABLE_NAME END,
+      'name', coalesce(gone->>'name', (SELECT u.name FROM public."user" u WHERE u.id = (gone->>'user_id')::uuid)))
+  WHERE r.workspace_id = OLD.workspace_id AND (r.state = 'on' OR (r.state = 'paused' AND r.trashed_at IS NOT NULL)) AND EXISTS (
+    SELECT 1 FROM jsonb_array_elements(r."when") one, jsonb_each(one->'only') wanted
+    WHERE one->>'on' = 'event' AND wanted.value->>'id' = coalesce(gone->>'id', gone->>'user_id')
+  );
+  RETURN NULL;
+END $$;
+
 -- As before, and like everything in Trash for 30 days.
 DROP POLICY visible ON "routine";
 CREATE POLICY visible ON "routine" USING (

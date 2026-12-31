@@ -602,7 +602,11 @@ const whoseIs = async (at: Office, name: string) => {
   const { when } = await routineOf(at.jay, at, id);
   await comeDue(id);
   const { owners } = await threadOf(at.jay, await untilLast(at.jay, at, id, "done"));
-  return { timeZone: when[0]?.timeZone, owners: owners.map(({ userId }) => userId) };
+  const [first] = when;
+  return {
+    timeZone: first && "timeZone" in first && first.timeZone,
+    owners: owners.map(({ userId }) => userId),
+  };
 };
 
 describe.concurrent("in a run that began for someone else, whoever asks", () => {

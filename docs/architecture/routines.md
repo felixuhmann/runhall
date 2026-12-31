@@ -1,6 +1,6 @@
 # RUN-1 to RUN-3, RUN-5, RUN-7, RUN-8 · Routines
 
-**Approved by the founder on 30 December 2026, together with the [decisions](../meetings/2026-12-30/decisions.md). Parts 1, 2 and 4 are built, [a routine in the chat](README.md#routines) that is reliable alone, and one that runs once or a number of times and answers in its thread. Of part 3 the page, the history, links, search and Trash are built. The form and Change in chat come next.** It replaces the first plan, which had steps in a flow editor. The founder chose Grok Bot as the main model and Hermes Agent as the second. [How others do it](../research/schedules.md) is the research, and the [pictures](../../design/routines/) show it in Runhall.
+**Approved by the founder on 30 December 2026, together with the [decisions](../meetings/2026-12-30/decisions.md). Parts 1, 2, 4 and 6 are built, [a routine in the chat](README.md#routines) that is reliable alone, one that runs once or a number of times and answers in its thread, and one that starts when something happens in Runhall. Of part 3 the page, the history, links, search and Trash are built. The form and Change in chat come next.** It replaces the first plan, which had steps in a flow editor. The founder chose Grok Bot as the main model and Hermes Agent as the second. [How others do it](../research/schedules.md) is the research, and the [pictures](../../design/routines/) show it in Runhall.
 
 ```mermaid
 flowchart LR
@@ -130,7 +130,7 @@ interface Routine {
 type When =
   | { on: "time"; days: Days; times: Times; timeZone: string }
   | { on: "once"; at: string; timeZone: string }
-  | { on: "event"; event: RunhallEvent; only: Filter | null }
+  | { on: "event"; event: RunhallEvent; only: Filter } // {} is all of them
   | { on: "change"; tool: string; input: Json; every: number };
 /** Weekdays, or days of the month. "last" is the last day of each month. */
 type Days = { week: Array<Weekday> } | { month: Array<number | "last"> };
@@ -156,11 +156,17 @@ erDiagram
         timestamptz trashed_at
     }
     ROUTINE_RUN {
-        timestamptz due_at "unique for each routine"
+        timestamptz due_at "unique for each routine, unless an event started it"
         text started_by "time, event, change or hand"
-        json given "what happened"
+        uuid event_id "what happened, unique for each routine"
         json outcome "missed, skipped, expired or failed, else read from the thread"
     }
+    HAPPENING {
+        text source "the table that says what happened"
+        uuid id "its row there"
+        timestamptz at
+    }
+    HAPPENING |o--o{ ROUTINE_RUN : "starts, and is then removed"
     ROUTINE ||--o{ ROUTINE_READ : "news seen by"
 ```
 
@@ -193,7 +199,7 @@ erDiagram
 | Story                                                                           | Effect                                                                                                                              |
 | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | [RUN-2](../requirements/automation.md#run-2-run-on-a-cadence)                   | Met                                                                                                                                 |
-| [RUN-3](../requirements/automation.md#run-3-react-to-signals)                   | Signals inside Runhall and changes that a tool can see. Signals that apps send wait for a public address                            |
+| [RUN-3](../requirements/automation.md#run-3-react-to-signals)                   | Signals inside Runhall, built, and changes that a tool can see, part 7. Signals that apps send wait for a public address            |
 | [RUN-7](../requirements/automation.md#run-7-see-and-change-routines)            | Met, with new words. It asked for a canvas with connected steps, conditions and drafts, which are ideas for later                   |
 | [RUN-8](../requirements/automation.md#run-8-look-back-at-the-runs-of-a-routine) | Met, with new words. It asked for a test with sample input and simulated writes. Run now does real work, and tools on Ask still ask |
 
@@ -236,7 +242,9 @@ flowchart LR
 
 **What turned out different in the first third of part 3.** Actions stand in the bar at the top, as on every other screen, also on a phone, where the picture has them at the bottom. The switch replaces the button Pause and the badge On. A run in the history is itself the link to its thread, without a button View. A missed run has **Run now** once in the banner and not in each old row, because it does the work of today and not that of the missed day. The table `routine` keeps who paused it, so that a row can say **Paused by Mira Klein**. **Did not start** is the trouble that the table of risks asks for, on the page and in the inbox. Someone who reads a trouble takes it out of Needs attention for themselves alone, on the page as in the inbox, and the row still says how the last run ended.
 
-**What turned out different in the last third of part 3.** Agents delete and restore a routine with `control_routine` and not with `move_to_trash` and `restore`. Those ask first and name what goes along, and a routine starts and ends without a card, so a second way with other rules would only confuse. Trash of routines has a screen of its own beside their page, as every area has. Only the routine goes to Trash and not the threads of its runs, because threads have no Trash. `read_routine` opens routines of other agents, as far as its reader sees them. Without that, a link or a search result would lead an agent nowhere. A routine that was on comes back paused, and never makes up for the times that passed.
+**What turned out different in the last third of part 3.** Agents delete and restore a routine with `control_routine` and not with `move_to_trash` and `restore`. Those ask first and name what goes along, and a routine starts and ends without a card, so a second way with other rules would only confuse. Trash of routines has a screen of its own beside their page, as every area has. Only the routine goes to Trash and not the threads of its runs, because threads have no Trash. `read_routine` opens routines of other agents, as far as its reader sees them. Without that, a link or a search result would lead an agent nowhere. A routine that was on comes back paused, and never makes up for the times that passed or for what happened meanwhile.
+
+**What turned out different in part 6.** What happened is not copied into the run as `given`. The run keeps the ID of the row that says it, and reads it when it begins, so it never hears of something that its reader cannot open. No service of issues or sales notes what happened. A trigger does, because `work_event`, `issue_comment` and `sales_activity` say everything except a new issue, and `issue_revision` says that. The plan had no limit for many events at once. There are 20 runs an hour for each routine, and one line says when that was reached. A start whose stage, label, project or person is deleted pauses the routine. A trigger does that too, as a foreign key would, because the database also deletes projects by itself after 30 days in Trash. What happened waits in a table of its own until a worker has looked at it, and the rules about it are TypeScript. The form for events comes with the form of part 3.
 
 ### Risks
 

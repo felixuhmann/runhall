@@ -12,6 +12,7 @@ import { useEdit } from "@/features/routines/hooks/use-edit";
 import {
   canRun,
   describeTrouble,
+  hasFailed,
   nextText,
   routinePath,
   stateText,
@@ -23,9 +24,6 @@ import { TrashRoutine } from "@/features/routines/parts/trash-routine";
 import { useWaiting } from "@/features/routines/parts/use-waiting";
 import { useShell } from "@/hooks/use-shell";
 import { formatDayWithin } from "@/lib/format/time";
-
-const hasFailed = ({ trouble }: ListedRoutine) =>
-  trouble.some(({ kind }) => kind === "failed" || kind === "paused");
 
 /** One routine in the list. A click anywhere opens it, except on what can be done with it. */
 export function RoutineRow({

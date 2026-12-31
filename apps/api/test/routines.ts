@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { Transaction } from "@company/db";
 import { endpoints, nextTime } from "@company/shared";
 import type { RoutineChange, RoutineRunState, When } from "@company/shared";
 import { afterAll, expect, vi } from "vite-plus/test";
@@ -145,6 +146,24 @@ export async function addRoutine(
   return change.routine.id;
 }
 
+/** A start by an event as an agent writes it. */
+export const on = (event: string, only?: object) => ({ on: "event", event, ...(only && { only }) });
+/** Adds one with starts as an agent writes them. */
+export async function addFor(
+  who: Person,
+  at: Office,
+  when: Array<object>,
+  { instruction = PLAIN, runs }: { instruction?: string; runs?: number } = {},
+) {
+  const [change] = await tell(who, at, [
+    save({ name: "After it", instruction, when, runs, answersIn: "new_threads" }),
+  ]);
+  if (!change?.routine) {
+    throw new Error("The routine was not saved: " + JSON.stringify(change));
+  }
+  return change.routine.id;
+}
+
 /**
  * Asks in a thread to come back to it, once in an hour when nothing else is said. Returns the routine
  * and the thread.
@@ -194,7 +213,53 @@ export async function bringForward(routineId: string, minutes = 1) {
   return at.toISOString();
 }
 
-export const look = (at = new Date()) => lookAtClock(runtime.database, at);
+export async function look(at = new Date()) {
+  while (await lookAtClock(runtime.database, at)) {
+    // It said that there is more to do at once.
+  }
+}
+
+let looking: Promise<void> | undefined;
+/** A worker has looked at all that happened here, so what has not started by now never will. */
+export const allLookedAt = ({ workspaceId }: { workspaceId: string }) =>
+  vi.waitFor(
+    async () => {
+      // A look is for all workspaces, so tests side by side share it.
+      looking ??= look().finally(() => {
+        looking = undefined;
+      });
+      await looking;
+      const left = await unrestricted((tx) => tx.happening.count({ where: { workspaceId } }));
+      expect(left).toBe(0);
+    },
+    { timeout: 40_000, interval: 100 },
+  );
+
+/** Jay added a contact at this moment, and no worker has looked at it yet. */
+export async function noteContact(
+  tx: Transaction,
+  { workspaceId, jay }: Pick<Office, "workspaceId" | "jay">,
+  createdAt: Date,
+) {
+  const contactId = randomUUID();
+  await tx.contact.createMany({
+    data: { workspaceId, id: contactId, name: "Ren", doNotContact: false },
+  });
+  await tx.workEvent.createMany({
+    data: { workspaceId, contactId, actorId: jay.id, kind: "created", detail: {}, createdAt },
+  });
+}
+
+/** The starts that are saved for this routine, the oldest first. */
+export const saved = (routineId: string) =>
+  unrestricted((tx) =>
+    tx.routineRun.findMany({ where: { routineId }, orderBy: [{ dueAt: "asc" }, { id: "asc" }] }),
+  );
+/** The same, once a worker has looked at all that happened. */
+export async function starts(at: { workspaceId: string }, routineId: string) {
+  await allLookedAt(at);
+  return saved(routineId);
+}
 
 /** Its time comes. Any worker can be the one that takes it, so this waits until it has moved on. */
 export async function comeDue(routineId: string, time?: Date) {

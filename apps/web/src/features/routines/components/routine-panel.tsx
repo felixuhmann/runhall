@@ -14,7 +14,7 @@ import { conversationPath } from "@/features/chat/model/address";
 import { useStart } from "@/features/routines/api/mutations";
 import { routineQuery } from "@/features/routines/api/queries";
 import { useEdit } from "@/features/routines/hooks/use-edit";
-import { routinePath, timeOf, whyOf, writing } from "@/features/routines/model/routines";
+import { routinePath, runName, whyOf, writing } from "@/features/routines/model/routines";
 import { MissingRoutine } from "@/features/routines/parts/missing-routine";
 import {
   Instruction,
@@ -143,19 +143,19 @@ function Run({ run, routine, isMine }: { run: RoutineRun; routine: Routine; isMi
   const { workspace } = useShell();
   const { conversationId } = run;
   const why = whyOf(run, routine.pausedBecause);
-  const time = timeOf(run);
+  const name = runName(run);
   return (
     <li>
       <div className="flex items-center justify-between gap-2">
         {conversationId ? (
           <Link
             to={conversationPath(workspace.id, routine.agent.id, conversationId)}
-            className="underline underline-offset-4"
+            className="min-w-0 wrap-anywhere underline underline-offset-4"
           >
-            {time}
+            {name}
           </Link>
         ) : (
-          <span>{time}</span>
+          <span className="min-w-0 wrap-anywhere">{name}</span>
         )}
         <RunOutcome run={run} isMine={isMine} />
       </div>
@@ -197,7 +197,7 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
         ) : null}
         <RoutineStanding routine={routine} />
         <div className="grid gap-3 empty:hidden">
-          <RoutineNotices routine={routine} />
+          <RoutineNotices routine={routine} onEdit={edit} />
         </div>
         <Instruction text={instruction} />
         <RoutineFacts routine={routine} />

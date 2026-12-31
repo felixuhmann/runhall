@@ -5,6 +5,7 @@ import { lesson, undoneLesson } from "../learning/lesson.ts";
 import { threadModel, pickedModel } from "../models/model.ts";
 import { namedAgent, mention } from "../names.ts";
 import { email, id, instant, name, messageText } from "../primitives.ts";
+import { happened } from "../routines/happened.ts";
 import { routineRef, routineStart } from "../routines/ref.ts";
 import { startedSkillIds } from "../skills/skill.ts";
 import { requestCard } from "./request.ts";
@@ -70,7 +71,7 @@ const conversationEvent = z.discriminatedUnion("kind", [
   z.object({ position, kind: z.literal("task"), text: z.string(), by: id, for: id, files }),
   /**
    * A routine began the thread with this instruction and for this time, or came back to it. A person can
-   * start one by hand.
+   * start one by hand. `happened` is what started it, or null for a time or a person.
    */
   z.object({
     position,
@@ -79,6 +80,7 @@ const conversationEvent = z.discriminatedUnion("kind", [
     text: z.string(),
     at: instant,
     startedBy: routineStart,
+    happened: happened.nullable(),
     isBack: z.boolean(),
     /** When it really began, for one that came late because Runhall was off or its thread was busy. */
     lateAt: instant.nullable(),

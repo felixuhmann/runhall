@@ -755,6 +755,11 @@ beforeAll(async () => {
     await tx.threadRead.createMany({ data: { ...opened, readAt: new Date() } });
     await tx.routineRead.createMany({ data: readNews(juniper, routineId, jay) });
   });
+  // Only the trigger adds one, and only while a routine waits for events.
+  const happening = { source: "work_event", id: randomUUID(), at: new Date() };
+  await unrestricted((tx) =>
+    tx.happening.createMany({ data: { workspaceId: juniper, ...happening } }),
+  );
   const shared = await agent({ userId: jay, workspaceId: juniper });
   const nia = await person();
   await inScope(db, { userId: jay, workspaceId: juniper }, async (tx) => {
@@ -878,12 +883,15 @@ describe("a function that reads past the policies", () => {
       { name: "is_page_within", callers: ["company_app"] },
       { name: "is_turn_open", callers: null },
       { name: "keep_meanings", callers: ["company_app"] },
+      { name: "listening_routines", callers: ["company_app"] },
       { name: "may_cost_extra", callers: ["company_app"] },
       { name: "merge_companies", callers: ["company_app"] },
       { name: "merge_contacts", callers: ["company_app"] },
+      { name: "note_happening", callers: null },
       { name: "own_note_events", callers: ["company_app"] },
       { name: "paid_refusal", callers: ["company_app"] },
       { name: "passages_with", callers: ["company_app"] },
+      { name: "pause_routines_without", callers: null },
       { name: "purge_device_requests", callers: ["company_app"] },
       { name: "purge_expired_customers", callers: ["company_app"] },
       { name: "purge_expired_issues", callers: ["company_app"] },
@@ -912,6 +920,7 @@ describe("a function that reads past the policies", () => {
       { name: "waits_for_person", callers: ["company_app"] },
       { name: "wake_above", callers: ["company_app"] },
       { name: "words_like", callers: ["company_app"] },
+      { name: "workspaces_with_happenings", callers: ["company_app"] },
     ]);
   });
 });

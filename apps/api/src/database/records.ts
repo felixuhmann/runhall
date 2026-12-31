@@ -38,7 +38,7 @@ import { salesImportRecords } from "../modules/sales-import/sales-import.reposit
 import { skillFileRecords } from "../modules/skills/files.repository.ts";
 import { pluginRecords } from "../modules/skills/plugins.repository.ts";
 import { skillRecords } from "../modules/skills/skills.repository.ts";
-import { threadReader } from "../modules/threads/readers.repository.ts";
+import { routineReader, threadReader } from "../modules/threads/readers.repository.ts";
 import { searchRecords } from "../modules/threads/search.repository.ts";
 import { threadRecords } from "../modules/threads/threads.repository.ts";
 import { toolRuleRecords } from "../modules/tools/tools.repository.ts";
@@ -49,6 +49,7 @@ import { readRoleRecords } from "../modules/workspaces/read-roles.repository.ts"
 import { ownWorkspaceRecords } from "../modules/workspaces/workspaces.repository.ts";
 import type { Queue } from "../platform/queue.ts";
 import { actorRecords } from "./actors.ts";
+import type { Reader } from "./actors.ts";
 
 export type WorkspaceRecords = ReturnType<typeof workspaceRecords>;
 
@@ -68,27 +69,32 @@ export function workspaceRecords(
     const previous = current;
     await enterScope(tx, next);
     current = next;
+    let result: T;
     try {
-      return await work();
-    } finally {
+      result = await work();
+    } catch (error) {
       current = previous;
-      await enterScope(tx, previous);
+      // After an error of the database this fails too, and must not hide that one.
+      await enterScope(tx, previous).catch(() => undefined);
+      throw error;
     }
+    current = previous;
+    await enterScope(tx, previous);
+    return result;
   };
-  const asThreadReader = async <T>(
-    conversationId: string,
-    work: () => Promise<T>,
-  ): Promise<T | null> => {
-    const reader = await threadReader(tx, conversationId);
-    if (!reader) {
-      return null;
-    }
-    return as(
+  const asReader = <T>(reader: Reader, work: () => Promise<T>) =>
+    as(
       "userId" in reader
         ? { workspaceId, userId: reader.userId, actorId: reader.signsAs ?? reader.userId }
         : { workspaceId, ...reader },
       work,
     );
+  const asThreadReader = async <T>(
+    conversationId: string,
+    work: () => Promise<T>,
+  ): Promise<T | null> => {
+    const reader = await threadReader(tx, conversationId);
+    return reader && asReader(reader, work);
   };
   const connections = connectionRecords(tx, workspaceId);
   const runSkills = runSkillRecords(tx, workspaceId);
@@ -128,6 +134,28 @@ export function workspaceRecords(
      * thread may have a different reader. Null when the thread is gone.
      */
     asThreadReader,
+
+    /** The same for a routine, because one event can start several. Null when the routine is gone. */
+    asRoutineReader: async <T>(
+      routineId: string,
+      work: (reader: Reader) => Promise<T>,
+    ): Promise<T | null> => {
+      const reader = await routineReader(tx, routineId);
+      return reader && asReader(reader, () => work(reader));
+    },
+
+    /** When `work` fails, only what it did is taken back, and the transaction can go on. */
+    apart: async <T>(work: () => Promise<T>): Promise<{ done: T } | { error: unknown }> => {
+      await tx.$executeRaw`SAVEPOINT apart`;
+      try {
+        const done = await work();
+        await tx.$executeRaw`RELEASE SAVEPOINT apart`;
+        return { done };
+      } catch (error) {
+        await tx.$executeRaw`ROLLBACK TO SAVEPOINT apart`;
+        return { error };
+      }
+    },
     threads: threadRecords(tx, workspaceId),
     routines: routineRecords(tx, workspaceId),
     inbox: inboxRecords(tx, workspaceId),
