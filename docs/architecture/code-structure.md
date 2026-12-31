@@ -223,7 +223,7 @@ Each is reproduced first and fixed in a commit of its own, with a test.
 | Fault                                                                                                                 | Goes with                    |
 | --------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
 | An older answer replaces a newer one in the settings of agents, skills and the workspace                              | Fixed                        |
-| The names for mentions stay after a change of the account                                                             | The query keys               |
+| The names for mentions stay after a change of the account                                                             | Fixed                        |
 | Deleting a stage or a field of sales, or removing a link, does not wait for a save that is under way                  | `api` of sales               |
 | A new contact can propose a company that exists, because the list still loads. Four more places say "empty" too early | `api` of sales, skills, chat |
 | "Version n is in use" never shows after a skill is updated                                                            | Skills                       |

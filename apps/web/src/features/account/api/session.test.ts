@@ -1,6 +1,7 @@
 import type { Me } from "@company/shared";
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { mentionsQuery } from "@/features/chat/api/queries";
 import { meQuery } from "./queries.ts";
 import { dropWorkspaces, followOtherWindows, signedOutHere } from "./session.ts";
 
@@ -45,6 +46,15 @@ describe("forgetting workspaces", () => {
   it("forgets every one of them without one that is open", () => {
     dropWorkspaces(client);
     expect(kept()).toEqual(["me", "sign-ups"]);
+  });
+
+  it("forgets whom the last account could mention", () => {
+    const { queryKey } = mentionsQuery("one", "june", true);
+    client.setQueryData(queryKey, [
+      { kind: "person", id: "sam", name: "Sam", email: "sam@forma.example" },
+    ]);
+    dropWorkspaces(client);
+    expect(client.getQueryData(queryKey)).toBeUndefined();
   });
 });
 

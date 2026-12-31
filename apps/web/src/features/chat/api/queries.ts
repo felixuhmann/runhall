@@ -53,7 +53,7 @@ export const commandQuery = (workspaceId: string, conversationId: string, comman
 /** Who can get a message after `@`. In an Only me thread these are only agents. */
 export const mentionsQuery = (workspaceId: string, agentId: string, isShared: boolean) =>
   queryOptions({
-    queryKey: ["mentions", workspaceId, agentId, isShared],
+    queryKey: [...workspaceKey(workspaceId), "mentions", agentId, isShared],
     queryFn: async ({ signal }) => {
       const all = await call(endpoints.mentions, { workspaceId, agentId }, null, signal);
       return all.filter(({ kind }) => isShared || kind === "agent");
