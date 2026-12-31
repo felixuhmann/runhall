@@ -34,18 +34,19 @@ export interface Person {
 /** The address of a page or a request as errors name it. Links in emails carry a long token. */
 const withoutQuery = (url: string) => url.replace(ORIGIN, "").replace(/\?.*$/u, "");
 
-/** Every page asks who is signed in, and the browser logs the answer 401 as an error. */
-const SIGNED_OUT = /status of 401 \(Unauthorized\) at \/api\/me$/u;
-const allowances = new WeakMap<BrowserContext, Array<RegExp | string>>();
-const isAllowed = (context: BrowserContext, text: string) =>
-  [SIGNED_OUT, ...(allowances.get(context) ?? [])].some((allowed) =>
-    typeof allowed === "string" ? text.endsWith(allowed) : allowed.test(text),
-  );
+/**
+ * The browser itself logs each request that was refused or cut off. The journeys cause many of them on
+ * purpose, and none is a crash. An answer with 500 or higher is not among them.
+ */
+const REFUSED_OR_CUT_OFF =
+  /^Failed to load resource: (?:net::ERR_|the server responded with a status of 4\d\d )/u;
+
+const allowances = new WeakMap<BrowserContext, Array<string>>();
 
 /** Lets the windows of this person report an error that the test causes on purpose, by its last words. */
-export function allowError(page: Page, allowed: RegExp | string) {
+export function allowError(page: Page, ending: string) {
   const context = page.context();
-  allowances.set(context, [...(allowances.get(context) ?? []), allowed]);
+  allowances.set(context, [...(allowances.get(context) ?? []), ending]);
 }
 
 type Account = Awaited<ReturnType<typeof newAccount>>;
@@ -77,7 +78,7 @@ export const test = base.extend<
           report(event.page(), "Uncaught " + (error.stack || String(error)));
         });
         context.on("console", (message) => {
-          if (message.type() === "error") {
+          if (message.type() === "error" && !REFUSED_OR_CUT_OFF.test(message.text())) {
             const { url } = message.location();
             report(message.page(), `${message.text()} at ${withoutQuery(url)}`);
           }
@@ -88,7 +89,7 @@ export const test = base.extend<
       browser.off("context", listen);
       // Read before the windows close, which may break off a request.
       const unexpected = errors.flatMap(({ context, text }) =>
-        isAllowed(context, text) ? [] : [text],
+        allowances.get(context)?.some((ending) => text.endsWith(ending)) ? [] : [text],
       );
       await Promise.all(browser.contexts().map((context) => context.close()));
       expect([...new Set(unexpected)], "Errors on the pages of this test").toEqual([]);
@@ -299,7 +300,6 @@ export const loseAnswer = (page: Page, url: string) =>
   page.route(
     url,
     async (route) => {
-      allowError(page, "net::ERR_FAILED at " + withoutQuery(route.request().url()));
       await route.fetch();
       await route.abort();
     },

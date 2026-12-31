@@ -119,7 +119,7 @@ test("one entry after another is decided or put off, and the title of the next h
   await ask(handOver("Compare May with April."));
 
   let isBroken = true;
-  allowError(page, /500 \(Internal Server Error\) at \/api\/workspaces\/[^/]+\/inbox$/u);
+  allowError(page, `500 (Internal Server Error) at /api/workspaces/${workspaceId}/inbox`);
   await page.route("**/inbox", async (route) => {
     if (route.request().resourceType() === "document" || !isBroken) {
       return route.fallback();
@@ -227,7 +227,6 @@ test("news leave the screen of someone who can no longer open the thread", async
   const role = { name: "Finance", unrestricted: false, memberIds: [] };
   await callApi(mira, endpoints.saveReadRole, { workspaceId, roleId }, role);
   const roles = { reads: [roleId], edits: [], base: { reads: [], edits: [] } };
-  allowError(ana, /404 \(Not Found\) at \/api\/workspaces\/[^/]+\/conversations\/[^/]+\/thread$/u);
   await callApi(mira, endpoints.setAgentRoles, { workspaceId, agentId }, roles);
   await expect(ana.getByText("Nothing new here")).toBeVisible();
   await expect(happened).toHaveCount(0);
