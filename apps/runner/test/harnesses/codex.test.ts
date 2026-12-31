@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { CLOCK, macCall } from "@company/shared";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -442,6 +443,18 @@ describe("the sign-in in a turn", { timeout: 30_000 }, () => {
     expect(heard(said)).toEqual(["calls search_pages", "Done"]);
     expect(api.signIn.granted).toHaveLength(1);
     expect(new Set(api.asked.map(({ token }) => token)).size).toBe(2);
+  });
+
+  it("is renewed once, also when OpenAI takes longer than Codex waits by itself", async () => {
+    const { turn, api, home, harness } = await codexDesk([{ text: "Done" }]);
+    await changeLogin(home, (now) => {
+      const next = now?.tokens ? { ...now, tokens: { ...now.tokens, expiresAt: 0 } } : now;
+      return Promise.resolve({ next, result: undefined });
+    });
+    api.signIn.until = sleep(7000);
+    expect(await turn().outcome).toBeNull();
+    expect(api.signIn.granted).toHaveLength(1);
+    expect(await harness.report()).toMatchObject({ state: "ready" });
   });
 
   it("goes on with a thread at another time, and begins anew with other instructions", async () => {

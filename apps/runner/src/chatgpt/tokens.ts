@@ -8,6 +8,12 @@ export type ChatGptEndpoints = Host["chatGpt"];
 /** An access token has to work at least this long when a turn begins. It lasts an hour. */
 const SPARE_MS = 5 * 60_000;
 const REQUEST_MS = 30_000;
+/**
+ * How long `tokenFor` may take in a process of its own: another one has the login for a request, then
+ * this one renews it, with time to start and to save. Whoever is stopped during a renewal can lose the
+ * new token, and the old one is used up.
+ */
+export const TOKEN_MS = 2 * REQUEST_MS + 10_000;
 
 /** What the token endpoint of OpenAI answers. */
 export const granted = z.object({

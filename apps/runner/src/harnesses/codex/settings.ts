@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { loginFilesIn } from "../../chatgpt/login.ts";
+import { TOKEN_MS } from "../../chatgpt/tokens.ts";
 import { keyIn, logIn, programIn } from "../../device/folder.ts";
 import type { Host } from "../../system/host.ts";
 
@@ -55,6 +56,8 @@ const settingsFor = (
       command: host.node,
       args: [programIn(device), "token", device, randomUUID(), account],
       refresh_interval_ms: 0,
+      // Codex stops the command after five seconds otherwise, also in the middle of a renewal.
+      timeout_ms: TOKEN_MS,
     },
   },
   approval_policy: "on-request",

@@ -22,7 +22,8 @@ export const forms = [
   /()\bxox[a-z]-[\w-]{10,}/gu,
   /()\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/gu,
   /()\bAIza[\w-]{30,}/gu,
-  /()\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*/gu,
+  // Tries only the first eyJ of a word. The next one ends at the same place, so it would fail there too.
+  /(?<![\w-])((?:(?!\beyJ)[\w-])*)\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*/gu,
   /(:\/\/[^\s/:@]*:)(?!\$?\{[^\s/@]*\}@|\$[A-Za-z_]\w*@|<[^\s/@<>]+>@)[^\s/@]+(?=@)/gu,
 ];
 /** With a type before the value, the rest of the line goes. Either can be anything. */
