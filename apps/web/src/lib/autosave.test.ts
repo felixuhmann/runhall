@@ -1,6 +1,6 @@
 import type { Page, PageTextInput, SavePageInput } from "@company/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { Refusal } from "./api.ts";
+import { Refusal } from "@/lib/api/call";
 import { Autosave } from "./autosave.ts";
 
 const page = (revision: number, body: string): Page => ({

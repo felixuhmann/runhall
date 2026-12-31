@@ -17,13 +17,13 @@ import { serve } from "@hono/node-server";
 import { afterAll, expect, vi } from "vite-plus/test";
 import { WebSocket } from "ws";
 import { z } from "zod";
+import { run } from "../../runner/src/commands/run.ts";
 import { pair as connectComputer } from "../../runner/src/connection/pairing.ts";
 import type { Harness } from "../../runner/src/harnesses/harness.ts";
 import type { Host } from "../../runner/src/system/host.ts";
-import { run } from "../../runner/src/commands/run.ts";
-import { createApp } from "../src/controllers/app.ts";
-import type { AppOptions } from "../src/controllers/app.ts";
-import { screenServer } from "../src/controllers/screen-server.ts";
+import { createApp } from "../src/app/http.ts";
+import type { AppOptions } from "../src/app/http.ts";
+import { screenServer } from "../src/app/sockets.ts";
 import { checkAnswer } from "./extra-fields.ts";
 import {
   env,

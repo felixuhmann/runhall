@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { readEnv } from "../src/infra/env.ts";
-import { runtimeOptions } from "../src/infra/options.ts";
+import { runtimeOptions } from "../src/app/options.ts";
+import { readEnv } from "../src/platform/env.ts";
 import { openToolCaller } from "./tool-calls.ts";
 
 const [workspaceId, agentId, serverId, origin] = z

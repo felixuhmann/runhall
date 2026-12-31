@@ -11,7 +11,7 @@ Automated checks come first. Then drive what changed the way a person would, usi
 | -------------------------------------- | -------------------------- | ----------------------------------------------------------- |
 | Role rules in `packages/shared`        | `pnpm run verify`          | Who may do what                                             |
 | Tables, policies or `inScope`          | `pnpm run test:db`         | One workspace cannot read or write another                  |
-| API services, repositories or contract | `pnpm run test:db`         | Access, joining, ownership, password resets and races       |
+| `apps/api/src` or the contract         | `pnpm run test:db`         | Access, joining, ownership, password resets and races       |
 | The worker, its queue or its steps     | `pnpm run test:crashes`    | 50 runs of 40 steps while workers are killed                |
 | Screens or routing                     | `pnpm run test:e2e`        | The journeys in `e2e/` on a build, in real Chromium         |
 | How issues are listed                  | `pnpm run test:speed`      | 5,000 issues open and change in time. Run nothing beside it |
@@ -82,7 +82,7 @@ app link mira@forma.example
 ## Adding to the app
 
 - A workspace table needs a row-level security policy, a grant and a case in `packages/db/src/isolation.db.test.ts`.
-- A workspace endpoint goes through `enter()` in `apps/api/src/services/gate.ts`. Missing, foreign and revoked workspaces must give the same answer.
+- A workspace endpoint goes through `enter()` in `apps/api/src/database/gate.ts`. Missing, foreign and revoked workspaces must give the same answer.
 - A screen that acts on a workspace takes its ID from the URL, so two tabs can stay in two workspaces.
 - Break the rule you added and watch its test fail before you trust it.
 - A browser test fails when one of its pages throws or logs an error, or gets an answer with 500 or higher. One that causes this on purpose names it with `allowError` from `e2e/person.ts`.

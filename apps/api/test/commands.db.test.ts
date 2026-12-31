@@ -3,8 +3,8 @@ import { endpoints } from "@company/shared";
 import type { Conversation, ToolRule } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
-import { readZip } from "../src/domain/skill-zip.ts";
-import { dockerClient } from "../src/infra/docker.ts";
+import { readZip } from "../src/modules/skills/zip.rules.ts";
+import { dockerClient } from "../src/platform/docker.ts";
 import {
   agentWithComputer,
   controlServer,

@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
 import { afterAll, describe, expect, it, vi } from "vite-plus/test";
-import { readInbox } from "../src/services/inbox.ts";
-import { createRuntime } from "../src/services/runtime.ts";
+import { createRuntime } from "../src/app/runtime.ts";
+import { readInbox } from "../src/modules/inbox/inbox.service.ts";
 import {
   askPerson,
   calls,

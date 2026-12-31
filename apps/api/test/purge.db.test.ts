@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
-import { createApp } from "../src/controllers/app.ts";
+import { createApp } from "../src/app/http.ts";
 import {
   addIssue,
   addPage,

@@ -13,7 +13,19 @@ import {
 import { describe, expect, it, vi } from "vite-plus/test";
 import { WebSocket } from "ws";
 import { z } from "zod";
-import { hashToken } from "../src/domain/token.ts";
+import { hashToken } from "../src/platform/token.ts";
+import {
+  allow,
+  cleanups,
+  computer,
+  heardSecondsAgo,
+  keyOf,
+  listen,
+  listOf,
+  startApiProcess,
+  startDevice,
+  untilOnline,
+} from "./devices.ts";
 import {
   browser,
   env,
@@ -27,18 +39,6 @@ import {
   untilBlocked,
 } from "./harness.ts";
 import type { Person } from "./harness.ts";
-import {
-  allow,
-  cleanups,
-  computer,
-  heardSecondsAgo,
-  keyOf,
-  listen,
-  listOf,
-  startApiProcess,
-  startDevice,
-  untilOnline,
-} from "./devices.ts";
 import { runner } from "./runner.ts";
 
 const api = await listen();

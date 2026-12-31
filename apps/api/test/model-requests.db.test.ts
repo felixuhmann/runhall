@@ -5,7 +5,7 @@ import { endpoints } from "@company/shared";
 import type { ThreadModel } from "@company/shared";
 import { beforeAll, expect, it } from "vite-plus/test";
 import { z } from "zod";
-import { dockerClient } from "../src/infra/docker.ts";
+import { dockerClient } from "../src/platform/docker.ts";
 import { controlServer, giveComputer, NO_DOCKER } from "./control-server.ts";
 import { bareDesk, listen, stepOf } from "./devices.ts";
 import {

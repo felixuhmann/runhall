@@ -14,10 +14,10 @@ import {
   docker as dockerApi,
   placesIn,
 } from "../../../packages/computer/test/harness.ts";
-import { screenServer } from "../src/controllers/screen-server.ts";
-import { dockerClient } from "../src/infra/docker.ts";
-import { computerOptions, removeLeftovers } from "../src/services/computer-host.ts";
-import { createRuntime } from "../src/services/runtime.ts";
+import { createRuntime } from "../src/app/runtime.ts";
+import { screenServer } from "../src/app/sockets.ts";
+import { computerOptions, removeLeftovers } from "../src/modules/computers/host.service.ts";
+import { dockerClient } from "../src/platform/docker.ts";
 import { run, steps } from "./control-server.ts";
 import {
   askNew,

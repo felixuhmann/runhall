@@ -1,6 +1,6 @@
 import type { HarnessName, PlanFailure } from "@company/shared";
 import { expect, it } from "vite-plus/test";
-import { Refusal } from "./api.ts";
+import { Refusal } from "@/lib/api/call";
 import {
   describeUsed,
   explain,

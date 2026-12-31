@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
+import { linkFor } from "./mail.ts";
 import {
   addAgent,
   addIssue,
@@ -18,7 +19,6 @@ import {
   test,
   workspaceIn,
 } from "./person.ts";
-import { linkFor } from "./mail.ts";
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const box = (page: Page, name = "Comment") => page.getByRole("textbox", { name, exact: true });

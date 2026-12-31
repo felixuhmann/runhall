@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { RecordedAction } from "@company/computer";
 import { endpoints } from "@company/shared";
 import type { Recording } from "@company/shared";
-import { setTimeout as sleep } from "node:timers/promises";
 import { agentWithComputer, controlServer, giveComputer } from "./control-server.ts";
 import { askNew, modelServer, person, pickModel, unrestricted } from "./harness.ts";
 import type { Person } from "./harness.ts";

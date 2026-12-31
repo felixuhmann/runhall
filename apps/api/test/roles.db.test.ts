@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { endpoints, PASSWORD_LENGTH } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
-import { runtimeOptions } from "../src/infra/options.ts";
+import { runtimeOptions } from "../src/app/options.ts";
 import {
   connectModels,
   browser,

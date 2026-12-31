@@ -9,12 +9,12 @@ import type {
   LanguageModelV4ToolResultPart,
 } from "@ai-sdk/provider";
 import type { PlanLimits, ReadyHarness, TokenCounts, TurnPicture } from "@company/shared";
-import { z } from "zod";
 import { macCall, planFailure } from "@company/shared";
-import { closed, failed, HarnessFailure } from "../src/harnesses/harness.ts";
+import { z } from "zod";
 import { whenAborted } from "../src/harnesses/ending.ts";
-import { pictureParts } from "../src/harnesses/pictures.ts";
+import { closed, failed, HarnessFailure } from "../src/harnesses/harness.ts";
 import type { Harness, HarnessTurn } from "../src/harnesses/harness.ts";
+import { pictureParts } from "../src/harnesses/pictures.ts";
 import { countingUsage } from "../src/harnesses/usage.ts";
 
 /** Runhall made these with the same package, so they are taken as they are. */

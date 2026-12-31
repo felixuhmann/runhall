@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
-import { person } from "./harness.ts";
 import { handOffs } from "./hand-offs.ts";
+import { person } from "./harness.ts";
 import { startWorkerProcess } from "./worker-process.ts";
 
 it.runIf(process.env.TASK_SPEED)(

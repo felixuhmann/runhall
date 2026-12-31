@@ -33,7 +33,7 @@ sequenceDiagram
     A->>D: Mark delivered and append results together
 ```
 
-**Adding a tool.** Put a `reads` or `writes` entry in its family under `services/tools`. Each entry gives its description, input schema and `run` function. Add `offered` only when it depends on the run whether the tool is there. Add a new family once in `registry.ts`. The worker checks `offered` when listing tools and again when carrying out a call. A saved write has the step and call ID. The worker parses it before choosing the lock. A task the agent stops is marked reported together with the receipt. The delivery job still checks the remaining siblings.
+**Adding a tool.** Put a `reads` or `writes` entry in its file under `tools/` of its area, `apps/api/src/modules/<area>`. Each entry gives its description, input schema and `run` function. Add `offered` only when it depends on the run whether the tool is there. Add a new family once in `registry.ts`. The worker checks `offered` when listing tools and again when carrying out a call. A saved write has the step and call ID. The worker parses it before choosing the lock. A task the agent stops is marked reported together with the receipt. The delivery job still checks the remaining siblings.
 
 **Lock order.** Everyone takes locks in this order and skips what they do not need: workspace, threads of an issue, extra usage, thread, agent, rule, routine, then page, note or skill, then place. An issue and the counter of issues come last, in this order, and so does a company or a deal.
 
@@ -179,7 +179,7 @@ Paused always says why and keeps everything done so far. A run whose device is a
 
 ## What ends a run
 
-There is **no time limit**. The owner sets the budgets of providers, and the owner and admins those of people. The other values are in [limits.ts](../../apps/api/src/domain/limits.ts) and come from projects that run agents today.
+There is **no time limit**. The owner sets the budgets of providers, and the owner and admins those of people. The other values are in [limits.ts](../../apps/api/src/modules/runs/limits.rules.ts) and come from projects that run agents today.
 
 | Guard                   | Default                                                                                            | What happens                                               | Taken from                      |
 | ----------------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------- |

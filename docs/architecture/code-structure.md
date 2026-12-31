@@ -1,6 +1,6 @@
 # The structure of the code
 
-**Approved by the founder on 31 December 2026. The work is under way, and the [table below](code-structure.md#order-of-the-work) marks what is done.** What a person or an agent can do stays the same. Only the place and the shape of the code change. Until a part has moved, the rules in [AGENTS.md](../../AGENTS.md) for the folders of today hold there.
+**Approved by the founder on 31 December 2026. The work is under way, and the [table below](code-structure.md#order-of-the-work) marks what is done.** What a person or an agent can do stays the same. Only the place and the shape of the code change. All files are in their new folders. [What still breaks a layer](code-structure.md#what-still-breaks-a-layer) is listed with the step that ends it.
 
 The idea is the same everywhere: **a folder for each business area, and inside it one file for each layer, with the layer in the name of the file.** Whoever changes issues opens one folder and sees all of it.
 
@@ -134,6 +134,23 @@ New packages are `diff` for the comparison of lines in the web app and `jose` fo
 
 `.fallowrc.json` gets a zone for each role, and `scripts/test/rules.ts` proves that a wrong import fails. Every file needs a zone, so a file like `issues/helpers.ts` fails too. The zones of a part change in the commit that moves it.
 
+### What still breaks a layer
+
+`.fallow-baseline.json` lists the 123 imports that broke a layer when the files had moved, as pairs of files. `pnpm run layers` lets only these pass. Any other fails, also in the same file, and so does an entry whose import is gone. GitHub also refuses a new entry. After repairing one, take out its line, or let `pnpm exec fallow config baselines prune --only-analyses dead-code --dead-code-baseline .fallow-baseline.json` do it.
+
+A new name from a file that is listed for it already does not fail, because an entry is a pair of files.
+
+| Files                                                                                                                                                                                                        | Imports | Ends when                                                                                  | Step |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- | ------------------------------------------------------------------------------------------ | ---- |
+| `app/runtime.ts`, `modules/tools/{registry,tool}.ts`, `platform/{docker,embedder,mail,queue}.ts`, and the `tools/` of customers, deals, issues, projects, sales activity, pages, agents, routines and skills | 55      | The list of tools is in `app`, and `platform` and the runtime lose what belongs to an area | 7    |
+| `threads/readers.repository.ts`, `routines/routines.service.ts`                                                                                                                                              | 2       | The type `Reader` leaves `database`, and `OPEN` leaves the repository of runs              | 7    |
+| `connections/{mcp,oauth}.client.ts`, `connections/tools/connected-tools.ts`, `models/endpoint.client.ts`                                                                                                     | 6       | Clients get what they need as arguments                                                    | 7    |
+| `computers/computer.client.ts`, `computers/tools/{browser-act,run-command}.ts`, `devices/sockets.routes.ts`                                                                                                  | 6       | Tools and sockets go through a service                                                     | 7    |
+| `skills/{plugins,skills}.service.ts`                                                                                                                                                                         | 2       | `ALONE` leaves the repository                                                              | 7    |
+| `runs/{calls,pictures,runs,tasks}.service.ts`, `runs/instructions.text.ts`, `threads/tools/message-thread.ts`                                                                                                | 12      | Runs and threads are split                                                                 | 7    |
+| Web app, all but the next line                                                                                                                                                                               | 36      | General pieces leave the features, and shared pieces lose what belongs to a feature        | 8    |
+| `lib/queries.ts` of the web app                                                                                                                                                                              | 4       | Each query is in `api` of its feature                                                      | 8    |
+
 ## What the tools check
 
 A rule that a tool can check is not left to a review. On 31 December we tried nearly all rules of the tools we have, and a few rules of our own, on this code. The numbers are what they found in commit `68d97f21`. Rules that begin with `runhall/` are our own.
@@ -219,14 +236,14 @@ Each is reproduced first and fixed in a commit of its own, with a test.
 
 ## Order of the work
 
-Moves and changes are separate commits. A move commit holds only what a script wrote: the moved files, their imports, the zones and the paths in the documents. API, shared code and web app move in one pull request, with one commit for each, and the commit of the formatter is in it, too. The files move once, after the work on routines, when no other branch is open. So nobody has to follow, and the script stays out of the repo.
+Moves and changes are separate commits. A move commit holds only what a script wrote: the moved files, their imports, the zones and the paths in the documents. API, shared code and web app moved in one pull request, when no other branch was open. So nobody had to follow, and the script stayed out of the repo.
 
 | Step | What                                                                                                         | State |
 | ---- | ------------------------------------------------------------------------------------------------------------ | ----- |
 | 0    | The checks that nothing changed, and this plan                                                               | Done  |
 | 1    | Checks that need no change in the app                                                                        | Begun |
 | 2    | The open work on [routines](routines.md) lands                                                               | Done  |
-| 3    | Files move to their new folders, and the zones with them. Then the formatter sorts                           | Open  |
+| 3    | Files move to their new folders, and the zones with them. Then the formatter sorts                           | Done  |
 | 4    | Dead code goes, the lint rules from "After the move, before files are split" come, with their findings fixed | Open  |
 | 5    | Runner: layers, masking in one place, then ChatGPT, Codex and Claude                                         | Begun |
 | 6    | The contract for each area, and the routes for each area                                                     | Open  |

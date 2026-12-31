@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { day } from "./contracts.ts";
-import { dayAfter } from "./issue-filter.ts";
+import { dayAfter } from "./issues/filter.ts";
+import { day } from "./threads/conversation.ts";
 
 /** Those that move on with the calendar. All of them are whole months. */
 export const namedPeriod = z.enum([

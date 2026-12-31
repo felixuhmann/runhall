@@ -6,14 +6,18 @@ import { withLock } from "@company/db";
 import { endpoints } from "@company/shared";
 import type { Computer } from "@company/shared";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
-import { dockerClient } from "../src/infra/docker.ts";
-import { computerOptions, removeLeftovers, wake } from "../src/services/computer-host.ts";
-import type { AgentThread, Docker, Host } from "../src/services/computer-host.ts";
-import { checkCommand, runCommand, stopCommand } from "../src/services/computer-work.ts";
-import { endCommands } from "../src/services/computer-client.ts";
-import { attachFile } from "../src/services/files.ts";
-import { createRuntime } from "../src/services/runtime.ts";
-import type { Sent } from "../src/services/tools/tool.ts";
+import { createRuntime } from "../src/app/runtime.ts";
+import {
+  checkCommand,
+  runCommand,
+  stopCommand,
+} from "../src/modules/computers/commands.service.ts";
+import { endCommands } from "../src/modules/computers/computer.client.ts";
+import { computerOptions, removeLeftovers, wake } from "../src/modules/computers/host.service.ts";
+import type { AgentThread, Docker, Host } from "../src/modules/computers/host.service.ts";
+import { attachFile } from "../src/modules/files/files.service.ts";
+import type { Sent } from "../src/modules/tools/tool.ts";
+import { dockerClient } from "../src/platform/docker.ts";
 import {
   askNew,
   db,

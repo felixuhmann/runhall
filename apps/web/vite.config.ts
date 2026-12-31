@@ -1,5 +1,5 @@
-import react from "@vitejs/plugin-react";
 import tailwind from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite-plus";
 const port = Number(process.env.WEB_PORT ?? 5173);
 

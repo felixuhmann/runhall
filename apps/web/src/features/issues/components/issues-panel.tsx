@@ -1,0 +1,81 @@
+import { VIEW_FILTER, byId, matchesAll } from "@company/shared";
+import type { IssueFilter, IssueView, Me, Workspace } from "@company/shared";
+import { useQuery } from "@tanstack/react-query";
+import { CircleDashed, CircleUserRound, Layers, Trash2, Zap } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { useMemo } from "react";
+import { PanelItem } from "@/components/common/panel-item";
+import { SidebarContent, SidebarFooter, SidebarGroup, SidebarMenu } from "@/components/ui/sidebar";
+import {
+  arrangementOf,
+  isWithin,
+  issuesPath,
+  lookerAt,
+  useIssueAddress,
+  viewName,
+} from "@/features/issues/model/issues";
+import type { IssueAddress } from "@/features/issues/model/issues";
+import { ViewsGroup } from "@/features/views/parts/views-group";
+import { issuesQuery } from "@/lib/queries";
+
+const views: Array<{ view: IssueView; icon: LucideIcon }> = [
+  { view: "mine", icon: CircleUserRound },
+  { view: "active", icon: Zap },
+  { view: "backlog", icon: CircleDashed },
+  { view: "all", icon: Layers },
+];
+
+export function IssuesPanel({ me, workspace }: { me: Me; workspace: Workspace }) {
+  const { data, dataUpdatedAt } = useQuery(issuesQuery(workspace.id));
+  const { address, isThere, keep } = useIssueAddress(data?.views);
+  const { me: userId, today } = lookerAt(me, workspace, dataUpdatedAt);
+  const counts = useMemo(() => {
+    const looker = {
+      me: userId,
+      today,
+      projects: byId(data?.projects ?? []),
+      deals: byId(data?.deals ?? []),
+    };
+    const countIn = (filters: Array<IssueFilter>) =>
+      data?.issues.filter((issue) => matchesAll(issue, filters, looker)).length;
+    return new Map([
+      ...views.map(({ view }) => [view, countIn([VIEW_FILTER[view]])] as const),
+      ...(data?.views ?? []).map(
+        ({ id, settings }) => [id, countIn(arrangementOf(settings).filters)] as const,
+      ),
+    ]);
+  }, [data, userId, today]);
+  const { group, order, layout, saved } = address;
+  /** Another view keeps how issues are shown and lets go of the filters. */
+  const link = (view: IssueAddress["view"]) => ({
+    label: viewName[view],
+    to: issuesPath(workspace.id, { view, group, order, layout }),
+    isActive: address.view === view && saved === null && !isWithin(address),
+  });
+  return (
+    <>
+      <SidebarContent>
+        <SidebarGroup className="py-1">
+          <SidebarMenu>
+            {views.map(({ view, icon }) => (
+              <PanelItem key={view} {...link(view)} icon={icon} count={counts.get(view)} />
+            ))}
+          </SidebarMenu>
+        </SidebarGroup>
+        <ViewsGroup
+          title="Views"
+          views={data?.views ?? []}
+          open={saved}
+          pathOf={(id) => issuesPath(workspace.id, { saved: id })}
+          countOf={(id) => counts.get(id)}
+          keep={isThere && !isWithin(address) && address.view !== "trash" ? keep : null}
+        />
+      </SidebarContent>
+      <SidebarFooter>
+        <SidebarMenu>
+          <PanelItem {...link("trash")} icon={Trash2} />
+        </SidebarMenu>
+      </SidebarFooter>
+    </>
+  );
+}

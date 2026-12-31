@@ -1,6 +1,6 @@
 import { pageTextInput } from "@company/shared";
 import type { PageTextInput, SavePageInput } from "@company/shared";
-import { codeOf } from "./api.ts";
+import { codeOf } from "@/lib/api/call";
 
 const PAUSE = 2000;
 /** Someone who never pauses still gets saved this often. */

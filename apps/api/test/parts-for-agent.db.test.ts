@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
 import type { Audience, PickedModel, Plugin, ToolOwner } from "@company/shared";
 import { beforeAll, beforeEach, expect, it, vi } from "vite-plus/test";
-import { aliasOf } from "../src/domain/connected.ts";
+import { aliasOf } from "../src/modules/connections/connected-tools.rules.ts";
 import {
   askNew,
   found,

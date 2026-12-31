@@ -1,14 +1,14 @@
 import { watch } from "node:fs";
-import { stayAwake } from "../system/awake.ts";
 import { signInsIn } from "../chatgpt/login.ts";
 import { signOut } from "../chatgpt/tokens.ts";
-import { isDeviceFolder, readDevice, SIGNED } from "../device/folder.ts";
-import { createMasker } from "../masking/masker.ts";
-import type { Harness } from "../harnesses/harness.ts";
-import type { Host } from "../system/host.ts";
 import { stayConnected } from "../connection/socket.ts";
 import { update } from "../connection/update.ts";
 import { uninstall } from "../device/autostart.ts";
+import { isDeviceFolder, readDevice, SIGNED } from "../device/folder.ts";
+import type { Harness } from "../harnesses/harness.ts";
+import { createMasker } from "../masking/masker.ts";
+import { stayAwake } from "../system/awake.ts";
+import type { Host } from "../system/host.ts";
 import { openTurns } from "../turns/turns.ts";
 
 /** Anything but 0 has the service start the runner again, then with the new program. */
