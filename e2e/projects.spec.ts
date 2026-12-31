@@ -243,6 +243,8 @@ test("a project is planned with the keyboard", async ({ team: { mira, ana, works
     "href",
     `${workspace}/brain/${pageId}`,
   );
+  // The link is there a moment before its button takes a press, and `press` does not wait for that.
+  await expect(button(mira, "Add link")).toBeEnabled();
   await button(mira, "Add link").press("Enter");
   await expect(mira.getByRole("combobox", { name: "Add link" })).toBeFocused();
   await mira.keyboard.type("example.com/retries");
