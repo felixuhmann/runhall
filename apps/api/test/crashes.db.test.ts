@@ -73,6 +73,12 @@ it(
         ({ status }) => status === "queued" || status === "running",
       );
 
+    /** Until a worker is busy, or all is done. */
+    const untilWorking = () =>
+      vi.waitFor(async () => {
+        const states = (await stored(workspaceId)).runs.map(({ status }) => status);
+        expect(states.includes("running") || !states.includes("queued")).toBe(true);
+      }, 60_000);
     const untilClosed = () =>
       vi.waitFor(async () => expect(await isOpen()).toBe(false), {
         timeout: 240_000,
@@ -91,13 +97,15 @@ it(
       await new Promise((resolve) => {
         setTimeout(resolve, randomInt(100, LONGEST_PAUSE));
       });
-      // The oldest is the one most likely to have runs.
-      await workers.shift()?.end("SIGKILL");
+      // In the short test all of them die while they work, or each death could hit an idle one.
+      await untilWorking();
+      const dying = workers.splice(0, isFull ? 1 : WORKERS);
+      await Promise.all(dying.map((worker) => worker.end("SIGKILL")));
       kills += 1;
+      workers.push(...(await Promise.all(dying.map(() => startWorkerProcess()))));
       if (kills === 1) {
         await interrupt();
       }
-      workers.push(await startWorkerProcess());
     }
     await untilClosed();
 
