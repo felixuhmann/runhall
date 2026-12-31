@@ -1,9 +1,10 @@
 import { z } from "zod";
+import { id } from "../primitives.ts";
 import { isOpenProject, projectChoice } from "../projects/project.ts";
 import type { ProjectChoice } from "../projects/project.ts";
 import { namedAgent } from "../skills/skill.ts";
 import type { NamedAgent } from "../skills/skill.ts";
-import { customerName, savedViewOf, uuid as id } from "../threads/conversation.ts";
+import { customerName, savedViewOf } from "../threads/conversation.ts";
 import {
   customerOf,
   dealChoice,

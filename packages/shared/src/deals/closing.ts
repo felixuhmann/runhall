@@ -1,12 +1,6 @@
 import { z } from "zod";
-import {
-  customerName,
-  day,
-  oneLine,
-  projectName,
-  relationship,
-  uuid as id,
-} from "../threads/conversation.ts";
+import { id } from "../primitives.ts";
+import { customerName, day, oneLine, projectName, relationship } from "../threads/conversation.ts";
 
 /** Won and lost are the two ends of a deal. It keeps the stage that it had. */
 export const dealState = z.enum(["open", "won", "lost"]);

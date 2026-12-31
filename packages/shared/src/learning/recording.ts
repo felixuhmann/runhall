@@ -1,8 +1,7 @@
 import { z } from "zod";
 import { planPause } from "../devices/turn.ts";
+import { id, instant } from "../primitives.ts";
 import { createSkillInput } from "../skills/skill.ts";
-
-const id = z.uuid().toLowerCase();
 
 /** One thing that a person did, in words, and the page it happened on. */
 export const recordedLine = z.object({ url: z.string(), text: z.string() });
@@ -35,7 +34,7 @@ export const skillDraft = z.object({
 export const recording = z.object({
   id,
   conversationId: id,
-  at: z.iso.datetime(),
+  at: instant,
   actions: z.array(recordedLine),
   draft: z.discriminatedUnion("state", [
     z.object({ state: z.literal("writing") }),

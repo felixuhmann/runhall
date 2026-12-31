@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { dealState } from "../deals/closing.ts";
+import { instant, id } from "../primitives.ts";
 import { projectChoice } from "../projects/project.ts";
 import type { ProjectChoice } from "../projects/project.ts";
 import { namedAgent } from "../skills/skill.ts";
@@ -7,13 +8,11 @@ import {
   activityLine,
   customerName,
   day,
-  instant,
   lastEdit,
   mention,
   pageTextInput,
   projectName,
   savePageInput,
-  uuid as id,
   words,
   workPerson,
   workThread,

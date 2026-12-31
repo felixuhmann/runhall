@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { oneLine, uuid as id } from "./threads/conversation.ts";
+import { id } from "./primitives.ts";
+import { oneLine } from "./threads/conversation.ts";
 
 /** As a browser writes the address, or null when it is none of the web. */
 export function webAddress(text: string): string | null {

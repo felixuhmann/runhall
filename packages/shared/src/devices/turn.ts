@@ -1,7 +1,6 @@
 import { z } from "zod";
+import { id, instant } from "../primitives.ts";
 
-const id = z.uuid().toLowerCase();
-const instant = z.iso.datetime();
 export const devicePlatform = z.enum(["macos", "linux"]);
 
 /** How long someone has to enter the code of a computer, and how often they can get it wrong. */

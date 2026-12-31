@@ -1,14 +1,15 @@
 import { z } from "zod";
+import {
+  UNPRINTABLE,
+  id,
+  instant,
+  printable,
+  printableLines,
+  versionNumber,
+} from "../primitives.ts";
 
-const id = z.uuid().toLowerCase();
-const instant = z.iso.datetime();
-const versionNumber = z.int().positive();
 const commit = z.string().regex(/^[a-f0-9]{40}$/u);
 
-/** Characters that PostgreSQL cannot store, or that nobody typed on purpose. */
-const UNPRINTABLE = "This contains characters that cannot be saved.";
-const printable = /^[^\p{Cc}\p{Cs}]*$/u;
-const printableLines = /^(?:[^\p{Cc}\p{Cs}]|[\t\n])*$/u;
 const plainLines = (text: string) => text.replaceAll(/\r\n?/gu, "\n");
 
 export const SKILL_NAME_LENGTH = 64;

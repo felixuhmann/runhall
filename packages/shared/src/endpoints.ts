@@ -57,6 +57,7 @@ import {
   saveDraftInput,
 } from "./learning/recording.ts";
 import { ownUsage, ownUsageInput, spending, spendingInput } from "./models/spending.ts";
+import { instant } from "./primitives.ts";
 import {
   changeObjectiveInput,
   changeProjectInput,
@@ -343,7 +344,7 @@ export const endpoints = {
     method: "GET",
     path: "/api/health",
     input: nothing,
-    output: z.object({ clockAt: z.iso.datetime().nullable() }),
+    output: z.object({ clockAt: instant.nullable() }),
   },
   me: { method: "GET", path: "/api/me", input: nothing, output: me },
   /** Every browser says where it is, so that agents know what time it is for the person. */

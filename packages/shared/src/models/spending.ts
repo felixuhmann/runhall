@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { budget, personBudget, uuid as id } from "../threads/conversation.ts";
+import { id } from "../primitives.ts";
+import { budget, personBudget } from "../threads/conversation.ts";
 
 /** A calendar month in UTC, such as 2026-12. */
 const month = z.string().regex(/^\d{4}-(?:0[1-9]|1[0-2])$/u);

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { lostReason } from "../deals/closing.ts";
 import { comment, label } from "../issues/issue.ts";
+import { id } from "../primitives.ts";
 import { fieldActivity } from "../sales-fields/field.ts";
 import {
   aboutSales,
@@ -8,7 +9,6 @@ import {
   customerName,
   day,
   projectName,
-  uuid as id,
   words,
   workPerson,
   workThread,

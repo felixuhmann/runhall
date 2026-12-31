@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { projectDeal } from "../deals/closing.ts";
 import { linkTarget, workLink } from "../links.ts";
+import { id } from "../primitives.ts";
 import {
   activityLine as line,
   customerName,
@@ -8,7 +9,6 @@ import {
   oneLine,
   projectName,
   projectRef,
-  uuid as id,
   words,
   workPerson,
 } from "../threads/conversation.ts";

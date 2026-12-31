@@ -6,23 +6,22 @@ import type { PlanPause } from "../devices/turn.ts";
 import { lesson, undoneLesson } from "../learning/lesson.ts";
 import { budgetUsedUp } from "../learning/recording.ts";
 import type { DraftProblem } from "../learning/recording.ts";
+import {
+  UNPRINTABLE,
+  email,
+  id,
+  instant,
+  printable,
+  printableLines,
+  versionNumber,
+} from "../primitives.ts";
 import { agentSkillIds, namedAgent, startedSkillIds } from "../skills/skill.ts";
 import { memberRole, role } from "../workspaces/access.ts";
 
 /** Members plus unexpired invitations. */
 export const SEAT_LIMIT = 20;
 
-/** Browsers may send an ID in capitals. PostgreSQL and every comparison here use small letters. */
-const id = z.uuid().toLowerCase();
-export { id as uuid };
 const name = z.string().trim().min(1, "Enter a name.").max(80, "Use 80 characters or fewer.");
-const email = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .pipe(z.email("Enter a valid email address.").max(254));
-export { email as emailAddress };
-export const instant = z.iso.datetime();
 export const timeZone = z.string().refine((value) => {
   try {
     return Boolean(new Intl.DateTimeFormat("en", { timeZone: value }));
@@ -146,11 +145,6 @@ export const PAGE_BODY_LENGTH = 100_000;
 export const THREAD_NAME_LENGTH = 200;
 /** How many pages, issues and threads one search returns, of each. */
 export const SEARCH_LIMIT = 20;
-
-/** Control characters and halves of characters, which PostgreSQL cannot store or would replace. */
-const UNPRINTABLE = "This contains characters that cannot be saved.";
-const printable = /^[^\p{Cc}\p{Cs}]*$/u;
-const printableLines = /^(?:[^\p{Cc}\p{Cs}]|[\t\n])*$/u;
 
 /** `missing` is what to say when it is empty. */
 export const oneLine = (missing: string) =>
@@ -494,7 +488,6 @@ const agentAccess = z.discriminatedUnion("kind", [
   agentRoles.extend({ kind: z.literal("public") }),
 ]);
 export const createAgentInput = agentInput.extend({ access: agentAccess });
-const versionNumber = z.int().positive();
 /** `base` is what the person saw when they began to edit. */
 export const saveAgentInput = agentInput.extend({
   base: z.object({ version: versionNumber, name: z.string(), face: z.string() }),

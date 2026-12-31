@@ -1,14 +1,13 @@
 import { z } from "zod";
 import { instantOf } from "../local-time.ts";
+import { instant, id } from "../primitives.ts";
 import { namedAgent } from "../skills/skill.ts";
 import {
-  instant,
   pauseReason,
   personName,
   routineRef,
   routineStart,
   timeZone,
-  uuid,
 } from "../threads/conversation.ts";
 
 export const weekday = z.enum([
@@ -124,12 +123,12 @@ export const routineSettings = z.object({
   isShared: z.boolean(),
   runsLeft,
   /** The thread in which every run answers. It never changes. Null opens a new one for each. */
-  answersIn: uuid.nullable(),
+  answersIn: id.nullable(),
 });
 export type RoutineSettings = z.infer<typeof routineSettings>;
 
 export const routineSummary = routineSettings.omit({ instruction: true }).extend({
-  id: uuid,
+  id,
   state: routineState,
   /** Why Runhall paused it. Null when a person did, and while it is not paused. */
   pausedBecause: pauseReason.nullable(),
@@ -169,9 +168,9 @@ export const routineRunState = z.enum([
 ]);
 export type RoutineRunState = z.infer<typeof routineRunState>;
 const routineRun = z.object({
-  id: uuid,
+  id,
   /** Null for a time that brought no run. */
-  conversationId: uuid.nullable(),
+  conversationId: id.nullable(),
   dueAt: instant,
   startedBy: routineStart,
   state: routineRunState,
@@ -186,7 +185,7 @@ export type RoutineRun = z.infer<typeof routineRun>;
 
 export const routine = routineSummary.extend({
   instruction,
-  agentId: uuid,
+  agentId: id,
   /** The computer of its person on which it runs. Its name is null once that was removed. */
   computer: z.object({ name: z.string().nullable() }).nullable(),
   /** The newest at the beginning. */
@@ -196,7 +195,7 @@ export type Routine = z.infer<typeof routine>;
 
 export const changeRoutineInput = z.object({ change: routineChange });
 /** The client picks the ID, so that repeating the request starts no second run. */
-export const startRoutineInput = z.object({ runId: uuid });
+export const startRoutineInput = z.object({ runId: id });
 
 /** After so many failed runs in a row, Runhall pauses a routine. */
 export const MOST_FAILURES = 5;
@@ -208,12 +207,12 @@ const routineTrouble = z.discriminatedUnion("kind", [
     kind: z.literal("missed"),
     because: missedBecause,
     dueAt: instant,
-    conversationId: uuid.nullable(),
+    conversationId: id.nullable(),
     computer: z.string().nullable(),
     at: instant,
   }),
   /** The newest of the runs that failed one after the other, and when the first of them did. */
-  z.object({ kind: z.literal("failed"), conversationId: uuid, reason: pauseReason, at: instant }),
+  z.object({ kind: z.literal("failed"), conversationId: id, reason: pauseReason, at: instant }),
   z.object({ kind: z.literal("paused"), reason: pauseReason, at: instant }),
   /** Tools that its agent cannot use now, such as those of an account that is signed out. */
   z.object({ kind: z.literal("unavailable"), reasons: z.array(z.string()).min(1), at: instant }),

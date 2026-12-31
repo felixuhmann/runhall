@@ -1,6 +1,5 @@
 import { z } from "zod";
-
-const id = z.uuid().toLowerCase();
+import { id } from "../primitives.ts";
 
 /** Bytes of one file, uploaded or attached by an agent. */
 export const FILE_SIZE_LIMIT = 25_000_000;

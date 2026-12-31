@@ -2,6 +2,7 @@ import { z } from "zod";
 import { contactSummary } from "../customers/customer.ts";
 import { label } from "../issues/issue.ts";
 import { linkTarget, workLink } from "../links.ts";
+import { id } from "../primitives.ts";
 import { dealLine, dealSource, followed, lastContact } from "../sales-activity/activity.ts";
 import { changeFieldInput, changeFieldSettings, fieldValues } from "../sales-fields/field.ts";
 import {
@@ -10,7 +11,6 @@ import {
   day,
   oneLine,
   pageTextInput,
-  uuid as id,
   workPerson,
 } from "../threads/conversation.ts";
 import type { Currency } from "../threads/conversation.ts";

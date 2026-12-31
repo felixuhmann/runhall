@@ -1,7 +1,5 @@
 import { z } from "zod";
-
-const id = z.uuid().toLowerCase();
-const versionNumber = z.int().positive();
+import { id, versionNumber } from "../primitives.ts";
 
 /** What one lesson changed, from the version `from` to the version `to`. */
 const learnedChange = z.discriminatedUnion("of", [

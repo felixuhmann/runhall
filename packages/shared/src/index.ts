@@ -21,6 +21,7 @@ export * from "./markdown-cost.ts";
 export * from "./mentions.ts";
 export * from "./pages/links.ts";
 export * from "./period.ts";
+export { email as emailAddress, id as uuid } from "./primitives.ts";
 export * from "./projects/project.ts";
 export * from "./learning/recording.ts";
 export * from "./deals/renewal.ts";
