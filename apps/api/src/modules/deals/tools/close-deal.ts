@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import {
   NO_OWNER,
   closeDealInput,
-  currency as currencies,
   dealState,
   describeDealClash,
   followUpsIn,
@@ -288,7 +287,7 @@ async function planClosing(call: Call, given: Given): Promise<Approvable | strin
         : noProjectCalled(given.project?.id ?? ""),
     );
   }
-  const currency = currencies.parse((await records.workspaces.find())?.currency);
+  const currency = await records.workspaces.currency();
   if (data.to === "lost") {
     return {
       title: `Mark the deal “${row.name}” as lost`,

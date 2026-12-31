@@ -1,4 +1,4 @@
-import { changeDealInput, currency as currencies } from "@company/shared";
+import { changeDealInput } from "@company/shared";
 import type { ChangeDealInput, DealStage } from "@company/shared";
 import { z } from "zod";
 import { isProblem } from "../../../platform/problem.ts";
@@ -189,7 +189,7 @@ async function planChange(call: Call, given: z.output<typeof input>): Promise<Ap
     const known = (await records.companies.find(id)) ?? (await records.contacts.find(id));
     customers.set(id, known?.name ?? id);
   }
-  const currency = currencies.parse((await records.workspaces.find())?.currency);
+  const currency = await records.workspaces.currency();
   const links = await records.deals.links(row.id);
   const what = {
     person: (id: string) => (id === owner?.userId ? owner.name : (row.owner?.name ?? id)),

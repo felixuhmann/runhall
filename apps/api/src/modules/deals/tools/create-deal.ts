@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { NO_OWNER, createDealInput, currency as currencies, dealSourceName } from "@company/shared";
+import { NO_OWNER, createDealInput, dealSourceName } from "@company/shared";
 import { z } from "zod";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { labelsCalled } from "../../issues/filter-by-name.rules.ts";
@@ -106,7 +106,7 @@ async function planNew(call: Call, given: z.output<typeof input>): Promise<Appro
   if (error) {
     return refused(problemsIn(error));
   }
-  const currency = currencies.parse((await records.workspaces.find())?.currency);
+  const currency = await records.workspaces.currency();
   const contactCalled = async (id: string) => (await records.contacts.find(id))?.name;
   const people = await Promise.all(data.contactIds.map(contactCalled));
   const company = (await records.companies.find(data.companyId))?.name;
