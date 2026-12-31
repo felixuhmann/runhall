@@ -1,9 +1,8 @@
 import { MAC } from "@company/shared";
-import type { Change, ConversationEvent, Reply } from "@company/shared";
+import type { Change, ConversationEvent, Reply, ThreadFile } from "@company/shared";
 import type { ModelMessage } from "ai";
 import { isAboutNote, remembered } from "../agents/notes.rules.ts";
 import { stoppedReceipt } from "../computers/receipts.text.ts";
-import type { SentFile } from "../files/files.rules.ts";
 import type { StartedSkill } from "../skills/skills.schemas.ts";
 import { changeBy, lookupOf, resultOf } from "../tools/results.text.ts";
 import { partsOf } from "./history.rules.ts";
@@ -169,7 +168,7 @@ export const replyOf = (messages: Array<ModelMessage>): Reply => ({
 });
 
 /** What the agent attached to its answers. */
-export const attachedIn = (saved: Array<Saved>): Array<SentFile> =>
+export const attachedIn = (saved: Array<Saved>): Array<ThreadFile> =>
   saved.flatMap(({ event }) => {
     const change =
       event.kind === "result" || event.kind === "made" ? changeBy(event.content) : null;

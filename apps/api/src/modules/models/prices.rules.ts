@@ -1,9 +1,7 @@
-import type { TokenCounts, TurnUsage } from "@company/shared";
+import type { TokenCounts } from "@company/shared";
 import { z } from "zod";
 
 /** Repositories know what a turn used under these names. */
-export type UsedTokens = TokenCounts;
-export type UsedModels = TurnUsage;
 
 /** In US dollars for one token. */
 export type Prices = Map<string, TokenCounts>;

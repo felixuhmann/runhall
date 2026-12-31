@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { MAC, modelKey } from "@company/shared";
-import type { ThreadModel } from "@company/shared";
+import type { PauseReason, ThreadModel } from "@company/shared";
 import type { Runtime } from "../../app/runtime.ts";
 import type { Reader } from "../../database/actors.ts";
 import { enterAs } from "../../database/gate.ts";
@@ -36,7 +36,6 @@ import {
   stepsSinceContinue,
   withoutOldReasoning,
 } from "./history.rules.ts";
-import type { Reason } from "./history.rules.ts";
 import { instructionsFor } from "./instructions.text.ts";
 import { CONTEXT_SHARE, LONGEST_WAIT_MS } from "./limits.rules.ts";
 import { newPictures, pictureFor } from "./pictures.service.ts";
@@ -77,7 +76,7 @@ interface Work {
  * reason only for the latter. Returns true when the run goes on, because an allowed call has to run first
  * or the person tried again meanwhile.
  */
-async function pause(work: Work, reason: Reason | null, isCutOff = false) {
+async function pause(work: Work, reason: PauseReason | null, isCutOff = false) {
   const { runtime, job, reader, claim } = work;
   return enterAs(runtime.database, job.workspaceId, reader, async ({ records }) => {
     await records.turns.holdTree(job.conversationId);

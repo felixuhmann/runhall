@@ -1,8 +1,8 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
+import { MAC } from "@company/shared";
 import { actorFields } from "../../database/actors.ts";
 import { storable } from "../../platform/stored-json.ts";
-import { MAC_TOOL } from "../devices/call-card.rules.ts";
 import { macAsk } from "../devices/calls.schemas.ts";
 import { UNKNOWN } from "./requests.text.ts";
 
@@ -109,7 +109,7 @@ export function requestRecords(tx: Transaction, workspaceId: string) {
         where: {
           workspaceId,
           conversationId,
-          tool: MAC_TOOL,
+          tool: MAC,
           OR: [{ state: "open" }, isDue, { id: { in: decidedIds } }],
         },
         select: {
@@ -129,7 +129,7 @@ export function requestRecords(tx: Transaction, workspaceId: string) {
     /** Not those on the computer of the person, which only the model can make again. */
     due: (conversationId: string) =>
       tx.request.findMany({
-        where: { workspaceId, conversationId, ...isDue, tool: { not: MAC_TOOL } },
+        where: { workspaceId, conversationId, ...isDue, tool: { not: MAC } },
         select: {
           id: true,
           step: true,
@@ -260,7 +260,7 @@ export function requestRecords(tx: Transaction, workspaceId: string) {
         {
           conversationId,
           ...(which === "questions" && { kind: { not: "approval" } }),
-          ...(which === "mac" && { tool: MAC_TOOL }),
+          ...(which === "mac" && { tool: MAC }),
         },
         "closed",
       ),

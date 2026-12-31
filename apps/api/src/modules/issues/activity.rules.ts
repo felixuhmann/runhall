@@ -1,12 +1,10 @@
 import {
   customerName,
   day,
-  isOpen,
   issuePriority,
   issueSide,
   issueStatus,
   label,
-  mentionedIn,
   placement,
   uuid,
 } from "@company/shared";
@@ -15,8 +13,6 @@ import { z } from "zod";
 import { change } from "../../platform/stored-json.ts";
 import type { Signed, TextLine, CommentLine } from "./comments.rules.ts";
 import { ofText, ofComments } from "./comments.rules.ts";
-
-export const OPEN_STATUSES = issueStatus.options.filter(isOpen);
 
 const SIDES = {
   parent: ["parent", "child"],
@@ -121,9 +117,6 @@ function ofEvent(
       return { kind, ...signed };
   }
 }
-
-/** Whom a comment names. Nobody once it is deleted. */
-export const namedIn = ({ body }: { body: string | null }) => mentionedIn(body ?? "");
 
 /** All come in their order. At the same moment the text comes first, and a comment last. */
 export const toActivity = (

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { PauseReason } from "@company/shared";
 import type { z } from "zod";
 import { bringFiles, fileIdOf } from "../../computers/watched-commands.service.ts";
 import { sendAsAgent } from "../../files/files.service.ts";
@@ -6,7 +7,6 @@ import { modelColumns } from "../../models/picked-model.rules.ts";
 import { PASSAGE_LENGTH } from "../../pages/tools/search-pages.ts";
 import { isPlanOut, modelChooser } from "../../runs/hand-over.service.ts";
 import { namedBy, writerOf } from "../../runs/history.rules.ts";
-import type { Reason } from "../../runs/history.rules.ts";
 import { HAND_OFFS } from "../../runs/limits.rules.ts";
 import { agentFor } from "../../runs/requests.text.ts";
 import { OPEN } from "../../runs/runs.rules.ts";
@@ -149,7 +149,7 @@ const readThread = reads({
 const PAUSED = {
   too_many_hand_offs: `agents have handed work on ${HAND_OFFS} times in a row without a person`,
   model_removed: "its model was removed",
-} satisfies Partial<Record<Extract<Reason, string>, string>>;
+} satisfies Partial<Record<Extract<PauseReason, string>, string>>;
 const reasonToWait = (handOffs: number, hasModel: boolean): keyof typeof PAUSED | null =>
   handOffs > HAND_OFFS ? "too_many_hand_offs" : hasModel ? null : "model_removed";
 

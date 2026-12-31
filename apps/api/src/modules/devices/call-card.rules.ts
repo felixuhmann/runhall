@@ -1,11 +1,9 @@
 import { isDeepStrictEqual } from "node:util";
-import { MAC } from "@company/shared";
 import type { MacCall, RequestContent } from "@company/shared";
 import { z } from "zod";
 import type { MacAsk, MacResult } from "./calls.schemas.ts";
 
 /** The same for the database. */
-export const MAC_TOOL = MAC;
 
 /** A person allows only what they see, so characters that show nothing get a name. */
 const shown = (text: string) =>

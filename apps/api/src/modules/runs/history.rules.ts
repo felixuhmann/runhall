@@ -29,8 +29,6 @@ import type { RunEvent, Saved, ContentOf, Company, Copied, OfRun } from "./runs.
 import { isStep, isSummary } from "./runs.schemas.ts";
 import { resultsMessage, taskMessage } from "./tasks.text.ts";
 
-export type Reason = PauseReason;
-
 /** The routine that caused the work which this event gives. Null when a person gave it. */
 export const routineIn = ({ kind, content }: RunEvent): string | null =>
   kind === "routine" ? content.routine.id : "routineId" in content ? content.routineId : null;

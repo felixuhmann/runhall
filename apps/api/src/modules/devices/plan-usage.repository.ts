@@ -1,7 +1,7 @@
 import type { Transaction } from "@company/db";
+import type { TokenCounts, TurnUsage } from "@company/shared";
 import { storable } from "../../platform/stored-json.ts";
 import { totalOf } from "../models/plan-usage.rules.ts";
-import type { UsedTokens, UsedModels } from "../models/prices.rules.ts";
 
 /** What turns used of the plans of a person. Whoever acts has to be that person. */
 export function planUsageRecords(tx: Transaction, workspaceId: string) {
@@ -13,7 +13,7 @@ export function planUsageRecords(tx: Transaction, workspaceId: string) {
     save: async (
       { userId, deviceId }: { userId: string; deviceId: string },
       turnId: string,
-      models: UsedModels,
+      models: TurnUsage,
     ) => {
       await tx.$executeRaw`
         INSERT INTO "plan_usage" ("workspace_id", "turn_id", "user_id", "harness", "at", "models", "total")
@@ -35,7 +35,7 @@ export function planUsageRecords(tx: Transaction, workspaceId: string) {
 
     /** For each hour or day in UTC, coding tool and model. */
     since: (userId: string, since: Date, unit: "hour" | "day") =>
-      tx.$queryRaw<Array<UsedTokens & { start: Date; harness: string; model: string }>>`
+      tx.$queryRaw<Array<TokenCounts & { start: Date; harness: string; model: string }>>`
         SELECT date_trunc(${unit}, p."at", 'UTC') AS "start", p."harness", m."model",
           sum(m."input")::float8 AS "input", sum(m."cacheRead")::float8 AS "cacheRead",
           sum(m."cacheWrite")::float8 AS "cacheWrite",

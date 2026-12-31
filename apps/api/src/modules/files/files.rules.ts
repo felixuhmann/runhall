@@ -1,7 +1,3 @@
-import type { ThreadFile } from "@company/shared";
-
-export type SentFile = ThreadFile;
-
 /** ext4 allows 255 bytes. The rest is for a number that keeps two names apart. */
 const LONGEST = 200;
 
