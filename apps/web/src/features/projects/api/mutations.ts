@@ -11,7 +11,7 @@ import type {
 } from "@company/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { call } from "@/lib/api/call";
-import { useChange } from "@/lib/api/use-change";
+import { editsOf, useChange } from "@/lib/api/use-change";
 import { projectQuery } from "./queries.ts";
 
 export const changeProject = (workspaceId: string, projectId: string, input: ChangeProjectInput) =>
@@ -59,8 +59,11 @@ export function useDeleteMilestone(
   onRefused: (now: Project | undefined) => void,
 ) {
   const client = useQueryClient();
-  const { mutateAsync, ...remove } = useChange(workspaceId, () =>
-    changeProject(workspaceId, projectId, { property: "milestone", id, from: seen, to: null }),
+  const { mutateAsync, ...remove } = useChange(
+    workspaceId,
+    () =>
+      changeProject(workspaceId, projectId, { property: "milestone", id, from: seen, to: null }),
+    editsOf(projectId),
   );
   return {
     ...remove,
@@ -77,8 +80,15 @@ export const useRemoveFromObjective = (
   objectiveId: string,
   projectId: string,
 ) =>
-  useChange(workspaceId, () =>
-    changeObjective(workspaceId, objectiveId, { property: "project", projectId, isServed: false }),
+  useChange(
+    workspaceId,
+    () =>
+      changeObjective(workspaceId, objectiveId, {
+        property: "project",
+        projectId,
+        isServed: false,
+      }),
+    editsOf(objectiveId),
   );
 
 export const usePostUpdate = (workspaceId: string, kind: ProjectKind, id: string) =>

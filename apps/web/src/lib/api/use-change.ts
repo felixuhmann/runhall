@@ -23,5 +23,8 @@ export function useChange<Output, Input = void>(
   });
 }
 
+/** The queue of everything that changes one thing, such as a project, wherever someone changes it. */
+export const editsOf = (id: string) => `edits of ${id}`;
+
 export const reloadWorkspace = (client: QueryClient, workspaceId: string) =>
   client.invalidateQueries({ queryKey: workspaceKey(workspaceId) });
