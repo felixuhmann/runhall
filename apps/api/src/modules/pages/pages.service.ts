@@ -19,6 +19,7 @@ import type { Wanted } from "../../database/ranking.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import { snippetOf } from "../search/snippet.rules.ts";
+import { checkPeople } from "../workspaces/people.service.ts";
 import { daysLeft } from "../workspaces/trash.rules.ts";
 import { canManageAccess } from "./pages.rules.ts";
 import type { Selected } from "./pages.rules.ts";
@@ -86,12 +87,9 @@ export const readerNamesOf = ({ selected }: PageRow): ReaderNames =>
 
 /** Needs either workspace lock, so that nobody and no role chosen here can go in between. */
 export async function restrict(records: WorkspaceRecords, pageId: string, access: Selected) {
-  const members = new Set((await records.members.list()).map(({ userId }) => userId));
+  await checkPeople(records, access.readerIds);
   const roles = new Set((await records.readRoles.all()).map(({ id }) => id));
-  if (
-    !access.readerIds.every((userId) => members.has(userId)) ||
-    !access.roleIds.every((id) => roles.has(id))
-  ) {
+  if (!access.roleIds.every((id) => roles.has(id))) {
     throw new Problem("invalid");
   }
   await records.pages.setReaders(pageId, access);
