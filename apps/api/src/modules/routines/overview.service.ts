@@ -1,5 +1,6 @@
-import { pauseReason, whens } from "@company/shared";
+import { happened, pauseReason, routinePause, whens } from "@company/shared";
 import type {
+  HistoryPlace,
   ListedRoutine,
   Routine,
   RoutineHistory,
@@ -28,7 +29,7 @@ const summaryOf = (row: RoutineRow): RoutineSummary => ({
   runsLeft: row.runsLeft,
   answersIn: row.answersIn,
   state: row.state,
-  pausedBecause: pauseReason.nullable().parse(row.pausedBecause),
+  pausedBecause: routinePause.nullable().parse(row.pausedBecause),
   nextAt: row.nextAt?.toISOString() ?? null,
 });
 
@@ -37,6 +38,7 @@ const toRun = (run: RunRow): RoutineRun => ({
   conversationId: run.conversationId,
   dueAt: run.dueAt.toISOString(),
   startedBy: run.startedBy,
+  happened: happened.nullable().parse(run.happened),
   state: run.state,
   reason: pauseReason.nullable().parse(run.reason),
   missedBecause: run.missedBecause,
@@ -123,7 +125,9 @@ export async function describeRoutine(
     throw new Problem("not_found");
   }
   const { row, last } = standing;
-  const waitsIn = last?.state === "waits" ? last.conversationId : null;
+  // What an event started stands beside the next run.
+  const waitsIn =
+    last?.state === "waits" && last.startedBy !== "event" ? last.conversationId : null;
   return {
     ...listed(standing),
     instruction: row.instruction,
@@ -172,16 +176,16 @@ export function readHistory(
   { database }: Runtime,
   actor: Actor,
   { workspaceId, routineId }: Target,
-  { before }: { before: string | null },
+  { before }: { before: HistoryPlace | null },
 ): Promise<RoutineHistory> {
   const request = { userId: actor.id, workspaceId, isSnapshot: true };
   return enter(database, request, async ({ records: { routines } }) => {
     if (!(await routines.find(routineId))) {
       throw new Problem("not_found");
     }
-    const from = before === null ? null : new Date(before);
-    const found = await routines.runs(routineId, HISTORY_LENGTH + 1, from);
+    const found = await routines.runs(routineId, HISTORY_LENGTH + 1, before);
     const runs = found.slice(0, HISTORY_LENGTH);
+    const last = found.length > HISTORY_LENGTH ? runs.at(-1) : undefined;
     const work = new Map(
       (await routines.work(runs.map(({ id }) => id))).map((entry) => [entry.id, entry]),
     );
@@ -191,7 +195,7 @@ export function readHistory(
         line: work.get(run.id)?.line ?? null,
         tookSeconds: work.get(run.id)?.tookSeconds ?? null,
       })),
-      next: found.length > HISTORY_LENGTH ? (runs.at(-1)?.dueAt.toISOString() ?? null) : null,
+      next: last ? { dueAt: last.dueAt.toISOString(), id: last.id } : null,
     };
   });
 }

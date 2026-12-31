@@ -38,8 +38,11 @@ export const thread = z.object({
   sales: aboutSales.nullable(),
   /** The routine that opened it for a run. Null for any other thread, and once that was deleted. */
   routine: routineRef.nullable(),
-  /** The routines that answer here, and when each runs next. A time that has passed waits for this thread. */
-  returns: z.array(routineRef.extend({ nextAt: instant })),
+  /**
+   * The routines that answer here, and when each runs next. A time that has passed waits for this
+   * thread. It is null for one that only comes back when something happens.
+   */
+  returns: z.array(routineRef.extend({ nextAt: instant.nullable() })),
   /** When something last happened in it, or a snooze ended. */
   at: instant,
   /** `by` is the person or agent that put it there. Null when it settled after seven quiet days. */

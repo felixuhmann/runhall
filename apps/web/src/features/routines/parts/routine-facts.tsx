@@ -1,6 +1,6 @@
 import { runsInWords, whenInWords, zoneInWords } from "@company/shared";
 import type { Routine } from "@company/shared";
-import { Bell, Clock, Laptop, Lock, MessageSquare, Users } from "lucide-react";
+import { Bell, Clock, Laptop, Lock, MessageSquare, Users, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
@@ -78,9 +78,11 @@ export function RoutineFacts({ routine }: { routine: Routine }) {
     <>
       <Part title="When to run">
         {when.map((start, index) => (
-          <Fact key={index} icon={Clock}>
+          <Fact key={index} icon={start.on === "event" ? Zap : Clock}>
             <p>{whenInWords(start)}</p>
-            <p className="text-muted-foreground">{zoneInWords(start.timeZone)}</p>
+            {start.on === "event" ? null : (
+              <p className="text-muted-foreground">{zoneInWords(start.timeZone)}</p>
+            )}
           </Fact>
         ))}
         {runsLeft ? <p className="text-muted-foreground">{runsInWords(runsLeft)}</p> : null}

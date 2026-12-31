@@ -1,14 +1,30 @@
 import type { ListedRoutine, Routine, RoutineTrouble } from "@company/shared";
-import { Check, CircleAlert, Hand, MessageSquare, Play, Plug, RotateCcw } from "lucide-react";
+import {
+  Check,
+  CircleAlert,
+  Hand,
+  MessageSquare,
+  Pencil,
+  Play,
+  Plug,
+  RotateCcw,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
+import { Button } from "@/components/ui/button";
 import { agentSettingsPath } from "@/features/agents/model/address";
 import { conversationPath } from "@/features/chat/model/address";
 import { placeOf } from "@/features/requests/model/requests";
 import { useRead, useRetry, useStart, useWaiting } from "@/features/routines/api/routines";
-import { describeTrouble, nextText, outcomeText, whyOf } from "@/features/routines/model/routines";
+import {
+  describeTrouble,
+  hasFailed,
+  nextText,
+  outcomeText,
+  whyOf,
+} from "@/features/routines/model/routines";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 
@@ -52,7 +68,7 @@ function OpenThread({ to }: { to: string }) {
 }
 
 /** What waits or went wrong, and what someone can do about it. Nothing while it does its work. */
-export function RoutineNotices({ routine }: { routine: Routine }) {
+export function RoutineNotices({ routine, onEdit }: { routine: Routine; onEdit: () => void }) {
   const { trouble, pausedBecause } = routine;
   // Read or not, it does not run until someone does something about it.
   const paused: Array<RoutineTrouble> = pausedBecause
@@ -63,7 +79,7 @@ export function RoutineNotices({ routine }: { routine: Routine }) {
     <>
       <WaitingNotice routine={routine} />
       {items.map((item, index) => (
-        <TroubleNotice key={item.kind} item={item} routine={routine}>
+        <TroubleNotice key={item.kind} item={item} routine={routine} onEdit={onEdit}>
           {trouble.length > 0 && index === items.length - 1 ? (
             <MarkAsRead routine={routine} />
           ) : null}
@@ -138,10 +154,12 @@ function WaitingNotice({ routine }: { routine: Routine }) {
 function TroubleNotice({
   item,
   routine,
+  onEdit,
   children,
 }: {
   item: RoutineTrouble;
   routine: ListedRoutine;
+  onEdit: () => void;
   children: ReactNode;
 }) {
   const { workspace } = useShell();
@@ -150,8 +168,8 @@ function TroubleNotice({
   const { line, why } = describeTrouble(item);
   const { agent } = routine;
   const threadId = "conversationId" in item ? item.conversationId : null;
-  const hasFailed = item.kind === "paused" || item.kind === "failed";
-  const again = hasFailed ? retry : start;
+  const isRetry = hasFailed({ trouble: [item] });
+  const again = isRetry ? retry : start;
   return (
     <Notice icon={CircleAlert} tone="text-destructive" title={line} why={why}>
       {item.kind === "unavailable" ? (
@@ -163,9 +181,14 @@ function TroubleNotice({
         >
           Tools of {agent.name}
         </LinkButton>
+      ) : item.kind === "paused" && !isRetry ? (
+        <Button variant="outline" size="sm" onClick={onEdit}>
+          <Pencil aria-hidden data-icon="inline-start" />
+          Edit
+        </Button>
       ) : (
         <PendingButton
-          icon={hasFailed ? RotateCcw : Play}
+          icon={isRetry ? RotateCcw : Play}
           variant="outline"
           size="sm"
           pending={again.isPending}
@@ -173,7 +196,7 @@ function TroubleNotice({
             again.mutate(undefined, { onError: showError });
           }}
         >
-          {hasFailed ? "Try again" : "Run now"}
+          {isRetry ? "Try again" : "Run now"}
         </PendingButton>
       )}
       {threadId ? <OpenThread to={conversationPath(workspace.id, agent.id, threadId)} /> : null}
