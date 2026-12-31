@@ -487,7 +487,6 @@ export const Part = ({ title, children }: { title: string; children: ReactNode }
 export const Instructions = ({ text }: { text: string }) => (
   <pre
     // The keyboard can scroll it too.
-    // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
     tabIndex={0}
     className="max-h-96 overflow-auto rounded-lg border bg-muted/40 p-3 font-sans text-sm wrap-anywhere whitespace-pre-wrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
   >
