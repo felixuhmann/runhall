@@ -1,10 +1,17 @@
-import { commandOutput, problemStatus } from "@company/computer";
+import { problemStatus } from "@company/computer";
 import type { CommandNow } from "@company/shared";
 import type { Actor, Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
 import { Problem } from "../../platform/problem.ts";
 import { findCommand } from "./commands.service.ts";
-import { isNobody, isRefused, oldestCommand, pathOf, sendTo } from "./computer.client.ts";
+import {
+  commandIn,
+  isNobody,
+  isRefused,
+  oldestCommand,
+  pathOf,
+  sendTo,
+} from "./computer.client.ts";
 import { plain, TAIL } from "./output.rules.ts";
 import { outcomeOf } from "./receipts.text.ts";
 
@@ -53,7 +60,7 @@ async function ask(
       await answer.body?.cancel();
       return unknown;
     }
-    const { state, output } = commandOutput.parse(await answer.json());
+    const { state, output } = await commandIn(answer);
     return { outcome: outcomeOf(state), output: plain(output) };
   } catch (error) {
     // Anything else may be a busy computer, where the command still runs.

@@ -7,6 +7,7 @@ import type {
 } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { z } from "zod";
+import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { call } from "@/lib/api/call";
 import { codeOf, reasonOf } from "@/lib/api/refusal";
 import { useChange } from "@/lib/api/use-change";
@@ -29,21 +30,27 @@ export function useSignIn() {
 
 /** `next` is where the link in the email leads. */
 export const useSignUp = (next: string) =>
-  useMutation({
-    mutationFn: (input: z.infer<typeof signUpInput>) =>
-      callAuth("sign-up/email", { ...input, callbackURL: next }),
-  });
+  useOneAtATime(
+    useMutation({
+      mutationFn: (input: z.infer<typeof signUpInput>) =>
+        callAuth("sign-up/email", { ...input, callbackURL: next }),
+    }),
+  );
 
 /** Sends another confirmation link. */
 export const useSendConfirmation = (email: string, next: string) =>
-  useMutation({
-    mutationFn: () => callAuth("send-verification-email", { email, callbackURL: next }),
-  });
+  useOneAtATime(
+    useMutation({
+      mutationFn: () => callAuth("send-verification-email", { email, callbackURL: next }),
+    }),
+  );
 
 export const useSendReset = () =>
-  useMutation({
-    mutationFn: (input: { email: string }) => callAuth("request-password-reset", input),
-  });
+  useOneAtATime(
+    useMutation({
+      mutationFn: (input: { email: string }) => callAuth("request-password-reset", input),
+    }),
+  );
 
 /** Resetting your own password ends your session. Whoever is still signed in is someone else. */
 export function useResetPassword(onSignedOut: () => void) {

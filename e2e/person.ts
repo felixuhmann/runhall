@@ -316,10 +316,15 @@ export const loseAnswer = (page: Page, url: string) =>
     { times: 1 },
   );
 
-/** Lets requests of this kind reach the server and keeps their answers until `release`. */
+/**
+ * Lets requests of this kind reach the server and keeps their answers until `release`.
+ * `delivered` ends when the first is out of our hands, also if the window wants it no more.
+ */
 export async function delayAnswer(page: Page, method: string, url: string) {
   const signals = new EventEmitter();
-  const [arrived, released] = [once(signals, "arrived"), once(signals, "released")];
+  const arrived = once(signals, "arrived");
+  const released = once(signals, "released");
+  const delivered = once(signals, "delivered");
   let isReleased = false;
   await page.route(url, async (route) => {
     // Whatever comes later may still be on its way when the test ends.
@@ -331,12 +336,13 @@ export async function delayAnswer(page: Page, method: string, url: string) {
     signals.emit("arrived");
     await released;
     await route.fulfill({ response });
+    signals.emit("delivered");
   });
   const release = () => {
     isReleased = true;
     signals.emit("released");
   };
-  return { arrived, release };
+  return { arrived, release, delivered };
 }
 
 /** Lets nothing of this address load any more, while changes still arrive. */

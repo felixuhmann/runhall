@@ -854,12 +854,15 @@ export async function later<T>(milliseconds: number, work: () => Promise<T>): Pr
   }
 }
 
-/** Let both child transactions finish before a worker can take either delivery. */
+/**
+ * Let both child transactions finish before a worker can take either delivery. The trigger is on the
+ * table that has the rows. On `pgboss.job` above it, it locks both, and so do workers, in another order.
+ */
 export const holdDeliveries = () =>
   unrestricted(async (tx) => {
     await tx.$executeRaw`CREATE FUNCTION later() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN NEW.start_after := now() + interval '1 hour'; RETURN NEW; END $$`;
-    await tx.$executeRaw`CREATE TRIGGER later BEFORE INSERT ON pgboss.job FOR EACH ROW WHEN (NEW.name='threads') EXECUTE FUNCTION later()`;
+    await tx.$executeRaw`CREATE TRIGGER later BEFORE INSERT ON pgboss.job_common FOR EACH ROW WHEN (NEW.name='threads') EXECUTE FUNCTION later()`;
   });
 export const releaseDeliveries = () =>
   unrestricted(async (tx) => {

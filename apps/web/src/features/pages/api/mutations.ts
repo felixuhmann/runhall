@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { NEW_PAGE_TITLE } from "@/features/pages/model/address";
 import { accessInput, withMoved } from "@/features/pages/model/tree";
 import type { PageMove } from "@/features/pages/model/tree";
+import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { call } from "@/lib/api/call";
 import { codeOf } from "@/lib/api/refusal";
 import { sendAndShow } from "@/lib/api/send-and-show";
@@ -13,21 +14,23 @@ import { pageQuery, pagesQuery, revisionsQuery } from "./queries.ts";
 /** Creates an empty page. It starts with the readers of the page above it, if any. */
 export function useCreatePage(workspaceId: string) {
   const client = useQueryClient();
-  return useChange(workspaceId, async (parentId: string | null) => {
-    const access: PageAccessInput = parentId
-      ? accessInput((await client.query(pageQuery(workspaceId, parentId))).access)
-      : { kind: "everyone" };
-    const created = await call(api.pages.create, {
-      param: { workspaceId },
-      json: { title: NEW_PAGE_TITLE, body: "", parentId, access },
-    });
-    const { id, title } = created;
-    client.setQueryData(pageQuery(workspaceId, id).queryKey, created);
-    client.setQueryData(pagesQuery(workspaceId).queryKey, (pages) =>
-      pages?.concat({ id, title, parentId, restricted: access.kind === "selected" }),
-    );
-    return id;
-  });
+  return useOneAtATime(
+    useChange(workspaceId, async (parentId: string | null) => {
+      const access: PageAccessInput = parentId
+        ? accessInput((await client.query(pageQuery(workspaceId, parentId))).access)
+        : { kind: "everyone" };
+      const created = await call(api.pages.create, {
+        param: { workspaceId },
+        json: { title: NEW_PAGE_TITLE, body: "", parentId, access },
+      });
+      const { id, title } = created;
+      client.setQueryData(pageQuery(workspaceId, id).queryKey, created);
+      client.setQueryData(pagesQuery(workspaceId).queryKey, (pages) =>
+        pages?.concat({ id, title, parentId, restricted: access.kind === "selected" }),
+      );
+      return id;
+    }),
+  );
 }
 
 /** Saves without loading the whole workspace again, because it happens every few seconds. */
