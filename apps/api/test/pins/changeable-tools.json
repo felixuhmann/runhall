@@ -1,0 +1,678 @@
+{
+  "withComputers": [
+    {
+      "key": "search_pages",
+      "rule": "on",
+      "isRead": true,
+      "title": "Search pages",
+      "about": "Finds pages, companies, contacts and deals by their words and by what they say."
+    },
+    {
+      "key": "read_page",
+      "rule": "on",
+      "isRead": true,
+      "title": "Read pages",
+      "about": "Opens the pages it has access to."
+    },
+    {
+      "key": "find_issues",
+      "rule": "on",
+      "isRead": true,
+      "title": "Find issues",
+      "about": "Finds issues by their words and by what they say."
+    },
+    {
+      "key": "read_issue",
+      "rule": "on",
+      "isRead": true,
+      "title": "Read issues",
+      "about": "Opens an issue with its description and its comments."
+    },
+    {
+      "key": "create_issue",
+      "rule": "on",
+      "isRead": false,
+      "title": "Create issues",
+      "about": "Creates issues under its own name."
+    },
+    {
+      "key": "change_issue",
+      "rule": "on",
+      "isRead": false,
+      "title": "Change issues",
+      "about": "Changes what an issue says and how it stands."
+    },
+    {
+      "key": "comment_on_issue",
+      "rule": "on",
+      "isRead": false,
+      "title": "Comment on issues",
+      "about": "Writes comments under its own name."
+    },
+    {
+      "key": "find_projects",
+      "rule": "on",
+      "isRead": true,
+      "title": "Find projects and objectives",
+      "about": "Finds them by their names and summaries."
+    },
+    {
+      "key": "read_project",
+      "rule": "on",
+      "isRead": true,
+      "title": "Read projects and objectives",
+      "about": "Opens one with its latest update and what belongs to it."
+    },
+    {
+      "key": "create_project",
+      "rule": "on",
+      "isRead": false,
+      "title": "Create projects and objectives",
+      "about": "Creates them, each with a page as its home."
+    },
+    {
+      "key": "change_project",
+      "rule": "on",
+      "isRead": false,
+      "title": "Change projects and objectives",
+      "about": "Changes one, its milestones and links, or the projects of an objective."
+    },
+    {
+      "key": "post_update",
+      "rule": "on",
+      "isRead": false,
+      "title": "Post updates",
+      "about": "Says how a project or an objective stands."
+    },
+    {
+      "key": "find_customers",
+      "rule": "on",
+      "isRead": true,
+      "title": "Find companies and contacts",
+      "about": "Finds them by words, owner, relationship, labels and own fields."
+    },
+    {
+      "key": "read_customer",
+      "rule": "on",
+      "isRead": true,
+      "title": "Read companies and contacts",
+      "about": "Opens one with its properties, contacts, deals, projects, open issues, pages, links and activity."
+    },
+    {
+      "key": "create_customer",
+      "rule": "on",
+      "isRead": false,
+      "title": "Create companies and contacts",
+      "about": "Adds them under its own name."
+    },
+    {
+      "key": "change_customer",
+      "rule": "on",
+      "isRead": false,
+      "title": "Change companies and contacts",
+      "about": "Changes one property, label, own field, page or link."
+    },
+    {
+      "key": "find_deals",
+      "rule": "on",
+      "isRead": true,
+      "title": "Find deals",
+      "about": "Finds deals by words, state, stage, renewal, owner, customer, source, label, closing day, when and why they ended, follow-up and own fields."
+    },
+    {
+      "key": "read_deal",
+      "rule": "on",
+      "isRead": true,
+      "title": "Read deals",
+      "about": "Opens a deal with its description, contacts, pages, links and activity."
+    },
+    {
+      "key": "create_deal",
+      "rule": "on",
+      "isRead": false,
+      "title": "Create deals",
+      "about": "Adds a deal under its own name."
+    },
+    {
+      "key": "change_deal",
+      "rule": "on",
+      "isRead": false,
+      "title": "Change deals",
+      "about": "Changes a deal, also its stage, value, contacts and links."
+    },
+    {
+      "key": "log_activity",
+      "rule": "on",
+      "isRead": false,
+      "title": "Log activity",
+      "about": "Writes comments, calls, meetings and emails on deals and companies."
+    },
+    {
+      "key": "read_sales_report",
+      "rule": "on",
+      "isRead": true,
+      "title": "Read the sales report",
+      "about": "What was won and lost in a period, from where and why, and what is open."
+    },
+    {
+      "key": "create_label",
+      "rule": "on",
+      "isRead": false,
+      "title": "Create labels",
+      "about": "Creates labels for issues, companies and deals."
+    },
+    {
+      "key": "delegate",
+      "rule": "on",
+      "isRead": false,
+      "title": "Hand work to agents",
+      "about": "Gives parts of its work to other agents or to copies of itself."
+    },
+    {
+      "key": "write_page",
+      "rule": "on",
+      "isRead": false,
+      "title": "Write pages",
+      "about": "Creates pages under its own name."
+    },
+    {
+      "key": "edit_page",
+      "rule": "on",
+      "isRead": false,
+      "title": "Change pages",
+      "about": "Changes passages of pages it has access to."
+    },
+    {
+      "key": "organize_thread",
+      "rule": "on",
+      "isRead": false,
+      "title": "Organize threads",
+      "about": "Renames, snoozes, settles, reopens and assigns threads."
+    },
+    {
+      "key": "find_threads",
+      "rule": "on",
+      "isRead": true,
+      "title": "Find threads",
+      "about": "Looks through the threads it has access to."
+    },
+    {
+      "key": "read_thread",
+      "rule": "on",
+      "isRead": true,
+      "title": "Read threads",
+      "about": "Reads what was written in them."
+    },
+    {
+      "key": "message_thread",
+      "rule": "on",
+      "isRead": false,
+      "title": "Write into threads",
+      "about": "Gives the agent of another thread something to do, or leaves a note there."
+    },
+    {
+      "key": "start_thread",
+      "rule": "on",
+      "isRead": false,
+      "title": "Start threads",
+      "about": "Starts a thread of its own with itself or another agent."
+    },
+    {
+      "key": "find_routines",
+      "rule": "on",
+      "isRead": true,
+      "title": "Find routines",
+      "about": "Lists its routines and how they stand."
+    },
+    {
+      "key": "read_routine",
+      "rule": "on",
+      "isRead": true,
+      "title": "Read routines",
+      "about": "Opens a routine with its instruction and last runs."
+    },
+    {
+      "key": "save_routine",
+      "rule": "on",
+      "isRead": false,
+      "title": "Add and change routines",
+      "about": "Writes down what it should do by itself, and when."
+    },
+    {
+      "key": "control_routine",
+      "rule": "on",
+      "isRead": false,
+      "title": "Control routines",
+      "about": "Pauses, resumes, starts, ends and deletes its routines."
+    },
+    {
+      "key": "create_skill",
+      "rule": "on",
+      "isRead": false,
+      "title": "Create skills",
+      "about": "Saves work that comes up again as a skill."
+    },
+    {
+      "key": "change_skill",
+      "rule": "on",
+      "isRead": false,
+      "title": "Improve skills",
+      "about": "Corrects its skills. A team skill gets a changed copy."
+    },
+    {
+      "key": "change_own_settings",
+      "rule": "on",
+      "isRead": false,
+      "title": "Change its own settings",
+      "about": "Changes its name, instructions and skills when someone who can edit it asks."
+    },
+    {
+      "key": "run_command",
+      "rule": "on",
+      "isRead": false,
+      "title": "Run commands",
+      "about": "Runs programs on its own computer and uses the internet."
+    },
+    {
+      "key": "attach_file",
+      "rule": "on",
+      "isRead": false,
+      "title": "Attach files",
+      "about": "Puts files from its computer below its answer."
+    },
+    {
+      "key": "browser_open",
+      "rule": "on",
+      "isRead": false,
+      "title": "Open websites",
+      "about": "Opens a website in this thread’s tab."
+    },
+    {
+      "key": "browser_read",
+      "rule": "on",
+      "isRead": false,
+      "title": "Read websites",
+      "about": "Reads the page in this thread’s tab."
+    },
+    {
+      "key": "browser_act",
+      "rule": "on",
+      "isRead": false,
+      "title": "Use websites",
+      "about": "Clicks, fills fields and presses keys on websites."
+    },
+    {
+      "key": "browser_look",
+      "rule": "on",
+      "isRead": false,
+      "title": "Look at websites",
+      "about": "Takes a picture of this thread’s page."
+    },
+    {
+      "key": "screen_look",
+      "rule": "on",
+      "isRead": false,
+      "title": "Look at the desktop",
+      "about": "Takes a picture of the shared desktop."
+    },
+    {
+      "key": "screen_act",
+      "rule": "on",
+      "isRead": false,
+      "title": "Use the desktop",
+      "about": "Uses the keyboard and mouse on the shared desktop."
+    },
+    {
+      "key": "close_deal",
+      "rule": "ask",
+      "isRead": false,
+      "title": "Win, lose and reopen deals",
+      "about": "Closes a deal with its project and follow-ups, or opens it again."
+    },
+    {
+      "key": "move_to_trash",
+      "rule": "ask",
+      "isRead": false,
+      "title": "Move to Trash",
+      "about": "Moves companies, contacts, deals, issues, projects and objectives there for 30 days."
+    },
+    {
+      "key": "restore",
+      "rule": "ask",
+      "isRead": false,
+      "title": "Restore from Trash",
+      "about": "Brings back companies, contacts, deals, issues, projects and objectives."
+    },
+    {
+      "key": "change_sales_settings",
+      "rule": "ask",
+      "isRead": false,
+      "title": "Change the settings of Sales",
+      "about": "Changes the stages and the currency of deals, and the fields of your own, for the owner and admins."
+    },
+    {
+      "key": "merge_customers",
+      "rule": "ask",
+      "isRead": false,
+      "title": "Merge companies and contacts",
+      "about": "Makes two companies or two contacts one. It cannot be undone."
+    },
+    {
+      "key": "import_customers",
+      "rule": "ask",
+      "isRead": false,
+      "title": "Import companies, contacts and deals",
+      "about": "Brings in a CSV file of the thread after a preview, and undoes an import."
+    }
+  ],
+  "withoutComputers": [
+    {
+      "key": "search_pages",
+      "rule": "on",
+      "isRead": true,
+      "title": "Search pages",
+      "about": "Finds pages, companies, contacts and deals by their words and by what they say."
+    },
+    {
+      "key": "read_page",
+      "rule": "on",
+      "isRead": true,
+      "title": "Read pages",
+      "about": "Opens the pages it has access to."
+    },
+    {
+      "key": "find_issues",
+      "rule": "on",
+      "isRead": true,
+      "title": "Find issues",
+      "about": "Finds issues by their words and by what they say."
+    },
+    {
+      "key": "read_issue",
+      "rule": "on",
+      "isRead": true,
+      "title": "Read issues",
+      "about": "Opens an issue with its description and its comments."
+    },
+    {
+      "key": "create_issue",
+      "rule": "on",
+      "isRead": false,
+      "title": "Create issues",
+      "about": "Creates issues under its own name."
+    },
+    {
+      "key": "change_issue",
+      "rule": "on",
+      "isRead": false,
+      "title": "Change issues",
+      "about": "Changes what an issue says and how it stands."
+    },
+    {
+      "key": "comment_on_issue",
+      "rule": "on",
+      "isRead": false,
+      "title": "Comment on issues",
+      "about": "Writes comments under its own name."
+    },
+    {
+      "key": "find_projects",
+      "rule": "on",
+      "isRead": true,
+      "title": "Find projects and objectives",
+      "about": "Finds them by their names and summaries."
+    },
+    {
+      "key": "read_project",
+      "rule": "on",
+      "isRead": true,
+      "title": "Read projects and objectives",
+      "about": "Opens one with its latest update and what belongs to it."
+    },
+    {
+      "key": "create_project",
+      "rule": "on",
+      "isRead": false,
+      "title": "Create projects and objectives",
+      "about": "Creates them, each with a page as its home."
+    },
+    {
+      "key": "change_project",
+      "rule": "on",
+      "isRead": false,
+      "title": "Change projects and objectives",
+      "about": "Changes one, its milestones and links, or the projects of an objective."
+    },
+    {
+      "key": "post_update",
+      "rule": "on",
+      "isRead": false,
+      "title": "Post updates",
+      "about": "Says how a project or an objective stands."
+    },
+    {
+      "key": "find_customers",
+      "rule": "on",
+      "isRead": true,
+      "title": "Find companies and contacts",
+      "about": "Finds them by words, owner, relationship, labels and own fields."
+    },
+    {
+      "key": "read_customer",
+      "rule": "on",
+      "isRead": true,
+      "title": "Read companies and contacts",
+      "about": "Opens one with its properties, contacts, deals, projects, open issues, pages, links and activity."
+    },
+    {
+      "key": "create_customer",
+      "rule": "on",
+      "isRead": false,
+      "title": "Create companies and contacts",
+      "about": "Adds them under its own name."
+    },
+    {
+      "key": "change_customer",
+      "rule": "on",
+      "isRead": false,
+      "title": "Change companies and contacts",
+      "about": "Changes one property, label, own field, page or link."
+    },
+    {
+      "key": "find_deals",
+      "rule": "on",
+      "isRead": true,
+      "title": "Find deals",
+      "about": "Finds deals by words, state, stage, renewal, owner, customer, source, label, closing day, when and why they ended, follow-up and own fields."
+    },
+    {
+      "key": "read_deal",
+      "rule": "on",
+      "isRead": true,
+      "title": "Read deals",
+      "about": "Opens a deal with its description, contacts, pages, links and activity."
+    },
+    {
+      "key": "create_deal",
+      "rule": "on",
+      "isRead": false,
+      "title": "Create deals",
+      "about": "Adds a deal under its own name."
+    },
+    {
+      "key": "change_deal",
+      "rule": "on",
+      "isRead": false,
+      "title": "Change deals",
+      "about": "Changes a deal, also its stage, value, contacts and links."
+    },
+    {
+      "key": "log_activity",
+      "rule": "on",
+      "isRead": false,
+      "title": "Log activity",
+      "about": "Writes comments, calls, meetings and emails on deals and companies."
+    },
+    {
+      "key": "read_sales_report",
+      "rule": "on",
+      "isRead": true,
+      "title": "Read the sales report",
+      "about": "What was won and lost in a period, from where and why, and what is open."
+    },
+    {
+      "key": "create_label",
+      "rule": "on",
+      "isRead": false,
+      "title": "Create labels",
+      "about": "Creates labels for issues, companies and deals."
+    },
+    {
+      "key": "delegate",
+      "rule": "on",
+      "isRead": false,
+      "title": "Hand work to agents",
+      "about": "Gives parts of its work to other agents or to copies of itself."
+    },
+    {
+      "key": "write_page",
+      "rule": "on",
+      "isRead": false,
+      "title": "Write pages",
+      "about": "Creates pages under its own name."
+    },
+    {
+      "key": "edit_page",
+      "rule": "on",
+      "isRead": false,
+      "title": "Change pages",
+      "about": "Changes passages of pages it has access to."
+    },
+    {
+      "key": "organize_thread",
+      "rule": "on",
+      "isRead": false,
+      "title": "Organize threads",
+      "about": "Renames, snoozes, settles, reopens and assigns threads."
+    },
+    {
+      "key": "find_threads",
+      "rule": "on",
+      "isRead": true,
+      "title": "Find threads",
+      "about": "Looks through the threads it has access to."
+    },
+    {
+      "key": "read_thread",
+      "rule": "on",
+      "isRead": true,
+      "title": "Read threads",
+      "about": "Reads what was written in them."
+    },
+    {
+      "key": "message_thread",
+      "rule": "on",
+      "isRead": false,
+      "title": "Write into threads",
+      "about": "Gives the agent of another thread something to do, or leaves a note there."
+    },
+    {
+      "key": "start_thread",
+      "rule": "on",
+      "isRead": false,
+      "title": "Start threads",
+      "about": "Starts a thread of its own with itself or another agent."
+    },
+    {
+      "key": "find_routines",
+      "rule": "on",
+      "isRead": true,
+      "title": "Find routines",
+      "about": "Lists its routines and how they stand."
+    },
+    {
+      "key": "read_routine",
+      "rule": "on",
+      "isRead": true,
+      "title": "Read routines",
+      "about": "Opens a routine with its instruction and last runs."
+    },
+    {
+      "key": "save_routine",
+      "rule": "on",
+      "isRead": false,
+      "title": "Add and change routines",
+      "about": "Writes down what it should do by itself, and when."
+    },
+    {
+      "key": "control_routine",
+      "rule": "on",
+      "isRead": false,
+      "title": "Control routines",
+      "about": "Pauses, resumes, starts, ends and deletes its routines."
+    },
+    {
+      "key": "create_skill",
+      "rule": "on",
+      "isRead": false,
+      "title": "Create skills",
+      "about": "Saves work that comes up again as a skill."
+    },
+    {
+      "key": "change_skill",
+      "rule": "on",
+      "isRead": false,
+      "title": "Improve skills",
+      "about": "Corrects its skills. A team skill gets a changed copy."
+    },
+    {
+      "key": "change_own_settings",
+      "rule": "on",
+      "isRead": false,
+      "title": "Change its own settings",
+      "about": "Changes its name, instructions and skills when someone who can edit it asks."
+    },
+    {
+      "key": "close_deal",
+      "rule": "ask",
+      "isRead": false,
+      "title": "Win, lose and reopen deals",
+      "about": "Closes a deal with its project and follow-ups, or opens it again."
+    },
+    {
+      "key": "move_to_trash",
+      "rule": "ask",
+      "isRead": false,
+      "title": "Move to Trash",
+      "about": "Moves companies, contacts, deals, issues, projects and objectives there for 30 days."
+    },
+    {
+      "key": "restore",
+      "rule": "ask",
+      "isRead": false,
+      "title": "Restore from Trash",
+      "about": "Brings back companies, contacts, deals, issues, projects and objectives."
+    },
+    {
+      "key": "change_sales_settings",
+      "rule": "ask",
+      "isRead": false,
+      "title": "Change the settings of Sales",
+      "about": "Changes the stages and the currency of deals, and the fields of your own, for the owner and admins."
+    },
+    {
+      "key": "merge_customers",
+      "rule": "ask",
+      "isRead": false,
+      "title": "Merge companies and contacts",
+      "about": "Makes two companies or two contacts one. It cannot be undone."
+    },
+    {
+      "key": "import_customers",
+      "rule": "ask",
+      "isRead": false,
+      "title": "Import companies, contacts and deals",
+      "about": "Brings in a CSV file of the thread after a preview, and undoes an import."
+    }
+  ]
+}

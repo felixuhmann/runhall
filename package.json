@@ -19,7 +19,10 @@
     "test:computer": "node --env-file-if-exists=.env node_modules/vite-plus/bin/vp test run --config vitest.computer.config.ts",
     "verify": "pnpm run catalog && pnpm run links && pnpm run check && pnpm run test:rules",
     "test:e2e": "playwright test --project=journeys",
-    "test:speed": "playwright test --project=speed"
+    "test:speed": "playwright test --project=speed",
+    "pins:update": "vp test run apps/api/test/pins.test.ts apps/api/test/paths.test.ts -u && pnpm run test:db tool-cards.db model-requests.db -u",
+    "screens:record": "node scripts/test/screens.ts record",
+    "screens:compare": "node scripts/test/screens.ts compare"
   },
   "devDependencies": {
     "@cloudflare/oxlint-config": "0.4.0",

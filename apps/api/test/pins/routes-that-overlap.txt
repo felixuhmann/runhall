@@ -1,0 +1,4 @@
+GET /api/workspaces/:workspaceId/issues/trash
+  before GET /api/workspaces/:workspaceId/issues/:number
+GET /api/workspaces/:workspaceId/projects/trash
+  before GET /api/workspaces/:workspaceId/projects/:projectId

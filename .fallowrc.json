@@ -279,6 +279,7 @@
           "controllers",
           "infra",
           "services",
+          "emails",
           "domain",
           "shared",
           "db"
