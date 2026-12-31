@@ -2,6 +2,7 @@ import { everyInWords, weekday } from "@company/shared";
 import type { Repeated, StartDays, Times } from "@company/shared";
 import { Plus, Repeat, X } from "lucide-react";
 import { useRef, useState } from "react";
+import { IconButton } from "@/components/common/icon-button";
 import { OptionSelect } from "@/components/common/option-select";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -59,18 +60,16 @@ export function TimeStart({
                   setAt(index + 1, next);
                 }}
               />
-              <Button
+              <IconButton
                 type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Remove time ${index + 2}`}
+                label={`Remove time ${index + 2}`}
                 onClick={() => {
                   set({ times: { at: at.toSpliced(index + 1, 1) } });
                   add.current?.focus();
                 }}
               >
                 <X aria-hidden />
-              </Button>
+              </IconButton>
             </li>
           ))}
         </ul>

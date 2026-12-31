@@ -3,12 +3,11 @@ import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { api } from "../packages/shared/src/index.ts";
 import { newAgent } from "./desk.ts";
-import { callApi, confirm, test, workspaceIn } from "./person.ts";
+import { callApi, confirm, messageBox, test, workspaceIn } from "./person.ts";
 import { act, add, row } from "./routines.ts";
 
 const sheet = (page: Page, title: "New routine" | "Edit routine") =>
   page.getByRole("dialog", { name: title });
-const message = (page: Page) => page.getByRole("textbox", { name: "Message", exact: true });
 /** Beside the chat, or over it on a phone. */
 const panel = (page: Page, width: number) =>
   page.getByRole(width < 1024 ? "dialog" : "complementary", { name: "Routine", exact: true });
@@ -109,8 +108,8 @@ for (const width of [1440, 390]) {
     await form.getByRole("button", { name: "Create in chat" }).click();
     // Nobody is asked whether to leave, because nothing is lost.
     await expect(mira).toHaveURL(new RegExp(`${cleo}\\?for=me`, "u"));
-    await expect(message(mira)).toHaveValue("Create a routine.\nName: Brief");
-    await expect(message(mira)).toBeFocused();
+    await expect(messageBox(mira)).toHaveValue("Create a routine.\nName: Brief");
+    await expect(messageBox(mira)).toBeFocused();
 
     await add(mira, `${workspace}/agents/${cleo}`, [{ name: "Figures" }]);
     await mira.getByRole("link", { name: "Figures", exact: true }).first().click();
@@ -119,10 +118,10 @@ for (const width of [1440, 390]) {
     await edited.getByLabel("Instruction").fill("Look twice.");
     await edited.getByRole("button", { name: "Change in chat" }).click();
     await expect(edited).toHaveCount(0);
-    await expect(message(mira)).toHaveValue(
+    await expect(messageBox(mira)).toHaveValue(
       "Change your routine “Figures”:\nInstruction: Look twice.",
     );
-    await expect(message(mira)).toBeFocused();
+    await expect(messageBox(mira)).toBeFocused();
   });
 }
 
