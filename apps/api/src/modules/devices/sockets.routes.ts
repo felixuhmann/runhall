@@ -5,8 +5,8 @@ import { WebSocket } from "ws";
 import type { Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
 import { logFailure } from "../../platform/failure-log.ts";
-import { isProblem } from "../../platform/problem.ts";
 import { withPictures } from "../runs/pictures.service.ts";
+import { claimDevice } from "./connection.service.ts";
 import type { DeviceOfKey } from "./devices.service.ts";
 import type { SentDraft } from "./turns.schemas.ts";
 
@@ -60,7 +60,8 @@ function read(data: string) {
  * The connections that this process has with computers. The database says which one counts for a
  * device, so any number of processes can do this.
  */
-export function deviceSockets({ database, limits }: Runtime) {
+export function deviceSockets(runtime: Runtime) {
+  const { database, limits } = runtime;
   const held = new Map<string, Held>();
   let ticks = 0;
   let looking: Promise<void> | undefined;
@@ -222,7 +223,6 @@ export function deviceSockets({ database, limits }: Runtime) {
     /** Takes over a connection whose key was right a moment ago. */
     async hold(device: DeviceOfKey, socket: WebSocket) {
       const connection = randomUUID();
-      const { workspaceId, userId, id } = device;
       socket.on("error", () => {
         socket.terminate();
       });
@@ -261,18 +261,11 @@ export function deviceSockets({ database, limits }: Runtime) {
           });
       });
       try {
-        const isClaimed = await enter(database, { workspaceId, userId }, ({ records }) =>
-          records.devices.claim(id, connection),
-        );
-        if (!isClaimed) {
+        if (!(await claimDevice(runtime, device, connection))) {
           end(socket, DEVICE_CLOSED.gone);
           return;
         }
       } catch (error) {
-        if (isProblem(error) && error.code === "not_found") {
-          end(socket, DEVICE_CLOSED.gone);
-          return;
-        }
         logFailure("Connecting a device failed", error);
         end(socket, RESTART);
         return;
