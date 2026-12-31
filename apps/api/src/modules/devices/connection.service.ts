@@ -1,4 +1,4 @@
-import type { DeviceHarness } from "@company/shared";
+import type { DeviceHarness, TurnUsage } from "@company/shared";
 import type { Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
 import { logFailure } from "../../platform/failure-log.ts";
@@ -52,3 +52,18 @@ export async function saveReport(
     }
   });
 }
+
+/** What a turn on the device used so far. It only counts, so everything goes on when this fails. */
+export const saveTurnUsage = (
+  { database }: Runtime,
+  { workspaceId, userId, id }: DeviceOfKey,
+  turnId: string,
+  models: TurnUsage,
+) =>
+  database
+    .inWorkspace({ workspaceId, userId }, ({ planUsage }) =>
+      planUsage.save({ userId, deviceId: id }, turnId, models),
+    )
+    .catch((error: unknown) => {
+      logFailure("Saving what a turn used failed", error);
+    });

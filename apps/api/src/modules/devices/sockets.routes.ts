@@ -5,7 +5,7 @@ import { WebSocket } from "ws";
 import type { Runtime } from "../../app/runtime.ts";
 import { logFailure } from "../../platform/failure-log.ts";
 import { withPictures } from "../runs/pictures.service.ts";
-import { claimDevice, releaseDevice, saveReport } from "./connection.service.ts";
+import { claimDevice, releaseDevice, saveReport, saveTurnUsage } from "./connection.service.ts";
 import type { DeviceOfKey } from "./devices.service.ts";
 import type { SentDraft } from "./turns.schemas.ts";
 
@@ -149,19 +149,9 @@ export function deviceSockets(runtime: Runtime) {
         send(socket, isOpen ? { type: "ack", turnId, number } : { type: "stop", turnId });
         return;
       }
-      case "usage": {
-        const { workspaceId, userId, id } = device;
-        const { turnId, models } = message;
-        // It only counts, so its turn and the connection go on without it.
-        await database
-          .inWorkspace({ workspaceId, userId }, ({ planUsage }) =>
-            planUsage.save({ userId, deviceId: id }, turnId, models),
-          )
-          .catch((error: unknown) => {
-            logFailure("Saving what a turn used failed", error);
-          });
+      case "usage":
+        await saveTurnUsage(runtime, device, message.turnId, message.models);
         return;
-      }
       case "draft": {
         const newest = one.drafts.get(message.turnId) ?? message;
         one.drafts.delete(message.turnId);
