@@ -44,7 +44,7 @@ export function NewRoutine({
   suggestion,
   onClose,
 }: {
-  /** What is filled in already. */
+  /** What is filled in already. Then there is nothing to begin with instead. */
   start?: Partial<RoutineValues>;
   /** Saving adds this one, as someone changed it here. */
   suggestion?: RoutineSuggestion;
@@ -129,7 +129,7 @@ export function NewRoutine({
         written={changedIn(empty, fits)}
         isUnsaved={isUnsaved}
         start={
-          suggestion ? null : (
+          suggestion || start ? null : (
             <StartFrom
               agentId={agentId}
               isExample={isExample}

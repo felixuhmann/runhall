@@ -41,6 +41,8 @@ export function SuggestionRow({ suggestion }: { suggestion: RoutineSuggestion })
         <p className="wrap-anywhere text-muted-foreground">
           {whensInWords(content.when)} · {content.isShared ? readersOf(suggestion) : agent.name}
         </p>
+        {/* Nobody adds what they have not read. */}
+        <p className="line-clamp-3 wrap-anywhere">{content.instruction}</p>
       </div>
       <div className="relative flex shrink-0 items-center gap-2">
         <PendingButton
@@ -58,6 +60,7 @@ export function SuggestionRow({ suggestion }: { suggestion: RoutineSuggestion })
         <PendingButton
           icon={Plus}
           size="sm"
+          variant="outline"
           pending={add.isPending}
           disabled={dismiss.isPending}
           onClick={() => {
