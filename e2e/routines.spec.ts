@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { api } from "../packages/shared/src/index.ts";
 import { databaseUrl, runSql } from "../scripts/fresh-database.mjs";
 import { newAgent } from "./desk.ts";
-import { callApi, confirm, newMark, test, workspaceIn } from "./person.ts";
+import { addCompany, addDeal, callApi, confirm, newMark, test, workspaceIn } from "./person.ts";
 
 const message = (page: Page) => page.getByRole("textbox", { name: "Message", exact: true });
 const threads = (page: Page) => page.getByRole("complementary", { name: "Threads" });
@@ -245,6 +245,42 @@ test("a card that nobody answers expires, and the routine goes on alone once som
   await expect(runs.first()).toContainText("Done");
   await card.getByRole("button", { name: "Ask again" }).click();
   await expect(card.getByRole("button", { name: "Allow in this routine" })).toBeVisible();
+});
+
+test("a deal that someone wins starts a run, and its people see what happened", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const cleo = await newAgent(mira, workspace, "Cleo", "public", "teammate");
+  const { id: companyId } = await addCompany(mira, workspace);
+  const deal = await addDeal(mira, workspace, { companyId, name: "Portal" });
+  await mira.setViewportSize({ width: 1440, height: 900 });
+  await mira.goto(`${workspace}/agents/${cleo}`);
+  const when = [{ on: "event", event: "deal_won" }];
+  await say(mira, save({ name: "Won deals", instruction: "Look at the projects.", when }));
+  await expect(mira.getByText("Created routine")).toBeVisible();
+  await mira.getByRole("link", { name: "Won deals" }).first().click();
+  const routine = panel(mira, 1440);
+  await expect(routine.getByText("When a deal is won")).toBeVisible();
+  await expect(routine.getByText("No runs yet")).toBeVisible();
+
+  await ana.goto(`${workspace}/sales/deals/${deal.id}`);
+  await ana.getByRole("button", { name: "Won", exact: true }).click();
+  await ana.getByRole("button", { name: "Mark as won" }).click();
+  await expect(ana.getByRole("dialog")).toHaveCount(0);
+
+  // A worker looks every ten seconds, and the panel hears of it without a reload.
+  const runs = routine.getByRole("list", { name: "Last runs" }).getByRole("listitem");
+  await expect(runs).toHaveText([/won the deal Portal.*Done/u], { timeout: 30_000 });
+  await runs.getByRole("link").click();
+  await expect(
+    mira.getByRole("button", { name: /^Started when .+ won the deal Portal$/u }),
+  ).toBeVisible();
+  await expect(mira.getByText("Nothing is late.")).toBeVisible();
+
+  await mira.goto(`${workspace}/agents/routines`);
+  await mira.getByRole("link", { name: "Won deals" }).click();
+  const past = mira.getByRole("list", { name: "Runs" }).getByRole("listitem");
+  await expect(past).toHaveText([/won the deal Portal.*Done/u]);
 });
 
 test("a run that Runhall missed is one line in the inbox of whoever asked for it", async ({

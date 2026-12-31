@@ -51,6 +51,15 @@ export async function placeOf(
   };
 }
 
+/** The routine that a call works for. What it changes then starts no routine. */
+async function workingFor(call: Call) {
+  const routineId = await routineOf(call);
+  if (routineId) {
+    await call.records.routines.startNone();
+  }
+  return routineId;
+}
+
 /**
  * Until the call is saved, nobody can change the rule, take back what allows it or change the agents
  * that it names.
@@ -115,7 +124,7 @@ async function settle(
     return told(unavailable);
   }
   const { rule, refusal } = await ruleFor(context, tool, write, {
-    routineId: await routineOf(context),
+    routineId: await workingFor(context),
     connected,
   });
   if (rule === "off") {
@@ -213,7 +222,7 @@ async function runDue(
   write: Write | Outside | null,
 ): Promise<Answer | Outside> {
   const { rule, refusal } = await ruleFor(call, due.tool, write, {
-    routineId: await routineOf(call),
+    routineId: await workingFor(call),
   });
   if (rule === "off") {
     return refuse(refusal);

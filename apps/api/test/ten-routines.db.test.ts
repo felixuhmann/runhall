@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import { api, clockTimes, endpoints, runsInWords, whensInWords } from "@company/shared";
 import type { Conversation, Routine } from "@company/shared";
 import { expect, it } from "vite-plus/test";
@@ -33,6 +34,8 @@ function startOf(routines: Array<Routine>): Repeated | undefined {
   const start = only(only(routines)?.when ?? []);
   return start?.on === "time" ? start : undefined;
 }
+const startsAre = (routines: Array<Routine>, starts: Array<When>) =>
+  only(routines)?.state === "on" && isDeepStrictEqual(only(routines)?.when, starts);
 const timesOf = (start: Repeated | undefined) => (start ? clockTimes(start.times) : []);
 const isAsBefore = (routine: Routine | undefined) =>
   routine?.state === "on" &&
@@ -144,6 +147,34 @@ const REQUESTS: Array<{
     },
   },
   {
+    kind: "add",
+    text: "Whenever we win a deal, write me a short note for the team about it.",
+    hasOne: false,
+    right: (all) => startsAre(all, [{ on: "event", event: "deal_won", only: {} }]),
+  },
+  {
+    kind: "add",
+    text: "Tell me in one line what an issue is about as soon as it gets the label Urgent.",
+    hasOne: false,
+    right: (all) => {
+      const start = only(only(all)?.when ?? []);
+      return (
+        start?.on === "event" &&
+        start.event === "issue_labeled" &&
+        start.only.label?.name === "Urgent" &&
+        Object.keys(start.only).length === 1
+      );
+    },
+  },
+  {
+    kind: "change",
+    text: "I also want my project summary each time that we lose a deal.",
+    hasOne: true,
+    right: (all) =>
+      startsAre(all, [FRIDAY, { on: "event", event: "deal_lost", only: {} }]) ||
+      startsAre(all, [{ on: "event", event: "deal_lost", only: {} }, FRIDAY]),
+  },
+  {
     kind: "only answer",
     text: "Which of our projects are late right now?",
     hasOne: true,
@@ -178,6 +209,7 @@ async function desk() {
   const workspaceId = await found(jay);
   // One of the requests is about it.
   await addIssue(jay, workspaceId, { title: "Pay the invoice of Halden" });
+  await jay.ask(api.labels.create, { workspaceId }, { id: randomUUID(), name: "Urgent" });
   const scripted = await pickModel(jay, workspaceId, "teammate");
   const connectionId = await connectModels(jay, workspaceId, {
     name: "Real",
@@ -220,7 +252,7 @@ async function desk() {
 
 /** Costs money, so it needs a real model. The counts are reported, and nothing fails by them. */
 it.runIf(ROUTINES_ADDRESS)(
-  "asks a real model ten things about routines and counts how often it does the right one",
+  "asks a real model thirteen things about routines and counts how often it does the right one",
   { timeout: 1_800_000 },
   async () => {
     const { jay, hire, begin, routinesOf } = await desk();

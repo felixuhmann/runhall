@@ -41,7 +41,7 @@ export function stageRecords(tx: Transaction, workspaceId: string) {
     /** All its deals go to another stage first. Those that are not in Trash say so. */
     remove: async ({ id: actorId, runId }: Signer, stage: Stage, next: Stage) => {
       await purgeExpired(tx, workspaceId);
-      const detail = JSON.stringify({ from: stage.name, to: next.name });
+      const detail = JSON.stringify({ from: stage, to: next });
       await tx.$executeRaw`
         WITH moved AS (
           UPDATE "deal" SET "stage_id" = ${next.id}::uuid
