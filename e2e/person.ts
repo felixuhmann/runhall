@@ -43,7 +43,7 @@ const REFUSED_OR_CUT_OFF =
 
 const allowances = new WeakMap<BrowserContext, Array<string>>();
 
-/** Lets the windows of this person report an error that the test causes on purpose, by its last words. */
+/** Lets the windows of this person report an error that the test causes on purpose. Its first line ends so. */
 export function allowError(page: Page, ending: string) {
   const context = page.context();
   allowances.set(context, [...(allowances.get(context) ?? []), ending]);
@@ -79,8 +79,12 @@ export const test = base.extend<
         });
         context.on("console", (message) => {
           if (message.type() === "error" && !REFUSED_OR_CUT_OFF.test(message.text())) {
-            const { url } = message.location();
-            report(message.page(), `${message.text()} at ${withoutQuery(url)}`);
+            const text = message.text();
+            // Only the browser leaves out what its error is about. Ours come with the lines of code.
+            const about = text.startsWith("Failed to load resource")
+              ? " at " + withoutQuery(message.location().url)
+              : "";
+            report(message.page(), text + about);
           }
         });
       };
@@ -89,7 +93,9 @@ export const test = base.extend<
       browser.off("context", listen);
       // Read before the windows close, which may break off a request.
       const unexpected = errors.flatMap(({ context, text }) =>
-        allowances.get(context)?.some((ending) => text.endsWith(ending)) ? [] : [text],
+        allowances.get(context)?.some((ending) => text.split("\n", 1)[0]?.endsWith(ending))
+          ? []
+          : [text],
       );
       await Promise.all(browser.contexts().map((context) => context.close()));
       expect([...new Set(unexpected)], "Errors on the pages of this test").toEqual([]);
