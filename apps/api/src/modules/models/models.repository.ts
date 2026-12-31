@@ -1,5 +1,6 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
+import { z } from "zod";
 import type { Step } from "../runs/runs.schemas.ts";
 import type { PickedModel, TestedModel } from "./picked-model.rules.ts";
 
@@ -30,6 +31,21 @@ interface Budget {
   amount: number;
 }
 type Spent = PickedModel & Pick<Step, "cost" | "tokens">;
+
+/** How Prisma reports a write that points at a row that is not there. */
+const foreignKeyMissing = z.object({ code: z.literal("P2003") });
+
+/** Null when the model or the device was removed after the caller found it. PostgreSQL then ends the transaction. */
+export async function unlessModelRemoved<T>(write: Promise<T>): Promise<T | null> {
+  try {
+    return await write;
+  } catch (error) {
+    if (foreignKeyMissing.safeParse(error).success) {
+      return null;
+    }
+    throw error;
+  }
+}
 
 const today = () => Prisma.sql`(${new Date()}::timestamptz AT TIME ZONE 'UTC')::date`;
 
