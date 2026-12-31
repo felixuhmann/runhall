@@ -117,8 +117,8 @@ async function planFile(call: Call, action: OfFile): Promise<Approvable | string
     if (action.what === "look") {
       return previewInWords(preview, kind, { fields, made: plan.fields, stages });
     }
-    const workspace = await records.workspace();
-    const member = await records.member((await workOf(call)).personId);
+    const workspace = await records.workspaces.find();
+    const member = await records.members.find((await workOf(call)).personId);
     const canAddFields = workspace && member && can(roleOf(workspace, member), "workspace.edit");
     if (plan.fields.length > 0 && !canAddFields) {
       return unchanged(

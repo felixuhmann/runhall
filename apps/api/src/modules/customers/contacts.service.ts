@@ -38,12 +38,12 @@ export async function liveContact({ contacts }: WorkspaceRecords, id: string): P
 
 /** What happened to a contact, with the calls, meetings and emails in which they took part. */
 export const activityOfContact = async (
-  { contacts, salesActivity, workspace }: WorkspaceRecords,
+  { contacts, salesActivity, workspaces }: WorkspaceRecords,
   id: string,
 ): Promise<Array<ContactLine>> =>
   inOrder(
     [...(await contacts.activity(id)), ...toLogged(await salesActivity.withContact(id))],
-    (await workspace())?.timeZone ?? "UTC",
+    (await workspaces.find())?.timeZone ?? "UTC",
   );
 
 export async function describeContact(records: WorkspaceRecords, id: string): Promise<Contact> {

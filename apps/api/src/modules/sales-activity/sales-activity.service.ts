@@ -31,11 +31,11 @@ export async function liveTarget(records: WorkspaceRecords, { kind, id }: Activi
 
 /** A day to come is refused, because a last contact lies behind. Those in `known` can be in Trash. */
 async function checkLogged(
-  { workspace, contacts }: WorkspaceRecords,
+  { workspaces, contacts }: WorkspaceRecords,
   { day, contactIds }: { day: string; contactIds: Array<string> },
   known: Array<string> = [],
 ) {
-  if (day > todayIn((await workspace())?.timeZone ?? "UTC", new Date())) {
+  if (day > todayIn((await workspaces.find())?.timeZone ?? "UTC", new Date())) {
     throw new Problem("invalid");
   }
   for (const id of contactIds.filter((it) => !known.includes(it))) {

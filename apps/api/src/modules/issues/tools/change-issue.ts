@@ -168,8 +168,8 @@ const properties: Array<{
 ];
 
 /** What a card says about the issues that a change adds or takes away, and their IDs. */
-async function relationsIn({ issues }: WorkspaceRecords, events: Array<WorkEvent>) {
-  const prefix = await issues.prefix();
+async function relationsIn({ issues, workspaces }: WorkspaceRecords, events: Array<WorkEvent>) {
+  const prefix = await workspaces.prefix();
   const changes = [];
   for (const { kind, detail } of events) {
     if (kind === "relation") {
@@ -313,7 +313,7 @@ async function planNew(
       ],
     },
     run: async () => {
-      const { issues } = call.records;
+      const { issues, workspaces } = call.records;
       await issues.lockCounter();
       const number = await openIssue(call.records, signerOf(call), {
         id: randomUUID(),
@@ -324,7 +324,7 @@ async function planNew(
         ...at,
         companyId,
       });
-      const key = issueKey(await issues.prefix(), number);
+      const key = issueKey(await workspaces.prefix(), number);
       return saved({
         text: `Created ${key} “${text.title}”.`,
         issue: { number, key, title: text.title },
@@ -616,17 +616,17 @@ async function findIssues(
   const wanted = query ? await wantedBy(runtime, query) : null;
   return inRecords(async (entry) => {
     const { issuePrefix, timeZone } = entry.workspace;
-    const { agents, issues, labels, projects, deals, members } = entry.records;
+    const { agents, labels, projects, deals, members } = entry.records;
     const all = await allIssues(entry.records);
     const known = { labels: await labels.all(), projects: await projects.choices() };
     const inside = { projects: byId(known.projects), deals: byId(await deals.choices()) };
     const companies = await entry.records.companies.live();
-    const working = await issues.agents();
+    const working = await agents.onIssues();
     const me = "userId" in reader ? reader.userId : reader.privateTo;
     // Someone who left still stands on closed issues.
     const people = new Map([
       ...all.flatMap(({ assignee }) => (assignee ? [[assignee.userId, assignee] as const] : [])),
-      ...(await members()).map(
+      ...(await members.list()).map(
         ({ userId, user }) => [userId, { userId, name: user.name }] as const,
       ),
     ]);
@@ -704,8 +704,8 @@ export const issueTools = {
         if (typeof row === "string") {
           return row;
         }
-        const prefix = await records.issues.prefix();
-        const relations = (await records.issues.relations(row.number)).map(({ side, issue }) => ({
+        const prefix = await records.workspaces.prefix();
+        const relations = (await records.relations.list(row.number)).map(({ side, issue }) => ({
           side,
           key: issueKey(prefix, issue.number),
           title: issue.title,

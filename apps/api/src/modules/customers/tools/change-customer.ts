@@ -188,7 +188,7 @@ function findCustomers(
 ): Promise<z.output<typeof findCustomersTool.output> | string> {
   return inRecords(async ({ records }) => {
     const me = "userId" in reader ? reader.userId : reader.privateTo;
-    const people = (await records.members()).map(({ userId, user }) => ({
+    const people = (await records.members.list()).map(({ userId, user }) => ({
       userId,
       name: user.name,
     }));
@@ -839,7 +839,7 @@ async function planChange(
 
 /** The work for a company: its projects, and the open issues that have it as customer, the newest first. */
 async function workFor(
-  { projects, deals, issues }: WorkspaceRecords,
+  { projects, deals, workspaces }: WorkspaceRecords,
   companyId: string,
   all: Array<IssueSummary>,
 ) {
@@ -847,7 +847,7 @@ async function workFor(
   const open = all.filter(
     (issue) => isOpen(issue.status) && customerOf(issue, places) === companyId,
   );
-  const prefix = await issues.prefix();
+  const prefix = await workspaces.prefix();
   return {
     projects: (await projects.live())
       .filter(({ company }) => company?.id === companyId)

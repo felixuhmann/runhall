@@ -8,9 +8,9 @@ import { asksEachTime } from "../learning/look-back.text.ts";
 import { settingOf } from "../tools/registry.ts";
 import type { AgentTools } from "../tools/registry.ts";
 import { answersTo, carryOn } from "./decisions.service.ts";
+import type { RunKey } from "./events.repository.ts";
 import type { Found, Target } from "./requests.service.ts";
 import { routinesOf, existing, describe } from "./requests.service.ts";
-import type { RunKey } from "./runs.repository.ts";
 
 type Allowed = Extract<DecideInput, { decision: "allow" }>;
 
@@ -197,9 +197,9 @@ export function askAgain(
 }
 
 /** A person wrote to the agent instead of answering. Needs `hold`. Approvals stay open. */
-export async function closeQuestions({ requests, runs }: WorkspaceRecords, run: RunKey) {
+export async function closeQuestions({ requests, events }: WorkspaceRecords, run: RunKey) {
   for (const { id, step, call, tool } of await requests.close(run.conversationId, "questions")) {
     const content = { requestId: id, step, call, tool, because: "message" as const };
-    await runs.append(run, { kind: "closed", content });
+    await events.append(run, { kind: "closed", content });
   }
 }

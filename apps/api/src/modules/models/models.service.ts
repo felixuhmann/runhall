@@ -101,7 +101,7 @@ export function setBudget(
         throw new Problem("changed_elsewhere");
       }
       await records.models.setBudget(connectionId, budget);
-      await records.record(actor.id, {
+      await records.workspaces.record(actor.id, {
         kind: "models.budget_changed",
         detail: { connectionId, name, address, isOn: budget !== null },
       });
@@ -166,7 +166,7 @@ export async function saveConnection(
       await records.models.saveModel(connectionId, model);
     }
     const connection = await existing(records, connectionId);
-    await records.record(actor.id, {
+    await records.workspaces.record(actor.id, {
       kind: "models.connection_saved",
       detail: describe(connection),
     });
@@ -232,7 +232,7 @@ export async function addModel(
     for (const each of result.models) {
       await records.models.saveModel(connectionId, each);
     }
-    await records.record(actor.id, {
+    await records.workspaces.record(actor.id, {
       kind: "models.model_added",
       detail: { connectionId, name: stored.name, address, model },
     });
@@ -254,7 +254,7 @@ export function removeModel(
       const { name, address } = await existing(records, connectionId);
       const { count } = await records.models.removeModel(connectionId, model);
       if (count > 0) {
-        await records.record(actor.id, {
+        await records.workspaces.record(actor.id, {
           kind: "models.model_removed",
           detail: { connectionId, name, address, model },
         });
@@ -275,7 +275,7 @@ export function removeConnection(
     async ({ records }) => {
       const connection = await existing(records, connectionId);
       await records.models.remove(connectionId);
-      await records.record(actor.id, {
+      await records.workspaces.record(actor.id, {
         kind: "models.connection_removed",
         detail: describe(connection),
       });
@@ -300,7 +300,7 @@ export function pickDefaultModel(
         throw new Problem("not_found");
       }
       await records.models.pick(picked);
-      await records.record(actor.id, {
+      await records.workspaces.record(actor.id, {
         kind: "models.default_model_picked",
         detail: { connectionId, name, address, model },
       });

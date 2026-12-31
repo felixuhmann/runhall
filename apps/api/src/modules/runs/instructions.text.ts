@@ -254,12 +254,12 @@ ${instructions}${issueText(issue)}${salesText(sales)}${connectedText(connected)}
 ${clockOf(clock, shared ? ", for whom you work now" : "")}`,
 });
 
-type Records = Pick<WorkspaceRecords, "runs" | "skills">;
+type Records = Pick<WorkspaceRecords, "agents" | "runSkills">;
 
 /** The list of skills names those that are switched on. */
 export function instructionsFor(
-  agent: NonNullable<Awaited<ReturnType<Records["runs"]["agentOf"]>>>,
-  has: Awaited<ReturnType<Records["skills"]["ofRun"]>>,
+  agent: NonNullable<Awaited<ReturnType<Records["agents"]["agentOf"]>>>,
+  has: Awaited<ReturnType<Records["runSkills"]["ofRun"]>>,
   {
     isShared,
     harness,

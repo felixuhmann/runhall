@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { run as runContract } from "@company/shared";
 import type { WorkspaceRecords } from "../../database/records.ts";
-import { isWaiting } from "./runs.repository.ts";
+import { isWaiting } from "./runs.rules.ts";
 import { stateOf } from "./tasks.text.ts";
 import { replyOf } from "./timeline.rules.ts";
 
@@ -55,12 +55,12 @@ export async function transition<T>(
 }
 
 async function settleTask(records: WorkspaceRecords, conversationId: string) {
-  const { tasks, runs, requests } = records;
+  const { tasks, events, requests } = records;
   const edge = await tasks.of(conversationId);
   if (!edge || edge.endedAt) {
     return;
   }
-  const latest = await runs.latest(conversationId);
+  const latest = await events.latest(conversationId);
   if (!latest) {
     return;
   }
@@ -88,14 +88,14 @@ async function settleTask(records: WorkspaceRecords, conversationId: string) {
   await tasks.notify(edge.callerConversationId);
 }
 
-export async function resultOfTask({ runs }: WorkspaceRecords, task: Task) {
+export async function resultOfTask({ events }: WorkspaceRecords, task: Task) {
   if (!task.conversationId) {
     return "The agent was deleted.";
   }
   if (!task.resultPosition) {
     return "";
   }
-  const event = await runs.event(task.conversationId, task.resultPosition);
+  const event = await events.find(task.conversationId, task.resultPosition);
   if (event?.kind === "step") {
     return replyOf(event.content.messages).text;
   }

@@ -62,7 +62,8 @@ beforeAll(async () => {
   await work();
 });
 
-const label = async () => "label=runhall.installation=" + (await host.database.dockerLabel());
+const label = async () =>
+  "label=runhall.installation=" + (await host.database.installation.dockerLabel());
 
 afterAll(async () => {
   // Nothing of these tests stays, whether they passed or not.
@@ -399,7 +400,11 @@ describe.concurrent("the computer of an agent", () => {
     const label = randomUUID();
     const strict = (patience: number, chosen: Partial<Host["computers"]> = {}): Host => {
       const it = worker({ awake: 1, patience, ...chosen });
-      return { ...it, database: { ...it.database, dockerLabel: () => Promise.resolve(label) } };
+      const installation = {
+        ...it.database.installation,
+        dockerLabel: () => Promise.resolve(label),
+      };
+      return { ...it, database: { ...it.database, installation } };
     };
     const [first, second, third] = await Promise.all(
       Array.from({ length: 3 }, async () => (await agent()).place),
@@ -440,8 +445,8 @@ describe.concurrent("the computer of an agent", () => {
         docker: host.docker,
         database: {
           ...database,
-          dockerLabel: () => Promise.resolve(label),
-          existingComputers: () => Promise.resolve(new Set()),
+          installation: { ...database.installation, dockerLabel: () => Promise.resolve(label) },
+          computers: { existing: () => Promise.resolve(new Set()) },
         },
       });
     }
