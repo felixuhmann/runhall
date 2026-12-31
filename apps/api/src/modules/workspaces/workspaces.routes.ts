@@ -3,15 +3,8 @@ import { Hono } from "hono";
 import { emailLimits } from "../../app/email-limits.ts";
 import type { AppEnv } from "../../app/handler.ts";
 import { defineHandler } from "../../app/handler.ts";
-import {
-  changeRole,
-  invite,
-  listPeople,
-  removeMember,
-  resendInvitation,
-  revokeInvitation,
-  transferOwnership,
-} from "./people.service.ts";
+import { invite, resendInvitation, revokeInvitation } from "./invitations.service.ts";
+import { changeRole, listPeople, removeMember, transferOwnership } from "./people.service.ts";
 import { deleteReadRole, saveReadRole } from "./read-roles.service.ts";
 import {
   createWorkspace,
