@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { handedOver } from "../computers/computers.schemas.ts";
-import { fileIdOf } from "../computers/watched-commands.service.ts";
 import { isOnDevice } from "../devices/devices.rules.ts";
+import { fileIdOf } from "../files/files.rules.ts";
 import { sendAsAgent } from "../files/files.service.ts";
 import { modelColumns, pickedModel } from "../models/picked-model.rules.ts";
 import { workOf } from "../tools/tool.ts";

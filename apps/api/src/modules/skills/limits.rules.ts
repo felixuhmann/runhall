@@ -1,7 +1,9 @@
+import { SKILL_DESCRIPTION_LENGTH, SKILL_NAME_LENGTH } from "@company/shared";
+
 export const SKILL_LIMITS = {
-  name: 64,
+  name: SKILL_NAME_LENGTH,
   /** Of a skill written in Runhall, as in the format. */
-  description: 1024,
+  description: SKILL_DESCRIPTION_LENGTH,
   /** Skills from elsewhere are often longer than their format allows. */
   installedDescription: 5000,
   compatibility: 500,

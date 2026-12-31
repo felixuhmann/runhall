@@ -873,7 +873,7 @@ flowchart LR
 
 **Stop goes through the queue.** The transaction that stops a thread and the open tasks below it also adds a job for each computer with a command of theirs, also for tasks that have finished. `endCommands` in `modules/runs/tasks.service.ts` alone decides which threads belong to one. The `stopped` event keeps the command that the run waited for with its last output, so the thread and the model know what Stop cut off. The worker tells the computer to end everything of these runs for good, so a command that arrives later does not start. It tries again for 100 seconds. The same happens to the Only me threads of someone who leaves the workspace.
 
-**What a computer needs before a command has one place.** `bringFiles` in `modules/computers/commands.service.ts` copies the files that people sent and the skills that the thread loaded.
+**What a computer needs before a command has one place.** `bringInputs` in `modules/computers/commands.service.ts` copies the files that people sent and the skills that the thread loaded.
 
 **A skill brings its files with the next command.** `run_skill` says which versions the runs of a thread loaded, also by `/`, and which home folder has them. A skill that is only switched on stays away. The computer gets one zip for each version and unpacks it to `skills/<short ID>-<version>/<name>`, whole or not at all. So a new version stands beside the old one. The model hears that the folder is its own copy. A copy that is there is never written again, so what the agent changed stays. A script has no rule of its own: it runs with `run_command`, and a card shows its path. The scripts of a skill from a connected server never go to the computer.
 
