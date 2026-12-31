@@ -2,8 +2,10 @@ import type { ContactSummary, CustomerName } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { CircleUserRound } from "lucide-react";
 import type { ReactNode } from "react";
+import { FirstOptions } from "@/components/common/first-options";
 import type { PickerProps } from "@/components/common/picker";
 import { SearchList, SearchOption, SearchPicker } from "@/components/common/search-list";
+import { CommandGroup } from "@/components/ui/command";
 import { contactsQuery } from "@/features/customers/api/queries";
 import { usePick } from "@/hooks/use-pick";
 import { useShell } from "@/hooks/use-shell";
@@ -34,44 +36,55 @@ export function ContactOptions({
       label="Contacts"
       placeholder="Find a contact…"
       empty={(typed) => (typed ? "No contact matches." : "No more contacts.")}
-      find={(wanted) => {
+    >
+      {(typed) => {
+        const wanted = typed.toLowerCase();
         const fitting = contacts.filter(
           ({ id, name, company }) =>
             !without.includes(id) &&
             `${name} ${company?.name ?? ""}`.toLowerCase().includes(wanted),
         );
-        return [...fitting.filter(isInside), ...fitting.filter((contact) => !isInside(contact))];
+        return (
+          <>
+            <CommandGroup>
+              {typed === "" && none !== undefined ? (
+                <SearchOption
+                  value="none"
+                  icon={<CircleUserRound aria-hidden />}
+                  isChosen={chosen === null}
+                  onChoose={() => {
+                    onChoose(null);
+                  }}
+                >
+                  {none}
+                </SearchOption>
+              ) : null}
+              <FirstOptions
+                options={[
+                  ...fitting.filter(isInside),
+                  ...fitting.filter((contact) => !isInside(contact)),
+                ]}
+              >
+                {(contact) => (
+                  <SearchOption
+                    key={contact.id}
+                    value={contact.id}
+                    icon={<CircleUserRound aria-hidden />}
+                    note={contact.company?.id === companyId ? undefined : contact.company?.name}
+                    isChosen={contact.id === chosen}
+                    onChoose={() => {
+                      onChoose(contact);
+                    }}
+                  >
+                    {contact.name}
+                  </SearchOption>
+                )}
+              </FirstOptions>
+            </CommandGroup>
+            {children}
+          </>
+        );
       }}
-      first={
-        none === undefined ? null : (
-          <SearchOption
-            value="none"
-            icon={<CircleUserRound aria-hidden />}
-            isChosen={chosen === null}
-            onChoose={() => {
-              onChoose(null);
-            }}
-          >
-            {none}
-          </SearchOption>
-        )
-      }
-      more={children}
-    >
-      {(contact) => (
-        <SearchOption
-          key={contact.id}
-          value={contact.id}
-          icon={<CircleUserRound aria-hidden />}
-          note={contact.company?.id === companyId ? undefined : contact.company?.name}
-          isChosen={contact.id === chosen}
-          onChoose={() => {
-            onChoose(contact);
-          }}
-        >
-          {contact.name}
-        </SearchOption>
-      )}
     </SearchList>
   );
 }

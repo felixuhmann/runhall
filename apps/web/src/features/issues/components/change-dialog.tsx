@@ -20,10 +20,11 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { FirstOptions } from "@/components/common/first-options";
 import type { Option } from "@/components/common/picker";
 import { SearchList, SearchOption } from "@/components/common/search-list";
 import { Button } from "@/components/ui/button";
-import { CommandDialog } from "@/components/ui/command";
+import { CommandDialog, CommandGroup } from "@/components/ui/command";
 import { companiesQuery } from "@/features/customers/api/queries";
 import { dealsQuery } from "@/features/deals/api/queries";
 import type { IssueEdit } from "@/features/issues/api/mutations";
@@ -128,30 +129,36 @@ export function ChangeDialog({
     change: (from: Value, to: Value, issue: IssueSummary) => ChangeIssueInput,
     changed = issues,
   ): ReactNode => (
-    <SearchList
-      label={title}
-      placeholder={`${title}…`}
-      empty={() => "Nothing has this name."}
-      find={(wanted) => options.filter(({ label }) => label.toLowerCase().includes(wanted))}
-    >
-      {({ value, label, icon }) => (
-        <SearchOption
-          key={value}
-          value={value ?? "none"}
-          icon={icon}
-          isChosen={changed.every((issue) => valueOf(issue) === value)}
-          onChoose={() => {
-            onClose();
-            onEdit(
-              changed
-                .filter((issue) => valueOf(issue) !== value)
-                .map((issue) => ({ issue, input: change(valueOf(issue), value, issue) })),
-            );
-          }}
-        >
-          {label}
-        </SearchOption>
-      )}
+    <SearchList label={title} placeholder={`${title}…`} empty={() => "Nothing has this name."}>
+      {(typed) => {
+        const wanted = typed.toLowerCase();
+        return (
+          <CommandGroup>
+            <FirstOptions
+              options={options.filter(({ label }) => label.toLowerCase().includes(wanted))}
+            >
+              {({ value, label, icon }) => (
+                <SearchOption
+                  key={value}
+                  value={value ?? "none"}
+                  icon={icon}
+                  isChosen={changed.every((issue) => valueOf(issue) === value)}
+                  onChoose={() => {
+                    onClose();
+                    onEdit(
+                      changed
+                        .filter((issue) => valueOf(issue) !== value)
+                        .map((issue) => ({ issue, input: change(valueOf(issue), value, issue) })),
+                    );
+                  }}
+                >
+                  {label}
+                </SearchOption>
+              )}
+            </FirstOptions>
+          </CommandGroup>
+        );
+      }}
     </SearchList>
   );
   const free = issues.filter((issue) => givenCustomerOf(issue, places) === null);

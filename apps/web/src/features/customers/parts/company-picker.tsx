@@ -5,8 +5,10 @@ import { Building2, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { SmallError } from "@/components/common/feedback";
+import { FirstOptions } from "@/components/common/first-options";
 import type { PickerProps } from "@/components/common/picker";
 import { SearchList, SearchOption, SearchPicker } from "@/components/common/search-list";
+import { CommandGroup } from "@/components/ui/command";
 import { useCreateCompany } from "@/features/customers/api/mutations";
 import { companiesQuery } from "@/features/customers/api/queries";
 import { newCompany } from "@/features/customers/model/company";
@@ -38,9 +40,6 @@ export function CompanyPicker({
   const { data: companies } = useQuery(companiesQuery(workspace.id));
   const pick = usePick(current?.id ?? null, onChoose, onOpen);
   const shown = current?.name ?? (isRequired ? `Choose a ${label.toLowerCase()}` : none);
-  // Before the companies are here nobody can tell, and the same name would be there twice.
-  const isNew = (name: string) =>
-    name !== "" && companies?.every((it) => it.name.toLowerCase() !== name.toLowerCase()) === true;
   return (
     <SearchPicker
       label={label}
@@ -55,49 +54,57 @@ export function CompanyPicker({
         empty={() =>
           companies ? "No companies yet. Type a name to create one." : "Loading companies…"
         }
-        find={(wanted) => companies?.filter((it) => it.name.toLowerCase().includes(wanted)) ?? []}
-        first={
-          isRequired ? null : (
-            <SearchOption
-              value="none"
-              icon={<Building2 aria-hidden />}
-              isChosen={pick.seen === null}
-              onChoose={() => {
-                pick.choose(null);
-              }}
-            >
-              {none}
-            </SearchOption>
-          )
-        }
-        last={(name) =>
-          isNew(name) ? (
-            <SearchOption
-              value="create"
-              icon={<Plus aria-hidden />}
-              onChoose={() => {
-                pick.close();
-                onCreate(name, pick.seen);
-              }}
-            >
-              Create company “{name}”
-            </SearchOption>
-          ) : null
-        }
       >
-        {({ id, name }) => (
-          <SearchOption
-            key={id}
-            value={id}
-            icon={<Building2 aria-hidden />}
-            isChosen={id === pick.seen}
-            onChoose={() => {
-              pick.choose(id);
-            }}
-          >
-            {name}
-          </SearchOption>
-        )}
+        {(typed) => {
+          const wanted = typed.toLowerCase();
+          const fitting = companies?.filter((it) => it.name.toLowerCase().includes(wanted)) ?? [];
+          // Before the companies are here nobody can tell, and the same name would be there twice.
+          const isNew =
+            typed !== "" && companies?.every((it) => it.name.toLowerCase() !== wanted) === true;
+          return (
+            <CommandGroup>
+              {typed === "" && !isRequired ? (
+                <SearchOption
+                  value="none"
+                  icon={<Building2 aria-hidden />}
+                  isChosen={pick.seen === null}
+                  onChoose={() => {
+                    pick.choose(null);
+                  }}
+                >
+                  {none}
+                </SearchOption>
+              ) : null}
+              <FirstOptions options={fitting}>
+                {({ id, name }) => (
+                  <SearchOption
+                    key={id}
+                    value={id}
+                    icon={<Building2 aria-hidden />}
+                    isChosen={id === pick.seen}
+                    onChoose={() => {
+                      pick.choose(id);
+                    }}
+                  >
+                    {name}
+                  </SearchOption>
+                )}
+              </FirstOptions>
+              {isNew ? (
+                <SearchOption
+                  value="create"
+                  icon={<Plus aria-hidden />}
+                  onChoose={() => {
+                    pick.close();
+                    onCreate(typed, pick.seen);
+                  }}
+                >
+                  Create company “{typed}”
+                </SearchOption>
+              ) : null}
+            </CommandGroup>
+          );
+        }}
       </SearchList>
     </SearchPicker>
   );

@@ -8,9 +8,11 @@ import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loaded } from "@/components/common/feedback";
+import { FirstOptions } from "@/components/common/first-options";
 import { CancelButton } from "@/components/common/form-dialog";
 import { SearchList, SearchOption } from "@/components/common/search-list";
 import { Button } from "@/components/ui/button";
+import { CommandGroup } from "@/components/ui/command";
 import {
   Dialog,
   DialogContent,
@@ -102,26 +104,33 @@ function Others({
       label={manyCustomers[kind]}
       placeholder={`Find a ${kind}…`}
       empty={() => (all ? `No other ${kind} matches.` : "Loading…")}
-      find={(wanted) =>
-        all?.filter(
+    >
+      {(typed) => {
+        const wanted = typed.toLowerCase();
+        const fitting = all?.filter(
           ({ id, name, note }) =>
             id !== without && `${name} ${note}`.toLowerCase().includes(wanted),
-        ) ?? []
-      }
-    >
-      {({ id, name, note }) => (
-        <SearchOption
-          key={id}
-          value={id}
-          icon={<Icon aria-hidden />}
-          note={note}
-          onChoose={() => {
-            onChoose({ id, name });
-          }}
-        >
-          {name}
-        </SearchOption>
-      )}
+        );
+        return (
+          <CommandGroup>
+            <FirstOptions options={fitting ?? []}>
+              {({ id, name, note }) => (
+                <SearchOption
+                  key={id}
+                  value={id}
+                  icon={<Icon aria-hidden />}
+                  note={note}
+                  onChoose={() => {
+                    onChoose({ id, name });
+                  }}
+                >
+                  {name}
+                </SearchOption>
+              )}
+            </FirstOptions>
+          </CommandGroup>
+        );
+      }}
     </SearchList>
   );
 }

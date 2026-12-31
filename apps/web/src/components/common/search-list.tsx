@@ -1,17 +1,15 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { RotateCcw } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loading } from "@/components/common/feedback";
-import { FirstOptions } from "@/components/common/first-options";
 import { pickerTrigger } from "@/components/common/picker";
 import { Button } from "@/components/ui/button";
 import {
   Command,
   CommandDialog,
   CommandEmpty,
-  CommandGroup,
   CommandInput,
   CommandItem,
   CommandList,
@@ -70,52 +68,28 @@ export const SearchBox = ({
   </Command>
 );
 
-/** Finds one of many. It draws the first of them and says how many more there are. */
-export function SearchList<Option>({
-  label,
-  placeholder,
+/** Such a box that keeps what someone typed. `children` draws what fits it. */
+export function SearchList({
   empty,
-  find,
-  first,
-  last,
-  more,
   children,
+  ...words
 }: {
   label: string;
   placeholder: string;
   empty: (typed: string) => string;
-  /** Gets what someone typed in small letters. */
-  find: (wanted: string) => Array<Option>;
-  /** Stands above them until someone types, such as the way to choose none. */
-  first?: ReactNode;
-  /** Stands below them, such as the way to create what someone typed. */
-  last?: (typed: string) => ReactNode;
-  /** Groups below this one. */
-  more?: ReactNode;
-  children: (option: Option) => ReactNode;
+  children: (typed: string) => ReactNode;
 }) {
   const [text, setText] = useState("");
   const typed = text.trim();
   return (
-    <SearchBox
-      label={label}
-      placeholder={placeholder}
-      text={text}
-      onText={setText}
-      empty={empty(typed)}
-    >
-      <CommandGroup>
-        {typed === "" ? first : null}
-        <FirstOptions options={find(typed.toLowerCase())}>{children}</FirstOptions>
-        {last?.(typed)}
-      </CommandGroup>
-      {more}
+    <SearchBox {...words} text={text} onText={setText} empty={empty(typed)}>
+      {children(typed)}
     </SearchBox>
   );
 }
 
 /** A button that opens such a list. `pick` comes from `usePick`. */
-export const SearchPicker = ({
+export function SearchPicker({
   label,
   name,
   icon,
@@ -130,17 +104,29 @@ export const SearchPicker = ({
   isPlain: boolean;
   pick: { isOpen: boolean; onOpenChange: (isOpen: boolean) => void };
   children: ReactNode;
-}) => (
-  <Popover open={isOpen} onOpenChange={onOpenChange}>
-    <PopoverTrigger render={<Button {...pickerTrigger(label, name, isPlain)} />}>
-      {icon}
-      <span className="truncate">{name}</span>
-    </PopoverTrigger>
-    <PopoverContent align="start" aria-label={label}>
-      {children}
-    </PopoverContent>
-  </Popover>
-);
+}) {
+  const [timesOpened, setTimesOpened] = useState(0);
+  return (
+    <Popover
+      open={isOpen}
+      onOpenChange={(next) => {
+        if (next) {
+          setTimesOpened(timesOpened + 1);
+        }
+        onOpenChange(next);
+      }}
+    >
+      <PopoverTrigger render={<Button {...pickerTrigger(label, name, isPlain)} />}>
+        {icon}
+        <span className="truncate">{name}</span>
+      </PopoverTrigger>
+      <PopoverContent align="start" aria-label={label}>
+        {/* The list of last time stays until it has faded out, with what someone typed in it. */}
+        <Fragment key={timesOpened}>{children}</Fragment>
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 /** A dialog around such a list, which says when what it chooses from did not load. */
 export const SearchDialog = <Data,>({
