@@ -171,39 +171,110 @@ const checkAborted = defineRule({
   },
 });
 
+/** What someone presses, by its real name, so that a `Transaction` is not among them. */
+const pressed = new Set([
+  "a",
+  "button",
+  "Button",
+  "Link",
+  "LinkButton",
+  "PendingButton",
+  "InputGroupButton",
+  "SidebarMenuButton",
+  "SidebarGroupAction",
+  "SidebarMenuAction",
+  "Toggle",
+  "ToggleGroupItem",
+  "AlertDialogTrigger",
+  "CollapsibleTrigger",
+  "ComboboxTrigger",
+  "DialogTrigger",
+  "DropdownMenuTrigger",
+  "PopoverTrigger",
+  "SelectTrigger",
+  "SheetTrigger",
+  "TabsTrigger",
+]);
+
+/** The sizes of `buttonVariants` for a button with only an icon. */
+const iconSize = /(["'`])icon(?:-(?:xs|sm|lg))?\1/u;
+
+const nameOf = ({ name }: ESTree.JSXOpeningElement) =>
+  name.type === "JSXIdentifier" ? name.name : null;
+
+function attributesOf(node: ESTree.JSXOpeningElement) {
+  return new Map(
+    node.attributes.flatMap((it) =>
+      it.type === "JSXAttribute" && it.name.type === "JSXIdentifier"
+        ? [[it.name.name, it] as const]
+        : [],
+    ),
+  );
+}
+
+const hasHint = (node: Node) =>
+  above(node, (it) => it.type === "JSXElement" && nameOf(it.openingElement) === "Hint") !== null;
+
+/** Whether there is something in it, and all of it is hidden from a screen reader. */
+function hasOnlyIcons({ children }: ESTree.JSXElement) {
+  const shown = children.filter((it) => it.type !== "JSXText" || it.value.trim() !== "");
+  return (
+    shown.length > 0 &&
+    shown.every(
+      (it) => it.type === "JSXElement" && attributesOf(it.openingElement).has("aria-hidden"),
+    )
+  );
+}
+
 /**
  * A button with only an icon says nothing by itself. `IconButton` and `IconLink` name it for a screen
- * reader and in the tooltip. `title` would be a second kind of tooltip, which no keyboard opens.
+ * reader and in the tooltip. `title` would be a second kind of tooltip, which no keyboard opens. It
+ * goes by what is written in the place itself, so it does not see a size or an icon that comes from a
+ * variable, or a button that a class makes small.
  */
 const namedIcon = defineRule({
   meta: {
     type: "problem",
     messages: {
-      icon: "Use IconButton or IconLink, which tell its name in a tooltip.",
+      icon: "Use IconButton or IconLink, or put it in a Hint. They tell its name in a tooltip. This rule does not see a size or an icon that comes from a variable.",
       title: "Show it with Hint, the tooltip of the app. Nobody reads a title with the keyboard.",
     },
   },
   create: (context) => ({
-    JSXOpeningElement(node) {
-      const given = new Map(
-        node.attributes.flatMap((it) =>
-          it.type === "JSXAttribute" && it.name.type === "JSXIdentifier"
-            ? [[it.name.name, it] as const]
-            : [],
-        ),
-      );
-      const name = context.sourceCode.getText(node.name);
+    JSXElement(node) {
+      const { openingElement } = node;
+      const name = nameOf(openingElement);
+      const given = attributesOf(openingElement);
       const size = given.get("size");
+      const isIcon = size?.value && iconSize.test(context.sourceCode.getText(size.value));
+      const isPressed = name !== null && pressed.has(name);
       if (
-        size?.value &&
-        /["'`]icon/u.test(context.sourceCode.getText(size.value)) &&
-        name !== "IconButton"
+        name !== "IconButton" &&
+        (isIcon || (isPressed && given.has("aria-label") && hasOnlyIcons(node))) &&
+        !hasHint(node)
       ) {
-        context.report({ node: size, messageId: "icon" });
+        context.report({ node: size && isIcon ? size : openingElement, messageId: "icon" });
       }
       const title = given.get("title");
-      if (title && given.has("aria-label") && /button|toggle|trigger|action/iu.test(name)) {
+      if (title && given.has("aria-label") && isPressed) {
         context.report({ node: title, messageId: "title" });
+      }
+    },
+    CallExpression(node) {
+      const [look] = node.arguments;
+      if (
+        calledName(node) === "buttonVariants" &&
+        look?.type === "ObjectExpression" &&
+        look.properties.some(
+          (it) =>
+            it.type === "Property" &&
+            it.key.type === "Identifier" &&
+            it.key.name === "size" &&
+            iconSize.test(context.sourceCode.getText(it.value)),
+        ) &&
+        !hasHint(node)
+      ) {
+        context.report({ node, messageId: "icon" });
       }
     },
   }),
