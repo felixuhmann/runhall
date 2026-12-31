@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { namedAgent, pluginName } from "../skills/skill.ts";
+import { namedAgent, pluginName } from "../names.ts";
+import { id, instant } from "../primitives.ts";
 
-const id = z.uuid().toLowerCase();
 const label = z.string().trim().min(1).max(80);
 const tool = z.object({ name: z.string().min(1).max(256), fingerprint: z.string().length(64) });
 export const chosenTools = z.array(tool.extend({ serverId: id }));
@@ -71,7 +71,7 @@ const toolAccount = z.object({
   owner: toolOwner,
   revision: id,
   label,
-  checkedAt: z.iso.datetime(),
+  checkedAt: instant,
   status: z.enum(["ready", "reconnect"]),
   tools: z.array(toolSummary),
   skills: z.array(

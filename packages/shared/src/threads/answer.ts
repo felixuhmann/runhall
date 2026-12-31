@@ -1,4 +1,5 @@
-import type { ConversationEvent, Run } from "./conversation.ts";
+import type { ConversationEvent } from "./conversation.ts";
+import type { Run } from "./run.ts";
 
 /** Can follow an answer without being one of its steps. */
 const later = new Set<ConversationEvent["kind"]>(["note", "decided", "learned", "undone"]);

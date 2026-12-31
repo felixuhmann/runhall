@@ -1,7 +1,5 @@
 import { z } from "zod";
-
-const id = z.uuid().toLowerCase();
-const versionNumber = z.int().positive();
+import { id, versionNumber } from "../primitives.ts";
 
 /** What one lesson changed, from the version `from` to the version `to`. */
 const learnedChange = z.discriminatedUnion("of", [
@@ -33,7 +31,5 @@ export const lesson = z.object({
 });
 /** Someone took back the lesson at the position `lesson`. */
 export const undoneLesson = z.object({ lesson: z.int(), by: id });
-
-export const setLearnsInput = z.object({ learns: z.boolean() });
 
 export type Lesson = z.infer<typeof lesson>;

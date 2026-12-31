@@ -24,6 +24,9 @@ export function forgetTabs() {
 
 export const tabOf = (page: Page) => [...tabs.values()].find((tab) => tab.page === page);
 
+/** Whether a takeover for the thread shows this page. Those behind a popup are not its tab. */
+export const isTabOf = (page: Page, thread: string) => tabs.get(thread)?.page === page;
+
 /** Where the page leaves notes for its thread. */
 export const notesOf = (thread: string) => tabs.get(thread)?.notes;
 

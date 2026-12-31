@@ -22,9 +22,13 @@ async function hasFocus(page: Page) {
   }
 }
 
-export async function focusedPage(pages: Array<Page>) {
-  const focused = await Promise.all(
-    pages.map((page) => Promise.race([hasFocus(page).catch(() => false), sleep(1000, false)])),
+/** The page in front, and those that were too busy to say whether they are. */
+export async function askForFocus(pages: Array<Page>) {
+  const answers = await Promise.all(
+    pages.map((page) => Promise.race([hasFocus(page).catch(() => false), sleep(1000, null)])),
   );
-  return pages[focused.indexOf(true)];
+  return {
+    focused: pages[answers.indexOf(true)],
+    silent: pages.filter((_, index) => answers[index] === null),
+  };
 }

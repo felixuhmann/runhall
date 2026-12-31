@@ -1,7 +1,12 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { closePendingTabs } from "../browser/actions.ts";
 import { dismissDialogs, driveBrowser } from "../browser/browser.ts";
-import { flushFields, readVisiblePage, recordVisiblePage } from "../browser/demonstration.ts";
+import {
+  findFirstPage,
+  flushFields,
+  readVisiblePage,
+  recordAddress,
+} from "../browser/demonstration.ts";
 import { showTab } from "../browser/tabs.ts";
 import type { RecordingOwner, Takeover } from "../contract.ts";
 import { clearClipboard, releaseKeys } from "../desktop/screen.ts";
@@ -103,10 +108,12 @@ export const startRecording = (id: string, owner: RecordingOwner) =>
     if (!hasInput(owner.person)) {
       throw new Problem("busy", "Take over the screen first.");
     }
+    // Before it begins, so that its address comes before everything that someone does.
+    const page = await findFirstPage(owner.thread);
     // Nothing is recorded yet, so this drops what was typed before.
     await flushFields();
-    if (beginRecording(id, owner)) {
-      await recordVisiblePage();
+    if (beginRecording(id, owner) && page) {
+      recordAddress(page);
     }
   });
 

@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { issueStatus, statusName } from "../issues/issue.ts";
-import { uuid } from "../threads/conversation.ts";
+import { issueStatus, statusName } from "../issues/status.ts";
+import { id } from "../primitives.ts";
 
 /** What a filter names, as it is called now. The name is null once it is gone. */
-const named = z.object({ id: uuid, name: z.string().nullable() });
+const named = z.object({ id, name: z.string().nullable() });
 type Named = z.infer<typeof named>;
 
 const ofDeal = { label: named.optional(), owner: named.optional() };
