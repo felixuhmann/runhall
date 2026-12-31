@@ -411,6 +411,25 @@ describe.concurrent("tools for projects", () => {
 });
 
 describe.concurrent("tools for issues, in projects", () => {
+  it("take nobody off an issue who shares the name of the one on the card", async () => {
+    const { workspaceId, agentId, setRule, start } = await desk();
+    await setRule("ask", "on", agentId, "change_issue");
+    const [kim, namesake] = [await person("Kim"), await person("Kim")];
+    await join(owner, workspaceId, kim);
+    await join(owner, workspaceId, namesake);
+    const { number } = await addIssue(owner, workspaceId, { assigneeId: kim.id });
+    const asked = await start(changeIssue(number, { assignee: null }));
+    const card = await onlyCard(asked);
+    const at = { workspaceId, number: String(number) };
+    const change = { property: "assignee", from: kim.id, to: namesake.id } as const;
+    await owner.ask(api.issues.change, at, change);
+    await allow(owner, asked, card);
+    await untilRun(owner, asked, "complete");
+    await expect(owner.ask(api.issues.read, at, null)).resolves.toMatchObject({
+      assignee: { userId: namesake.id },
+    });
+  });
+
   it("put an issue into a project and a milestone, move it and take it out", async () => {
     const { workspaceId, run } = await desk();
     const [app, web] = [await add(workspaceId, "App"), await add(workspaceId, "Web")];

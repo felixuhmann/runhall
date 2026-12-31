@@ -9,14 +9,25 @@ import {
   issueName,
   priorityName,
   statusName,
+  NO_MILESTONE,
 } from "@company/shared";
-import type { Change, Lookup } from "@company/shared";
-import { idsInWords, isAny } from "../tools/wording.text.ts";
+import type {
+  Change,
+  Lookup,
+  CustomerName,
+  IssuePriority,
+  IssueStatus,
+  IssueSummary,
+  Label,
+  Placement,
+  ProjectChoice,
+} from "@company/shared";
+import { idsInWords, isAny, said } from "../tools/wording.text.ts";
+import type { WorkEvent } from "./activity.schemas.ts";
 import { findIssuesTool, madeLabel } from "./issues.schemas.ts";
 import type { NamedFilter } from "./issues.schemas.ts";
+import { placementOf } from "./place.rules.ts";
 
-const said = (names: Array<string>, own: Record<string, string>) =>
-  names.map((name) => own[name.trim().toLowerCase()] ?? name.trim());
 /** A filter as people read it above their own list. The names of its projects, deals and customers come from what was found. */
 const filterInWords = (
   {
@@ -84,6 +95,87 @@ export const didToIssue = {
   change_issue: "changed",
   comment_on_issue: "commented",
 } as const;
+
+export const namesOf = (labels: Array<Label>, ids: Array<string>) =>
+  labels.flatMap(({ id, name }) => (ids.includes(id) ? [name] : []));
+export const forModel = ({
+  issue: { key, number, title, status, priority, assignee, dueOn, labelIds, assignment },
+  agent,
+  labels,
+  projects,
+  deal,
+  customer,
+}: {
+  issue: IssueSummary & { key: string };
+  /** What the one that works on it is called. */
+  agent: string | null;
+  /** All of the workspace. */
+  labels: Array<Label>;
+  projects: Array<ProjectChoice>;
+  deal: CustomerName | null;
+  customer: CustomerName | null;
+}) => ({
+  key,
+  number,
+  title,
+  status,
+  priority,
+  assignee: assignee?.name ?? null,
+  agent,
+  due: dueOn,
+  labels: namesOf(labels, labelIds),
+  project: null,
+  milestone: null,
+  ...placementOf(projects, assignment),
+  deal: deal && { id: deal.id, name: deal.name },
+  customer,
+});
+
+export const titled = ({ key, title }: { key: string; title: string }) => `${key} ${title}`;
+
+interface Stands {
+  status: IssueStatus;
+  priority: IssuePriority;
+  assigneeId: string | null;
+  assignee: { name: string } | null;
+  dueOn: string | null;
+  labels: Array<string>;
+  place: Placement;
+  deal: { name: string } | null;
+  customer: CustomerName | null;
+}
+/** What people and models read about each property, and which changes are about it. */
+export const properties: Array<{
+  name: string;
+  kinds: Array<WorkEvent["kind"]>;
+  say: (issue: Stands) => string;
+}> = [
+  { name: "Status", kinds: ["status"], say: ({ status }) => statusName[status] },
+  { name: "Priority", kinds: ["priority"], say: ({ priority }) => priorityName[priority] },
+  {
+    name: "Assignee",
+    kinds: ["assignee", "assignee_left"],
+    say: ({ assignee }) => assignee?.name ?? NOBODY,
+  },
+  { name: "Due", kinds: ["due"], say: ({ dueOn }) => dueOn ?? "No day" },
+  { name: "Labels", kinds: ["label"], say: ({ labels }) => labels.join(", ") || NO_LABEL },
+  {
+    name: "Project",
+    kinds: ["project"],
+    say: ({ place }) =>
+      place ? `${place.project.name}, ${place.milestone?.name ?? NO_MILESTONE}` : NO_PROJECT,
+  },
+  { name: "Deal", kinds: ["deal"], say: ({ deal }) => deal?.name ?? NO_DEAL },
+  { name: "Customer", kinds: ["customer"], say: ({ customer }) => customer?.name ?? NO_CUSTOMER },
+];
+
+/** What a card says about each property that a change is about. */
+export const changedFields = (events: Array<WorkEvent>, before: Stands, after: Stands) =>
+  properties.flatMap(({ name, kinds, say }) =>
+    events.some(({ kind }) => kinds.includes(kind))
+      ? [{ name, value: `${say(before)} → ${say(after)}` }]
+      : [],
+  );
 
 export function labelChange(tool: string, output: unknown): Change | null {
   if (tool !== "create_label") {

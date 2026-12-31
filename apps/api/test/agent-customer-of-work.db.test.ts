@@ -383,6 +383,23 @@ describe.concurrent("tools for the customer of work", () => {
     });
   });
 
+  it("take no customer off a project that shares the name of the one on the card", async () => {
+    const { workspaceId, northstar, pilot, company, start, askFor, projectNow, cardOf } =
+      await desk();
+    await askFor("change_project");
+    const asked = await start(changeProject(pilot, null));
+    const card = await cardOf(asked);
+    const namesake = await company("Northstar");
+    await owner.ask(
+      api.projects.change,
+      { workspaceId, projectId: pilot },
+      { property: "customer", from: northstar, to: namesake },
+    );
+    await allow(owner, asked, card);
+    await untilRun(owner, asked, "complete");
+    await expect(projectNow(pilot)).resolves.toMatchObject({ company: { id: namesake } });
+  });
+
   it("say on the card for Trash what stays, only where something does", async () => {
     const { northstar, halden, company, deal, add, start, cardOf } = await desk();
     const other = await company("Fernway");
