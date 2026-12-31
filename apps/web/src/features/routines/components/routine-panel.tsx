@@ -11,10 +11,11 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { onlyMePath } from "@/features/agents/model/address";
 import { conversationPath } from "@/features/chat/model/address";
+import { useStart } from "@/features/routines/api/mutations";
 import { routineQuery } from "@/features/routines/api/queries";
-import { useStart, useWaiting } from "@/features/routines/api/routines";
+import { useEdit } from "@/features/routines/hooks/use-edit";
 import { routinePath, runName, whyOf, writing } from "@/features/routines/model/routines";
-import { DeleteRoutine } from "@/features/routines/parts/delete-routine";
+import { MissingRoutine } from "@/features/routines/parts/missing-routine";
 import {
   Instruction,
   Part,
@@ -23,7 +24,9 @@ import {
 } from "@/features/routines/parts/routine-facts";
 import { RoutineNotices } from "@/features/routines/parts/routine-notices";
 import { RunOutcome } from "@/features/routines/parts/run-outcome";
+import { TrashRoutine } from "@/features/routines/parts/trash-routine";
 import { useOpenRoutine, useRoutineAt } from "@/features/routines/parts/use-routine-at";
+import { useWaiting } from "@/features/routines/parts/use-waiting";
 import { useFoldedThreads } from "@/features/threads/parts/threads-button";
 import { ROUTINE, usePanel } from "@/hooks/use-panel";
 import { useShell } from "@/hooks/use-shell";
@@ -127,9 +130,7 @@ function OpenRoutine({ routineId, ...opened }: Opened & { routineId: string }) {
         </Button>
       </div>
       {isGone ? (
-        <p className="p-4 text-muted-foreground">
-          This routine was deleted, or it is not for you. What its runs did stays in their threads.
-        </p>
+        <MissingRoutine id={routineId} />
       ) : (
         <Loaded query={query}>{(routine) => <Details {...opened} routine={routine} />}</Loaded>
       )}
@@ -167,11 +168,18 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
   const { workspace } = useShell();
   const navigate = useNavigate();
   const at = useRoutineAt();
-  const [isDeleting, setIsDeleting] = useState(false);
+  const [isTrashing, setIsTrashing] = useState(false);
   const { id, name, instruction, runs } = routine;
   const start = useStart(id);
   const waiting = useWaiting(routine);
+  const askItsAgent = useEdit(routine);
+  // A link can open one of another agent here.
+  const isOfOther = routine.agent.id !== agent.id;
   const edit = () => {
+    if (isOfOther) {
+      askItsAgent();
+      return;
+    }
     // Its agent sees a routine for one person only where nobody else reads.
     const isElsewhere = isShared && !routine.isShared;
     void navigate(
@@ -184,6 +192,9 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4">
+        {isOfOther ? (
+          <p className="text-muted-foreground">A routine of {routine.agent.name}</p>
+        ) : null}
         <RoutineStanding routine={routine} />
         <div className="grid gap-3 empty:hidden">
           <RoutineNotices routine={routine} onEdit={edit} />
@@ -218,11 +229,11 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
           variant="outline"
           className="mr-auto"
           onClick={() => {
-            setIsDeleting(true);
+            setIsTrashing(true);
           }}
         >
           <Trash2 aria-hidden data-icon="inline-start" />
-          Delete
+          Move to Trash
         </Button>
         <PendingButton
           icon={Play}
@@ -240,10 +251,10 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
           Edit
         </Button>
       </div>
-      <DeleteRoutine
+      <TrashRoutine
         routine={routine}
-        isOpen={isDeleting}
-        onOpenChange={setIsDeleting}
+        isOpen={isTrashing}
+        onOpenChange={setIsTrashing}
         onDone={close}
       />
     </>

@@ -67,6 +67,11 @@ export function resultOf(output: unknown, tool?: string): string {
           title: [name, ...(company === null ? [] : [company])].join(" · "),
           snippet,
         })),
+        ...found.routines.map(({ id, name, agent, snippet }) => ({
+          to: `routine:${id}`,
+          title: `${name} · ${agent}`,
+          snippet,
+        })),
       ]
         .map(({ to, title, snippet }) => `- [${escaped(title)}](${to}) ${oneLine(snippet)}`)
         .join("\n") || "It found nothing."
@@ -143,6 +148,7 @@ export function lookupOf(
         query: call.query,
         found: isDone ? (result?.pages.length ?? 0) : null,
         inSales: result?.sales.length ?? 0,
+        inRoutines: result?.routines.length ?? 0,
       }) ??
       null
     );

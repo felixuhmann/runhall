@@ -4,7 +4,16 @@ import { z } from "zod";
 /** What `save_routine` and `control_routine` give back when they did something. Otherwise a sentence. */
 export const changedRoutine = z.object({
   routine: routineRef,
-  did: z.enum(["created", "changed", "paused", "resumed", "started", "ended", "deleted"]),
+  did: z.enum([
+    "created",
+    "changed",
+    "paused",
+    "resumed",
+    "started",
+    "ended",
+    "trashed",
+    "restored",
+  ]),
   text: z.string(),
 });
 export type ChangedRoutine = z.infer<typeof changedRoutine>;

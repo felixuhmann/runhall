@@ -7,7 +7,7 @@ import { PendingButton } from "@/components/common/buttons";
 import { RowMenu } from "@/components/common/row-menu";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { AgentFace } from "@/features/people/parts/names";
-import { useRead, useRetry, useStart, useWaiting } from "@/features/routines/api/routines";
+import { useRead, useRetry, useStart } from "@/features/routines/api/mutations";
 import { useEdit } from "@/features/routines/hooks/use-edit";
 import {
   canRun,
@@ -17,10 +17,11 @@ import {
   routinePath,
   stateText,
 } from "@/features/routines/model/routines";
-import { DeleteRoutine } from "@/features/routines/parts/delete-routine";
 import { showError } from "@/features/routines/parts/routine-notices";
 import { RoutineSwitch } from "@/features/routines/parts/routine-switch";
 import { RunOutcome } from "@/features/routines/parts/run-outcome";
+import { TrashRoutine } from "@/features/routines/parts/trash-routine";
+import { useWaiting } from "@/features/routines/parts/use-waiting";
 import { useShell } from "@/hooks/use-shell";
 import { formatDayWithin } from "@/lib/format/time";
 
@@ -121,7 +122,7 @@ function Standing({ routine }: { routine: ListedRoutine }) {
 }
 
 function Actions({ routine }: { routine: ListedRoutine }) {
-  const [isDeleting, setIsDeleting] = useState(false);
+  const [isTrashing, setIsTrashing] = useState(false);
   const start = useStart(routine.id);
   const retry = useRetry(routine);
   const read = useRead(routine);
@@ -155,17 +156,17 @@ function Actions({ routine }: { routine: ListedRoutine }) {
         <DropdownMenuItem
           variant="destructive"
           onClick={() => {
-            setIsDeleting(true);
+            setIsTrashing(true);
           }}
         >
           <Trash2 aria-hidden />
-          Delete
+          Move to Trash
         </DropdownMenuItem>
       </RowMenu>
-      <DeleteRoutine
+      <TrashRoutine
         routine={routine}
-        isOpen={isDeleting}
-        onOpenChange={setIsDeleting}
+        isOpen={isTrashing}
+        onOpenChange={setIsTrashing}
         onDone={() => undefined}
       />
     </>

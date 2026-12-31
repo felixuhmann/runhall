@@ -5,6 +5,7 @@ import {
   Bot,
   Box,
   CircleDot,
+  Clock,
   FileText,
   Goal,
   Inbox,
@@ -44,6 +45,7 @@ import { pagePath } from "@/features/pages/model/address";
 import { useNewPage } from "@/features/pages/parts/use-new-page";
 import { AgentFace } from "@/features/people/parts/names";
 import { objectivesPath, projectPath, projectsPath } from "@/features/projects/model/address";
+import { routinePath } from "@/features/routines/model/routines";
 import { searchQuery } from "@/features/search/api/queries";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
@@ -84,7 +86,7 @@ export function SearchMenu({
         open={isOpen}
         onOpenChange={onOpenChange}
         title="Search"
-        description="Find a page, an issue, a project, an objective, a company, a contact, a deal or a thread by its words or by what it says, or go to a screen."
+        description="Find a page, an issue, a project, an objective, a company, a contact, a deal, a routine or a thread by its words or by what it says, or go to a screen."
       >
         <SearchPanel
           workspaceId={workspaceId}
@@ -238,18 +240,19 @@ function SearchPanel({
     enabled: input.success,
     placeholderData: keepPreviousData,
   });
-  const { pages, issuePrefix, issues, projects, objectives, threads, ...found } = (text.trim() &&
-    search.data) || {
-    pages: [],
-    issuePrefix: "",
-    issues: [],
-    projects: [],
-    objectives: [],
-    companies: [],
-    contacts: [],
-    deals: [],
-    threads: [],
-  };
+  const { pages, issuePrefix, issues, projects, objectives, routines, threads, ...found } =
+    (text.trim() && search.data) || {
+      pages: [],
+      issuePrefix: "",
+      issues: [],
+      projects: [],
+      objectives: [],
+      companies: [],
+      contacts: [],
+      deals: [],
+      routines: [],
+      threads: [],
+    };
   const sales = { company: found.companies, contact: found.contacts, deal: found.deals };
   const isNamed = issues[0]?.isExact === true;
   const isOld = query !== text || search.isPlaceholderData;
@@ -265,6 +268,7 @@ function SearchPanel({
     projects[0] ??
     objectives[0] ??
     salesKind.options.flatMap((kind) => sales[kind])[0] ??
+    routines[0] ??
     threads[0]
   )?.id;
   const selected = chosen.among === search.data ? chosen.id : (best ?? chosen.id);
@@ -331,7 +335,7 @@ function SearchPanel({
         value={text}
         onValueChange={setText}
         maxLength={200}
-        placeholder="Search pages, issues, projects, sales and threads, or go to…"
+        placeholder="Search pages, issues, projects, sales, routines and threads, or go to…"
       />
       <CommandList>
         <CommandEmpty>
@@ -405,6 +409,32 @@ function SearchPanel({
             }}
           />
         ))}
+        {routines.length > 0 ? (
+          <CommandGroup heading="Routines">
+            {routines.map(({ id, name, agent, snippet }) => (
+              <CommandItem
+                key={id}
+                value={id}
+                onSelect={() => {
+                  onDone();
+                  void navigate(routinePath(workspaceId, id));
+                }}
+              >
+                <Clock aria-hidden />
+                <span className="grid min-w-0 flex-1 grid-cols-1">
+                  <span className="truncate">{name}</span>
+                  <span className="flex text-xs text-muted-foreground">
+                    <span className="max-w-2/5 shrink-0 truncate">{agent.name}</span>
+                    <span className="truncate whitespace-pre">
+                      {" · "}
+                      <Marked parts={snippet} />
+                    </span>
+                  </span>
+                </span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        ) : null}
         {threads.length > 0 ? (
           <CommandGroup heading="Threads">
             {threads.map(({ id, title, agent, snippet, copiedFrom, isTask }) => (

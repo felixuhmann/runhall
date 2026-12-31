@@ -1,10 +1,10 @@
 import type { Routine } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Clock, FileQuestion, Pencil, Play, Trash2 } from "lucide-react";
+import { Pencil, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { LinkButton, PendingButton } from "@/components/common/buttons";
-import { EmptyState } from "@/components/common/feedback";
+import { PendingButton } from "@/components/common/buttons";
+import { CopyLink } from "@/components/common/copy-link";
 import { RowMenu } from "@/components/common/row-menu";
 import { Screen } from "@/components/common/screen";
 import { Shown } from "@/components/common/shown";
@@ -12,18 +12,19 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { agentsPath } from "@/features/agents/model/address";
 import { AgentFace } from "@/features/people/parts/names";
+import { useStart } from "@/features/routines/api/mutations";
 import { routineQuery } from "@/features/routines/api/queries";
-import { useStart } from "@/features/routines/api/routines";
 import { RunHistory } from "@/features/routines/components/run-history";
 import { useEdit } from "@/features/routines/hooks/use-edit";
-import { routinesPath } from "@/features/routines/model/routines";
-import { DeleteRoutine } from "@/features/routines/parts/delete-routine";
+import { routinePath, routinesPath } from "@/features/routines/model/routines";
+import { MissingRoutine } from "@/features/routines/parts/missing-routine";
 import {
   Instruction,
   RoutineFacts,
   RoutineStanding,
 } from "@/features/routines/parts/routine-facts";
 import { RoutineNotices, showError } from "@/features/routines/parts/routine-notices";
+import { TrashRoutine } from "@/features/routines/parts/trash-routine";
 import { useShell } from "@/hooks/use-shell";
 
 const useTrail = () => {
@@ -45,15 +46,7 @@ export function RoutineScreen() {
       query={query}
       missing={
         <Screen title="Routine" trail={trail}>
-          <EmptyState
-            icon={FileQuestion}
-            title="This routine is not here"
-            body="It was deleted, or it is not for you. What its runs did stays in their threads."
-          >
-            <LinkButton icon={Clock} size="sm" to={routinesPath(workspace.id)}>
-              All routines
-            </LinkButton>
-          </EmptyState>
+          <MissingRoutine id={routineId} />
         </Screen>
       }
     >
@@ -97,11 +90,12 @@ function Details({ routine }: { routine: Routine }) {
 function Actions({ routine }: { routine: Routine }) {
   const { workspace } = useShell();
   const navigate = useNavigate();
-  const [isDeleting, setIsDeleting] = useState(false);
+  const [isTrashing, setIsTrashing] = useState(false);
   const start = useStart(routine.id);
   const edit = useEdit(routine);
   return (
     <>
+      <CopyLink path={routinePath(workspace.id, routine.id)} />
       <PendingButton
         icon={Play}
         size="sm"
@@ -121,17 +115,17 @@ function Actions({ routine }: { routine: Routine }) {
         <DropdownMenuItem
           variant="destructive"
           onClick={() => {
-            setIsDeleting(true);
+            setIsTrashing(true);
           }}
         >
           <Trash2 aria-hidden />
-          Delete
+          Move to Trash
         </DropdownMenuItem>
       </RowMenu>
-      <DeleteRoutine
+      <TrashRoutine
         routine={routine}
-        isOpen={isDeleting}
-        onOpenChange={setIsDeleting}
+        isOpen={isTrashing}
+        onOpenChange={setIsTrashing}
         onDone={() => void navigate(routinesPath(workspace.id), { replace: true })}
       />
     </>

@@ -1,11 +1,8 @@
-import { endpoints } from "@company/shared";
 import type { RoutineSummary } from "@company/shared";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
-import { useRoutineChange } from "@/features/routines/api/mutations";
-import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
+import { useSwitch } from "@/features/routines/api/mutations";
 import { explain } from "@/lib/api/explain";
 
 /** Pauses a routine and resumes it. It moves at once, also before the change is saved. */
@@ -26,14 +23,7 @@ export function RoutineSwitch({
       control.current?.focus();
     }
   }, [isLast]);
-  const { workspace } = useShell();
-  const change = useRoutineChange(workspace.id, (isOn: boolean) =>
-    call(
-      endpoints.changeRoutine,
-      { workspaceId: workspace.id, routineId: id },
-      { change: isOn ? "resume" : "pause" },
-    ),
-  );
+  const change = useSwitch(id);
   return (
     <Switch
       ref={control}

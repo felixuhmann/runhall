@@ -68,7 +68,7 @@ import { IssuesPanel } from "@/features/issues/components/issues-panel";
 import { PageTree } from "@/features/pages/components/page-tree";
 import { AgentFace, WorkspaceMark } from "@/features/people/parts/names";
 import { ProjectsPanel } from "@/features/projects/components/projects-panel";
-import { routinesQuery } from "@/features/routines/api/routines";
+import { routinesQuery } from "@/features/routines/api/queries";
 import { needAttention, routinesPath } from "@/features/routines/model/routines";
 import { pluginsPath, skillsPath } from "@/features/skills/model/address";
 import type { Panel } from "@/hooks/use-panel";

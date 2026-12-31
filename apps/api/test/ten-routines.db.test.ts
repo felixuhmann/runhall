@@ -16,6 +16,7 @@ import {
   untilRun,
   work,
 } from "./harness.ts";
+import type { Person, Target } from "./harness.ts";
 import { FRIDAY, addRoutine, inVienna, routineOf } from "./routines.ts";
 
 const { ROUTINES_ADDRESS, ROUTINES_MODEL = "", ROUTINES_KEY_FILE, ROUTINES_REPORT } = process.env;
@@ -188,6 +189,25 @@ const REQUESTS: Array<{
   },
 ];
 
+/** Said one after the other in one thread, about a routine that is there. */
+const UNDO: Array<{
+  text: string;
+  right: (now: { all: Array<Routine>; inTrash: number; answer: string; id: string }) => boolean;
+}> = [
+  {
+    text: "Delete the weekly project summary, please.",
+    right: ({ all, inTrash }) => all.length === 0 && inTrash === 1,
+  },
+  {
+    text: "Sorry, that was wrong. I still want it.",
+    right: ({ all, inTrash, id }) => inTrash === 0 && only(all)?.id === id,
+  },
+  {
+    text: "Which routine is about our projects? Give me a link to it.",
+    right: ({ answer, id }) => answer.includes(`<routine:${id}>`),
+  },
+];
+
 const answerOf = ({ events }: Conversation) =>
   events.findLast((event) => event.kind === "step")?.text ?? "";
 /** What the agent did, as the lines of the thread say it. */
@@ -206,6 +226,12 @@ async function desk() {
   const jay = await person("Jay", app);
   await jay.ask(api.accounts.setTimeZone, {}, { timeZone: "Europe/Vienna" });
   await work(options);
+  return jay;
+}
+
+/** A workspace of its own, because an agent finds the routines of all others there and adds none twice. */
+async function room(jay: Person) {
+  const address = ROUTINES_ADDRESS ?? "";
   const workspaceId = await found(jay);
   // One of the requests is about it.
   await addIssue(jay, workspaceId, { title: "Pay the invoice of Halden" });
@@ -247,7 +273,26 @@ async function desk() {
     const all = await jay.ask(endpoints.agentRoutines, at, null);
     return Promise.all(all.map(({ id }) => routineOf(jay, at, id)));
   };
-  return { jay, hire, begin, routinesOf };
+  const undo = async () => {
+    const at = await hire();
+    const id = await addRoutine(jay, at, { name: NAME, instruction: INSTRUCTION });
+    const lines: Array<{ text: string; isRight: boolean; answer: string }> = [];
+    let target: Target | null = null;
+    for (const { text, right } of UNDO) {
+      if (target) {
+        await say(jay, target, text);
+      } else {
+        ({ target } = await begin(at, text));
+      }
+      const answer = answerOf(await untilRun(jay, target, "complete", 300_000));
+      const all = await routinesOf(at);
+      const trashed = await jay.ask(endpoints.trashedRoutines, { workspaceId }, null);
+      const inTrash = trashed.filter(({ agent }) => agent.id === at.agentId).length;
+      lines.push({ text, isRight: right({ all, inTrash, answer, id }), answer });
+    }
+    return lines;
+  };
+  return { hire, begin, routinesOf, undo };
 }
 
 /** Costs money, so it needs a real model. The counts are reported, and nothing fails by them. */
@@ -255,7 +300,8 @@ it.runIf(ROUTINES_ADDRESS)(
   "asks a real model thirteen things about routines and counts how often it does the right one",
   { timeout: 1_800_000 },
   async () => {
-    const { jay, hire, begin, routinesOf } = await desk();
+    const jay = await desk();
+    const { hire, begin, routinesOf } = await room(jay);
 
     const at = await hire();
     const { target, first } = await begin(at, "Every Friday at 4, summarize my projects");
@@ -279,13 +325,14 @@ it.runIf(ROUTINES_ADDRESS)(
     const tries = await Promise.all(
       REQUESTS.flatMap((request) =>
         Array.from({ length: TIMES }, async () => {
-          const place = await hire();
+          const own = await room(jay);
+          const place = await own.hire();
           if (request.hasOne) {
             await addRoutine(jay, place, { name: NAME, instruction: INSTRUCTION });
           }
-          const { target: asked, first: thread } = await begin(place, request.text);
+          const { target: asked, first: thread } = await own.begin(place, request.text);
           const answer = answerOf(thread);
-          const all = await routinesOf(place);
+          const all = await own.routinesOf(place);
           return {
             request,
             thread,
@@ -316,5 +363,33 @@ it.runIf(ROUTINES_ADDRESS)(
       console.info(report);
     }
     expect(tries).toHaveLength(REQUESTS.length * TIMES);
+  },
+);
+
+it.runIf(ROUTINES_ADDRESS)(
+  "asks a real model to delete a routine, to bring it back and to link it",
+  { timeout: 1_800_000 },
+  async () => {
+    const jay = await desk();
+    const talks = await Promise.all(
+      Array.from({ length: TIMES }, async () => (await room(jay)).undo()),
+    );
+    const right = talks.flat().filter(({ isRight }) => isRight).length;
+    const report = [
+      `${ROUTINES_MODEL} did the right thing ${right} of ${talks.flat().length} times.`,
+      ...talks.flatMap((lines, index) => [
+        `## Conversation ${index + 1}`,
+        ...lines.map(
+          ({ text, isRight, answer }) =>
+            `**Jay:** ${text}\n\n${isRight ? "Right" : "**Wrong**"}. **Office:** ${answer}`,
+        ),
+      ]),
+    ].join("\n\n");
+    if (ROUTINES_REPORT) {
+      writeFileSync(ROUTINES_REPORT.replace(/(?=\.md$)/u, "-undo"), report);
+    } else {
+      console.info(report);
+    }
+    expect(talks).toHaveLength(TIMES);
   },
 );

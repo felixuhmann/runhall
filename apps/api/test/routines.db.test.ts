@@ -281,8 +281,8 @@ describe.concurrent("a person", () => {
     await comeDue(id);
     const run = await untilLast(at.mira, at, id, "working");
     const target = { workspaceId: at.workspaceId, routineId: id };
-    await at.mira.ask(endpoints.deleteRoutine, target, null);
-    await at.mira.ask(endpoints.deleteRoutine, target, null);
+    await at.mira.ask(endpoints.trashRoutine, target, null);
+    await at.mira.ask(endpoints.trashRoutine, target, null);
     await expect(outcome(at.mira.call(endpoints.routine, target, null))).resolves.toEqual(
       problem(404, "not_found"),
     );
@@ -311,7 +311,7 @@ describe.concurrent("a person", () => {
     );
     await untilRuns(at.jay, at, id, ["done", "done", "done", "done", "done"]);
     const target = { workspaceId: at.workspaceId, routineId: id };
-    await at.jay.ask(endpoints.deleteRoutine, target, null);
+    await at.jay.ask(endpoints.trashRoutine, target, null);
     expect((await read(at.jay, old)).run.status).toBe("stopped");
     held.release();
   });
@@ -324,7 +324,7 @@ describe.concurrent("a person", () => {
     await comeDue(id);
     const run = await untilLast(at.jay, at, id, "working");
     const target = { workspaceId: at.workspaceId, routineId: id };
-    await at.mira.ask(endpoints.deleteRoutine, target, null);
+    await at.mira.ask(endpoints.trashRoutine, target, null);
     expect((await read(at.jay, run)).run.status).toBe("stopped");
     held.release();
   });
@@ -338,7 +338,7 @@ describe.concurrent("a person", () => {
     const run = await untilLast(at.mira, at, id, "working");
     await untilRun(at.mira, run, "complete");
     const target = { workspaceId: at.workspaceId, routineId: id };
-    await at.mira.ask(endpoints.deleteRoutine, target, null);
+    await at.mira.ask(endpoints.trashRoutine, target, null);
     expect((await read(at.mira, run)).tasks).toMatchObject([{ state: "stopped" }]);
     held.release();
   });
@@ -355,7 +355,7 @@ describe.concurrent("a person", () => {
     await vi.waitFor(async () => expect((await read(at.mira, run)).tasks).toHaveLength(2));
     await untilRun(at.mira, run, "complete");
     const target = { workspaceId: at.workspaceId, routineId: id };
-    await at.mira.ask(endpoints.deleteRoutine, target, null);
+    await at.mira.ask(endpoints.trashRoutine, target, null);
     expect((await read(at.mira, run)).tasks).toMatchObject([
       { title: "Routine", state: "working" },
       { title: "Mira", state: "working" },
@@ -390,7 +390,7 @@ describe.concurrent("a person", () => {
 
     for (const routineId of [id, other]) {
       const target = { workspaceId: at.workspaceId, routineId };
-      await at.mira.ask(endpoints.deleteRoutine, target, null);
+      await at.mira.ask(endpoints.trashRoutine, target, null);
     }
     for (const thread of [run, asked]) {
       expect((await read(at.mira, thread)).run.status).toBe("running");
@@ -418,7 +418,7 @@ describe.concurrent("a person", () => {
     );
     await answered.entered;
     const target = { workspaceId: at.workspaceId, routineId: id };
-    await at.mira.ask(endpoints.deleteRoutine, target, null);
+    await at.mira.ask(endpoints.trashRoutine, target, null);
     expect((await read(at.mira, run)).tasks.map(({ state }) => state)).toEqual(["working"]);
     answered.release();
   });
@@ -484,7 +484,7 @@ describe.concurrent("who sees a routine", () => {
     ]) {
       await expect(outcome(call)).resolves.toEqual(problem(404, "not_found"));
     }
-    await at.mira.ask(endpoints.deleteRoutine, target, null);
+    await at.mira.ask(endpoints.trashRoutine, target, null);
     await expect(routineOf(at.jay, at, id)).resolves.toMatchObject({ id, isShared: false });
   });
 

@@ -5,6 +5,17 @@ import type { Grant, SavedRule } from "./tools.rules.ts";
 /** The rules that editors set for the tools of an agent, and what people allowed beyond one call. */
 export function toolRuleRecords(tx: Transaction, workspaceId: string) {
   const lockName = (agentId: string) => `tools:${workspaceId}:${agentId}`;
+  /** What someone allowed for a routine counts for nothing while that is in Trash. */
+  const counting = async <Given extends Pick<Grant, "routineId">>(grants: Array<Given>) => {
+    const ids = [...new Set(grants.flatMap(({ routineId }) => routineId ?? []))];
+    if (ids.length === 0) {
+      return grants;
+    }
+    const rows = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM unnest(${ids}::uuid[]) "id" WHERE routine_is_trashed("id")`;
+    const trashed = new Set(rows.map(({ id }) => id));
+    return grants.filter(({ routineId }) => routineId === null || !trashed.has(routineId));
+  };
   return {
     /**
      * Everyone who changes a rule or what is allowed holds this until the transaction ends. It waits
@@ -24,10 +35,12 @@ export function toolRuleRecords(tx: Transaction, workspaceId: string) {
         where: { workspaceId, agentId },
         select: { tool: true, rule: true },
       }),
-      grants: await tx.toolGrant.findMany({
-        where: { workspaceId, agentId },
-        select: { tool: true, userId: true, conversationId: true, routineId: true },
-      }),
+      grants: await counting(
+        await tx.toolGrant.findMany({
+          where: { workspaceId, agentId },
+          select: { tool: true, userId: true, conversationId: true, routineId: true },
+        }),
+      ),
     }),
 
     /** Who set each rule, and who allowed what, oldest first. */
@@ -49,9 +62,10 @@ export function toolRuleRecords(tx: Transaction, workspaceId: string) {
         },
         orderBy: [{ grantedAt: "asc" }, { requestId: "asc" }],
       });
+      const holding = await counting(grants);
       return {
         rules: rules.map(({ setter, ...rule }) => ({ ...rule, by: nameOf(setter) })),
-        grants: grants.map(({ granter, ...grant }) => ({ ...grant, by: nameOf(granter) })),
+        grants: holding.map(({ granter, ...grant }) => ({ ...grant, by: nameOf(granter) })),
       };
     },
 

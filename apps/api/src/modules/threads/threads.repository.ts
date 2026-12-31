@@ -180,6 +180,7 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
       ${salesOf("t")} AS "sales", (
         SELECT json_build_object('id', o."id", 'name', o."name") FROM "routine_run" s
         JOIN "routine" o ON o."workspace_id" = s."workspace_id" AND o."id" = s."routine_id"
+          AND o."trashed_at" IS NULL
         JOIN "event" e ON e."workspace_id" = s."workspace_id" AND e."conversation_id" = s."conversation_id"
           AND e."position" = 1 AND e."run_id" = s."id"
         WHERE s."workspace_id" = ${workspaceId}::uuid AND s."conversation_id" = t."id"

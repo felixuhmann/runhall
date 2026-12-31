@@ -7,7 +7,7 @@ const plain = (markdown: string) =>
   markdown
     .replaceAll(/!?\[([^\][\n]*)\]\([^()\s]*\)/gu, "$1")
     .replaceAll(
-      /^#{1,6} |^\|[\s|:-]+\|$|\*\*|`|<(?:page|issue|company|contact|deal):[^>\n]*>/gmu,
+      /^#{1,6} |^\|[\s|:-]+\|$|\*\*|`|<(?:page|issue|company|contact|deal|routine):[^>\n]*>/gmu,
       "",
     )
     .replaceAll(/\s+/gu, " ")
