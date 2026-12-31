@@ -15,7 +15,7 @@ import { counting } from "../../src/harnesses/codex/transcript.ts";
 import { programIn } from "../../src/device/folder.ts";
 
 // The real Codex against a stand-in for OpenAI. What is the same as with Claude Code is in
-// harnesses.test.ts.
+// both.test.ts.
 const allow = () => "allow" as const;
 /** The consent goes first when someone switches it off. */
 const switchedOff = (home: string) =>

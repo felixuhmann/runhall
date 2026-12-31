@@ -9,7 +9,7 @@ import type { Said } from "../desk.ts";
 import { LOWEST_VERSION } from "../../src/harnesses/claude/index.ts";
 import { DISALLOWED } from "../../src/harnesses/claude/options.ts";
 
-// What is the same as with Codex is in harnesses.test.ts.
+// What is the same as with Codex is in both.test.ts.
 const parts = (said: Array<Said>) =>
   said.flatMap((it) =>
     it.kind === "step"
