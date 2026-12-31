@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { COMMAND_MEMORY_MS } from "@company/computer";
 import { withLock } from "@company/db";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Computer } from "@company/shared";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { createRuntime } from "../src/app/create-runtime.ts";
@@ -471,7 +471,7 @@ describe.concurrent("the computer of an agent", () => {
     await outputOf(place, conversation, `echo changed > ${second}; echo important > report.csv`);
     const more = await mira.upload(workspaceId, "report.csv", "replacement");
     const words = { id: randomUUID(), text: "Too", skills: [], files: [more.id] };
-    await mira.ask(endpoints.say, conversation, words);
+    await mira.ask(api.conversations.say, conversation, words);
     await expect(
       outputOf(place, conversation, `cat ${second} report.csv inputs/*/report.csv`),
     ).resolves.toBe("changed\nimportant\nreplacement");

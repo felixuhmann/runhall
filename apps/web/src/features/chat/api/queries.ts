@@ -1,4 +1,4 @@
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Conversation } from "@company/shared";
 import type { QueryClient } from "@tanstack/react-query";
 import { queryOptions } from "@tanstack/react-query";
@@ -12,7 +12,7 @@ export const conversationQuery = (workspaceId: string, conversationId: string) =
     queryKey: [...workspaceKey(workspaceId), "conversation", conversationId],
     queryFn: async ({ client, queryKey, signal }) => {
       const params = { workspaceId, conversationId };
-      const loaded = await call(endpoints.conversation, params, null, signal);
+      const loaded = await call(api.conversations.read, { param: params }, { signal });
       return mergeResponse(client.getQueryData<Conversation>(queryKey), loaded);
     },
   });
@@ -31,10 +31,9 @@ export const stepResultsQuery = (workspaceId: string, conversationId: string, po
     queryKey: [...workspaceKey(workspaceId), "step", conversationId, position],
     queryFn: ({ signal }) =>
       call(
-        endpoints.stepResults,
-        { workspaceId, conversationId, position: String(position) },
-        null,
-        signal,
+        api.conversations.readStepResults,
+        { param: { workspaceId, conversationId, position: String(position) } },
+        { signal },
       ),
     staleTime: Infinity,
   });

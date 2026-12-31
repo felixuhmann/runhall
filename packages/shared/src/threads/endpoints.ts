@@ -1,5 +1,12 @@
-import { conversationPath, nothing, workspacePath } from "../endpoint.ts";
-import type { Endpoints } from "../endpoint.ts";
+import {
+  conversationPath,
+  countingNumber,
+  inWorkspace,
+  nothing,
+  ofConversation,
+  workspacePath,
+} from "../endpoint.ts";
+import type { Contracts } from "../endpoint.ts";
 import { askInput, companyInput, conversation, sayInput } from "./conversation.ts";
 import { shareInput, sharePreview, sharePreviewInput } from "./share.ts";
 import { stepResults } from "./step.ts";
@@ -12,19 +19,27 @@ import {
   threadPeople,
 } from "./thread.ts";
 
-export const threadsEndpoints = {
+const ofStep = ofConversation.extend({ position: countingNumber });
+
+export const threads = {
   /**
    * The caller's own and the shared ones, of one agent or of all, in one place, newest activity
    * first. The input holds where the page before ended.
    */
-  conversations: {
+  list: {
     method: "POST",
     path: `${workspacePath}/conversations`,
-    input: conversationsInput,
-    output: conversationList,
+    param: inWorkspace,
+    json: conversationsInput,
+    response: conversationList,
   },
   /** One thread as the lists show it. */
-  thread: { method: "GET", path: `${conversationPath}/thread`, input: nothing, output: thread },
+  read: {
+    method: "GET",
+    path: `${conversationPath}/thread`,
+    param: ofConversation,
+    response: thread,
+  },
   /**
    * Snoozing, settling, waking and Undo answer `changed_elsewhere` when the thread has moved on since
    * `base`, and renaming when it has another title by now. Asking for what already applies changes
@@ -35,23 +50,65 @@ export const threadsEndpoints = {
   organize: {
     method: "POST",
     path: `${conversationPath}/organize`,
-    input: organizeInput,
-    output: thread,
+    param: ofConversation,
+    json: organizeInput,
+    response: thread,
   },
   /** The caller saw what happened in the thread up to then, so it is no news for them any more. */
-  readThread: {
+  markRead: {
     method: "POST",
     path: `${conversationPath}/read`,
-    input: readInput,
-    output: nothing,
+    param: ofConversation,
+    json: readInput,
+    response: nothing,
   },
   /** Who can own the thread: everyone who can open it, by name. */
-  threadPeople: {
+  listPeople: {
     method: "GET",
     path: `${conversationPath}/people`,
-    input: nothing,
-    output: threadPeople,
+    param: ofConversation,
+    response: threadPeople,
   },
+  /**
+   * What an Only me thread would show the people who can use this public agent. Answers `not_finished`
+   * unless its work is complete or stopped, with no task, card or call left open.
+   */
+  previewShare: {
+    method: "POST",
+    path: `${conversationPath}/share/preview`,
+    param: ofConversation,
+    json: sharePreviewInput,
+    response: sharePreview,
+  },
+  /**
+   * Copies the messages of an Only me thread into a new Shared one, which starts no work. Repeating
+   * the request returns the same thread, and another request with its `id` answers
+   * `already_created`. Refuses like the preview, and with `changed_elsewhere` once that would look
+   * different.
+   */
+  share: {
+    method: "POST",
+    path: `${conversationPath}/share`,
+    param: ofConversation,
+    json: shareInput,
+    response: conversation,
+  },
+  /**
+   * Ends a run that waits for the device of the thread, or paused there, and begins a new one on a model
+   * of the workspace, in the same Only me thread. The workspace pays from then on. Nothing else
+   * moves work that is not done off a device. Answers `changed_elsewhere` when the run is not the one that
+   * the person saw, and refuses like `ask`. Repeating the request does it once.
+   */
+  continueOnCompany: {
+    method: "POST",
+    path: `${conversationPath}/company`,
+    param: ofConversation,
+    json: companyInput,
+    response: conversation,
+  },
+} as const satisfies Contracts;
+
+export const conversations = {
   /**
    * The client picks the ID, so repeating the request returns the same conversation. Repeating it
    * with another question, files or agent answers `already_created`. Answers `skill_gone` when a
@@ -60,27 +117,33 @@ export const threadsEndpoints = {
    * the one it names is gone or the agent has none, and `budget_used_up` when its provider has used
    * what the owner allows in a month.
    */
-  ask: { method: "PUT", path: conversationPath, input: askInput, output: conversation },
-  conversation: { method: "GET", path: conversationPath, input: nothing, output: conversation },
+  ask: {
+    method: "PUT",
+    path: conversationPath,
+    param: ofConversation,
+    json: askInput,
+    response: conversation,
+  },
+  read: { method: "GET", path: conversationPath, param: ofConversation, response: conversation },
   /** What a finished step looked at, as it was then. */
-  stepResults: {
+  readStepResults: {
     method: "GET",
     path: `${conversationPath}/steps/:position`,
-    input: nothing,
-    output: stepResults,
+    param: ofStep,
+    response: stepResults,
   },
   /**
-   * Server-sent events. Each holds this output with only the events that are new, and with the
+   * Server-sent events. Each holds this conversation with only the events that are new, and with the
    * earlier runs only when a run has begun or ended. Its ID is the position of the last event.
    * `Last-Event-ID` resumes after that position. The stream of a shared thread goes on while nothing
    * runs, because someone else can write. Every stream ends with the session or the caller's access,
    * and others once neither a run nor a card is open.
    */
-  conversationStream: {
+  stream: {
     method: "GET",
     path: `${conversationPath}/stream`,
-    input: nothing,
-    output: conversation,
+    param: ofConversation,
+    event: conversation,
   },
   /**
    * Adds to a run that is under way, continues one that is paused, and asks a follow-up when the
@@ -96,41 +159,8 @@ export const threadsEndpoints = {
   say: {
     method: "POST",
     path: `${conversationPath}/messages`,
-    input: sayInput,
-    output: conversation,
+    param: ofConversation,
+    json: sayInput,
+    response: conversation,
   },
-  /**
-   * What an Only me thread would show the people who can use this public agent. Answers `not_finished`
-   * unless its work is complete or stopped, with no task, card or call left open.
-   */
-  sharePreview: {
-    method: "POST",
-    path: `${conversationPath}/share/preview`,
-    input: sharePreviewInput,
-    output: sharePreview,
-  },
-  /**
-   * Copies the messages of an Only me thread into a new Shared one, which starts no work. Repeating
-   * the request returns the same thread, and another request with its `id` answers
-   * `already_created`. Refuses like the preview, and with `changed_elsewhere` once that would look
-   * different.
-   */
-  share: {
-    method: "POST",
-    path: `${conversationPath}/share`,
-    input: shareInput,
-    output: conversation,
-  },
-  /**
-   * Ends a run that waits for the device of the thread, or paused there, and begins a new one on a model
-   * of the workspace, in the same Only me thread. The workspace pays from then on. Nothing else
-   * moves work that is not done off a device. Answers `changed_elsewhere` when the run is not the one that
-   * the person saw, and refuses like `ask`. Repeating the request does it once.
-   */
-  continueOnCompany: {
-    method: "POST",
-    path: `${conversationPath}/company`,
-    input: companyInput,
-    output: conversation,
-  },
-} as const satisfies Endpoints;
+} as const satisfies Contracts;

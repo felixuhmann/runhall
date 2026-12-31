@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { allow, calls, jay, owner, team } from "./cards.ts";
@@ -466,7 +466,7 @@ async function say({ workspaceId, agentId }: Office, all: Array<Call>) {
   const rows = ["Name,E-Mail", "Eva Holm,eva@lumen.example", "Max Mohr,max@mohr.example"];
   const { id } = await owner.upload(workspaceId, FILE, rows.join("\n"));
   const question = calls(...all);
-  await owner.ask(endpoints.ask, target, {
+  await owner.ask(api.conversations.ask, target, {
     agentId,
     question,
     shared: true,

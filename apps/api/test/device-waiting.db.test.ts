@@ -122,7 +122,7 @@ describe.concurrent("work without its device", () => {
     const waiting = await untilWaits(mira, target);
     expect(waiting).toMatchObject({ device: "Sam’s MacBook", run: { reason: null, draft: null } });
     expect(waiting.events.map(({ kind }) => kind)).toEqual(["question"]);
-    expect(await mira.ask(endpoints.thread, target, null)).toMatchObject({
+    expect(await mira.ask(api.threads.read, target, null)).toMatchObject({
       waitsForDevice: true,
       isWaiting: false,
     });
@@ -438,7 +438,7 @@ async function outOfReach() {
   const target = { workspaceId, conversationId: randomUUID() };
   const model: ThreadModel = { deviceId, harness: "scripted", model: "bare" };
   const words = { question: "Hello", files: [], skills: [] };
-  await sam.ask(endpoints.ask, target, { ...words, agentId, shared: false, model });
+  await sam.ask(api.conversations.ask, target, { ...words, agentId, shared: false, model });
   await untilWaits(sam, target);
   return { sam, workspaceId, deviceId, target, device, give, take };
 }
@@ -468,7 +468,7 @@ describe.concurrent("a device that is disconnected or out of reach", () => {
   it("pauses also where its person cannot open the thread now", async () => {
     const { sam, workspaceId, deviceId, target, take, give } = await outOfReach();
     await take();
-    expect((await sam.call(endpoints.conversation, target, null)).status).toBe(404);
+    expect((await sam.call(api.conversations.read, target, null)).status).toBe(404);
     await sam.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
     expect(await runsOf(target)).toMatchObject([
       { status: "paused", reason: "model_removed", jobId: null },
@@ -699,7 +699,7 @@ const goOn = async (
 ) => {
   const { run } = await read(seen, target);
   const input = { id: randomUUID(), runId: run.id, claim: run.claim, model, ...change };
-  return outcome(who.call(endpoints.continueOnCompany, target, input));
+  return outcome(who.call(api.threads.continueOnCompany, target, input));
 };
 
 describe.concurrent("going on with the company server", () => {
@@ -747,7 +747,7 @@ describe.concurrent("going on with the company server", () => {
     const other = { connectionId: model.connectionId, model: "follows" };
     const next = (picked: ThreadModel) =>
       outcome(
-        mira.call(endpoints.say, target, {
+        mira.call(api.conversations.say, target, {
           id: randomUUID(),
           text: "Back home",
           files: [],
@@ -799,7 +799,7 @@ describe.concurrent("going on with the company server", () => {
     await untilRun(mira, target, "paused");
     const model = await companyModel(it);
     const words = { id: randomUUID(), text: "Go on", files: [], skills: [] };
-    expect(await outcome(mira.call(endpoints.say, target, { ...words, model }))).toEqual(
+    expect(await outcome(mira.call(api.conversations.say, target, { ...words, model }))).toEqual(
       problem(409, "changed_elsewhere"),
     );
     await goOnCompany(mira, target, model);
@@ -821,7 +821,7 @@ describe.concurrent("going on with the company server", () => {
     await untilOffersNone(it);
     const model = await companyModel(it);
     const words = { id: randomUUID(), text: "Go on", files: [], skills: [] };
-    expect(await outcome(mira.call(endpoints.say, target, { ...words, model }))).toEqual(
+    expect(await outcome(mira.call(api.conversations.say, target, { ...words, model }))).toEqual(
       problem(409, "changed_elsewhere"),
     );
     await goOnCompany(mira, target, model);

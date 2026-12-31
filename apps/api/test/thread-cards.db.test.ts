@@ -200,7 +200,7 @@ describe.concurrent("words of an agent", () => {
       await ask(calls(write(target.conversationId, "June is ready.", false))),
       "complete",
     );
-    const { status } = await owner.call(endpoints.organize, target, {
+    const { status } = await owner.call(api.threads.organize, target, {
       action: "settle",
       base: seen.revision,
     });

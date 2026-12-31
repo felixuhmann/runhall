@@ -18,7 +18,7 @@ async function results(target: Target, who: Person) {
     events
       .filter(({ kind }) => kind === "step" || kind === "result")
       .map(({ position }) =>
-        who.ask(endpoints.stepResults, { ...target, position: String(position) }, null),
+        who.ask(api.conversations.readStepResults, { ...target, position: String(position) }, null),
       ),
   );
   return all.flatMap((it) => it.results);

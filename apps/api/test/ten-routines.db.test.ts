@@ -201,7 +201,7 @@ async function desk() {
   };
   const begin = async (at: { workspaceId: string; agentId: string }, question: string) => {
     const target = { workspaceId, conversationId: randomUUID() };
-    await jay.ask(endpoints.ask, target, {
+    await jay.ask(api.conversations.ask, target, {
       skills: [],
       files: [],
       agentId: at.agentId,

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { PickedModel, ToolRule } from "@company/shared";
 import { beforeAll, expect, it } from "vite-plus/test";
 import { MONTH, allow, askPerson, decide, delegate, onlyCard, untilSaid } from "./cards.ts";
@@ -35,7 +35,13 @@ const script = (word: "Calls" | "Then", value: Array<Call> | Array<Array<Call>>)
 
 const ask = async (agentId: string, question: string, skills: Array<string> = []) => {
   const target = { workspaceId, conversationId: randomUUID() };
-  await jay.ask(endpoints.ask, target, { agentId, shared: false, question, files: [], skills });
+  await jay.ask(api.conversations.ask, target, {
+    agentId,
+    shared: false,
+    question,
+    files: [],
+    skills,
+  });
   return target;
 };
 const setRule = (agentId: string, rule: ToolRule, base: ToolRule) =>

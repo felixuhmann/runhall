@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Agent, AgentInput, CreateAgentInput, PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
@@ -91,13 +91,8 @@ const toldAbout = (question: string) =>
   });
 
 const threadsWith = async (asker: Person, { workspaceId, agentId }: Target) =>
-  (
-    await asker.ask(
-      endpoints.conversations,
-      { workspaceId },
-      { agentId, place: "active", after: null },
-    )
-  ).conversations;
+  (await asker.ask(api.threads.list, { workspaceId }, { agentId, place: "active", after: null }))
+    .conversations;
 
 const versionsOf = async (workspaceId: string) =>
   (await stored(workspaceId)).runs.map(({ agentVersion }) => agentVersion);
@@ -131,7 +126,7 @@ describe.concurrent("a shared agent", () => {
       [owner, his],
       [admin, his],
     ] as const) {
-      await expect(outcome(reader.call(endpoints.conversation, thread, null))).resolves.toEqual(
+      await expect(outcome(reader.call(api.conversations.read, thread, null))).resolves.toEqual(
         problem(404, "not_found"),
       );
     }
@@ -147,7 +142,7 @@ describe.concurrent("a shared agent", () => {
     const withOther = await askNew(mira, workspaceId, "Other?");
     const otherId = await helperOf(mira, workspaceId);
     const { conversations } = await mira.ask(
-      endpoints.conversations,
+      api.threads.list,
       { workspaceId },
       { agentId: otherId, place: "active", after: null },
     );
@@ -157,7 +152,7 @@ describe.concurrent("a shared agent", () => {
     ]);
     await expect(
       outcome(
-        mira.call(endpoints.ask, withAgent, {
+        mira.call(api.conversations.ask, withAgent, {
           files: [],
           skills: [],
           agentId: otherId,
@@ -248,7 +243,7 @@ describe.concurrent("a shared agent", () => {
       const thread = { workspaceId, conversationId: randomUUID() };
       await expect(
         outcome(
-          visitor.call(endpoints.ask, thread, {
+          visitor.call(api.conversations.ask, thread, {
             files: [],
             skills: [],
             agentId: target.agentId,
@@ -354,8 +349,13 @@ describe.concurrent("losing an agent", () => {
 
     await expect(unshare(mira, target, alex)).resolves.toMatchObject({ status: 200 });
     for (const request of [
-      alex.call(endpoints.conversation, his, null),
-      alex.call(endpoints.say, his, { files: [], skills: [], id: randomUUID(), text: "More" }),
+      alex.call(api.conversations.read, his, null),
+      alex.call(api.conversations.say, his, {
+        files: [],
+        skills: [],
+        id: randomUUID(),
+        text: "More",
+      }),
       alex.call(api.agents.read, target, null),
       alex.call(api.agents.listVersions, target, null),
     ]) {
@@ -400,7 +400,7 @@ describe.concurrent("losing an agent", () => {
       const stopping = unshare(mira, target, alex);
       await untilBlocked(tx);
       const thread = { workspaceId, conversationId: randomUUID() };
-      const asking = alex.call(endpoints.ask, thread, {
+      const asking = alex.call(api.conversations.ask, thread, {
         files: [],
         skills: [],
         agentId: target.agentId,
@@ -425,7 +425,7 @@ describe.concurrent("losing an agent", () => {
     await askNew(mira, workspaceId, "Long too?", target.agentId);
 
     await mira.ask(api.agents.delete, target, null);
-    await expect(outcome(alex.call(endpoints.conversation, his, null))).resolves.toEqual(
+    await expect(outcome(alex.call(api.conversations.read, his, null))).resolves.toEqual(
       problem(404, "not_found"),
     );
     const { conversations, runs, log, agents } = await stored(workspaceId);
@@ -459,13 +459,13 @@ describe.concurrent("the model of an agent", () => {
       shared: false,
       question: "Which model?",
     };
-    await expect(outcome(mira.call(endpoints.ask, thread, input))).resolves.toEqual(
+    await expect(outcome(mira.call(api.conversations.ask, thread, input))).resolves.toEqual(
       problem(409, "model_removed"),
     );
     expect((await stored(workspaceId)).conversations).toEqual([]);
-    await expect(mira.ask(endpoints.ask, thread, { ...input, model: next })).resolves.toMatchObject(
-      { model: next },
-    );
+    await expect(
+      mira.ask(api.conversations.ask, thread, { ...input, model: next }),
+    ).resolves.toMatchObject({ model: next });
     await expect(readAgent(mira, target)).resolves.toMatchObject({ newest: { model: null } });
   });
 

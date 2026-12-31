@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints, modelKey } from "@company/shared";
+import { api, modelKey } from "@company/shared";
 import type { PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
@@ -51,7 +51,7 @@ async function second(workspaceId: string, models = ["researcher"]) {
 
 async function start(asker: Person, workspaceId: string, question: string, model?: PickedModel) {
   const target = { workspaceId, conversationId: randomUUID() };
-  await asker.ask(endpoints.ask, target, {
+  await asker.ask(api.conversations.ask, target, {
     ...(await askingHelper(asker, workspaceId, question)),
     ...(model && { model }),
   });
@@ -85,7 +85,7 @@ describe.concurrent("picking a model", () => {
       await alex.call(api.models.listChoices, { workspaceId }, null),
       ...(await Promise.all(
         [first, other].map((model, index) =>
-          alex.call(endpoints.ask, threads[index] ?? {}, {
+          alex.call(api.conversations.ask, threads[index] ?? {}, {
             ...input,
             question: `Which endpoint is ${index === 0 ? "first" : "second"} ${workspaceId}`,
             model,
@@ -143,7 +143,7 @@ describe.concurrent("picking a model", () => {
       const target = { workspaceId, conversationId: randomUUID() };
       await expect(
         outcome(
-          alex.call(endpoints.ask, target, {
+          alex.call(api.conversations.ask, target, {
             ...(await askingHelper(alex, workspaceId, "Here?")),
             model,
           }),
@@ -163,7 +163,7 @@ describe.concurrent("picking a model", () => {
     let asking: Promise<unknown> = Promise.resolve();
     await unrestricted(async (tx) => {
       await tx.$queryRaw`SELECT id FROM workspace WHERE id = ${workspaceId}::uuid FOR UPDATE`;
-      asking = outcome(alex.call(endpoints.ask, target, { ...input, model: first }));
+      asking = outcome(alex.call(api.conversations.ask, target, { ...input, model: first }));
       await untilBlocked(tx);
       await tx.model.deleteMany({ where: { workspaceId } });
     });
@@ -182,11 +182,11 @@ describe.concurrent("a thread whose model was removed", () => {
     await expect(read(alex, target)).resolves.toMatchObject({ model: null });
 
     const followUp = { files: [], skills: [], id: randomUUID(), text: "And now?" };
-    await expect(outcome(alex.call(endpoints.say, target, followUp))).resolves.toEqual(
+    await expect(outcome(alex.call(api.conversations.say, target, followUp))).resolves.toEqual(
       problem(409, "model_removed"),
     );
     const other = await second(workspaceId);
-    await alex.ask(endpoints.say, target, { ...followUp, model: other });
+    await alex.ask(api.conversations.say, target, { ...followUp, model: other });
     await expect(untilRun(alex, target, "complete")).resolves.toMatchObject({ model: other });
 
     const sent = JSON.stringify(lastSent(question, "/second"));
@@ -203,8 +203,8 @@ describe.concurrent("a thread whose model was removed", () => {
     const other = await second(workspaceId, ["researcher", "works"]);
     await removeModel(workspaceId, first);
     const input = { files: [], skills: [], id: randomUUID(), text: "Go on", model: other };
-    await alex.ask(endpoints.say, target, input);
-    await alex.ask(endpoints.say, target, input);
+    await alex.ask(api.conversations.say, target, input);
+    await alex.ask(api.conversations.say, target, input);
 
     const elsewhere = {
       files: [],
@@ -214,7 +214,7 @@ describe.concurrent("a thread whose model was removed", () => {
       model: { ...other, model: "works" },
     };
     await untilRun(alex, target, "complete");
-    await expect(outcome(alex.call(endpoints.say, target, elsewhere))).resolves.toEqual(
+    await expect(outcome(alex.call(api.conversations.say, target, elsewhere))).resolves.toEqual(
       problem(409, "changed_elsewhere"),
     );
     const { log } = await stored(workspaceId);
@@ -233,7 +233,7 @@ describe.concurrent("a thread whose model was removed", () => {
     const answers = await Promise.all(
       picks.map((model, index) =>
         outcome(
-          alex.call(endpoints.say, target, {
+          alex.call(api.conversations.say, target, {
             files: [],
             skills: [],
             id: randomUUID(),
@@ -270,11 +270,16 @@ describe.concurrent("a thread whose model was removed", () => {
 
     await expect(
       outcome(
-        alex.call(endpoints.say, target, { files: [], skills: [], id: randomUUID(), text: null }),
+        alex.call(api.conversations.say, target, {
+          files: [],
+          skills: [],
+          id: randomUUID(),
+          text: null,
+        }),
       ),
     ).resolves.toEqual(problem(409, "model_removed"));
     const other = await second(workspaceId, ["steps-2"]);
-    await alex.ask(endpoints.say, target, {
+    await alex.ask(api.conversations.say, target, {
       files: [],
       skills: [],
       id: randomUUID(),

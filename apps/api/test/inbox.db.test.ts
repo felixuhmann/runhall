@@ -42,7 +42,7 @@ const newsFor = async (who: Person, at: { workspaceId: string }) =>
 async function see(who: Person, target: Target) {
   const { news } = await inboxOf(who, target);
   const through = news.find(({ thread }) => thread.id === target.conversationId)?.items[0]?.at;
-  await who.ask(endpoints.readThread, target, { through: through ?? "" });
+  await who.ask(api.threads.markRead, target, { through: through ?? "" });
 }
 const flag = (line: string) => ({ name: "flag_result", input: { line } });
 /** Whoever assigns themself joins the owners. */
@@ -290,11 +290,11 @@ describe("news", () => {
     const through = first?.items[0]?.at ?? "";
     await say(jay, target, calls(flag("Second")));
     await untilRun(owner, target, "complete");
-    await owner.ask(endpoints.readThread, target, { through });
+    await owner.ask(api.threads.markRead, target, { through });
     await expect(newsFor(owner, target)).resolves.toEqual([[target.conversationId, "Second"]]);
     await see(owner, target);
     // A window that saw less comes too late.
-    await owner.ask(endpoints.readThread, target, { through });
+    await owner.ask(api.threads.markRead, target, { through });
     await expect(newsFor(owner, target)).resolves.toEqual([]);
   });
 
@@ -448,7 +448,7 @@ describe("news", () => {
     const target = await ask(calls(flag("Ready")), undefined, owner, false);
     await untilRun(owner, target, "complete");
     await expect(
-      outcome(jay.call(endpoints.readThread, target, { through: inTime(0) })),
+      outcome(jay.call(api.threads.markRead, target, { through: inTime(0) })),
     ).resolves.toEqual(problem(404, "not_found"));
     await expect(newsFor(owner, target)).resolves.toHaveLength(1);
   });

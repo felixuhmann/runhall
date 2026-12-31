@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints, NOTE_LENGTH } from "@company/shared";
+import { api, NOTE_LENGTH } from "@company/shared";
 import type { AgentAccess } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
@@ -64,7 +64,13 @@ async function start(
   shared = false,
 ) {
   const target = { workspaceId, conversationId: randomUUID() };
-  await asker.ask(endpoints.ask, target, { files: [], skills: [], agentId, shared, question });
+  await asker.ask(api.conversations.ask, target, {
+    files: [],
+    skills: [],
+    agentId,
+    shared,
+    question,
+  });
   return target;
 }
 
@@ -153,12 +159,12 @@ describe.concurrent("the note about a person", () => {
         await reader.ask(api.agents.read, agent, null),
         await noteOf(reader, agent),
         await reader.ask(
-          endpoints.conversations,
+          api.threads.list,
           { workspaceId },
           { agentId, place: "active", after: null },
         ),
         await reader.ask(api.search.find, { workspaceId }, { query: "quokka" }),
-        await reader.ask(endpoints.stepResults, { ...thread, position: "2" }, null),
+        await reader.ask(api.conversations.readStepResults, { ...thread, position: "2" }, null),
       ]);
       expect(seen).not.toContain("Quokka");
     }

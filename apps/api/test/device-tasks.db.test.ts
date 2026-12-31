@@ -786,7 +786,7 @@ describe("a plan that begins to cost extra while others work", () => {
       const line = await device.dial();
       await untilOffered(sam, workspaceId);
       const target = { workspaceId, conversationId: randomUUID() };
-      await sam.ask(endpoints.ask, target, {
+      await sam.ask(api.conversations.ask, target, {
         agentId: closed,
         shared: false,
         question: "Plan",

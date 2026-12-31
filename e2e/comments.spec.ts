@@ -552,7 +552,7 @@ test("news of issues and threads stand in one list, and Next goes through both",
   await callApi(ana, api.issues.follow, target, { following: true });
   const conversationId = randomUUID();
   const thread = { workspaceId, conversationId };
-  await callApi(ana, endpoints.ask, thread, {
+  await callApi(ana, api.conversations.ask, thread, {
     files: [],
     skills: [],
     agentId: agent.split("/").at(-1) ?? "",

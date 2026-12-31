@@ -292,9 +292,9 @@ async function fill(mira: Page, ana: Page, workspace: string) {
   const ask = async (text: string, status: string) => {
     const target = { ...at, conversationId: randomUUID() };
     const input = { agentId, shared: true, question: text, files: [], skills: [] };
-    await callApi(mira, endpoints.ask, target, input);
+    await callApi(mira, api.conversations.ask, target, input);
     await expect
-      .poll(async () => (await callApi(mira, endpoints.conversation, target, null)).run.status, {
+      .poll(async () => (await callApi(mira, api.conversations.read, target, null)).run.status, {
         timeout: 60_000,
       })
       .toBe(status);
@@ -321,7 +321,7 @@ async function fill(mira: Page, ana: Page, workspace: string) {
     .poll(
       async () => {
         const target = { ...at, conversationId: handedOver };
-        const { run, tasks } = await callApi(mira, endpoints.conversation, target, null);
+        const { run, tasks } = await callApi(mira, api.conversations.read, target, null);
         return run.status === "complete" && tasks.every(({ open }) => !open);
       },
       { timeout: 60_000 },
@@ -339,7 +339,7 @@ async function fill(mira: Page, ana: Page, workspace: string) {
   );
   const { requests } = await callApi(
     mira,
-    endpoints.conversation,
+    api.conversations.read,
     { ...at, conversationId: waiting },
     null,
   );

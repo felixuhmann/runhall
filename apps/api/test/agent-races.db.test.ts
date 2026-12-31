@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { AskInput, PickedModel } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import {
@@ -52,7 +52,7 @@ it.each<
     "a first question",
     (alex, target) =>
       alex.call(
-        endpoints.ask,
+        api.conversations.ask,
         { ...target, conversationId: randomUUID() },
         question(target.agentId),
       ),
@@ -91,7 +91,7 @@ it("starts a thread on the version whose model it uses", async () => {
       // Between the two times that asking reads the agent.
       await tx.$executeRaw`LOCK TABLE model_connection IN ACCESS EXCLUSIVE MODE`;
       const input = { ...question(agentId), ...(picked && { model: picked }) };
-      const asked = mira.call(endpoints.ask, { ...target, conversationId }, input);
+      const asked = mira.call(api.conversations.ask, { ...target, conversationId }, input);
       await untilBlocked(tx);
       const version = {
         workspaceId,
@@ -111,7 +111,7 @@ it("starts a thread on the version whose model it uses", async () => {
   await expect(askDuring(conversationId, 2, next)).resolves.toEqual(
     problem(409, "changed_elsewhere"),
   );
-  await mira.ask(endpoints.ask, { ...target, conversationId }, question(agentId));
+  await mira.ask(api.conversations.ask, { ...target, conversationId }, question(agentId));
   // The answer got lost, and the same question arrives again.
   await expect(askDuring(conversationId, 3, model)).resolves.toMatchObject({ 0: 200 });
   // Whoever picked a model keeps it, on the version they have now.

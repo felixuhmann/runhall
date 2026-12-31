@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, vi } from "vite-plus/test";
 import { z } from "zod";
 import { found, pickModel, stored, unrestricted } from "./harness.ts";
@@ -42,7 +42,7 @@ export async function handOffs(owner: Person, count: number) {
   const start = () =>
     Promise.all(
       targets.map((target) =>
-        owner.ask(endpoints.ask, target, {
+        owner.ask(api.conversations.ask, target, {
           agentId,
           shared: true,
           question,

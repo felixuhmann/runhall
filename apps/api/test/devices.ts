@@ -330,7 +330,7 @@ export async function bareDesk(origin: string) {
   await untilOffered(mira, workspaceId);
   const ask = async (question: string) => {
     const target = { workspaceId, conversationId: randomUUID() };
-    await mira.ask(endpoints.ask, target, {
+    await mira.ask(api.conversations.ask, target, {
       agentId,
       shared: false,
       question,
@@ -362,7 +362,7 @@ export async function goOnCompany(
   id: string = randomUUID(),
 ) {
   const { run } = await read(who, target);
-  return who.ask(endpoints.continueOnCompany, target, {
+  return who.ask(api.threads.continueOnCompany, target, {
     id,
     runId: run.id,
     claim: run.claim,

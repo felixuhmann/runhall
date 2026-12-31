@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import {
   bareDevice,
@@ -47,7 +47,7 @@ async function desk(more: object = {}) {
   await untilOffered(mira, workspaceId);
   const { requestId: deviceId } = device;
   const thread = { workspaceId, conversationId: randomUUID() };
-  await mira.ask(endpoints.ask, thread, {
+  await mira.ask(api.conversations.ask, thread, {
     agentId,
     shared: false,
     question: "Look at the projects each Friday.",

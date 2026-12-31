@@ -145,7 +145,7 @@ it("shows nothing of it to anyone else, and lets nobody add to it", async () => 
   wire.send({ type: "usage", turnId, models: used({ input: 500 }) });
   // Its own turn comes after that on the same connection.
   const target = { workspaceId, conversationId: randomUUID() };
-  await sam.ask(endpoints.ask, target, {
+  await sam.ask(api.conversations.ask, target, {
     agentId: await helperOf(sam, workspaceId),
     shared: false,
     question: "Mine",

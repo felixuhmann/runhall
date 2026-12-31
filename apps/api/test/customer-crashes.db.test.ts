@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import {
   db,
@@ -76,7 +76,7 @@ it(
       { name: "move_to_trash", input: { kind: "company", id: companyId } },
     ];
     const target = { workspaceId, conversationId: randomUUID() };
-    await owner.ask(endpoints.ask, target, {
+    await owner.ask(api.conversations.ask, target, {
       skills: [],
       agentId,
       shared: true,

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { found, join, person, pickModel, unrestricted, untilRun, work } from "./harness.ts";
 import { cloned, countedNow, listOf, openCard, PLACES } from "./threads.ts";
@@ -33,7 +33,7 @@ it(`shows the first of 5,000 threads of ${AGENTS} agents in ${FAST_MS} ms, whate
       const agent = { skillIds: [], name, face: "🛟", instructions: "Help.", model, access };
       await kim.ask(api.agents.create, target, agent);
       const words = { shared: true, question: "Who gets paid?", files: [], skills: [] };
-      await mira.ask(endpoints.ask, target, { ...words, agentId: target.agentId });
+      await mira.ask(api.conversations.ask, target, { ...words, agentId: target.agentId });
       await untilRun(mira, target, "complete");
       return target;
     }),

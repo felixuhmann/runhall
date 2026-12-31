@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { bareDesk, heardSecondsAgo, listen, stepOf } from "./devices.ts";
 import { read, say, stop, untilRun, work } from "./harness.ts";
@@ -15,7 +15,7 @@ type Desk = Awaited<ReturnType<typeof bareDesk>>;
 const begunOn = ({ line }: Desk) => line.heard.filter(({ type }) => type === "begin");
 const rowOf = async ({ mira, workspaceId, agentId }: Desk, { conversationId }: Target) => {
   const place = { agentId, place: "active" as const, after: null };
-  const { conversations } = await mira.ask(endpoints.conversations, { workspaceId }, place);
+  const { conversations } = await mira.ask(api.threads.list, { workspaceId }, place);
   return conversations.find(({ id }) => id === conversationId);
 };
 

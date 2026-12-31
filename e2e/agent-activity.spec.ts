@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import { callApi, holdAnswer, pickModel, test, workspaceIn } from "./person.ts";
 
 const main = (page: Page) => page.getByRole("main");
@@ -36,7 +36,7 @@ async function withAgents(mira: Page, workspace: string) {
     ask: async (agentId: string, question: string) => {
       const conversationId = crypto.randomUUID();
       const target = { workspaceId, conversationId };
-      await callApi(mira, endpoints.ask, target, {
+      await callApi(mira, api.conversations.ask, target, {
         agentId,
         shared: true,
         question,

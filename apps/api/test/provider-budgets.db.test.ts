@@ -65,7 +65,7 @@ async function team({ hosted = ["steps-0"], local = ["steps-0"] } = {}) {
   ) => {
     const target = { workspaceId, conversationId: randomUUID() };
     const input = { agentId: agent, shared: true, question, model, files: [], skills: [] };
-    await who.ask(endpoints.ask, target, input);
+    await who.ask(api.conversations.ask, target, input);
     return target;
   };
   const allow = (connectionId: string, amount: number | null) =>
@@ -79,7 +79,7 @@ async function team({ hosted = ["steps-0"], local = ["steps-0"] } = {}) {
 
 const continuing = (target: Target, model?: PickedModel, who = owner, text: string | null = null) =>
   outcome(
-    who.call(endpoints.say, target, {
+    who.call(api.conversations.say, target, {
       files: [],
       skills: [],
       id: randomUUID(),
@@ -252,7 +252,8 @@ describe.concurrent("a thread keeps its model", () => {
     const place = await team({ hosted: ["steps-2-every-300"], local: ["steps-0"] });
     const target = await place.ask("Work " + place.workspaceId);
     const other = { files: [], skills: [], text: "Go on", model: place.onLocal() };
-    const saying = () => outcome(owner.call(endpoints.say, target, { ...other, id: randomUUID() }));
+    const saying = () =>
+      outcome(owner.call(api.conversations.say, target, { ...other, id: randomUUID() }));
     await expect(saying()).resolves.toEqual(problem(409, "changed_elsewhere"));
     await untilRun(owner, target, "complete");
     await expect(saying()).resolves.toEqual(problem(409, "changed_elsewhere"));
@@ -299,7 +300,7 @@ describe.concurrent("a budget in dollars", () => {
     // Now nothing of this provider answers, also what costs nothing.
     await expect(
       outcome(
-        owner.call(endpoints.say, target, {
+        owner.call(api.conversations.say, target, {
           files: [],
           skills: [],
           id: randomUUID(),

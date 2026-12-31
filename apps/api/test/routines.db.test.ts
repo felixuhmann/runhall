@@ -477,7 +477,7 @@ describe.concurrent("who sees a routine", () => {
       at.mira.call(endpoints.changeRoutine, target, { change: "pause" }),
       at.mira.call(endpoints.startRoutine, target, { runId: randomUUID() }),
       at.mira.call(
-        endpoints.conversation,
+        api.conversations.read,
         { workspaceId: at.workspaceId, conversationId: run.conversationId },
         null,
       ),

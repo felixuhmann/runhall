@@ -1,4 +1,4 @@
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { AskInput, CompanyInput, Conversation, SayInput, ThreadModel } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
@@ -36,7 +36,8 @@ export function useAsk(
   // The same for every try, so that sending again asks once.
   const [conversationId, setConversationId] = useState(() => crypto.randomUUID());
   return useMutation({
-    mutationFn: (input: AskInput) => call(endpoints.ask, { workspaceId, conversationId }, input),
+    mutationFn: (input: AskInput) =>
+      call(api.conversations.ask, { param: { workspaceId, conversationId }, json: input }),
     onSuccess: (conversation) => {
       client.setQueryData(conversationQuery(workspaceId, conversationId).queryKey, conversation);
       return onAsked(conversationId);
@@ -71,11 +72,10 @@ export function useSay(
   const [id, setId] = useState(() => crypto.randomUUID());
   return useMutation({
     mutationFn: (words: Pick<SayInput, "text" | "files" | "skills" | "mention">) =>
-      call(
-        endpoints.say,
-        { workspaceId, conversationId },
-        { id, ...words, ...(model && { model }) },
-      ),
+      call(api.conversations.say, {
+        param: { workspaceId, conversationId },
+        json: { id, ...words, ...(model && { model }) },
+      }),
     onSuccess: (update) => {
       setId(crypto.randomUUID());
       show(client, workspaceId, update);
@@ -109,7 +109,10 @@ export function useContinueOnCompany(
   const [id, setId] = useState(() => crypto.randomUUID());
   return useMutation({
     mutationFn: (input: Omit<CompanyInput, "id">) =>
-      call(endpoints.continueOnCompany, { workspaceId, conversationId }, { id, ...input }),
+      call(api.threads.continueOnCompany, {
+        param: { workspaceId, conversationId },
+        json: { id, ...input },
+      }),
     onSuccess: (update) => {
       show(client, workspaceId, update);
       onContinued();
@@ -200,7 +203,10 @@ export function useReadThread(workspaceId: string, conversationId: string) {
         // The inbox can know of something that is not on this screen yet.
         const { queryKey } = conversationQuery(workspaceId, conversationId);
         await client.refetchQueries({ queryKey }, { throwOnError: true });
-        await call(endpoints.readThread, { workspaceId, conversationId }, { through });
+        await call(api.threads.markRead, {
+          param: { workspaceId, conversationId },
+          json: { through },
+        });
         await client.invalidateQueries({ queryKey: inboxQuery(workspaceId).queryKey });
       }
     };

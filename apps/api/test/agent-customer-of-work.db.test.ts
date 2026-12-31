@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { CreateIssueInput } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { allow, calls, jay, onlyCard, owner, team } from "./cards.ts";
@@ -41,7 +41,11 @@ async function results(target: Target) {
     events
       .filter(({ kind }) => kind === "step" || kind === "result")
       .map(({ position }) =>
-        owner.ask(endpoints.stepResults, { ...target, position: String(position) }, null),
+        owner.ask(
+          api.conversations.readStepResults,
+          { ...target, position: String(position) },
+          null,
+        ),
       ),
   );
   return all.flatMap((it) => it.results);

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { DeviceModel, TurnBegin } from "@company/shared";
 import { expect, vi } from "vite-plus/test";
 import { claude } from "../../runner/src/harnesses/claude/index.ts";
@@ -138,7 +138,7 @@ async function macDesk<Given extends Answer | OpenAiAnswer | Same, Api extends S
   }
   const modelOn = (deviceId: string): DeviceModel => ({ ...model, deviceId });
   const ask = (target: Target, question = "Please do it") =>
-    mira.ask(endpoints.ask, target, {
+    mira.ask(api.conversations.ask, target, {
       agentId,
       shared: false,
       question,

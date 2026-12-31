@@ -23,7 +23,7 @@ import { salesFields } from "./sales-fields/endpoints.ts";
 import { salesImports } from "./sales-import/endpoints.ts";
 import { search } from "./search/endpoints.ts";
 import { plugins, skills } from "./skills/endpoints.ts";
-import { threadsEndpoints } from "./threads/endpoints.ts";
+import { threads, conversations } from "./threads/endpoints.ts";
 import { agentTools } from "./tools/endpoints.ts";
 import { views } from "./views/endpoints.ts";
 import { workspaces, people } from "./workspaces/endpoints.ts";
@@ -40,6 +40,7 @@ export const api = {
   companies,
   computers,
   contacts,
+  conversations,
   customers,
   deals,
   desktops,
@@ -63,6 +64,7 @@ export const api = {
   skills,
   spending,
   tasks,
+  threads,
   toolServers,
   views,
   workspaces,
@@ -76,7 +78,6 @@ export const endpoints = {
   ...devicesEndpoints,
   ...inboxEndpoints,
   ...routinesEndpoints,
-  ...threadsEndpoints,
   /** For whoever watches the installation. A worker looks at the clock every ten seconds. */
   health: {
     method: "GET",

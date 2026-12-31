@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import {
@@ -59,7 +59,13 @@ const make = (
 /** Asks in a new thread, shared or not, and waits for the answer. */
 async function begin(asker: Person, agentId: string, question: string, shared = false) {
   const target = { workspaceId, conversationId: randomUUID() };
-  await asker.ask(endpoints.ask, target, { agentId, shared, question, files: [], skills: [] });
+  await asker.ask(api.conversations.ask, target, {
+    agentId,
+    shared,
+    question,
+    files: [],
+    skills: [],
+  });
   return { target, ...(await untilRun(asker, target, "complete")) };
 }
 const skillOf = (reader: Person, skillId: string) =>
@@ -195,7 +201,7 @@ describe("a lesson", () => {
     const later = await begin(mira, learned.agentId, "Later", true);
     const order = async () => {
       const { conversations } = await mira.ask(
-        endpoints.conversations,
+        api.threads.list,
         { workspaceId },
         { agentId: learned.agentId, place: "active", after: null },
       );
@@ -649,7 +655,7 @@ describe("its own settings", () => {
       () => promise,
     );
     const target = { workspaceId, conversationId: randomUUID() };
-    await jay.ask(endpoints.ask, target, {
+    await jay.ask(api.conversations.ask, target, {
       agentId,
       shared: true,
       question: words,
@@ -690,7 +696,7 @@ describe("its own settings", () => {
       skills: [],
       mention,
     };
-    await jay.ask(endpoints.say, noted.target, note);
+    await jay.ask(api.conversations.say, noted.target, note);
     const { events } = await tell(mira, noted.target, change);
 
     await mira.ask(
@@ -723,7 +729,7 @@ describe("its own settings", () => {
     const target = { workspaceId, conversationId: randomUUID() };
     const change = settings({ name: { old: name, new: "Desk" } });
     const question = `${words} ${doing(change)}`;
-    await mira.ask(endpoints.ask, target, {
+    await mira.ask(api.conversations.ask, target, {
       agentId,
       shared: true,
       question,

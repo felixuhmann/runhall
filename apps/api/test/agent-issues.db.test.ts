@@ -96,7 +96,7 @@ async function team(access: AgentAccess = { kind: "public", reads: [], edits: []
   );
   const start = async (shared: boolean, ...steps: Array<Array<Call>>) => {
     const target = { workspaceId, conversationId: randomUUID() };
-    await mira.ask(endpoints.ask, target, {
+    await mira.ask(api.conversations.ask, target, {
       files: [],
       skills: [],
       agentId,
@@ -116,7 +116,11 @@ async function results(target: Target) {
     events
       .filter(({ kind }) => kind === "step" || kind === "result")
       .map(({ position }) =>
-        mira.ask(endpoints.stepResults, { ...target, position: String(position) }, null),
+        mira.ask(
+          api.conversations.readStepResults,
+          { ...target, position: String(position) },
+          null,
+        ),
       ),
   );
   return all.flatMap((it) => it.results);

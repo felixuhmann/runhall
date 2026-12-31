@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Conversation, PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { askingHelper, askNew, outcome, problem, read, untilRun, work } from "./harness.ts";
@@ -284,7 +284,12 @@ describe("the skills of a run", () => {
     const target = await askNew(jay, workspaceId, question);
     await expect.poll(() => requestsOf(question).length, { timeout: 10_000 }).toBeGreaterThan(0);
     const text = `load ${name} file guide.md`;
-    await jay.ask(endpoints.say, target, { id: randomUUID(), text, files: [], skills: [skillId] });
+    await jay.ask(api.conversations.say, target, {
+      id: randomUUID(),
+      text,
+      files: [],
+      skills: [skillId],
+    });
     expect(requestsOf(question)).toHaveLength(1);
     expect(answerIn(await answered(jay, target))).toContain("Guided");
   });
@@ -371,7 +376,7 @@ describe("starting a skill with /", () => {
     expect(answerIn(await answered(jay, target))).toContain("One");
     await edit(mira, skill, "Say “Two”.");
     const text = "Again " + unique();
-    await jay.ask(endpoints.say, target, {
+    await jay.ask(api.conversations.say, target, {
       id: randomUUID(),
       text,
       files: [],
@@ -396,15 +401,15 @@ describe("starting a skill with /", () => {
     for (const { skillId } of [hidden, archived]) {
       const target = { workspaceId, conversationId: randomUUID() };
       const input = { ...(await askingHelper(jay, workspaceId, "Go")), skills: [skillId] };
-      await expect(outcome(jay.call(endpoints.ask, target, input))).resolves.toEqual(
+      await expect(outcome(jay.call(api.conversations.ask, target, input))).resolves.toEqual(
         problem(409, "skill_gone"),
       );
-      await expect(outcome(jay.call(endpoints.conversation, target, null))).resolves.toEqual(
+      await expect(outcome(jay.call(api.conversations.read, target, null))).resolves.toEqual(
         problem(404, "not_found"),
       );
       await expect(
         outcome(
-          jay.call(endpoints.say, known, {
+          jay.call(api.conversations.say, known, {
             id: randomUUID(),
             text: "Go",
             files: [],
@@ -423,7 +428,9 @@ describe("starting a skill with /", () => {
     const agentId = await addAgent(jay, workspaceId, model, [], "public");
     const input = { question: "Go", shared: false, agentId, files: [], skills: [skillId] };
     await expect(
-      outcome(jay.call(endpoints.ask, { workspaceId, conversationId: randomUUID() }, input)),
+      outcome(
+        jay.call(api.conversations.ask, { workspaceId, conversationId: randomUUID() }, input),
+      ),
     ).resolves.toEqual(problem(409, "skill_gone"));
     const helper = await addAgent(jay, workspaceId, model);
     const target = await askNew(jay, workspaceId, "Go " + unique(), helper, [skillId]);
@@ -434,10 +441,10 @@ describe("starting a skill with /", () => {
     const skill = await addSkill(mira, workspaceId, unique());
     const target = { workspaceId, conversationId: randomUUID() };
     const input = { ...(await askingHelper(jay, workspaceId, "Go")), skills: [skill.skillId] };
-    await jay.ask(endpoints.ask, target, input);
+    await jay.ask(api.conversations.ask, target, input);
     await edit(mira, skill, "Changed");
     await mira.ask(api.skills.archive, skill, null);
-    await jay.ask(endpoints.ask, target, input);
+    await jay.ask(api.conversations.ask, target, input);
     const { events } = await untilRun(jay, target, "complete");
     expect(events[0]).toMatchObject({ skills: [{ version: 1 }] });
   });

@@ -171,7 +171,7 @@ const inputs = (
   [customersId, companyState, contactState]: [string, string, string],
 ) =>
   new Map<string, unknown>([
-    ["readThread", { through: "2026-12-27T09:00:00.000Z" }],
+    ["threads.markRead", { through: "2026-12-27T09:00:00.000Z" }],
     ["toolServers.add", mail],
     ["plugins.remove", { parts: [pluginPart] }],
     [
@@ -289,8 +289,11 @@ const inputs = (
     ["pages.restoreRevision", { baseRevision: 1 }],
     ["agentTools.set", { rule: "off", base: "ask" }],
     ["requests.decide", { decision: "decline", reason: null }],
-    ["ask", { agentId: helperId, shared: false, question: "Who?", files: [], skills: [] }],
-    ["say", { id: randomUUID(), text: "Only 2026", files: [], skills: [] }],
+    [
+      "conversations.ask",
+      { agentId: helperId, shared: false, question: "Who?", files: [], skills: [] },
+    ],
+    ["conversations.say", { id: randomUUID(), text: "Only 2026", files: [], skills: [] }],
     ["skills.create", teamReport],
     ["skills.save", { ...report, base: 1, reason: "", body: "Taken" }],
     ["skills.restore", { base: 1 }],
@@ -311,15 +314,15 @@ const inputs = (
         skills: [{ id: randomUUID(), base: null, path: "" }],
       },
     ],
-    ["sharePreview", { agentId: publicAgentId }],
-    ["share", { id: randomUUID(), agentId: publicAgentId, review, leftOut: [], files: [] }],
+    ["threads.previewShare", { agentId: publicAgentId }],
+    ["threads.share", { id: randomUUID(), agentId: publicAgentId, review, leftOut: [], files: [] }],
     ["runs.stop", { runId: randomUUID() }],
     [
-      "continueOnCompany",
+      "threads.continueOnCompany",
       { id: randomUUID(), ...waitingRun, model: { connectionId, model: "works" } },
     ],
-    ["conversations", { agentId: helperId, place: "active", after: null }],
-    ["organize", { action: "rename", title: "Taken", base: null }],
+    ["threads.list", { agentId: helperId, place: "active", after: null }],
+    ["threads.organize", { action: "rename", title: "Taken", base: null }],
     ["models.setDefault", { connectionId, model: "works" }],
     ["models.setBudget", { budget: { unit: "usd", amount: 20 } }],
     ["spending.setPersonBudget", { budget: { unit: "usd", amount: 20 } }],
@@ -436,7 +439,7 @@ async function world() {
   );
   const asked = randomUUID();
   await owner.ask(
-    endpoints.ask,
+    api.conversations.ask,
     { workspaceId, conversationId: asked },
     {
       agentId,
@@ -470,7 +473,7 @@ async function world() {
   });
   const sharedThreadId = randomUUID();
   await owner.ask(
-    endpoints.ask,
+    api.conversations.ask,
     { workspaceId, conversationId: sharedThreadId },
     {
       agentId: publicAgentId,
@@ -483,7 +486,7 @@ async function world() {
   );
   const finishedId = randomUUID();
   const finished = { workspaceId, conversationId: finishedId };
-  await owner.ask(endpoints.ask, finished, {
+  await owner.ask(api.conversations.ask, finished, {
     agentId: publicAgentId,
     shared: false,
     question: "Pay them",
@@ -498,7 +501,7 @@ async function world() {
   const learned = { ...report, name: "learned", audience: { kind: "mine" as const } };
   await owner.ask(api.skills.create, { workspaceId, skillId: learnedId }, learned);
   // As if an agent had saved the version that is there.
-  const { run } = await owner.ask(endpoints.conversation, { workspaceId, conversationId }, null);
+  const { run } = await owner.ask(api.conversations.read, { workspaceId, conversationId }, null);
   await unrestricted((tx) =>
     tx.event.createMany({
       data: {
@@ -645,7 +648,9 @@ async function world() {
       data: { ...card, ...expired, id: expiredId, call: 2, toolCallId: "expired" },
     });
   });
-  const { review } = await owner.ask(endpoints.sharePreview, finished, { agentId: publicAgentId });
+  const { review } = await owner.ask(api.threads.previewShare, finished, {
+    agentId: publicAgentId,
+  });
   const [allowed, asking] = [await askingComputer(), await askingComputer()];
   await owner.ask(endpoints.allowDevice, { workspaceId }, { ...allowed, userId: owner.id });
   const waiting = await askNew(owner, workspaceId, "Pay them");
@@ -810,10 +815,12 @@ describe.concurrent("from inside", () => {
         // Only a public agent has roles, and only a private one is shared with people.
         ...(name === "agents.setRoles" && { agentId: made.publicAgentId }),
         // Only a shared thread has people who could own it.
-        ...(name === "threadPeople" && { conversationId: made.sharedThreadId }),
+        ...(name === "threads.listPeople" && { conversationId: made.sharedThreadId }),
         // Only a finished Only me thread can be shared.
-        ...((name === "share" || name === "sharePreview") && { conversationId: made.finishedId }),
-        ...(name === "continueOnCompany" && { conversationId: made.waitingId }),
+        ...((name === "threads.share" || name === "threads.previewShare") && {
+          conversationId: made.finishedId,
+        }),
+        ...(name === "threads.continueOnCompany" && { conversationId: made.waitingId }),
         // Only a card that expired leaves this open.
         ...(name === "requests.allowInRoutine" && { requestId: made.expiredId }),
         ...(name === "learning.undoLesson" && { position: "2" }),

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { serve } from "@hono/node-server";
 import { afterAll, expect, it, vi } from "vite-plus/test";
 import { WebSocket } from "ws";
@@ -94,7 +94,7 @@ it.each(["removal", "losing a role"])(
     );
     await giveComputer({ workspaceId, agentId, userId: null }, (await controlServer()).port);
     const thread = { workspaceId, conversationId: randomUUID() };
-    await owner.ask(endpoints.ask, thread, {
+    await owner.ask(api.conversations.ask, thread, {
       agentId,
       shared: true,
       question: "Start",

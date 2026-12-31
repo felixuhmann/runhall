@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { PauseReason, PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { calls, delegate } from "./cards.ts";
@@ -72,7 +72,7 @@ async function team({ hosted = ["steps-0"], local = ["steps-0"] } = {}) {
     const target = { workspaceId, conversationId: randomUUID() };
     const shared = agent === agentId;
     const input = { agentId: agent, shared, question, model, files: [], skills: [] };
-    return { target, answer: () => outcome(who.call(endpoints.ask, target, input)) };
+    return { target, answer: () => outcome(who.call(api.conversations.ask, target, input)) };
   };
   const ask = async (...asked: Parameters<typeof asking>) => {
     const { target, answer } = asking(...asked);
@@ -92,7 +92,7 @@ async function team({ hosted = ["steps-0"], local = ["steps-0"] } = {}) {
 
 const saying = (who: Person, target: Target, text: string | null, model?: PickedModel) =>
   outcome(
-    who.call(endpoints.say, target, {
+    who.call(api.conversations.say, target, {
       files: [],
       skills: [],
       id: randomUUID(),
@@ -241,7 +241,7 @@ describe.concurrent("beside the budget of a provider", () => {
     const lead = await place.create(mira, "Lead", place.onLocal);
     await place.allowHosted(COST);
     const target = { workspaceId: place.workspaceId, conversationId: randomUUID() };
-    await sam.ask(endpoints.ask, target, {
+    await sam.ask(api.conversations.ask, target, {
       agentId: lead,
       shared: true,
       question: calls(delegate("Count " + randomUUID(), helper)),

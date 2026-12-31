@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import {
   addPage,
@@ -102,7 +102,7 @@ it.runIf(CONVERSATIONS_ADDRESS)(
       const answers: Array<string> = [];
       for (const [index, text] of says.entries()) {
         await (index === 0
-          ? jay.ask(endpoints.ask, target, {
+          ? jay.ask(api.conversations.ask, target, {
               skills: [],
               agentId: agent.agentId,
               shared: true,

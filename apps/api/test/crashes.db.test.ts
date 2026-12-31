@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeAll, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { handOffs } from "./hand-offs.ts";
@@ -222,7 +222,7 @@ it(
           const worker = await startWorkerProcess();
           if (index === 1) {
             await owner.ask(
-              endpoints.ask,
+              api.conversations.ask,
               { workspaceId, conversationId },
               { agentId, shared: true, question, files: [], skills: [] },
             );
@@ -328,7 +328,7 @@ it(
     const thread = async (question: string) => {
       const conversationId = randomUUID();
       await owner.ask(
-        endpoints.ask,
+        api.conversations.ask,
         { workspaceId, conversationId },
         { files: [], skills: [], agentId, shared: true, question },
       );

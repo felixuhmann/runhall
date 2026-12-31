@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints, PAGE_BODY_LENGTH } from "@company/shared";
+import { api, PAGE_BODY_LENGTH } from "@company/shared";
 import type { AgentAccess, PageAccessInput, PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import type { Selected } from "../src/modules/pages/pages.rules.ts";
@@ -94,7 +94,7 @@ async function threadWith(
   shared = false,
 ) {
   const target = { workspaceId, conversationId: randomUUID() };
-  await asker.ask(endpoints.ask, target, {
+  await asker.ask(api.conversations.ask, target, {
     files: [],
     skills: [],
     agentId,

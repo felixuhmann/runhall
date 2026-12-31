@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import { databaseUrl, runSql } from "../scripts/fresh-database.mts";
 import { callApi, pickModel, test, workspaceIn } from "./person.ts";
 
@@ -25,7 +25,7 @@ async function taught(mira: Page, workspace: string) {
   );
   const conversationId = crypto.randomUUID();
   const begin = { files: [], skills: [], agentId, shared: false, question: "Begin" };
-  await callApi(mira, endpoints.ask, { workspaceId, conversationId }, begin);
+  await callApi(mira, api.conversations.ask, { workspaceId, conversationId }, begin);
   const thread = `${workspace}/agents/${agentId}/threads/${conversationId}`;
   return {
     thread,

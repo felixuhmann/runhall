@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { CreateAgentInput, PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -104,7 +104,13 @@ async function team() {
     { agentId = research, shared = true, who = owner }: Partial<Asked> = {},
   ): Promise<Target> => {
     const target = { workspaceId, conversationId: randomUUID() };
-    await who.ask(endpoints.ask, target, { files: [], skills: [], question, agentId, shared });
+    await who.ask(api.conversations.ask, target, {
+      files: [],
+      skills: [],
+      question,
+      agentId,
+      shared,
+    });
     return target;
   };
   /** A thread that was asked something and is idle again. */
@@ -467,7 +473,7 @@ it("starts a thread that belongs to the person the agent works for and does not 
     const listed = async (who: Person) =>
       (
         await who.ask(
-          endpoints.conversations,
+          api.threads.list,
           { workspaceId },
           { agentId: finance, place: "active", after: null },
         )
@@ -477,7 +483,7 @@ it("starts a thread that belongs to the person the agent works for and does not 
       owners: [{ userId: jay.id, name: "Jay" }],
     });
     expect((await listed(owner))?.id).toBe(shared ? thread.id : undefined);
-    const { status } = await owner.call(endpoints.conversation, started, null);
+    const { status } = await owner.call(api.conversations.read, started, null);
     expect(status).toBe(shared ? 200 : 404);
     await expect(runsOf(target)).resolves.toHaveLength(1);
     expect((await read(jay, target)).events.some(({ kind }) => kind === "results")).toBe(false);

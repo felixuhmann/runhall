@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import {
   holdAnswer,
@@ -70,7 +70,13 @@ async function ask(
   // Without calls, the scripted model answers at once.
   const question =
     calls.length > 0 ? `${words}\nCalls: ${JSON.stringify(calls)}` : `${words} Continue.`;
-  await who.ask(endpoints.ask, target, { files: [], skills: [], agentId, shared, question });
+  await who.ask(api.conversations.ask, target, {
+    files: [],
+    skills: [],
+    agentId,
+    shared,
+    question,
+  });
   return target;
 }
 
@@ -530,7 +536,7 @@ describe("a thread that handed work over", () => {
     const stranger = await person("Alex");
     const target = await finished(mira, at);
     await expect(
-      outcome(stranger.call(endpoints.organize, target, { action: "settle", base: 1 })),
+      outcome(stranger.call(api.threads.organize, target, { action: "settle", base: 1 })),
     ).resolves.toEqual(problem(404, "not_found"));
   });
 });

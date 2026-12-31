@@ -26,6 +26,7 @@ import { salesFieldRoutes } from "../modules/sales-fields/sales-fields.routes.ts
 import { salesImportRoutes } from "../modules/sales-import/sales-import.routes.ts";
 import { searchRoutes } from "../modules/search/search.routes.ts";
 import { skillRoutes } from "../modules/skills/skills.routes.ts";
+import { threadRoutes } from "../modules/threads/threads.routes.ts";
 import { toolRoutes } from "../modules/tools/tools.routes.ts";
 import { viewRoutes } from "../modules/views/views.routes.ts";
 import { workspaceRoutes } from "../modules/workspaces/workspaces.routes.ts";
@@ -112,6 +113,7 @@ export function createApp({ clientIpHeader, runner, ...options }: AppOptions) {
     salesImportRoutes,
     searchRoutes,
     skillRoutes,
+    threadRoutes,
     toolRoutes,
     viewRoutes,
     workspaceRoutes,
@@ -121,18 +123,10 @@ export function createApp({ clientIpHeader, runner, ...options }: AppOptions) {
 
   const sockets = deviceSockets(runtime);
   registerRoutes(app, runtime, {
-    isSignedIn: async (c) => {
-      const session = await runtime.auth.getSession({
-        headers: c.req.raw.headers,
-        query: { disableRefresh: true },
-      });
-      return session !== null;
-    },
     rateLimit: options.rateLimit,
     clientAddress: (c) => clientAddress(c) ?? "",
     runner,
     sockets,
-    closing: streams.signal,
   });
   return {
     app,

@@ -145,7 +145,10 @@ describe.concurrent("an agent that comes back once", () => {
     const model: ThreadModel = { deviceId: device.requestId, harness: "scripted", model: "bare" };
     const target = { workspaceId: at.workspaceId, conversationId: randomUUID() };
     const asked = { files: [], skills: [], agentId: at.agentId, shared: false, model };
-    await at.jay.ask(endpoints.ask, target, { ...asked, question: "Look again in an hour." });
+    await at.jay.ask(api.conversations.ask, target, {
+      ...asked,
+      question: "Look again in an hour.",
+    });
     const first = await line.begin();
     const input = { name: "Look again", instruction: PLAIN, when: [onceIn(60)] };
     first.say(2, stepOf("", { callId: "one", tool: "save_routine", input }));

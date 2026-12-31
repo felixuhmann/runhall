@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { DecideInput } from "@company/shared";
 import { beforeAll, expect, it, vi } from "vite-plus/test";
 import {
@@ -49,7 +49,7 @@ async function asked(tool: { name: string; input: object }) {
   );
   const worker = await startWorkerProcess();
   const question = "Calls: " + JSON.stringify([tool]);
-  await owner.ask(endpoints.ask, target, {
+  await owner.ask(api.conversations.ask, target, {
     files: [],
     skills: [],
     agentId,

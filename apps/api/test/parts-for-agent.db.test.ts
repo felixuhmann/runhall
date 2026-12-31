@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Audience, PickedModel, Plugin, ToolOwner } from "@company/shared";
 import { beforeAll, beforeEach, expect, it, vi } from "vite-plus/test";
 import { aliasOf } from "../src/modules/connections/connected-tools.rules.ts";
@@ -100,7 +100,7 @@ async function tell(
   const tag = unique();
   const target = { workspaceId, conversationId: randomUUID() };
   const input = { agentId, shared, question: `${text}\n${tag}`, files: [], skills };
-  await by.ask(endpoints.ask, target, input);
+  await by.ask(api.conversations.ask, target, input);
   const { events } = await untilRun(by, target, "complete");
   return { events, list: listOf(tag)[0] ?? "", sent: JSON.stringify(requestsOf(tag)) };
 }
@@ -172,7 +172,7 @@ it("is loaded and found by its agent, and by no other agent of the same person",
     skills: [skillId],
   };
   const thread = { workspaceId, conversationId: randomUUID() };
-  expect(await outcome(sam.call(endpoints.ask, thread, started))).toEqual(gone);
+  expect(await outcome(sam.call(api.conversations.ask, thread, started))).toEqual(gone);
   const switched = sam.call(api.skills.setForAgent, { ...target, agentId: cleo }, { isOn: true });
   expect(await outcome(switched)).toEqual(gone);
   expect(await outcome(sam.call(api.skills.setForAll, target, { forAll: true }))).toEqual(

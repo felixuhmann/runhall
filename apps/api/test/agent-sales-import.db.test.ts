@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { CreateCompanyInput } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { allow, calls, cards, jay, onlyCard, owner, team, untilSaid } from "./cards.ts";
@@ -28,7 +28,11 @@ async function results(target: Target) {
     events
       .filter(({ kind }) => kind === "step" || kind === "result")
       .map(({ position }) =>
-        owner.ask(endpoints.stepResults, { ...target, position: String(position) }, null),
+        owner.ask(
+          api.conversations.readStepResults,
+          { ...target, position: String(position) },
+          null,
+        ),
       ),
   );
   return all.flatMap((it) => it.results);
@@ -44,7 +48,7 @@ async function desk() {
   const start = async (rows: Array<string>, tools: Array<Call>, who: Person = owner) => {
     const { id } = await who.upload(workspaceId, FILE, [HEADER, ...rows].join("\n"));
     const target = { workspaceId, conversationId: randomUUID() };
-    await who.ask(endpoints.ask, target, {
+    await who.ask(api.conversations.ask, target, {
       agentId,
       shared: true,
       question: calls(...tools),

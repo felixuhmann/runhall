@@ -21,7 +21,13 @@ beforeAll(async () => {
 
 const ask = async (agentId: string, question: string, skills: Array<string> = []) => {
   const target = { workspaceId, conversationId: randomUUID() };
-  await jay.ask(endpoints.ask, target, { agentId, shared: false, question, files: [], skills });
+  await jay.ask(api.conversations.ask, target, {
+    agentId,
+    shared: false,
+    question,
+    files: [],
+    skills,
+  });
   await untilRun(jay, target, "complete");
   return target;
 };
@@ -37,13 +43,13 @@ it("starting a skill brings back a snoozed or settled thread, and one that is go
     expect(place.kind).not.toBe("active");
     const say = { id: randomUUID(), text: `/${name} ${tag}`, files: [], skills: [skill.skillId] };
     await mira.ask(api.skills.archive, skill, null);
-    await expect(outcome(jay.call(endpoints.say, target, say))).resolves.toEqual(
+    await expect(outcome(jay.call(api.conversations.say, target, say))).resolves.toEqual(
       problem(409, "skill_gone"),
     );
     expect((await threadOf(jay, target)).place).toEqual(place);
 
     await mira.ask(api.skills.unarchive, skill, null);
-    await jay.ask(endpoints.say, target, say);
+    await jay.ask(api.conversations.say, target, say);
     expect((await threadOf(jay, target)).place).toEqual({ kind: "active" });
     await untilRun(jay, target, "complete");
     expect(JSON.stringify(requestsOf(tag).at(-1))).toContain("Chosen method");
@@ -105,7 +111,13 @@ it("a thread that an agent starts or writes into has the skills of its own agent
   const lead = await addAgent(jay, workspaceId, model, [], "public");
   const share = async (agentId: string, question: string, skills: Array<string>) => {
     const target = { workspaceId, conversationId: randomUUID() };
-    await jay.ask(endpoints.ask, target, { files: [], agentId, shared: true, question, skills });
+    await jay.ask(api.conversations.ask, target, {
+      files: [],
+      agentId,
+      shared: true,
+      question,
+      skills,
+    });
     return { target, thread: await untilRun(jay, target, "complete") };
   };
   const { target: idle } = await share(finance, "Who? Continue.", []);

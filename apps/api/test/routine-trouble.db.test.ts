@@ -576,7 +576,7 @@ describe.concurrent("Allow in this routine", () => {
     });
     const card = await cardOf(jay, run);
     const inside = { workspaceId, conversationId: card.conversationId };
-    await expect(outcome(jay.call(endpoints.conversation, inside, null))).resolves.toEqual(
+    await expect(outcome(jay.call(api.conversations.read, inside, null))).resolves.toEqual(
       problem(404, "not_found"),
     );
     expect(card).toMatchObject({ canAllowAlways: false, routine: { id } });

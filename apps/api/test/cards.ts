@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Allowance, CreateAgentInput, DecideInput, ToolRule } from "@company/shared";
 import { beforeAll, expect, vi } from "vite-plus/test";
 import { found, join, person, pickModel, read, stored, untilRun, work } from "./harness.ts";
@@ -32,7 +32,7 @@ export async function team() {
   const agentId = await create("Research");
   const ask = async (question: string, agent = agentId, who = owner, shared = true) => {
     const target = { workspaceId, conversationId: randomUUID() };
-    await who.ask(endpoints.ask, target, {
+    await who.ask(api.conversations.ask, target, {
       files: [],
       skills: [],
       question,

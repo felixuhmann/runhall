@@ -209,7 +209,7 @@ describe.concurrent("an agent on a deal or a company", () => {
       body: "The figures are ready.",
       thread: { agentId: cleo },
     });
-    await expect(jay.ask(endpoints.thread, target, null)).resolves.toMatchObject({
+    await expect(jay.ask(api.threads.read, target, null)).resolves.toMatchObject({
       title: `Work on ${at.name}`,
       issueNumber: null,
       sales: { kind, id: at.id, name: at.name },
@@ -226,7 +226,7 @@ describe.concurrent("an agent on a deal or a company", () => {
     await untilRun(jay, (await onlyThread(at)).target, "complete");
     const target = { workspaceId, conversationId: randomUUID() };
     const question = { agentId: cleo, shared: true, question: elsewhere, files: [], skills: [] };
-    await jay.ask(endpoints.ask, target, question);
+    await jay.ask(api.conversations.ask, target, question);
     await untilRun(jay, target, "complete");
     expect(sentAbout(words)).toContain(`This thread is the work on the ${kind} <${kind}:${at.id}>`);
     expect(sentAbout(elsewhere)).not.toContain("This thread is the work on");
@@ -284,7 +284,7 @@ describe.concurrent("an agent on a deal or a company", () => {
     expect(JSON.stringify(seen)).not.toContain(target.conversationId);
     expect((await see(jay, at)).threads).toMatchObject([{ id: target.conversationId }]);
     const missing = problem(404, "not_found");
-    await expect(outcome(sam.call(endpoints.conversation, target, null))).resolves.toEqual(missing);
+    await expect(outcome(sam.call(api.conversations.read, target, null))).resolves.toEqual(missing);
     // Sam gets a thread of their own once Jay shares the agent.
     await jay.ask(api.agents.share, { workspaceId, agentId: scout }, { userIds: [sam.id] });
     await writeWell(sam, at, `${named(scout)} and for me?`);
@@ -307,7 +307,7 @@ describe.concurrent("an agent on a deal or a company", () => {
       { kind: "comment", body: `Ask ${named(scout)}.` },
     );
     const target = { workspaceId, conversationId: randomUUID() };
-    await jay.ask(endpoints.ask, target, {
+    await jay.ask(api.conversations.ask, target, {
       agentId: cleo,
       shared: true,
       files: [],
@@ -348,7 +348,7 @@ describe.concurrent("an agent on a deal or a company", () => {
     // What Jay uses here is more than their budget later.
     const spent = { workspaceId, conversationId: randomUUID() };
     const question = { agentId: cleo, shared: true, question: "Hello", files: [], skills: [] };
-    await jay.ask(endpoints.ask, spent, question);
+    await jay.ask(api.conversations.ask, spent, question);
     await untilRun(jay, spent, "complete");
     const before = await everything();
     for (const agentId of [hidden, gone, randomUUID()]) {
@@ -376,7 +376,7 @@ describe.concurrent("an agent on a deal or a company", () => {
     await writeWell(jay, at, `${named(cleo)} look`);
     const { target } = await onlyThread(at);
     await untilRun(jay, target, "complete");
-    const linked = async () => (await jay.ask(endpoints.thread, target, null)).sales;
+    const linked = async () => (await jay.ask(api.threads.read, target, null)).sales;
     expect(await linked()).toMatchObject({ id: at.id });
     await trash(at);
     expect(await linked()).toBeNull();

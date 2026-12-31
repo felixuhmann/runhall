@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, dayAfter, endpoints, todayIn } from "@company/shared";
+import { api, dayAfter, todayIn } from "@company/shared";
 import type { CreateDealInput } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { addIssue, read } from "./harness.ts";
@@ -101,7 +101,7 @@ it.runIf(TASKS_ADDRESS)(
     /** Allows each card, until nothing waits any more. */
     const ask = async (question: string) => {
       const target = { workspaceId, conversationId: randomUUID() };
-      await owner.ask(endpoints.ask, target, {
+      await owner.ask(api.conversations.ask, target, {
         question,
         agentId,
         shared: true,

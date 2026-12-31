@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { RecordedAction } from "@company/computer";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Recording } from "@company/shared";
 import { agentWithComputer, controlServer, giveComputer } from "./control-server.ts";
 import { askNew, modelServer, person, pickModel, unrestricted } from "./harness.ts";
@@ -78,7 +78,7 @@ export const publicThread = async (owner: Person, workspaceId: string, port: num
   await giveComputer({ workspaceId, agentId, userId: null }, port);
   const conversationId = randomUUID();
   await owner.ask(
-    endpoints.ask,
+    api.conversations.ask,
     { workspaceId, conversationId },
     { agentId, shared: true, question: "Start", files: [], skills: [] },
   );

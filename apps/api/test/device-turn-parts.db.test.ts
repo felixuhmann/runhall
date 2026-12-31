@@ -413,7 +413,7 @@ describe.concurrent("what ends a turn", () => {
     const model = await pickModel(mira, workspaceId, "works");
     const send = (picked?: ThreadModel) =>
       outcome(
-        mira.call(endpoints.say, target, {
+        mira.call(api.conversations.say, target, {
           id: randomUUID(),
           text: "Go on",
           files: [],
@@ -470,7 +470,7 @@ describe.concurrent("what ends a turn", () => {
     expect(await lastPicked()).toBeNull();
     expect(
       await outcome(
-        mira.call(endpoints.say, target, {
+        mira.call(api.conversations.say, target, {
           id: randomUUID(),
           text: "Go on",
           files: [],
@@ -511,7 +511,7 @@ describe.concurrent("what ends a turn", () => {
       const { devices } = await sam.ask(api.models.listChoices, { workspaceId }, null);
       expect(devices).toHaveLength(1);
     });
-    await sam.ask(endpoints.ask, target, {
+    await sam.ask(api.conversations.ask, target, {
       agentId,
       shared: false,
       question: "Hello",
@@ -522,7 +522,7 @@ describe.concurrent("what ends a turn", () => {
     (await line.begin()).say(2, stepOf("Hello."));
     await untilRun(sam, target, "complete");
     await mira.ask(api.agents.stopSharing, { workspaceId, agentId, userId: sam.id }, null);
-    expect((await sam.call(endpoints.conversation, target, null)).status).toBe(404);
+    expect((await sam.call(api.conversations.read, target, null)).status).toBe(404);
     await sam.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
     expect((await stored(workspaceId)).conversations).toMatchObject([
       { deviceId: null, harness: null, model: null, connectionId: null },

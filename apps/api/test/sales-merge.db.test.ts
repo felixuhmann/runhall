@@ -498,7 +498,7 @@ describe.concurrent("two companies that become one", () => {
     const { threads } = await all.mergeCompanies(stays, other);
     expect(threads.map(({ id }) => id)).toEqual([own]);
     await expect(
-      sam.ask(endpoints.thread, { workspaceId, conversationId: old }, null),
+      sam.ask(api.threads.read, { workspaceId, conversationId: old }, null),
     ).resolves.toMatchObject({ sales: null, title: "Work on Falcon" });
     await expect(all.callAgent(sam, cleo, stays, "go on")).resolves.toBe(own);
   });

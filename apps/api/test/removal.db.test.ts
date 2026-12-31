@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import {
   holdAfter,
@@ -62,7 +62,7 @@ async function start(question = "Go") {
 it.each(removals)("%s works while someone stops the run", async (_, remove) => {
   const { conversationId, ...setup } = await start();
   const target = { workspaceId: setup.target.workspaceId, conversationId };
-  const { run } = await setup.alex.ask(endpoints.conversation, target, null);
+  const { run } = await setup.alex.ask(api.conversations.read, target, null);
 
   const answers = await unrestricted(async (tx) => {
     // The removal waits for the thread with the workspace in its hands. If stopping took the run

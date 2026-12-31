@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { api, endpoints, isUnderWay } from "../packages/shared/src/index.ts";
+import { api, isUnderWay } from "../packages/shared/src/index.ts";
 import {
   MODELS,
   addAgent,
@@ -366,7 +366,7 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
   const agentId = helper.split("/").at(-1) ?? "";
   const askNew = async (question: string) => {
     const target = { workspaceId, conversationId: crypto.randomUUID() };
-    await callApi(page, endpoints.ask, target, {
+    await callApi(page, api.conversations.ask, target, {
       agentId,
       shared: false,
       question,
@@ -382,7 +382,7 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
   const isWorking = async () => {
     const { conversations } = await callApi(
       page,
-      endpoints.conversations,
+      api.threads.list,
       { workspaceId },
       { agentId, place: "active", after: null },
     );
@@ -395,7 +395,7 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
   await expect(links).toHaveCount(20);
   await expect(links.filter({ hasText: "Working" })).toHaveCount(0);
   // Moves from the part that is not loaded to the top.
-  await callApi(page, endpoints.say, oldest, {
+  await callApi(page, api.conversations.say, oldest, {
     id: crypto.randomUUID(),
     text: "And now?",
     files: [],

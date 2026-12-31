@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { bareDesk, listen, stepOf } from "./devices.ts";
 import { join, person, pickModel, read, say, stored, untilRun, work } from "./harness.ts";
@@ -57,7 +57,7 @@ async function desk() {
     const target = { workspaceId, conversationId: randomUUID() };
     const { agentId } = office;
     const more = { agentId, shared: false, question, files: [], skills: [] };
-    await who.ask(endpoints.ask, target, more);
+    await who.ask(api.conversations.ask, target, more);
     return target;
   };
   /** Goes on with a thread on the computer, once the model of its agent is gone. */

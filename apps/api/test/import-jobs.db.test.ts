@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { CreateCompanyInput } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { read } from "./harness.ts";
@@ -61,7 +61,7 @@ it.runIf(TASKS_ADDRESS)(
       const conversationId = randomUUID();
       const files = file ? [(await owner.upload(workspaceId, file.name, file.text)).id] : [];
       await owner.ask(
-        endpoints.ask,
+        api.conversations.ask,
         { workspaceId, conversationId },
         { question, agentId, shared: true, files, skills: [] },
       );

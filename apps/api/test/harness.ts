@@ -492,7 +492,7 @@ export async function askNew(
   const input = agentId
     ? { agentId, shared: false, question }
     : await askingHelper(asker, workspaceId, question);
-  await asker.ask(endpoints.ask, target, { ...input, files, skills });
+  await asker.ask(api.conversations.ask, target, { ...input, files, skills });
   return target;
 }
 
@@ -532,7 +532,14 @@ export const say = (
   text: string | null,
   id: string = randomUUID(),
   model?: ThreadModel,
-) => asker.ask(endpoints.say, target, { files: [], skills: [], id, text, ...(model && { model }) });
+) =>
+  asker.ask(api.conversations.say, target, {
+    files: [],
+    skills: [],
+    id,
+    text,
+    ...(model && { model }),
+  });
 
 /** Stops the latest run. */
 export const stop = async (asker: Person, target: Target) =>
@@ -544,7 +551,7 @@ export const requestsAbout = (question: string) =>
   modelServer.requests.filter(({ body }) => (JSON.stringify(body) ?? "").includes(question));
 
 export const read = (asker: Person, target: Target) =>
-  asker.ask(endpoints.conversation, target, null);
+  asker.ask(api.conversations.read, target, null);
 
 /** The jobs of one conversation in the queue. */
 export const jobsOf = ({ conversationId }: Target) =>

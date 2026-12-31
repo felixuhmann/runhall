@@ -786,7 +786,7 @@ async function askMail(person: Person, name: string, id: string = agentId) {
   const model =
     (await owner.ask(api.models.listChoices, { workspaceId }, null)).default ??
     (await pickModel(owner, workspaceId, "teammate"));
-  await person.ask(endpoints.ask, thread, {
+  await person.ask(api.conversations.ask, thread, {
     agentId: id,
     shared: false,
     files: [],
@@ -885,7 +885,7 @@ describe("connected tools in an agent run", () => {
     const messages = async (agentId: string, start: boolean) => {
       const question = (start ? "/letters" : "load letters") + " for " + randomUUID();
       const thread = { workspaceId, conversationId: randomUUID() };
-      await owner.ask(endpoints.ask, thread, {
+      await owner.ask(api.conversations.ask, thread, {
         files: [],
         agentId,
         model,
@@ -909,7 +909,7 @@ describe("connected tools in an agent run", () => {
     const held = holdAnswer(question);
     const thread = { workspaceId, conversationId: randomUUID() };
     try {
-      await owner.ask(endpoints.ask, thread, {
+      await owner.ask(api.conversations.ask, thread, {
         files: [],
         agentId: privateId,
         model,
@@ -1001,7 +1001,7 @@ describe("connected tools in an agent run", () => {
     const { tools } = await current();
     expect(tools).toHaveLength(2);
     const thread = { workspaceId, conversationId: randomUUID() };
-    await owner.ask(endpoints.ask, thread, {
+    await owner.ask(api.conversations.ask, thread, {
       agentId,
       model,
       shared: true,
@@ -1033,7 +1033,7 @@ describe("connected tools in an agent run", () => {
     const model = await pickModel(owner, workspaceId, "learner");
     const ask = async (question: string) => {
       const thread = { workspaceId, conversationId: randomUUID() };
-      await owner.ask(endpoints.ask, thread, {
+      await owner.ask(api.conversations.ask, thread, {
         agentId,
         model,
         shared: true,
@@ -1164,7 +1164,7 @@ describe("connected tools in an agent run", () => {
     const direct = await run("read");
     const position = direct.result.events.find((event) => event.kind === "result")?.position;
     const reply = await owner.ask(
-      endpoints.stepResults,
+      api.conversations.readStepResults,
       { ...direct.thread, position: String(position) },
       null,
     );
@@ -1201,7 +1201,7 @@ describe("connected tools in an agent run", () => {
       s: "1",
     };
     const thread = { workspaceId, conversationId: randomUUID() };
-    await owner.ask(endpoints.ask, thread, {
+    await owner.ask(api.conversations.ask, thread, {
       agentId,
       shared: false,
       files: [],

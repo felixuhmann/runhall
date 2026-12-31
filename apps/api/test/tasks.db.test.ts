@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { CreateAgentInput, PickedModel } from "@company/shared";
 import { afterAll, beforeAll, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -72,7 +72,7 @@ async function team() {
   const agentId = await create("Research");
   const ask = async (question: string, shared = true, agent = agentId, who = owner) => {
     const target = { workspaceId, conversationId: randomUUID() };
-    await who.ask(endpoints.ask, target, {
+    await who.ask(api.conversations.ask, target, {
       question,
       agentId: agent,
       shared,
@@ -126,7 +126,7 @@ it("hands over to two agents and wakes once with both answers", async () => {
   expect(
     (
       await owner.ask(
-        endpoints.conversations,
+        api.threads.list,
         { workspaceId },
         { agentId: writer, place: "active", after: null },
       )
@@ -317,7 +317,12 @@ it.each(["budget_used_up", "model_removed"] as const)(
     }
     const before = await jobsOf(leaf);
     const inThread = await outcome(
-      jay.call(endpoints.say, leaf, { files: [], skills: [], id: randomUUID(), text: null }),
+      jay.call(api.conversations.say, leaf, {
+        files: [],
+        skills: [],
+        id: randomUUID(),
+        text: null,
+      }),
     );
     const named = reason === "budget_used_up" ? { provider: "Scripted" } : {};
     expect(inThread).toEqual(problem(409, reason, named));
@@ -544,7 +549,7 @@ it("signs a private hand-off as the agent and keeps both threads Only me", async
     (await stored(workspaceId)).conversations.find((it) => it.id === child.conversationId),
   ).toMatchObject({ startedBy: mine, privateTo: jay.id });
   for (const thread of [target, child]) {
-    expect((await owner.call(endpoints.conversation, thread, null)).status).toBe(404);
+    expect((await owner.call(api.conversations.read, thread, null)).status).toBe(404);
   }
 });
 
@@ -603,8 +608,8 @@ it("checks both readers for @ and runs the task as the agent asked", async () =>
     skills: [],
   };
   const thread = { workspaceId, conversationId: randomUUID() };
-  expect((await jay.call(endpoints.ask, thread, input)).status).toBe(404);
-  await owner.ask(endpoints.ask, thread, input);
+  expect((await jay.call(api.conversations.ask, thread, input)).status).toBe(404);
+  await owner.ask(api.conversations.ask, thread, input);
   const done = await received(thread);
   expect(done.events.at(-1)).toMatchObject({ text: expect.stringContaining("Zebra bonuses") });
   expect(JSON.stringify(done.events)).not.toContain("Owner alone");
@@ -612,7 +617,7 @@ it("checks both readers for @ and runs the task as the agent asked", async () =>
   expect(done.tasks[0]?.agent.name).toBe("Finance");
   const child = { workspaceId, conversationId: done.tasks[0]?.conversationId ?? "" };
   expect((await read(owner, child)).shared).toBe(false);
-  expect((await jay.call(endpoints.conversation, child, null)).status).toBe(404);
+  expect((await jay.call(api.conversations.read, child, null)).status).toBe(404);
 });
 
 it("lists, stops and reads only this thread's tasks, including from a later run", async () => {

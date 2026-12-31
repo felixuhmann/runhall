@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { PickedModel } from "@company/shared";
 import { beforeAll, expect, it, vi } from "vite-plus/test";
 import { holdDeliveries, read, releaseDeliveries, untilRun, work } from "./harness.ts";
@@ -39,7 +39,7 @@ const ask = async (
   mention?: { kind: "agent"; id: string },
 ) => {
   const target = { workspaceId, conversationId: randomUUID() };
-  await jay.ask(endpoints.ask, target, {
+  await jay.ask(api.conversations.ask, target, {
     agentId,
     shared: false,
     question,
@@ -124,7 +124,12 @@ it("a run that reports wake has the skills its request started with, in the same
     await mira.ask(api.skills.archive, team, null);
     // What someone writes next is a request of its own, and it ends before the reports arrive.
     const next = `Next ${tag}. ${script("Calls", load(listed))}`;
-    await jay.ask(endpoints.say, target, { id: randomUUID(), text: next, files: [], skills: [] });
+    await jay.ask(api.conversations.say, target, {
+      id: randomUUID(),
+      text: next,
+      files: [],
+      skills: [],
+    });
     const { events } = await untilRun(jay, target, "complete");
     expect(events.at(-1)).toMatchObject({ text: expect.stringContaining("Second method") });
   } finally {
@@ -180,7 +185,7 @@ it("one message hands over with @ and starts a skill with /, also as a follow-up
   }
 
   const text = `@Finance ${tag} /${name} for July`;
-  await jay.ask(endpoints.say, target, {
+  await jay.ask(api.conversations.say, target, {
     id: randomUUID(),
     text,
     files: [],

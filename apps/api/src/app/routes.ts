@@ -27,7 +27,7 @@ import {
 import type { RunnerFiles } from "../modules/devices/devices.service.ts";
 import { readPlanUsage } from "../modules/devices/plan-usage.service.ts";
 import type { deviceSockets } from "../modules/devices/sockets.routes.ts";
-import { markRead, readInbox } from "../modules/inbox/inbox.service.ts";
+import { readInbox } from "../modules/inbox/inbox.service.ts";
 import { healthOf } from "../modules/routines/clock.service.ts";
 import {
   listAgentRoutines,
@@ -41,23 +41,7 @@ import {
   markRoutineRead,
   startRoutine,
 } from "../modules/routines/routines.service.ts";
-import {
-  ask,
-  continueOnCompany,
-  followConversation,
-  readConversation,
-  readStepResults,
-  say,
-} from "../modules/threads/conversations.service.ts";
-import { previewShare, shareThread } from "../modules/threads/sharing.service.ts";
-import {
-  listThreadPeople,
-  listThreads,
-  organizeThread,
-  readThread,
-} from "../modules/threads/threads.service.ts";
-import { logFailure } from "../platform/failure-log.ts";
-import { isProblem, Problem } from "../platform/problem.ts";
+import { Problem } from "../platform/problem.ts";
 import { authenticate } from "./handler.ts";
 import type { AppEnv } from "./handler.ts";
 import type { Actor, Runtime } from "./runtime.ts";
@@ -133,20 +117,17 @@ function deviceKey(c: Context<AppEnv>): string {
 }
 
 interface Guards {
-  /** For streams, which outlive the check at their start. */
-  isSignedIn: (c: Context<AppEnv>) => Promise<boolean>;
   /** Caps the computers that one address can ask to connect. Counts are kept in this process. */
   rateLimit: boolean;
   clientAddress: (c: Context<AppEnv>) => string;
   runner: RunnerFiles;
   sockets: ReturnType<typeof deviceSockets>;
-  closing: AbortSignal;
 }
 
 export function registerRoutes(
   app: Hono<AppEnv>,
   runtime: Runtime,
-  { isSignedIn, rateLimit, clientAddress, runner, sockets, closing }: Guards,
+  { rateLimit, clientAddress, runner, sockets }: Guards,
 ) {
   function open<Path extends string, Input extends z.ZodType, Output extends z.ZodType>(
     endpoint: Endpoint<Path, Input, Output>,
@@ -188,71 +169,7 @@ export function registerRoutes(
     markRoutineRead(runtime, actor, params, input),
   );
   open(endpoints.health, healthOf(runtime.database));
-
-  signedIn(endpoints.conversations, (actor, { input, params }) =>
-    listThreads(runtime, actor, params.workspaceId, input),
-  );
-  signedIn(endpoints.thread, (actor, { params }) => readThread(runtime, actor, params));
-  signedIn(endpoints.threadPeople, (actor, { params }) => listThreadPeople(runtime, actor, params));
-  signedIn(endpoints.organize, (actor, { input, params }) =>
-    organizeThread(runtime, actor, params, input),
-  );
   signedIn(endpoints.inbox, (actor, { params }) => readInbox(runtime, actor, params.workspaceId));
-  signedIn(endpoints.readThread, (actor, { input, params }) =>
-    markRead(runtime, actor, params, input),
-  );
-  signedIn(endpoints.ask, (actor, { input, params }) => ask(runtime, actor, params, input));
-  signedIn(endpoints.conversation, (actor, { params }) => readConversation(runtime, actor, params));
-  signedIn(endpoints.stepResults, (actor, { params }) =>
-    readStepResults(runtime, actor, params, Number(params.position)),
-  );
-  signedIn(endpoints.say, (actor, { input, params }) => say(runtime, actor, params, input));
-  signedIn(endpoints.sharePreview, (actor, { input, params }) =>
-    previewShare(runtime, actor, params, input),
-  );
-  signedIn(endpoints.share, (actor, { input, params }) =>
-    shareThread(runtime, actor, params, input),
-  );
-  signedIn(endpoints.continueOnCompany, (actor, { input, params }) =>
-    continueOnCompany(runtime, actor, params, input),
-  );
-  const { conversationStream } = endpoints;
-  app.on(conversationStream.method, conversationStream.path, authenticate, async (c) => {
-    const { params } = await readCall<typeof conversationStream.path, z.ZodNull>(
-      c,
-      conversationStream.input,
-    );
-    const gone = new AbortController();
-    const updates = followConversation(runtime, c.get("actor"), params, {
-      after: Number(countingNumber.safeParse(c.req.header("last-event-id")).data ?? 0),
-      signal: AbortSignal.any([closing, gone.signal]),
-    });
-    // The first look decides whether there is a stream or a normal failure.
-    let update = await updates.next();
-    // Asks reverse proxies such as nginx to pass each event on at once.
-    c.header("x-accel-buffering", "no");
-    return streamSSE(c, async (stream) => {
-      stream.onAbort(() => {
-        gone.abort();
-      });
-      try {
-        for (; !update.done; update = await updates.next()) {
-          if (!(await isSignedIn(c))) {
-            return;
-          }
-          if (update.value) {
-            const { position, conversation } = update.value;
-            await stream.writeSSE({ id: String(position), data: JSON.stringify(conversation) });
-          }
-        }
-      } catch (error) {
-        if (!isProblem(error)) {
-          logFailure("Following a conversation failed", error);
-        }
-      }
-    });
-  });
-
   app.use(
     endpoints.requestDevice.path,
     rateLimiter<AppEnv>({

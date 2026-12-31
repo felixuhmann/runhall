@@ -52,7 +52,13 @@ const make = (maker: Person, kind: "private" | "public" = "public", skillIds: Ar
 
 async function begin(asker: Person, agentId: string, question: string, shared = true) {
   const target = { workspaceId, conversationId: randomUUID() };
-  await asker.ask(endpoints.ask, target, { agentId, shared, question, files: [], skills: [] });
+  await asker.ask(api.conversations.ask, target, {
+    agentId,
+    shared,
+    question,
+    files: [],
+    skills: [],
+  });
   return target;
 }
 const isLookBack = ({ body }: { body: unknown }) =>
@@ -405,7 +411,7 @@ describe("a look back under way", () => {
     await expect.poll(() => lookBacksAbout(name).length, { timeout: 30_000 }).toBe(1);
     const mention = { kind: "person", id: jay.id } as const;
     const note = { id: randomUUID(), text: "@Jay Hold off", files: [], skills: [], mention };
-    await mira.ask(endpoints.say, target, note);
+    await mira.ask(api.conversations.say, target, note);
     release();
     await settled(target);
     expect(lessonsIn((await read(mira, target)).events)).toEqual([]);
@@ -501,7 +507,7 @@ describe("a look back under way", () => {
   it("is followed until it ends, also in a thread of one person", async () => {
     /** Everything up to the end of the look back. */
     const follow = async (thread: Target) => {
-      const { body } = await mira.call(endpoints.conversationStream, thread, null);
+      const { body } = await mira.call(api.conversations.stream, thread, null);
       let text = "";
       for await (const bytes of body ?? []) {
         text += Buffer.from(bytes).toString();
@@ -561,7 +567,7 @@ describe("a look back under way", () => {
     const release = holdLookBack(name);
     const agentId = await addAgent(team.jay, team.workspaceId, team.model);
     const target = { workspaceId: team.workspaceId, conversationId: randomUUID() };
-    await team.jay.ask(endpoints.ask, target, {
+    await team.jay.ask(api.conversations.ask, target, {
       agentId,
       shared: false,
       question: longer(creating(name, "Go")),
@@ -592,7 +598,7 @@ describe("a look back under way", () => {
     const agentId = await addAgent(team.mira, team.workspaceId, team.model, [], "public");
     const target = { workspaceId: team.workspaceId, conversationId: randomUUID() };
     const name = unique();
-    await team.mira.ask(endpoints.ask, target, {
+    await team.mira.ask(api.conversations.ask, target, {
       agentId,
       shared: true,
       question: longer(creating(name, "Go")),

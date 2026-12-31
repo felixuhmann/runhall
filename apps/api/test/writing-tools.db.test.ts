@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { AgentAccess, PageAccessInput } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -83,7 +83,7 @@ type AgentTarget = Awaited<ReturnType<typeof team>>["agent"];
 
 async function start(asker: Person, { workspaceId, agentId }: AgentTarget, question: string) {
   const target = { workspaceId, conversationId: randomUUID() };
-  await asker.ask(endpoints.ask, target, {
+  await asker.ask(api.conversations.ask, target, {
     files: [],
     skills: [],
     agentId,
@@ -104,8 +104,13 @@ const changesIn = async (reader: Person, target: Target) =>
     event.kind === "result" ? [{ position: event.position, change: event.change }] : [],
   );
 const resultAt = async (reader: Person, target: Target, position: number) =>
-  (await reader.ask(endpoints.stepResults, { ...target, position: String(position) }, null))
-    .results;
+  (
+    await reader.ask(
+      api.conversations.readStepResults,
+      { ...target, position: String(position) },
+      null,
+    )
+  ).results;
 /** The last request that has these words, as the model got it. */
 const lastAbout = (words: string) => JSON.stringify(requestsAbout(words).at(-1)?.body);
 const noteOf = (reader: Person, agent: AgentTarget) => reader.ask(api.agents.readNote, agent, null);
@@ -459,7 +464,7 @@ describe("clearing a note", () => {
     });
     const target = { workspaceId, conversationId: randomUUID() };
     const call = script(question, [add("Quokka two")]);
-    await jay.ask(endpoints.ask, target, {
+    await jay.ask(api.conversations.ask, target, {
       files: [],
       skills: [],
       agentId: agent.agentId,
@@ -488,7 +493,13 @@ describe("clearing a note", () => {
       await jay.ask(api.agents.saveNote, agent, { text: wish, baseRevision: 0 });
       const target = { workspaceId, conversationId: randomUUID() };
       const question = script("Miss", [remember({ old: "None", new: "" })]);
-      await jay.ask(endpoints.ask, target, { agentId, shared, question, files: [], skills: [] });
+      await jay.ask(api.conversations.ask, target, {
+        agentId,
+        shared,
+        question,
+        files: [],
+        skills: [],
+      });
       await untilRun(jay, target, "complete");
       expect(await keptIn(agent)).toContain(wish);
       return { agent, target, holdFinance };
@@ -498,7 +509,7 @@ describe("clearing a note", () => {
       const { agent, target, holdFinance } = await quoted();
       const { workspaceId } = agent;
       await holdFinance(mira.id);
-      await expect(jay.call(endpoints.conversation, target, null)).resolves.toMatchObject({
+      await expect(jay.call(api.conversations.read, target, null)).resolves.toMatchObject({
         status: 404,
       });
       await mira.ask(api.people.remove, { workspaceId, userId: jay.id }, null);

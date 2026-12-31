@@ -104,7 +104,13 @@ export async function ask(
 ): Promise<Target> {
   const target = { workspaceId, conversationId: randomUUID() };
   const question = `${words}\nCalls: ${JSON.stringify(calls)}`;
-  await who.ask(endpoints.ask, target, { files: [], skills: [], agentId, shared, question });
+  await who.ask(api.conversations.ask, target, {
+    files: [],
+    skills: [],
+    agentId,
+    shared,
+    question,
+  });
   return target;
 }
 

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { LogActivityInput, SalesMatch } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { calls, owner, team } from "./cards.ts";
@@ -223,7 +223,7 @@ it("gives an agent companies, contacts and deals with the pages, and shows where
   const { events } = await untilRun(owner, target, "complete");
   const step = events.find(({ kind }) => kind === "step");
   const { results } = await owner.ask(
-    endpoints.stepResults,
+    api.conversations.readStepResults,
     { ...target, position: String(step?.position) },
     null,
   );

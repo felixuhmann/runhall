@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Conversation, ToolRule } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -236,7 +236,9 @@ describe.concurrent("Stop", () => {
       change: { id: "7-1", command: "make", outcome: { kind: "stopped", because: "asked" } },
     });
     const position = String(stopped.events.at(-1)?.position);
-    await expect(mira.ask(endpoints.stepResults, { ...target, position }, null)).resolves.toEqual({
+    await expect(
+      mira.ask(api.conversations.readStepResults, { ...target, position }, null),
+    ).resolves.toEqual({
       results: ["half\n"],
     });
     await until(() => {
@@ -608,7 +610,7 @@ describe.concurrent("files for another agent", () => {
     const desk = await addAgent(mira, workspaceId, model, [], "public");
     const others = { workspaceId, conversationId: randomUUID() };
     const hello = { agentId: desk, shared: true, question: "Hello", skills: [], files: [] };
-    await mira.ask(endpoints.ask, others, hello);
+    await mira.ask(api.conversations.ask, others, hello);
     await untilRun(mira, others, "complete");
 
     await say(mira, target, steps([write(below)], [write(others)]));
@@ -757,7 +759,7 @@ describe.concurrent("a file that an agent attaches", () => {
     const question = steps([hand(task)]);
     const onlyMe = await askNew(ana, workspaceId, question, agentId);
     const shared = { workspaceId, conversationId: randomUUID() };
-    await ana.ask(endpoints.ask, shared, {
+    await ana.ask(api.conversations.ask, shared, {
       agentId,
       shared: true,
       question,

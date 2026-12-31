@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import {
   addAgent,
   callApi,
@@ -232,7 +232,7 @@ test("three hundred messages leave the buttons in view on a phone, and none is c
   await expect(page.getByText("Nothing to say.")).toBeVisible();
   await page.route("**/share/preview", async (route) => {
     const response = await route.fetch();
-    const preview = endpoints.sharePreview.output.parse(await response.json());
+    const preview = api.threads.previewShare.response.parse(await response.json());
     const messages = Array.from({ length: 300 }, (_, position) => ({
       ...preview.messages[position % 2],
       ...(position === 0 && { text: "WWWWWWWWW ".repeat(11).trim() }),

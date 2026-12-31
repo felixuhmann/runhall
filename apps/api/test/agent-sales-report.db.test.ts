@@ -1,13 +1,5 @@
 import { inScope } from "@company/db";
-import {
-  api,
-  closesInWords,
-  daysOfMonth,
-  endpoints,
-  monthAfter,
-  todayIn,
-  writeDays,
-} from "@company/shared";
+import { api, closesInWords, daysOfMonth, monthAfter, todayIn, writeDays } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import { COUNTED, YEAR_2026 } from "../../../packages/shared/test/forty-deals.ts";
@@ -160,7 +152,7 @@ describe.concurrent("the sales report of an agent", () => {
       lookups: [{ kind: "report", filter: ["1 Jan 2026 to 31 Dec 2026", "Jay"], isDone: true }],
     });
     const { results } = await owner.ask(
-      endpoints.stepResults,
+      api.conversations.readStepResults,
       { ...target, position: String(step?.position) },
       null,
     );

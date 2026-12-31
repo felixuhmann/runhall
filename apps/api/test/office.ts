@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { AgentAccess } from "@company/shared";
 import { expect } from "vite-plus/test";
 import { connectModels, found, join, person, read, startApp, work } from "./harness.ts";
@@ -75,7 +75,7 @@ export async function office() {
   const ask = async (question: string) => {
     const conversationId = randomUUID();
     await owner.ask(
-      endpoints.ask,
+      api.conversations.ask,
       { workspaceId, conversationId },
       { question, agentId, shared: true, files: [], skills: [] },
     );

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import {
   owner,
@@ -95,7 +95,7 @@ it("closes an open question with a message to the agent, but no approval and not
   await setRule("ask");
   const target = await ask(calls(askPerson(MONTH), delegate("Wait 100")));
   await cards(target, 2);
-  await owner.ask(endpoints.say, target, {
+  await owner.ask(api.conversations.say, target, {
     skills: [],
     id: randomUUID(),
     text: "@Jay look",
@@ -303,7 +303,7 @@ it("shows the card of a task where the work began, to someone who cannot open th
     { reads: [roleId], edits: [], base: { reads: [], edits: [] } },
   );
   const inside = { workspaceId, conversationId: card.conversationId };
-  await expect(outcome(jay.call(endpoints.conversation, inside, null))).resolves.toEqual(
+  await expect(outcome(jay.call(api.conversations.read, inside, null))).resolves.toEqual(
     problem(404, "not_found"),
   );
   await expect(read(owner, inside)).resolves.toMatchObject({ requests: [{ id: card.id }] });
@@ -346,7 +346,7 @@ it("shows the card of a task where the work began, to someone who cannot open th
   }
   expect(await made(workspaceId)).toHaveLength(1);
   const { conversations } = await jay.ask(
-    endpoints.conversations,
+    api.threads.list,
     { workspaceId },
     { agentId: boss, place: "active", after: null },
   );

@@ -242,7 +242,7 @@ describe.concurrent("asking", () => {
     const workspaceId = await team("researcher");
     const target = { workspaceId, conversationId: randomUUID() };
     const send = async (asker: Person, question: string) =>
-      asker.call(endpoints.ask, target, await askingHelper(asker, workspaceId, question));
+      asker.call(api.conversations.ask, target, await askingHelper(asker, workspaceId, question));
     const twice = await Promise.all([send(member, "Which one?"), send(member, "Which one?")]);
     expect(twice.map(({ status }) => status)).toEqual([200, 200]);
     await untilRun(member, target, "complete");
@@ -263,8 +263,8 @@ describe.concurrent("asking", () => {
     const target = await askNew(member, workspaceId, "Who sees this?");
     const { run } = await read(member, target);
     for (const refused of [
-      owner.call(endpoints.conversation, target, null),
-      owner.call(endpoints.conversationStream, target, null),
+      owner.call(api.conversations.read, target, null),
+      owner.call(api.conversations.stream, target, null),
       owner.call(api.runs.stop, target, { runId: run.id }),
     ]) {
       await expect(outcome(refused)).resolves.toEqual(problem(404, "not_found"));
@@ -278,7 +278,11 @@ describe.concurrent("asking", () => {
       const target = { workspaceId, conversationId: randomUUID() };
       await expect(
         outcome(
-          member.call(endpoints.ask, target, await askingHelper(member, workspaceId, question)),
+          member.call(
+            api.conversations.ask,
+            target,
+            await askingHelper(member, workspaceId, question),
+          ),
         ),
       ).resolves.toEqual(problem(400, "invalid"));
     }
@@ -302,11 +306,13 @@ describe.concurrent("asking", () => {
     expect(run.reason).toBe("model_removed");
 
     await expect(
-      member.ask(endpoints.ask, target, await askingHelper(member, workspaceId, question)),
+      member.ask(api.conversations.ask, target, await askingHelper(member, workspaceId, question)),
     ).resolves.toMatchObject({ run });
     const other = { workspaceId, conversationId: randomUUID() };
     await expect(
-      outcome(member.call(endpoints.ask, other, await askingHelper(member, workspaceId, "Why?"))),
+      outcome(
+        member.call(api.conversations.ask, other, await askingHelper(member, workspaceId, "Why?")),
+      ),
     ).resolves.toEqual(problem(409, "model_removed"));
     expect((await stored(workspaceId)).conversations).toHaveLength(1);
   });
@@ -412,7 +418,7 @@ describe.concurrent("leaving and returning", () => {
         second?.release();
       }
     }
-    await expect(outcome(member.call(endpoints.conversation, target, null))).resolves.toEqual(
+    await expect(outcome(member.call(api.conversations.read, target, null))).resolves.toEqual(
       problem(404, "not_found"),
     );
     const { conversations, runs, log } = await stored(workspaceId);
@@ -456,7 +462,7 @@ describe("asking when the database refuses", () => {
         );
       });
       const target = { workspaceId, conversationId: randomUUID() };
-      const response = await member.call(endpoints.ask, target, asked);
+      const response = await member.call(api.conversations.ask, target, asked);
       await unrestricted((tx) => tx.$executeRawUnsafe(`DROP FUNCTION ${name} CASCADE`));
 
       expect(response.status).toBe(500);
@@ -648,7 +654,9 @@ describe.concurrent("a follow-up", () => {
       say(member, target, "Third?"),
     ]);
     await expect(
-      outcome(member.call(endpoints.say, target, { files: [], skills: [], id, text: "Fourth?" })),
+      outcome(
+        member.call(api.conversations.say, target, { files: [], skills: [], id, text: "Fourth?" }),
+      ),
     ).resolves.toEqual(problem(409, "already_created"));
     held.release();
     const complete = await untilRun(member, target, "complete");
@@ -712,7 +720,7 @@ describe.concurrent("a follow-up", () => {
       null,
     );
     const input = { files: [], skills: [], id: randomUUID(), text: "And now?" };
-    await expect(outcome(member.call(endpoints.say, target, input))).resolves.toEqual(
+    await expect(outcome(member.call(api.conversations.say, target, input))).resolves.toEqual(
       problem(409, "model_removed"),
     );
     await expect(read(member, target)).resolves.toEqual({ ...complete, model: null });
@@ -735,7 +743,7 @@ describe.concurrent("a follow-up", () => {
 
 const list = async (asker: Person, workspaceId: string, after: ConversationList["next"] = null) =>
   asker.ask(
-    endpoints.conversations,
+    api.threads.list,
     { workspaceId },
     { agentId: await helperOf(asker, workspaceId), place: "active", after },
   );
@@ -978,10 +986,10 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
     files: [],
     skills: [],
   };
-  await member.ask(endpoints.ask, thread, words);
+  await member.ask(api.conversations.ask, thread, words);
   await untilRun(member, thread, "complete");
-  const { revision: base } = await member.ask(endpoints.thread, thread, null);
-  await member.ask(endpoints.organize, thread, { action: "settle", base });
+  const { revision: base } = await member.ask(api.threads.read, thread, null);
+  await member.ask(api.threads.organize, thread, { action: "settle", base });
   const routineId = await addRoutine(member, helpdesk);
   await member.ask(endpoints.startRoutine, { workspaceId, routineId }, { runId: randomUUID() });
   await untilLast(member, helpdesk, routineId, "done");
