@@ -5,7 +5,7 @@ import { bareDesk, listen, stepOf } from "./devices.ts";
 import { join, person, pickModel, read, say, stored, untilRun, work } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
 
-const api = await listen({ limits: { report: 60_000 } });
+const server = await listen({ limits: { report: 60_000 } });
 
 beforeAll(async () => {
   await work({ limits: { retries: [100, 100] } });
@@ -33,7 +33,7 @@ const calls = (name: string, input: object) => "Calls: " + JSON.stringify([{ nam
 
 /** Mira's computer, and two agents that do what a question says, each on a model of its own. */
 async function desk() {
-  const it = await bareDesk(api.origin);
+  const it = await bareDesk(server.origin);
   const { mira, workspaceId } = it;
   const agentOf = async (name: string) => {
     const model = await pickModel(mira, workspaceId, "teammate");

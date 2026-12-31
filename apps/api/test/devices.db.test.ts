@@ -41,7 +41,7 @@ import {
 import type { Person } from "./harness.ts";
 import { runner } from "./runner.ts";
 
-const api = await listen();
+const server = await listen();
 
 async function team() {
   const [mira, ana, sam] = await Promise.all([person("Mira"), person("Ana"), person("Sam")]);
@@ -51,7 +51,7 @@ async function team() {
   return { mira, ana, sam, workspaceId };
 }
 
-const device = (sam: Person, workspaceId: string, origin = api.origin) =>
+const device = (sam: Person, workspaceId: string, origin = server.origin) =>
   startDevice(sam, workspaceId, { origin });
 
 const stored = (id: string) => unrestricted((tx) => tx.deviceRequest.findUnique({ where: { id } }));
@@ -60,7 +60,7 @@ const noDevice = (id: string) =>
 
 /** The connection of a device without its runner. */
 function dial(headers: Record<string, string>, path: string = endpoints.deviceConnection.path) {
-  const socket = new WebSocket(api.origin.replace("http", "ws") + path, { headers });
+  const socket = new WebSocket(server.origin.replace("http", "ws") + path, { headers });
   // Ending one that never opened is an error too.
   socket.on("error", () => undefined);
   cleanups.push(() => {
@@ -112,7 +112,7 @@ describe.concurrent("connecting a computer", () => {
 
   it("keeps the key in a file of this person and only its hash on the server", async () => {
     const { sam, workspaceId } = await team();
-    const it = await computer(api.origin);
+    const it = await computer(server.origin);
     const key = await keyOf(it);
     expect((await stat(it.folder)).mode & 0o777).toBe(0o700);
     expect((await stat(resolve(it.folder, "device.json"))).mode & 0o777).toBe(0o600);
@@ -126,7 +126,7 @@ describe.concurrent("connecting a computer", () => {
 
   it("refuses a link that is ten minutes old, and leaves nothing on the computer", async () => {
     const { sam, workspaceId } = await team();
-    const it = await computer(api.origin);
+    const it = await computer(server.origin);
     const { requestId } = it;
     const { expiresAt } = (await stored(requestId))!;
     expect(expiresAt.getTime() - Date.now()).toBeGreaterThan(9 * 60_000);
@@ -143,7 +143,7 @@ describe.concurrent("connecting a computer", () => {
 
   it("refuses a link that was used, also after its device is gone", async () => {
     const { sam, workspaceId } = await team();
-    const it = await computer(api.origin);
+    const it = await computer(server.origin);
     const { requestId } = it;
     await allow(sam, workspaceId, it);
     expect((await sam.call(endpoints.deviceRequest, { requestId }, null)).status).toBe(404);
@@ -156,14 +156,14 @@ describe.concurrent("connecting a computer", () => {
 
   it("ends when its person does not allow it", async () => {
     const { sam } = await team();
-    const { requestId, connected } = await computer(api.origin);
+    const { requestId, connected } = await computer(server.origin);
     await sam.ask(endpoints.refuseDevice, { requestId }, null);
     await expect(connected).rejects.toThrow("Not connected");
   });
 
   it("refuses the code of another computer, and the right one after five wrong ones", async () => {
     const { sam, workspaceId } = await team();
-    const [mine, other] = [await computer(api.origin), await computer(api.origin)];
+    const [mine, other] = [await computer(server.origin), await computer(server.origin)];
     // A code of any other shape counts too.
     const wrong = [other.code, "", "K7PM", "0".repeat(1000), "ÄÖÜ"];
     for (const [tried, code] of wrong.entries()) {
@@ -182,7 +182,7 @@ describe.concurrent("connecting a computer", () => {
 
   it("counts two wrong codes at once one after the other", async () => {
     const { sam, workspaceId } = await team();
-    const it = await computer(api.origin);
+    const it = await computer(server.origin);
     const wrong = { ...it, code: "AAAA-AAAA" };
     for (let tried = 1; tried < DEVICE_CODE_TRIES; tried += 1) {
       await allow(sam, workspaceId, wrong);
@@ -205,7 +205,7 @@ describe.concurrent("connecting a computer", () => {
   it("spends no try for someone who is not in the workspace, or not who the page showed", async () => {
     const { mira, sam, workspaceId } = await team();
     const outsider = await person("Kim");
-    const it = await computer(api.origin);
+    const it = await computer(server.origin);
     const wrong = { ...it, code: "AAAA-AAAA" };
     const foreign = await outcome(allow(outsider, workspaceId, wrong));
     expect(foreign).toEqual(problem(404, "not_found"));
@@ -225,7 +225,7 @@ describe.concurrent("connecting a computer", () => {
 
   it("looks at the time after it has waited for another try", async () => {
     const { sam, workspaceId } = await team();
-    const it = await computer(api.origin);
+    const it = await computer(server.origin);
     const { requestId: id } = it;
     let late: Promise<unknown> | undefined;
     await unrestricted(async (tx) => {
@@ -245,7 +245,7 @@ describe.concurrent("connecting a computer", () => {
   it("makes one device when Allow is pressed twice at once", async () => {
     const { mira, sam, workspaceId } = await team();
     const elsewhere = await found(mira);
-    const it = await computer(api.origin);
+    const it = await computer(server.origin);
     const answers = await Promise.all([
       allow(sam, workspaceId, it),
       allow(sam, workspaceId, it),
@@ -288,7 +288,7 @@ describe.concurrent("a connected computer", () => {
 
   it("removes itself at the next contact when it was off during Disconnect", async () => {
     const { sam, workspaceId } = await team();
-    const it = await computer(api.origin);
+    const it = await computer(server.origin);
     await allow(sam, workspaceId, it);
     await it.connected;
     const { requestId: deviceId, folder, start } = it;
@@ -329,7 +329,7 @@ describe.concurrent("a connected computer", () => {
 
   it("stays online while it answers, and never comes back once its time ran out", async () => {
     const { sam, workspaceId } = await team();
-    const it = await computer(api.origin);
+    const it = await computer(server.origin);
     await allow(sam, workspaceId, it);
     const { requestId: id } = it;
     const socket = dial(credentials(await keyOf(it)));
@@ -359,7 +359,7 @@ describe.concurrent("a connected computer", () => {
 
   it("is dropped after a message that nobody understands", async () => {
     const { sam, workspaceId } = await team();
-    const it = await computer(api.origin);
+    const it = await computer(server.origin);
     await allow(sam, workspaceId, it);
     const socket = dial(credentials(await keyOf(it)));
     await once(socket, "message");
@@ -372,7 +372,7 @@ describe.concurrent("a connected computer", () => {
 
   it("gets the program of the API when it has another one, and only that one", async () => {
     const { sam, workspaceId } = await team();
-    const it = await computer(api.origin);
+    const it = await computer(server.origin);
     await allow(sam, workspaceId, it);
     await it.connected;
     const program = resolve(it.folder, "runhall.mjs");
@@ -420,7 +420,7 @@ const asking = () => ({
 describe("what works without a session", () => {
   it("refuses a key that no device has, and takes one from nowhere else", async () => {
     const { sam, workspaceId } = await team();
-    const it = await computer(api.origin);
+    const it = await computer(server.origin);
     await allow(sam, workspaceId, it);
     const key = await keyOf(it);
     const unknown = await refusal(dial(credentials("x".repeat(43))));

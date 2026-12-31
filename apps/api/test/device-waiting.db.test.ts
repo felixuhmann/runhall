@@ -40,7 +40,7 @@ import {
 } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
 
-const api = await listen({ limits: { report: 60_000 } });
+const server = await listen({ limits: { report: 60_000 } });
 
 beforeAll(async () => {
   await work({ limits: { retries: [100, 100] } });
@@ -48,7 +48,7 @@ beforeAll(async () => {
 
 type Desk = Awaited<ReturnType<typeof bareDesk>>;
 type Line = Desk["line"];
-const desk = () => bareDesk(api.origin);
+const desk = () => bareDesk(server.origin);
 
 /** On an API of its own, because that looks at one device after the other. */
 const lockable = async () => bareDesk((await listen()).origin);
@@ -430,7 +430,7 @@ async function outOfReach() {
     { workspaceId, agentId },
     { ...agent, skillIds: [], access: { kind: "public", reads: [roleId], edits: [] } },
   );
-  const device = await bareDevice(sam, workspaceId, { origin: api.origin, model: "bare" });
+  const device = await bareDevice(sam, workspaceId, { origin: server.origin, model: "bare" });
   const line = await device.dial();
   const { requestId: deviceId } = device;
   await untilOffered(sam, workspaceId);

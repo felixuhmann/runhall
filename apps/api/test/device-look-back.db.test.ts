@@ -15,7 +15,7 @@ import type { Target } from "./harness.ts";
 import { lessonsIn, skillsNamed } from "./learning-harness.ts";
 import { unique } from "./skill-harness.ts";
 
-const api = await listen({ limits: { report: 60_000 } });
+const server = await listen({ limits: { report: 60_000 } });
 
 beforeAll(async () => {
   await work({ limits: { retries: [100, 100], quiet: 0, lookBackSteps: 2 } });
@@ -26,7 +26,7 @@ type Line = Desk["line"];
 
 /** Mira's computer, in a workspace that also has a model to pay for. */
 async function desk() {
-  const it = await bareDesk(api.origin);
+  const it = await bareDesk(server.origin);
   const company = await pickModel(it.mira, it.workspaceId, "learner");
   return { ...it, company };
 }

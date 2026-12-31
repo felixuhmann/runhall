@@ -237,13 +237,13 @@ it.concurrent(
   async ({ onTestFinished }) => {
     const home = await mkdtemp(resolve(tmpdir(), "runhall-claude-"));
     const script: Array<Answer> = [{ calls: [search("zebra")] }, text("Ready.")];
-    const api = await startAnthropic(() => script.shift() ?? {});
+    const anthropic = await startAnthropic(() => script.shift() ?? {});
     onTestFinished(async () => {
-      api.stop();
+      anthropic.stop();
       await rm(home, { recursive: true, force: true, maxRetries: 5 });
     });
     const steps: Array<string> = [];
-    await claude(await claudeHost(home, api.url), home).run(
+    await claude(await claudeHost(home, anthropic.url), home).run(
       {
         conversationId: randomUUID(),
         harness: "claude",
@@ -272,6 +272,6 @@ it.concurrent(
       },
     );
     expect(steps).toEqual(["", "Ready."]);
-    expect(JSON.stringify(api.asked[1]?.messages)).toContain("After a while");
+    expect(JSON.stringify(anthropic.asked[1]?.messages)).toContain("After a while");
   },
 );

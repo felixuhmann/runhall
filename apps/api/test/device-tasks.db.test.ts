@@ -32,7 +32,7 @@ import {
 } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
 
-const api = await listen({ limits: { report: 60_000 } });
+const server = await listen({ limits: { report: 60_000 } });
 
 beforeAll(async () => {
   await work({ limits: { retries: [100, 100] } });
@@ -47,7 +47,7 @@ const questions = [{ question: "Which month?", choices: ["May", "June"] }];
 
 /** Mira's computer, and another agent of theirs on a model that the workspace pays. */
 async function desk() {
-  const it = await bareDesk(api.origin);
+  const it = await bareDesk(server.origin);
   const { mira, workspaceId } = it;
   const company = await pickModel(mira, workspaceId, "works");
   const agentId = randomUUID();
@@ -782,7 +782,7 @@ describe("a plan that begins to cost extra while others work", () => {
         return agentId;
       };
       const [closed, open] = [await agent("Finance", [roleId]), await agent("Office", [])];
-      const device = await bareDevice(sam, workspaceId, { origin: api.origin, model: "bare" });
+      const device = await bareDevice(sam, workspaceId, { origin: server.origin, model: "bare" });
       const line = await device.dial();
       await untilOffered(sam, workspaceId);
       const target = { workspaceId, conversationId: randomUUID() };

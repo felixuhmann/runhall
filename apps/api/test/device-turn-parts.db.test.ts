@@ -23,13 +23,13 @@ import {
 } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
 
-const api = await listen();
+const server = await listen();
 
 beforeAll(async () => {
   await work({ limits: { retries: [100, 100] } });
 });
 
-const desk = () => bareDesk(api.origin);
+const desk = () => bareDesk(server.origin);
 
 const search = (callId: string, query = "zebra") => ({
   callId,
@@ -504,7 +504,7 @@ describe.concurrent("what ends a turn", () => {
       },
     );
     await mira.ask(endpoints.shareAgent, { workspaceId, agentId }, { userIds: [sam.id] });
-    const device = await bareDevice(sam, workspaceId, { origin: api.origin, model: "bare" });
+    const device = await bareDevice(sam, workspaceId, { origin: server.origin, model: "bare" });
     const line = await device.dial();
     const { requestId: deviceId } = device;
     await vi.waitFor(async () => {
