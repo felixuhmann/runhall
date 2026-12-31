@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints, PAGE_BODY_LENGTH } from "@company/shared";
+import { api, PAGE_BODY_LENGTH } from "@company/shared";
 import type { Page, PageAccessInput } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
-import type { z } from "zod";
+import { contracts } from "./contracts.ts";
 import {
   accessOf,
   addPage,
@@ -102,23 +102,15 @@ const everythingFor = async (reader: Person, workspaceId: string) =>
     await reader.ask(api.workspaces.read, { workspaceId }, null),
   ]);
 
-interface Endpoint {
-  method: string;
-  path: string;
-  input: z.ZodType;
-  output: z.ZodType;
-}
-const pageEndpoints = Object.entries<Endpoint>(endpoints).filter(([, { path }]) =>
-  path.includes(":pageId"),
-);
+const pageEndpoints = contracts.filter(([, { path }]) => path.includes(":pageId"));
 const inputFor = (name: string) =>
   new Map<string, unknown>([
-    ["savePage", { title: "Taken", body: "Taken", baseRevision: 1 }],
-    ["movePage", { parentId: null, afterId: null }],
-    ["restoreRevision", { baseRevision: 1 }],
-    ["setPageAccess", { access: everyone, base: only(ana) }],
-    ["completeText", { before: "Pay", after: "" }],
-    ["rewriteText", { text: "Pay", instruction: "Shorter" }],
+    ["pages.save", { title: "Taken", body: "Taken", baseRevision: 1 }],
+    ["pages.move", { parentId: null, afterId: null }],
+    ["pages.restoreRevision", { baseRevision: 1 }],
+    ["pages.setAccess", { access: everyone, base: only(ana) }],
+    ["pages.complete", { before: "Pay", after: "" }],
+    ["pages.rewrite", { text: "Pay", instruction: "Shorter" }],
   ]).get(name) ?? null;
 
 describe.concurrent("a new workspace", () => {
@@ -479,7 +471,7 @@ describe("a page someone cannot open", () => {
       [admin, hidden.id] as const,
       ...[randomUUID(), elsewhere.id, "not-an-id"].map((id) => [owner, id] as const),
       // Readers can restore a page from Trash, and moving it there again changes nothing.
-      ...(["trashPage", "restorePage"].includes(name) ? [] : [[ana, trashed.id] as const]),
+      ...(["pages.trash", "pages.restore"].includes(name) ? [] : [[ana, trashed.id] as const]),
     ];
     for (const [actor, pageId] of attempts) {
       await expect(ask(actor, pageId)).resolves.toEqual(missing);
