@@ -136,17 +136,16 @@ New packages are `diff` for the comparison of lines in the web app and `jose` fo
 
 ### What still breaks a layer
 
-`.fallow-baseline.json` lists the 55 imports that still break a layer, as pairs of files. It had 123 when the files had moved. `pnpm run layers` lets only these pass. Any other fails, also in the same file, and so does an entry whose import is gone. It prints how many entries are left, and a review looks at that number. No tool can compare them, because a file that moves counts as a new entry. After repairing one, take out its line, or let `pnpm exec fallow config baselines prune --only-analyses dead-code --dead-code-baseline .fallow-baseline.json` do it.
+`.fallow-baseline.json` lists the 19 imports that still break a layer, as pairs of files. It had 123 when the files had moved. `pnpm run layers` lets only these pass. Any other fails, also in the same file, and so does an entry whose import is gone. It prints how many entries are left, and a review looks at that number. No tool can compare them, because a file that moves counts as a new entry. After repairing one, take out its line, or let `pnpm exec fallow config baselines prune --only-analyses dead-code --dead-code-baseline .fallow-baseline.json` do it.
 
 A new name from a file that is listed for it already does not fail, because an entry is a pair of files.
 
-| Files                                                                                                       | Imports | Ends when                                                                           | Step |
-| ----------------------------------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------- | ---- |
-| `connections/{mcp,oauth}.client.ts`, `models/endpoint.client.ts`                                            | 4       | Clients get what they need as arguments                                             | 7    |
-| `computers/computer.client.ts`, `computers/tools/{browser-act,run-command}.ts`, `devices/sockets.routes.ts` | 6       | Tools and sockets go through a service                                              | 7    |
-| `runs/{pictures,tasks}.service.ts`, `runs/instructions.text.ts`, `threads/tools/message-thread.ts`          | 5       | Runs and threads are split                                                          | 7    |
-| Web app, all but the next line                                                                              | 36      | General pieces leave the features, and shared pieces lose what belongs to a feature | 8    |
-| `lib/queries.ts` of the web app                                                                             | 4       | Each query is in `api` of its feature                                               | 8    |
+| Files                                                                                                       | Imports | Ends when                               | Step |
+| ----------------------------------------------------------------------------------------------------------- | ------- | --------------------------------------- | ---- |
+| `connections/{mcp,oauth}.client.ts`, `models/endpoint.client.ts`                                            | 4       | Clients get what they need as arguments | 7    |
+| `computers/computer.client.ts`, `computers/tools/{browser-act,run-command}.ts`, `devices/sockets.routes.ts` | 6       | Tools and sockets go through a service  | 7    |
+| `runs/{pictures,tasks}.service.ts`, `runs/instructions.text.ts`, `threads/tools/message-thread.ts`          | 5       | Runs and threads are split              | 7    |
+| `lib/queries.ts` of the web app                                                                             | 4       | Each query is in `api` of its feature   | 8    |
 
 ## What the tools check
 
@@ -247,7 +246,7 @@ Moves and changes are separate commits. A move commit holds only what a script w
 | 5    | Runner: layers, masking in one place, then ChatGPT, Codex and Claude                                         | Begun |
 | 6    | The contract for each area, and the routes for each area                                                     | Begun |
 | 7    | API: one file for each agent tool, pure rules out of services, Zod out of services, clients of their own     | Begun |
-| 8    | Web app: queries and changes to `api`, then screens and components are split and load when they are opened   | Open  |
+| 8    | Web app: queries and changes to `api`, then screens and components are split and load when they are opened   | Begun |
 | 9    | CSS: three files and the building blocks                                                                     | Open  |
 | 10   | The limits from "At the end"                                                                                 | Open  |
 | 11   | AGENTS.md and these documents describe only the new structure                                                | Open  |
