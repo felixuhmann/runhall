@@ -16,7 +16,6 @@ import { Problem } from "../../platform/problem.ts";
 import { fromElsewhere, inOrder, toWritten } from "../sales-activity/sales-activity.rules.ts";
 import { planField } from "../sales-fields/sales-fields.service.ts";
 import type { FieldPlan } from "../sales-fields/sales-fields.service.ts";
-import { companyEvent } from "./activity.schemas.ts";
 import type { CompanyEvent, CompanyRow, CompanyValues } from "./activity.schemas.ts";
 import {
   toContactSummary,
@@ -63,7 +62,7 @@ export async function activityOfCompany(
         await projects.updatesFor(id),
       ),
     ],
-    (await workspaces.find())?.timeZone ?? "UTC",
+    await workspaces.timeZone(),
   );
 }
 
@@ -241,30 +240,34 @@ export async function planCompanyChange(
   if (!differs(now, from, to)) {
     return null;
   }
-  const plan = (values: CompanyPlan["values"]): CompanyPlan => ({
+  const plan = (values: CompanyPlan["values"], event: CompanyEvent): CompanyPlan => ({
     row,
     values,
-    events: [companyEvent.parse({ kind, detail: { from, to } })],
+    events: [event],
     part: null,
     field: null,
   });
   switch (kind) {
     case "owner":
       await checkOwner(records, to);
-      return plan({ ownerId: to });
+      return plan({ ownerId: to }, { kind, detail: { from, to } });
     case "mainContact":
       if (to !== null && !(await records.contacts.ofCompany(row.id)).some(({ id }) => id === to)) {
         throw new Problem("invalid");
       }
-      return plan({ mainContactId: to });
+      return plan({ mainContactId: to }, { kind, detail: { from, to } });
     case "website": {
       const emails = (await records.contacts.ofCompany(row.id)).flatMap((it) => it.emails);
       const domain =
         (await claimedDomain(records, to, row.id)) ?? (await freeDomain(records, emails, row.id));
-      return plan({ website: to, domain });
+      return plan({ website: to, domain }, { kind, detail: { from, to } });
     }
-    default:
-      return plan({ [kind]: to });
+    case "name":
+      return plan({ name: to }, { kind, detail: { from, to } });
+    case "about":
+      return plan({ about: to }, { kind, detail: { from, to } });
+    case "relationship":
+      return plan({ relationship: to }, { kind, detail: { from, to } });
   }
 }
 

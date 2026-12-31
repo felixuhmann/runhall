@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints, todayIn } from "@company/shared";
+import { api, todayIn } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { allow, calls, jay, onlyCard, owner, team } from "./cards.ts";
 import { read, untilRun } from "./harness.ts";
@@ -185,7 +185,7 @@ describe.concurrent("the tool for activity", () => {
         }),
       ]),
     });
-    await expect(jay.ask(endpoints.inbox, { workspaceId }, null)).resolves.toMatchObject({
+    await expect(jay.ask(api.inbox.list, { workspaceId }, null)).resolves.toMatchObject({
       sales: [
         {
           about: { kind: "deal", id: dealId },
@@ -229,7 +229,7 @@ describe.concurrent("the tool for activity", () => {
       expect.stringContaining(`There is no company with the ID “${dealId}”.`),
     ]);
     await expect(logged()).resolves.toEqual([]);
-    await expect(jay.ask(endpoints.inbox, { workspaceId }, null)).resolves.toMatchObject({
+    await expect(jay.ask(api.inbox.list, { workspaceId }, null)).resolves.toMatchObject({
       sales: [],
     });
   });

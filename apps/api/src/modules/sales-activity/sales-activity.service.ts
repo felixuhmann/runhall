@@ -35,7 +35,7 @@ async function checkLogged(
   { day, contactIds }: { day: string; contactIds: Array<string> },
   known: Array<string> = [],
 ) {
-  if (day > todayIn((await workspaces.find())?.timeZone ?? "UTC", new Date())) {
+  if (day > todayIn(await workspaces.timeZone(), new Date())) {
     throw new Problem("invalid");
   }
   for (const id of contactIds.filter((it) => !known.includes(it))) {

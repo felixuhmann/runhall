@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints, nextTime } from "@company/shared";
+import { api, nextTime } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import {
   bareDevice,
@@ -44,7 +44,7 @@ beforeAll(async () => {
 });
 
 const routinesOf = (who: Person, at: Office) =>
-  who.ask(endpoints.agentRoutines, at.agentOf(), null);
+  who.ask(api.routines.listOfAgent, at.agentOf(), null);
 
 /** What a tool answered the model, in the last thread that asked with these words. */
 async function heard(who: Person, at: Office, calls: Array<ToolCall>) {

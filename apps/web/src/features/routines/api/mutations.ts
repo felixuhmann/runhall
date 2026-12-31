@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { ListedRoutine, Routine } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { canRun } from "@/features/routines/model/routines";
@@ -29,7 +29,7 @@ const useTarget = (routineId: string) => ({ workspaceId: useShell().workspace.id
 export function useSwitch(routineId: string) {
   const target = useTarget(routineId);
   return useRoutineChange(target.workspaceId, (isOn: boolean) =>
-    call(endpoints.changeRoutine, target, { change: isOn ? "resume" : "pause" }),
+    call(api.routines.change, { param: target, json: { change: isOn ? "resume" : "pause" } }),
   );
 }
 
@@ -37,14 +37,14 @@ export function useSwitch(routineId: string) {
 export function useStop(routineId: string) {
   const target = useTarget(routineId);
   return useRoutineChange(target.workspaceId, () =>
-    call(endpoints.changeRoutine, target, { change: "stop" }),
+    call(api.routines.change, { param: target, json: { change: "stop" } }),
   );
 }
 
 export function useStart(routineId: string) {
   const target = useTarget(routineId);
   return useRoutineChange(target.workspaceId, () =>
-    call(endpoints.startRoutine, target, { runId: crypto.randomUUID() }),
+    call(api.routines.start, { param: target, json: { runId: crypto.randomUUID() } }),
   );
 }
 
@@ -53,20 +53,20 @@ export function useRetry(routine: ListedRoutine) {
   const target = useTarget(routine.id);
   return useRoutineChange(target.workspaceId, async () => {
     if (routine.state === "paused" && canRun(routine)) {
-      await call(endpoints.changeRoutine, target, { change: "resume" });
+      await call(api.routines.change, { param: target, json: { change: "resume" } });
     }
-    return call(endpoints.startRoutine, target, { runId: crypto.randomUUID() });
+    return call(api.routines.start, { param: target, json: { runId: crypto.randomUUID() } });
   });
 }
 
 export function useTrash(routineId: string) {
   const target = useTarget(routineId);
-  return useChange(target.workspaceId, () => call(endpoints.trashRoutine, target, null));
+  return useChange(target.workspaceId, () => call(api.routines.trash, { param: target }));
 }
 
 export function useRestore(routineId: string) {
   const target = useTarget(routineId);
-  return useRoutineChange(target.workspaceId, () => call(endpoints.restoreRoutine, target, null));
+  return useRoutineChange(target.workspaceId, () => call(api.routines.restore, { param: target }));
 }
 
 /** Its trouble so far is no longer news to this person, here and in the inbox. */
@@ -77,7 +77,7 @@ export function useRead({ id, trouble }: Pick<ListedRoutine, "id" | "trouble">) 
     mutationFn: async () => {
       const [latest] = trouble;
       if (latest) {
-        await call(endpoints.readRoutineNews, target, { through: latest.at });
+        await call(api.routines.markRead, { param: target, json: { through: latest.at } });
       }
     },
     onSettled: () => client.invalidateQueries({ queryKey: threadsKey(target.workspaceId) }),

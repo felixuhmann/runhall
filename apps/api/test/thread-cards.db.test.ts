@@ -1,4 +1,4 @@
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { ToolRule } from "@company/shared";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { allow, calls, cards, jay, onlyCard, owner, team as teamWithCards } from "./cards.ts";
@@ -244,7 +244,7 @@ describe.concurrent("words of an agent", () => {
       status: "paused",
       place: { kind: "active" },
     });
-    await expect(owner.ask(endpoints.inbox, { workspaceId }, null)).resolves.toMatchObject({
+    await expect(owner.ask(api.inbox.list, { workspaceId }, null)).resolves.toMatchObject({
       waiting: [],
       news: [
         {
@@ -289,7 +289,7 @@ describe.concurrent("words of an agent", () => {
     await untilRun(owner, await ask(both), "complete");
     await untilRun(owner, target, "complete");
     await expect(written(target)).resolves.toHaveLength(2);
-    await expect(owner.ask(endpoints.inbox, { workspaceId }, null)).resolves.toEqual({
+    await expect(owner.ask(api.inbox.list, { workspaceId }, null)).resolves.toEqual({
       waiting: [],
       news: [],
       routines: [],

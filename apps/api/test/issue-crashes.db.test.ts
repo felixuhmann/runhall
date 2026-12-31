@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import {
   addIssue,
@@ -85,8 +85,8 @@ it(
         ...(await inScope(db, { userId: owner.id, workspaceId }, async (tx) => ({
           passages: await tx.passage.count({ where: { commentId: { not: null } } }),
         }))),
-        news: (await owner.ask(endpoints.inbox, { workspaceId }, null)).issues.flatMap(
-          ({ items }) => items.map(({ kind }) => kind),
+        news: (await owner.ask(api.inbox.list, { workspaceId }, null)).issues.flatMap(({ items }) =>
+          items.map(({ kind }) => kind),
         ),
         receipts: events.filter(({ kind }) => kind === "result").length,
       };

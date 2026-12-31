@@ -14,6 +14,7 @@ import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { differs, isMoved } from "../../platform/changes.ts";
 import { Problem } from "../../platform/problem.ts";
+import type { NamedValue } from "./by-name.rules.ts";
 
 export const listFields = (
   { database }: Runtime,
@@ -68,6 +69,17 @@ export async function planField(
   const { id, name, type } = field;
   const detail = { field: { id, name, type }, from: said(now), to: said(next) };
   return { field, to: next, event: { kind: "field", detail } };
+}
+
+/** Of a new company, contact or deal, so its activity says nothing of them. */
+export async function setValues(
+  { fields }: WorkspaceRecords,
+  id: string,
+  values: Array<NamedValue>,
+) {
+  for (const { field, value } of values) {
+    await fields.set(id, field, value);
+  }
 }
 
 const named = <Row extends { id: string; name: string }>(

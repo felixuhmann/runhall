@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
-import { api, arrange, endpoints, flat, noFilter, todayIn } from "@company/shared";
+import { api, arrange, flat, noFilter, todayIn } from "@company/shared";
 import type {
   AgentAccess,
   ChangeIssueInput,
@@ -518,7 +518,7 @@ describe.concurrent("tools for issues", () => {
       [change("1", { status: "done", assignee: "sam" })],
     );
     const newsFor = async (who: Person) =>
-      (await who.ask(endpoints.inbox, { workspaceId }, null)).issues.flatMap(({ items }) =>
+      (await who.ask(api.inbox.list, { workspaceId }, null)).issues.flatMap(({ items }) =>
         items.map(({ kind, by }) => `${by.name} ${kind}`),
       );
     await expect(newsFor(jay)).resolves.toEqual(["Desk closed", "Desk assigned"]);
@@ -646,7 +646,7 @@ describe.concurrent("tools for issues", () => {
     const [, forSam] = commentsOf(await issueNow(sam, workspaceId, 1));
     expect(forSam).toMatchObject({ by: { name: "Desk" }, thread: null });
     const newsFor = async (who: Person) =>
-      (await who.ask(endpoints.inbox, { workspaceId }, null)).issues.flatMap(({ items }) =>
+      (await who.ask(api.inbox.list, { workspaceId }, null)).issues.flatMap(({ items }) =>
         items.map((it) => it.kind === "comment" && [it.by.name, it.isMention]),
       );
     // Whoever is named follows the issue from then on.

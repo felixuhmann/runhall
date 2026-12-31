@@ -1,7 +1,6 @@
 // Which values each part of a path accepts, and what the server makes of them. A bad one answers "not
 // found" before anything else looks at it. One schema stands for all parts of a kind, so a snapshot of the contract does not show it.
 import { randomInt } from "node:crypto";
-import { endpoints } from "@company/shared";
 import type { Contract } from "@company/shared";
 import { expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -71,26 +70,15 @@ const anObject = z.record(z.string(), z.unknown());
 
 test("what each part of a path accepts, and what comes out", async () => {
   const app = bareApp({ rateLimit: false });
-  for (const endpoint of Object.values(endpoints)) {
-    Object.assign(endpoint, { input: z.null() });
-  }
-  // What was read from a path goes only to the services, so this looks where it is put together. If that
-  // is done in another way one day, nothing is found and the test fails.
-  const putTogether = vi.spyOn(Object, "fromEntries");
   /** What becomes of one part. Null when the server does not know such an address. */
   const read = async (method: string, path: string, name: string) => {
-    putTogether.mockClear();
     taken.params = null;
     const response = await app.request(
       "http://runhall.test" + path,
       { method, headers: { origin: "http://runhall.test" } },
       { incoming: { socket: { remoteAddress: "10.0.0." + randomInt(1, 255) } } },
     );
-    const params =
-      anObject.safeParse(taken.params).data ??
-      putTogether.mock.results
-        .map(({ value }) => anObject.safeParse(value).data)
-        .find((its) => its && name in its);
+    const params = anObject.safeParse(taken.params).data;
     expect([method, path, params !== undefined]).toEqual([method, path, response.status !== 404]);
     return params ? String(params[name]) : null;
   };

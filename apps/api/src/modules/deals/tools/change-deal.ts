@@ -31,6 +31,7 @@ import {
 } from "../../sales-fields/by-name.rules.ts";
 import type { NamedValue } from "../../sales-fields/by-name.rules.ts";
 import { givenValues } from "../../sales-fields/sales-fields.schemas.ts";
+import { setValues } from "../../sales-fields/sales-fields.service.ts";
 import {
   FIND_FIELDS,
   OWN_FIELDS,
@@ -319,9 +320,7 @@ async function planNew(
       await (renewal
         ? addRenewal(records, by, renewal.old, { input: data, startsOn: renewal.startsOn })
         : addDeal(records, by, data));
-      for (const { field, value } of values) {
-        await records.fields.set(data.id, field, value);
-      }
+      await setValues(records, data.id, values);
       const { id, name } = data;
       return saved({
         text: `Created the deal “${name}” for “${company ?? data.companyId}” in ${stage.name}.`,

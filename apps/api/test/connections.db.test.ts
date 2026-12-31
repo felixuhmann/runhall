@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { ToolOwner, AccountAction } from "@company/shared";
 import {
   describe,
@@ -1282,7 +1282,7 @@ describe("connected tools in an agent run", () => {
     const { thread, result } = await run("send");
     const requestId = result.requests[0]?.id ?? "";
     expect(fixture.calls).toHaveLength(0);
-    expect((await owner.ask(endpoints.inbox, { workspaceId }, null)).waiting).toMatchObject([
+    expect((await owner.ask(api.inbox.list, { workspaceId }, null)).waiting).toMatchObject([
       { card: { id: requestId, connected: null, title: "Mail · send" } },
     ]);
     expect(await owner.ask(api.requests.readContent, { workspaceId, requestId }, null)).toEqual({

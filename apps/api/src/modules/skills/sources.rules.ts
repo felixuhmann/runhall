@@ -130,8 +130,8 @@ const serverEntry = z.strictObject({
 });
 
 function whyNot(value: unknown) {
-  const { type, headers } = z
-    .object({ type: z.unknown(), headers: z.unknown() })
+  const { type, headers, url } = z
+    .object({ type: z.unknown(), headers: z.unknown(), url: z.unknown() })
     .partial()
     .catch({})
     .parse(value);
@@ -141,9 +141,11 @@ function whyNot(value: unknown) {
   if (type !== "streamable-http") {
     return "Runhall connects only to Streamable HTTP servers.";
   }
-  return headers === undefined
-    ? "Use a server URL without extra fields."
-    : "It comes with fixed headers. Add it by hand under MCP servers and enter them there.";
+  if (headers !== undefined) {
+    return "It comes with fixed headers. Add it by hand under MCP servers and enter them there.";
+  }
+  const tooLong = serverAddress.safeParse(url).error?.issues.find(({ code }) => code === "too_big");
+  return tooLong?.message ?? "Use a server URL without extra fields.";
 }
 
 /** Each kind of event that would start a program. */
