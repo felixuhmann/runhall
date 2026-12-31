@@ -2,9 +2,31 @@ import type { Transaction } from "@company/db";
 import { isScript } from "./files.rules.ts";
 import type { FileFacts } from "./loaded-skill.text.ts";
 
+export interface NewFile {
+  path: string;
+  bytes: Uint8Array;
+  isExecutable: boolean;
+}
+
 /** The files of the versions of skills. */
 export function skillFileRecords(tx: Transaction, workspaceId: string) {
   return {
+    /** One statement for each, because all files together can be too much for one. */
+    add: async (skillId: string, number: number, files: Array<NewFile>) => {
+      for (const { path, bytes, isExecutable } of files) {
+        await tx.skillFile.createMany({
+          data: {
+            workspaceId,
+            skillId,
+            number,
+            path,
+            bytes: Uint8Array.from(bytes),
+            executable: isExecutable,
+          },
+        });
+      }
+    },
+
     /** What a list of files says, without reading them whole. */
     list: async (
       skillId: string,

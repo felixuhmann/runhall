@@ -1,6 +1,8 @@
 import type { Prisma, Transaction } from "@company/db";
 import { z } from "zod";
 import { actorFields } from "../../database/actors.ts";
+import { skillFileRecords } from "./files.repository.ts";
+import type { NewFile } from "./files.repository.ts";
 import { ALONE } from "./skills.rules.ts";
 import type { Part } from "./skills.rules.ts";
 import { storedSource } from "./sources.schemas.ts";
@@ -42,7 +44,7 @@ export interface NewVersion {
   frontmatter: Prisma.InputJsonObject;
   reason: string;
   source: StoredSource;
-  files: Array<{ path: string; bytes: Uint8Array; isExecutable: boolean }>;
+  files: Array<NewFile>;
 }
 
 /** What the last look for an update found. `latest` is the commit that waits. */
@@ -102,6 +104,7 @@ const read = <Version extends { source: unknown }, Row extends { newest: Version
  * them for a public agent. An agent at work sees none of another agent.
  */
 export function skillRecords(tx: Transaction, workspaceId: string) {
+  const skillFiles = skillFileRecords(tx, workspaceId);
   const key = (id: string) => ({ workspaceId_id: { workspaceId, id } });
   const addVersion = async (
     authorId: string,
@@ -109,14 +112,10 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
     number: number,
     { files, ...version }: NewVersion,
   ) => {
-    const at = { workspaceId, skillId, number };
-    await tx.skillVersion.createMany({ data: { ...at, ...version, createdBy: authorId } });
-    // One statement for each, because all files together can be too much for one.
-    for (const { path, bytes, isExecutable } of files) {
-      await tx.skillFile.createMany({
-        data: { ...at, path, bytes: Uint8Array.from(bytes), executable: isExecutable },
-      });
-    }
+    await tx.skillVersion.createMany({
+      data: { workspaceId, skillId, number, ...version, createdBy: authorId },
+    });
+    await skillFiles.add(skillId, number, files);
   };
 
   return {
