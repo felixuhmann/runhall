@@ -1,6 +1,6 @@
-import { decideInput, endpoints } from "@company/shared";
+import { decideInput } from "@company/shared";
 import type { Allowance, DecideInput, RequestCard as Card } from "@company/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   Ban,
   Check,
@@ -26,13 +26,12 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
-import { conversationQuery } from "@/features/chat/api/queries";
 import type { Work } from "@/features/chat/model/conversations";
 import { TaskContext } from "@/features/chat/parts/thread-context";
 import { ComputerPanel } from "@/features/computers/parts/computer-panel";
-import { inboxQuery } from "@/features/inbox/api/queries";
 import { AgentFace } from "@/features/people/parts/names";
-import { inboxRequestQuery, requestContentQuery } from "@/features/requests/api/queries";
+import { useDecide, useAskAgain, useAllowInRoutine } from "@/features/requests/api/mutations";
+import { requestContentQuery } from "@/features/requests/api/queries";
 import {
   deviceAwaited,
   isCounted,
@@ -44,9 +43,7 @@ import {
 import { noAnswers, Questions } from "@/features/requests/parts/questions";
 import type { AnswerDraft } from "@/features/requests/parts/questions";
 import { CallContent, Whole } from "@/features/requests/parts/request-content";
-import { threadsKey } from "@/features/threads/api/queries";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
 import { formatInstant } from "@/lib/format/time";
 
@@ -101,7 +98,6 @@ export function RequestCard({
   onDecided?: (decided: Card) => void;
 }) {
   const { me, workspace } = useShell();
-  const client = useQueryClient();
   const box = useRef<HTMLElement>(null);
   const hadFocus = useRef(false);
   const [draft, setShownDraft] = useState(() => drafts.get(card.id) ?? nothingWritten);
@@ -121,41 +117,11 @@ export function RequestCard({
     ...requestContentQuery(workspace.id, card.id),
     enabled: card.kind !== "takeover" && (isOpen || isExpanded || card.kind === "question"),
   });
-  const show = (decided: Card) => {
-    for (const { conversationId } of card.threads) {
-      const { queryKey } = conversationQuery(workspace.id, conversationId);
-      client.setQueryData(
-        queryKey,
-        (saved) =>
-          saved && {
-            ...saved,
-            requests: saved.requests.map((it) => (it.id === decided.id ? decided : it)),
-          },
-      );
-      // The run that goes on with it is news too.
-      void client.invalidateQueries({ queryKey });
+  const decide = useDecide(workspace.id, card, (decided, sent) => {
+    if (isCounted(decided, me.user.id, sent)) {
+      drafts.delete(card.id);
+      setShownDraft(nothingWritten);
     }
-    client.setQueryData(
-      inboxRequestQuery(workspace.id, decided.id).queryKey,
-      (saved) => saved && { ...saved, card: decided },
-    );
-    client.setQueryData(
-      inboxQuery(workspace.id).queryKey,
-      (saved) =>
-        saved && { ...saved, waiting: saved.waiting.filter((it) => it.card.id !== decided.id) },
-    );
-    return client.invalidateQueries({ queryKey: threadsKey(workspace.id) });
-  };
-  const target = { workspaceId: workspace.id, requestId: card.id };
-  const decide = useMutation({
-    mutationFn: (input: DecideInput) => call(endpoints.decide, target, input),
-    onSuccess: (decided, sent) => {
-      if (isCounted(decided, me.user.id, sent)) {
-        drafts.delete(card.id);
-        setShownDraft(nothingWritten);
-      }
-      return show(decided);
-    },
   });
   /** What the server would refuse, in words that people can act on. */
   const [problem, setProblem] = useState<string>();
@@ -172,14 +138,8 @@ export function RequestCard({
       });
     }
   };
-  const askAgain = useMutation({
-    mutationFn: () => call(endpoints.askAgain, target, null),
-    onSuccess: show,
-  });
-  const allowNext = useMutation({
-    mutationFn: () => call(endpoints.allowInRoutine, target, null),
-    onSuccess: show,
-  });
+  const askAgain = useAskAgain(workspace.id, card);
+  const allowNext = useAllowInRoutine(workspace.id, card);
   const isLate = decide.data !== undefined && !isCounted(decide.data, me.user.id, decide.variables);
   const { agent, kind, title, asked } = card;
   const isQuestion = kind === "question";
