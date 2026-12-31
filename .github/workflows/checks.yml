@@ -19,6 +19,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+      - name: No package is there twice without need
+        run: pnpm dedupe --check
       - run: pnpm run verify
       - name: The generated indexes are committed
         run: git diff --exit-code -- docs/CATALOG.md docs/PRODUCT.md
