@@ -22,7 +22,14 @@ import {
   setDriver,
   setInput,
 } from "./driver.ts";
-import { beginRecording, deleteRecording, endRecording, runningRecording } from "./recording.ts";
+import {
+  beginRecording,
+  checkRecording,
+  deleteRecording,
+  endRecording,
+  runningRecording,
+  uncheckedRecording,
+} from "./recording.ts";
 
 /**
  * Takeovers, hand-backs and recordings happen one after the other. A repeated request therefore finds
@@ -117,10 +124,13 @@ export const startRecording = (id: string, owner: RecordingOwner) =>
     }
   });
 
-/** Does nothing when another recording has begun since. */
+/**
+ * Does nothing when another recording has begun since. Repeated for one that ended while a page was
+ * busy, it asks the pages again.
+ */
 export const stopRecording = (id: string) =>
   inTurn(async () => {
-    if (runningRecording() === id) {
+    if (uncheckedRecording() === id) {
       await waitForInput();
       await finishRecording();
     }
@@ -129,14 +139,21 @@ export const stopRecording = (id: string) =>
 export const dropRecording = (id: string, owner: RecordingOwner) =>
   inTurn(async () => deleteRecording(id, owner));
 
+/** Without an answer from every page, a password could stay readable, so the recording is kept back. */
 async function finishRecording() {
+  if (uncheckedRecording() === null) {
+    return;
+  }
+  const hasAnswers = await flushFields();
   if (runningRecording() !== null) {
     let page: string | null = null;
     try {
-      await flushFields();
       page = await readVisiblePage();
     } finally {
       endRecording(page);
     }
+  }
+  if (hasAnswers) {
+    checkRecording();
   }
 }

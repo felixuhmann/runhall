@@ -10,15 +10,16 @@ import { customerPath } from "@/features/customers/model/customers";
 import { IssueLine } from "@/features/issues/components/issue-line";
 import { NewIssueDialog } from "@/features/issues/components/new-issue-dialog";
 import { useIssueList } from "@/features/issues/hooks/use-issue-list";
-import { formatDay, issuesPath, openStatuses, startIn } from "@/features/issues/model/issues";
+import { issuesPath, openStatuses, startIn } from "@/features/issues/model/issues";
 import { DueDay } from "@/features/issues/parts/due-day";
 import { AssigneeIcon } from "@/features/issues/parts/icons";
 import { AgentFace } from "@/features/people/parts/names";
 import { NewProjectDialog } from "@/features/projects/components/new-project-dialog";
-import { Health } from "@/features/projects/components/updates";
 import { projectPath } from "@/features/projects/model/projects";
+import { Health } from "@/features/projects/parts/health";
 import { ProjectProgress } from "@/features/projects/parts/project-progress";
 import { useShell } from "@/hooks/use-shell";
+import { formatDay } from "@/lib/format/time";
 import { projectsQuery } from "@/lib/queries";
 
 function ProjectLine({

@@ -1,4 +1,4 @@
-import { SEAT_LIMIT, can, endpoints, issueKey } from "@company/shared";
+import { endpoints, issueKey } from "@company/shared";
 import type {
   ActivityTarget,
   Inbox as Entries,
@@ -19,16 +19,14 @@ import {
   Clock,
   Inbox,
   MessageSquareText,
-  UserPlus,
-  Users,
 } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { Navigate, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
-import { LoadedScreen } from "@/app/shell/shell";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { EmptyState, ErrorText } from "@/components/common/feedback";
+import { LoadedScreen } from "@/components/common/loaded-screen";
 import { Screen } from "@/components/common/screen";
 import { Button } from "@/components/ui/button";
 import {
@@ -74,11 +72,11 @@ export function InboxScreen() {
   const { workspace } = useShell();
   const query = useQuery(inboxQuery(workspace.id));
   return (
-    <LoadedScreen query={query} workspace={workspace}>
+    <LoadedScreen query={query}>
       {(inbox) => {
         const first = nextPath(workspace.id, inbox, inboxPath(workspace.id));
         return first === inboxPath(workspace.id) ? (
-          <Screen title="Inbox" workspace={workspace.name}>
+          <Screen title="Inbox">
             <EmptyState
               icon={Inbox}
               title="You are all caught up"
@@ -111,9 +109,7 @@ function Request({ requestId }: { requestId: string }) {
     initialDataUpdatedAt: 0,
   });
   return (
-    <LoadedScreen query={query} workspace={workspace}>
-      {(request) => <RequestEntry request={request} />}
-    </LoadedScreen>
+    <LoadedScreen query={query}>{(request) => <RequestEntry request={request} />}</LoadedScreen>
   );
 }
 
@@ -150,7 +146,6 @@ function RequestEntry({ request: { card, thread, isOrigin } }: { request: InboxR
   const entry = (
     <Screen
       title={card.title}
-      workspace={workspace.name}
       trail={[{ label: "Inbox", to: inboxPath(workspace.id) }]}
       actions={
         <EntryActions
@@ -202,7 +197,7 @@ export function NewsScreen() {
   const { workspace } = useShell();
   const query = useQuery(inboxQuery(workspace.id));
   return (
-    <LoadedScreen query={query} workspace={workspace}>
+    <LoadedScreen query={query}>
       {(inbox) => <News key={conversationId} inbox={inbox} conversationId={conversationId} />}
     </LoadedScreen>
   );
@@ -224,7 +219,6 @@ function News({ inbox, conversationId }: { inbox: Entries; conversationId: strin
   return (
     <Screen
       title={news?.thread.name ?? "News"}
-      workspace={workspace.name}
       trail={[{ label: "Inbox", to: inboxPath(workspace.id) }]}
       actions={
         <EntryActions
@@ -301,7 +295,7 @@ export function RoutineNewsScreen() {
   const { workspace } = useShell();
   const query = useQuery(inboxQuery(workspace.id));
   return (
-    <LoadedScreen query={query} workspace={workspace}>
+    <LoadedScreen query={query}>
       {(inbox) => <NewsOfRoutine key={routineId} inbox={inbox} routineId={routineId} />}
     </LoadedScreen>
   );
@@ -327,7 +321,6 @@ function NewsOfRoutine({ inbox, routineId }: { inbox: Entries; routineId: string
   return (
     <Screen
       title={news?.routine.name ?? "News"}
-      workspace={workspace.name}
       trail={[{ label: "Inbox", to: inboxPath(workspace.id) }]}
       actions={<NextEntry next={next} />}
     >
@@ -404,7 +397,7 @@ export function IssueNewsScreen() {
   const { workspace } = useShell();
   const query = useQuery(inboxQuery(workspace.id));
   return (
-    <LoadedScreen query={query} workspace={workspace}>
+    <LoadedScreen query={query}>
       {(inbox) => <NewsOfIssue key={number} inbox={inbox} number={Number(number)} />}
     </LoadedScreen>
   );
@@ -436,7 +429,7 @@ export function SalesNewsScreen({ kind }: { kind: ActivityTarget["kind"] }) {
   const { workspace } = useShell();
   const query = useQuery(inboxQuery(workspace.id));
   return (
-    <LoadedScreen query={query} workspace={workspace}>
+    <LoadedScreen query={query}>
       {(inbox) => <NewsOfSales key={id} inbox={inbox} target={{ kind, id }} />}
     </LoadedScreen>
   );
@@ -491,7 +484,6 @@ function NewsOf({
   return (
     <Screen
       title={title ?? "News"}
-      workspace={workspace.name}
       trail={[{ label: "Inbox", to: inboxPath(workspace.id) }]}
       actions={<NextEntry next={next} />}
     >
@@ -629,30 +621,5 @@ function NextEntry({ next }: Pick<ReturnType<typeof useNext>, "next">) {
     <LinkButton icon={ArrowRight} variant="outline" size="sm" to={next}>
       Next
     </LinkButton>
-  );
-}
-
-export function Welcome() {
-  const { workspace } = useShell();
-  if (!can(workspace.role, "people.manage")) {
-    return <Navigate to={`/w/${workspace.id}/inbox`} replace />;
-  }
-  return (
-    <Screen title={`Welcome to ${workspace.name}`} workspace={workspace.name}>
-      <EmptyState
-        icon={Users}
-        title="Your workspace is ready"
-        body={`Invite the people you work with. Up to ${SEAT_LIMIT - 1} can join you.`}
-      >
-        <div className="flex flex-wrap justify-center gap-2">
-          <LinkButton icon={UserPlus} to={`/w/${workspace.id}/settings/members?invite=true`}>
-            Invite people
-          </LinkButton>
-          <LinkButton icon={ArrowRight} to={`/w/${workspace.id}/inbox`} variant="outline">
-            Skip for now
-          </LinkButton>
-        </div>
-      </EmptyState>
-    </Screen>
   );
 }

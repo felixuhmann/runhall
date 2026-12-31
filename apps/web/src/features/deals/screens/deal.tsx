@@ -5,7 +5,7 @@ import { MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { CopyLink } from "@/components/common/copy-link";
-import { IssueLayout } from "@/components/common/detail-layout";
+import { DetailLayout } from "@/components/common/detail-layout";
 import { Neighbours } from "@/components/common/neighbours";
 import { Screen } from "@/components/common/screen";
 import { Shown, useKept } from "@/components/common/shown";
@@ -58,7 +58,6 @@ function DealView({ deal }: { deal: Deal }) {
     <Screen
       isFilled
       title={deal.name}
-      workspace={workspace.name}
       trail={[
         { label: "Sales", to: salesPath(workspace.id) },
         {
@@ -77,7 +76,7 @@ function DealView({ deal }: { deal: Deal }) {
         />
       }
     >
-      <IssueLayout
+      <DetailLayout
         text={
           <>
             <Ending deal={deal} />

@@ -17,11 +17,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { agentSettingsPath } from "@/features/agents/model/agents";
-import { TaskContext } from "@/features/chat/components/messages/task-group";
 import { nameFor } from "@/features/chat/model/conversations";
 import type { Authors, Learned } from "@/features/chat/model/conversations";
-import { ChangedFile } from "@/features/skills/components/skill-update";
+import { TaskContext } from "@/features/chat/parts/thread-context";
 import { skillPath } from "@/features/skills/model/skills";
+import { ChangedFile } from "@/features/skills/parts/changed-file";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api/call";
 import { explain } from "@/lib/messages";

@@ -44,7 +44,7 @@ export function RoutineScreen() {
     <Shown
       query={query}
       missing={
-        <Screen title="Routine" workspace={workspace.name} trail={trail}>
+        <Screen title="Routine" trail={trail}>
           <MissingRoutine id={routineId} />
         </Screen>
       }
@@ -55,14 +55,12 @@ export function RoutineScreen() {
 }
 
 function Details({ routine }: { routine: Routine }) {
-  const { workspace } = useShell();
   const trail = useTrail();
   const { name, agent, instruction } = routine;
   return (
     <Screen
       title={name}
       mark={<AgentFace face={agent.face} />}
-      workspace={workspace.name}
       trail={trail}
       isDocument
       description={`A routine of ${agent.name}`}

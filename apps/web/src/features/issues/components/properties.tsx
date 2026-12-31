@@ -4,24 +4,20 @@ import { ArrowUpRight, Building2 } from "lucide-react";
 import type { ComponentProps } from "react";
 import { toast } from "sonner";
 import { LinkButton } from "@/components/common/buttons";
-import { OpenCompany, OpenDeal } from "@/components/common/open-link";
 import { Fact, PropertyRow } from "@/components/common/property-row";
 import type { SaveText } from "@/features/comments/parts/comment-box";
+import { OpenCompany } from "@/features/customers/parts/open-company";
 import { CustomerPicker, DealPicker } from "@/features/customers/parts/pickers";
+import { OpenDeal } from "@/features/deals/parts/open-deal";
 import { AgentPicker } from "@/features/issues/components/agent-picker";
 import { ParentPicker } from "@/features/issues/components/issue-picker";
 import { useIssueEdit } from "@/features/issues/hooks/use-issue-edit";
 import { placesOf } from "@/features/issues/model/issues";
-import {
-  AssigneePicker,
-  DuePicker,
-  MilestonePicker,
-  PriorityPicker,
-  ProjectPicker,
-  StatusPicker,
-} from "@/features/issues/parts/pickers";
+import { DuePicker, PriorityPicker, StatusPicker } from "@/features/issues/parts/pickers";
 import { LabelPicker } from "@/features/labels/parts/labels";
+import { AssigneePicker } from "@/features/people/parts/person-picker";
 import { projectPath } from "@/features/projects/model/projects";
+import { MilestonePicker, ProjectPicker } from "@/features/projects/parts/place-pickers";
 import { useShell } from "@/hooks/use-shell";
 
 /** What is known about an issue beside its text. Each choice applies at once. */

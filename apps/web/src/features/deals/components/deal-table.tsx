@@ -8,6 +8,7 @@ import type {
 } from "@company/shared";
 import { cn } from "cn";
 import { Link } from "react-router";
+import { DayPicker } from "@/components/common/picker";
 import {
   Table,
   TableBody,
@@ -21,8 +22,6 @@ import { DealMenu } from "@/features/deals/components/deal-menu";
 import { NextFollowUp } from "@/features/deals/components/next-follow-up";
 import type { DealEdits } from "@/features/deals/hooks/use-deal-edit";
 import { StateIcon } from "@/features/deals/parts/icons";
-import { formatDay } from "@/features/issues/model/issues";
-import { DayPicker } from "@/features/issues/parts/pickers";
 import { LabelChips } from "@/features/labels/parts/labels";
 import {
   FieldCell,
@@ -31,6 +30,7 @@ import {
   FieldsBelow,
 } from "@/features/sales-fields/parts/fields";
 import { useShell } from "@/hooks/use-shell";
+import { formatDay } from "@/lib/format/time";
 
 interface Props extends DealEdits {
   stages: Array<DealStage>;

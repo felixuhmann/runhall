@@ -6,29 +6,25 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
+import { DayField } from "@/components/common/day-field";
 import { ErrorText } from "@/components/common/feedback";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
 import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
+import { DayPicker } from "@/components/common/picker";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { DealProjectPicker, useCustomer } from "@/features/customers/parts/pickers";
-import {
-  Box,
-  CheckField,
-  DayField,
-  FollowUpChoices,
-} from "@/features/deals/components/closing-fields";
 import { useCloseDeal } from "@/features/deals/hooks/use-closing";
 import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
 import { NO_AMOUNT, readAmount, writeAmount } from "@/features/deals/model/deals";
-import { DayPicker } from "@/features/issues/parts/pickers";
 import { projectPath } from "@/features/projects/model/projects";
 import { LeadPicker } from "@/features/projects/parts/pickers";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell, useToday } from "@/hooks/use-shell";
 import { peopleQuery } from "@/lib/queries";
+import { Box, CheckField, FollowUpChoices } from "./closing-fields.tsx";
 
 interface Props {
   deal: DealSummary;

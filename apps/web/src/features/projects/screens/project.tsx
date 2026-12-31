@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { LinkButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { CopyLink } from "@/components/common/copy-link";
-import { IssueLayout } from "@/components/common/detail-layout";
+import { DetailLayout } from "@/components/common/detail-layout";
 import { EmptyState, ErrorText, Loading, Unavailable } from "@/components/common/feedback";
 import { Heading } from "@/components/common/heading";
 import { Screen } from "@/components/common/screen";
@@ -26,7 +26,7 @@ import { MainContact } from "@/features/customers/components/company-contacts";
 import { IssueView } from "@/features/issues/components/issue-view";
 import { useIssueList } from "@/features/issues/hooks/use-issue-list";
 import { pagePath } from "@/features/pages/model/pages";
-import { PageBody } from "@/features/pages/screens/page";
+import { PageBody } from "@/features/pages/parts/page-body";
 import { ProjectActivity } from "@/features/projects/components/activity";
 import { ProjectDeals } from "@/features/projects/components/deals";
 import { ProjectLinks } from "@/features/projects/components/links";
@@ -176,7 +176,6 @@ function Frame({ project, tab, children }: { project: It; tab: Tab; children: Re
     <Screen
       isFilled
       title={project.name}
-      workspace={workspace.name}
       trail={[listOf(workspace.id, project.kind)]}
       actions={
         <>
@@ -209,7 +208,7 @@ function Overview({
   children?: ReactNode;
 }) {
   return (
-    <IssueLayout
+    <DetailLayout
       text={
         <>
           <ProjectTitle project={project} />

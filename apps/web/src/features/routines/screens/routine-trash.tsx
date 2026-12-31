@@ -24,7 +24,6 @@ export function RoutineTrashScreen() {
   return (
     <Screen
       title="Trash"
-      workspace={workspace.name}
       trail={[
         { label: "Agents", to: agentsPath(workspace.id) },
         { label: "Routines", to: routinesPath(workspace.id) },

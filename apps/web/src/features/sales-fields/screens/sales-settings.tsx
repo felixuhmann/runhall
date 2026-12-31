@@ -40,9 +40,8 @@ import { call } from "@/lib/api/call";
 import { useChange } from "@/lib/queries";
 
 export function SalesSettings() {
-  const { workspace } = useShell();
   return (
-    <Screen title="Sales" workspace={workspace.name}>
+    <Screen title="Sales">
       <Loaded query={useDeals()}>
         {(list) => (
           <>
@@ -96,6 +95,7 @@ function Stages({ list: { stages, deals } }: { list: DealList }) {
             label="Stages"
             items={stages}
             isPending={isPending}
+            canEdit={isEditor}
             isKept={stages.length === 1}
             onOrder={(from, to) => {
               mutate({ change: "orderStages", from, to });

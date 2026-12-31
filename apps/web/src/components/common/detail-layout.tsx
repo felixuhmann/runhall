@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 
 /**
- * The text of an issue, then what happened to it. What is known about it stands on the right, and in
+ * The text of one thing, then what happened to it. What is known about it stands on the right, and in
  * a narrow window between the two.
  */
-export function IssueLayout({
+export function DetailLayout({
   text,
   properties,
   activity,

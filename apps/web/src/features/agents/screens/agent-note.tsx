@@ -5,12 +5,12 @@ import { Check, Eraser, Save, Undo2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router";
 import { toast } from "sonner";
-import { LoadedScreen } from "@/app/shell/shell";
 import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
+import { LoadedScreen } from "@/components/common/loaded-screen";
 import { Screen } from "@/components/common/screen";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -34,11 +34,10 @@ export function AgentNote() {
   const isKept = hasDraft && agentLoaded.data !== undefined && noteLoaded.data !== undefined;
   const isGone = [agentLoaded, noteLoaded].some(({ error }) => codeOf(error) === "not_found");
   return (
-    <LoadedScreen query={agentLoaded} isKept={isKept} workspace={workspace}>
+    <LoadedScreen query={agentLoaded} isKept={isKept}>
       {(agent) => (
         <Screen
           title={`What ${agent.name} knows about you`}
-          workspace={workspace.name}
           trail={[
             { label: "Agents", to: agentsPath(workspace.id) },
             { label: agent.name, to: agentPath(workspace.id, agent.id) },

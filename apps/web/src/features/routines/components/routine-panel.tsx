@@ -30,7 +30,7 @@ import {
 import { RoutineNotices } from "@/features/routines/parts/routine-notices";
 import { RunOutcome } from "@/features/routines/parts/run-outcome";
 import { TrashRoutine } from "@/features/routines/parts/trash-routine";
-import { useFoldedThreads } from "@/features/threads/components/threads-sidebar";
+import { useFoldedThreads } from "@/features/threads/parts/threads-button";
 import { ROUTINE, usePanel } from "@/hooks/use-panel";
 import { useShell } from "@/hooks/use-shell";
 import { codeOf } from "@/lib/api/call";

@@ -28,7 +28,8 @@ import type { ComponentProps, ReactNode } from "react";
 import { toast } from "sonner";
 import { FirstOptions } from "@/components/common/first-options";
 import { FormField } from "@/components/common/form-field";
-import { OpenCompany } from "@/components/common/open-link";
+import { Picker, pickerTrigger } from "@/components/common/picker";
+import type { PickerProps } from "@/components/common/picker";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -43,8 +44,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { newCompany } from "@/features/customers/model/customers";
 import { NO_AMOUNT, readAmount, writeAmount } from "@/features/deals/model/deals";
 import { RelationshipIcon, SourceIcon, StageIcon } from "@/features/deals/parts/icons";
-import { Picker, assigneeOptions, pickerTrigger } from "@/features/issues/parts/pickers";
-import type { PickerProps } from "@/features/issues/parts/pickers";
+import { assigneeOptions } from "@/features/people/parts/person-picker";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
 import { explain } from "@/lib/messages";
@@ -56,6 +56,7 @@ import {
   projectsQuery,
   useChange,
 } from "@/lib/queries";
+import { OpenCompany } from "./open-company.tsx";
 
 const relationshipOptions = relationship.options.map((value) => ({
   value,

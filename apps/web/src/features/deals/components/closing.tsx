@@ -12,8 +12,8 @@ import { WonDialog } from "@/features/deals/components/won-dialog";
 import { useRenewal, useReopen } from "@/features/deals/hooks/use-closing";
 import { dealPath } from "@/features/deals/model/deals";
 import { StateIcon } from "@/features/deals/parts/icons";
-import { formatDay } from "@/features/issues/model/issues";
 import { useShell } from "@/hooks/use-shell";
+import { formatDay } from "@/lib/format/time";
 
 /** What ends a deal, and what opens it again. */
 export function CloseButtons({ deal }: { deal: Deal }) {

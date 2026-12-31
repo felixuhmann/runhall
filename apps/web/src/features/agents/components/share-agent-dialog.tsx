@@ -3,7 +3,7 @@ import type { Agent, Member } from "@company/shared";
 import { Share2 } from "lucide-react";
 import { useState } from "react";
 import { PendingButton } from "@/components/common/buttons";
-import { Checklist, PeopleGroup, toggled } from "@/components/common/checklist";
+import { Checklist, toggled } from "@/components/common/checklist";
 import { ErrorText } from "@/components/common/feedback";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,6 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { PeopleGroup } from "@/features/people/parts/people-group";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
 import { explain } from "@/lib/messages";

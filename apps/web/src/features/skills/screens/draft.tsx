@@ -61,7 +61,6 @@ export function DraftScreen() {
       {({ name, access }) => (
         <Screen
           title="Draft skill"
-          workspace={workspace.name}
           trail={[
             { label: "Agents", to: agentsPath(workspace.id) },
             { label: name, to: agentPath(workspace.id, agentId) },

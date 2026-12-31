@@ -1,18 +1,18 @@
 import type { Me } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Suspense, useEffect } from "react";
-import type { ComponentProps } from "react";
-import { Outlet, useLocation, useParams, useSearchParams } from "react-router";
+import { useEffect } from "react";
+import { useLocation, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { AppSidebar } from "@/app/shell/app-sidebar";
-import { Boundary } from "@/components/common/boundary";
-import { Broken, Loaded, Unavailable } from "@/components/common/feedback";
+import { Loaded } from "@/components/common/feedback";
 import { KeptText } from "@/components/common/kept-text";
-import { Screen } from "@/components/common/screen";
+import { ShellOutlet } from "@/components/common/loaded-screen";
+import { ScreenEnd } from "@/components/common/screen";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { AccountFrame } from "@/features/account/parts/account-frame";
+import { ThreadsButton } from "@/features/threads/parts/threads-button";
 import { CHAT_PX, SIDEBAR, THREADS, usePanel } from "@/hooks/use-panel";
-import { ShellContext, useShell } from "@/hooks/use-shell";
+import { ShellContext } from "@/hooks/use-shell";
 import { useIsWide } from "@/hooks/use-wide";
 import { dropWorkspaces, workspaceQuery } from "@/lib/queries";
 
@@ -77,44 +77,13 @@ function Shell({ me, workspaceId }: { me: Me; workspaceId: string }) {
           >
             <AppSidebar me={me} workspace={workspace} panel={panel} />
             <SidebarInset className="h-svh min-w-0 overflow-hidden md:h-[calc(100svh-1rem)] md:border md:border-sidebar-border md:peer-data-[state=expanded]:border-l-0 md:peer-data-[variant=inset]:shadow-none md:peer-data-[variant=inset]:peer-data-[state=expanded]:rounded-l-none">
-              <ShellOutlet />
+              <ScreenEnd value={<ThreadsButton />}>
+                <ShellOutlet />
+              </ScreenEnd>
             </SidebarInset>
           </SidebarProvider>
         </ShellContext>
       )}
     </Loaded>
-  );
-}
-
-/** The screen of the address. If it breaks, everything around it stays. */
-export function ShellOutlet() {
-  const { pathname } = useLocation();
-  return (
-    <Boundary
-      resetKey={pathname}
-      fallback={(retry) => (
-        <Screen>
-          <Broken retry={retry} />
-        </Screen>
-      )}
-    >
-      <Suspense fallback={<Screen>{null}</Screen>}>
-        <Outlet />
-      </Suspense>
-    </Boundary>
-  );
-}
-
-/** `Loaded` for a whole screen. The bar above stays while there is nothing to show. */
-export function LoadedScreen<Data>(props: Omit<ComponentProps<typeof Loaded<Data>>, "frame">) {
-  return <Loaded {...props} frame={(state) => <Screen>{state}</Screen>} />;
-}
-
-export function UnknownScreen() {
-  const { workspace } = useShell();
-  return (
-    <Screen>
-      <Unavailable workspace={workspace} />
-    </Screen>
   );
 }

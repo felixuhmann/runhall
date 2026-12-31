@@ -4,6 +4,8 @@ import { ChartColumn, Laptop, TriangleAlert } from "lucide-react";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { LinkButton } from "@/components/common/buttons";
 import { EmptyState, Loaded } from "@/components/common/feedback";
+import { Figure } from "@/components/common/figure";
+import { TableSection } from "@/components/common/table-section";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -11,7 +13,6 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ModelIcon } from "@/features/models/parts/model-icon";
 import { PlanChart, PlanDot } from "@/features/usage/components/plan-chart";
 import { PlanLimitCards } from "@/features/usage/components/plan-limits";
-import { Figure, TableSection } from "@/features/usage/components/usage-report";
 import {
   amountOf,
   formatShare,

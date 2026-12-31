@@ -19,9 +19,9 @@ import { useMentionables } from "@/features/comments/parts/use-mentionables";
 import { customerPath } from "@/features/customers/model/customers";
 import { ContactOptions } from "@/features/customers/parts/pickers";
 import { Markdown } from "@/features/editor/parts/markdown";
-import { formatDay } from "@/features/issues/model/issues";
 import { ThreadLink } from "@/features/people/parts/author";
 import { useShell, useToday } from "@/hooks/use-shell";
+import { formatDay } from "@/lib/format/time";
 import { explain, formatInstant } from "@/lib/messages";
 
 type Kind = "comment" | LoggedKind;

@@ -5,9 +5,9 @@ import { Link } from "react-router";
 import { BoardColumn } from "@/components/common/board";
 import { Button } from "@/components/ui/button";
 import { dealPath } from "@/features/deals/model/deals";
-import { formatDay } from "@/features/issues/model/issues";
 import { AssigneeIcon } from "@/features/issues/parts/icons";
 import { useShell } from "@/hooks/use-shell";
+import { formatDay } from "@/lib/format/time";
 
 const TITLE = "Open deals without a follow-up";
 

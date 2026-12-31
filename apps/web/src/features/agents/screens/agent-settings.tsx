@@ -24,12 +24,12 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
-import { LoadedScreen, UnknownScreen } from "@/app/shell/shell";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { bringIntoView, Conflict } from "@/components/common/conflict";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { LeaveGuard } from "@/components/common/leave-guard";
+import { LoadedScreen, UnknownScreen } from "@/components/common/loaded-screen";
 import { Screen } from "@/components/common/screen";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -132,7 +132,7 @@ export function AgentSettings() {
   const [hasDraft, setHasDraft] = useState(false);
   return (
     // Losing the agent must not take away text that is saved nowhere. Its writer can still copy it.
-    <LoadedScreen query={query} isKept={hasDraft} workspace={workspace}>
+    <LoadedScreen query={query} isKept={hasDraft}>
       {(agent) => {
         // Whoever only uses it still has a computer to look after, and maybe text to copy.
         const tabs = agent.canEdit || hasDraft ? tabsOf[agent.access.kind] : [computer];
@@ -145,7 +145,6 @@ export function AgentSettings() {
         return (
           <Screen
             title="Settings"
-            workspace={workspace.name}
             trail={[
               { label: "Agents", to: agentsPath(workspace.id) },
               ...(agent.yours

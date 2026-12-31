@@ -16,11 +16,12 @@ import { cn } from "cn";
 import { Bot, Box, Building2, Calendar, Plus, Tag } from "lucide-react";
 import type { ReactNode } from "react";
 import { Board, BoardColumn } from "@/components/common/board";
+import { ShowMore } from "@/components/common/show-more";
 import { Button } from "@/components/ui/button";
-import { IssueCard, Row, ShowMore } from "@/features/issues/components/issue-item";
 import type { Items } from "@/features/issues/components/issue-item";
 import { AssigneeIcon, PriorityIcon, StatusIcon } from "@/features/issues/parts/icons";
 import { AgentFace } from "@/features/people/parts/names";
+import { IssueCard, Row } from "./issue-item.tsx";
 
 interface Props {
   groups: Array<ArrangedGroup>;

@@ -27,9 +27,9 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
+import { Account, RemoveServer } from "@/features/connections/parts/server-account";
 import { ToolSignIn } from "@/features/connections/parts/tool-sign-in";
 import type { Setup } from "@/features/connections/parts/tool-sign-in";
-import { Account, RemoveServer } from "@/features/connections/screens/mcp-servers";
 import { audienceSearch, pluginsPath } from "@/features/skills/model/skills";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";

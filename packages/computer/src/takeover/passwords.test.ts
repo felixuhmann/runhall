@@ -3,10 +3,10 @@ import { hidePasswords, rememberPassword, secretWords } from "./passwords.ts";
 
 test("a password is hidden in every form it takes, and only as it was last typed", () => {
   for (const password of ["hunt", 'hunter 2&"ü']) {
-    rememberPassword({ field: "a", password });
+    rememberPassword({ field: "a", password, isWhole: false });
   }
-  rememberPassword({ field: "b", password: "abc" });
-  rememberPassword({ field: "c", password: 'hunter 2&"ü and more' });
+  rememberPassword({ field: "b", password: "abc", isWhole: true });
+  rememberPassword({ field: "c", password: 'hunter 2&"ü and more', isWhole: true });
   rememberPassword({ kind: "click" });
   expect(hidePasswords('Hello hunter 2&"ü, abc hunts')).toBe("Hello (hidden), abc hunts");
   expect(hidePasswords('hunter 2&"ü and more')).toBe("(hidden)");

@@ -39,7 +39,7 @@ export function Devices() {
   const { workspace } = useShell();
   const query = useQuery(devicesQuery(workspace.id));
   return (
-    <Screen title="Your devices" workspace={workspace.name}>
+    <Screen title="Your devices">
       <p className="text-sm text-muted-foreground">
         Your own computers, connected to {workspace.name}. Only you can see them.
       </p>
