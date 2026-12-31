@@ -33,6 +33,37 @@ const recordingIn = async (computer: Computer) =>
 const stopRecording = (computer: Computer, id: string) =>
   computer.call("POST", `/recordings/${id}/stop?person=mira&thread=a`);
 
+type Person = Awaited<ReturnType<Computer["connect"]>>;
+
+/**
+ * Waits until a page in the browser has what was sent to it, as “path id words” of its element in use.
+ * On a slow browser a click overtakes the keys before it, and they land in another field.
+ */
+const pageGot = (computer: Computer, words: unknown) =>
+  vi.waitFor(
+    async () => {
+      const { output } = await computer.run("curl -s localhost:8000/got");
+      expect(output.split("\n")).toContainEqual(words);
+    },
+    { timeout: 20_000, interval: 100 },
+  );
+
+/** Types into the empty fields of a page, one after the other, as someone who looks at it. */
+async function fill(
+  computer: Computer,
+  mira: Person,
+  path: string,
+  places: ReturnType<typeof placesIn>,
+  fields: Record<string, string>,
+) {
+  for (const [field, words] of Object.entries(fields)) {
+    await mira.click(place(places, field));
+    await pageGot(computer, `${path} ${field} `);
+    await mira.write(words);
+    await pageGot(computer, `${path} ${field} ${words}`);
+  }
+}
+
 const answered = async (answer: Promise<Response>) => {
   const { status } = await answer;
   return { status, at: performance.now() };
@@ -51,8 +82,7 @@ describe.concurrent("takeover", () => {
     expect(untouched).not.toContain("abc");
 
     await computer.takeOver("mira", "a");
-    await mira.click(place(places, "customer"));
-    await mira.write("abc");
+    await fill(computer, mira, "/form", places, { customer: "abc" });
     await mira.click(place(places, "save"));
     await computer.handBack("mira");
     expect(await textOf(computer)).toContain("Saved abc");
@@ -102,6 +132,7 @@ describe.concurrent("takeover", () => {
         expect((await computer.call("PUT", "/recordings/one?person=mira&thread=a")).ok).toBe(true);
       }
       await mira.write("paper");
+      await pageGot(computer, "/order item paper");
       const start = performance.now();
       const [, back] = await Promise.all([mira.pressKey(KEYS.enter), computer.handBack("mira")]);
       expect(back.status).toBe(200);
@@ -119,6 +150,7 @@ describe.concurrent("takeover", () => {
     const mira = await computer.connect("mira");
     await computer.takeOver("mira", "a");
     await mira.write("hang");
+    await pageGot(computer, "/order item hang");
     const start = performance.now();
     const [, back] = await Promise.all([
       mira.pressKey(KEYS.enter),
@@ -305,8 +337,7 @@ describe.concurrent("takeover", () => {
     expect(filled).toMatchObject({ text: expect.stringContaining("mira") });
     const mira = await computer.connect("mira");
     await computer.takeOver("mira", "a");
-    await mira.click(place(places, "word"));
-    await mira.write("hunter2");
+    await fill(computer, mira, "/sign-in", places, { word: "hunter2" });
     expect((await computer.call("GET", "/threads/a/picture")).status).toBe(423);
     expect(await computer.usePage("a", { action: "read", after: 0 })).toMatchObject({
       reason: "taken_over",
@@ -353,6 +384,16 @@ describe.concurrent("takeover", () => {
   });
 });
 
+/** Begins while the page “/busy” in front answers nothing, and ends after its form is sent. */
+async function recordWhileBusy(computer: Computer, mira: Person) {
+  await mira.pressKey(KEYS.escape);
+  await pageGot(computer, "Escape");
+  await computer.call("PUT", "/recordings/one?person=mira&thread=a");
+  await mira.pressKey(KEYS.enter);
+  await pageGot(computer, "/welcome  ");
+  return (await actionsOf(await stopRecording(computer, "one"))).actions;
+}
+
 describe.concurrent("recording", () => {
   test("a task is recorded as actions with labels, without the password anywhere", async ({
     createComputer,
@@ -362,22 +403,16 @@ describe.concurrent("recording", () => {
     expect((await computer.call("PUT", "/recordings/one?person=mira&thread=a")).status).toBe(409);
     await computer.takeOver("mira", "a");
     await computer.call("PUT", "/recordings/one?person=mira&thread=a");
-    await mira.click(place(places, "user"));
-    await mira.write("mira");
-    await mira.click(place(places, "pin"));
-    await mira.write("4711");
-    await mira.click(place(places, "word"));
-    await mira.write("hunter");
+    await fill(computer, mira, "/sign-in", places, { user: "mira", pin: "4711", word: "hunter" });
     await mira.click(place(places, "show"));
+    await pageGot(computer, "/sign-in show Show");
     await mira.click(place(places, "word"));
+    await pageGot(computer, "/sign-in word hunter");
     await mira.write("2");
+    await pageGot(computer, "/sign-in word hunter2");
     await mira.pressKey(KEYS.enter);
-    await vi.waitFor(async () => {
-      expect((await recordingIn(computer))?.actions).toBeGreaterThan(7);
-    }, 5000);
-    const { state, actions } = await actionsOf(
-      await computer.call("POST", "/recordings/one/stop?person=mira&thread=a"),
-    );
+    await pageGot(computer, "/welcome  ");
+    const { state, actions } = await actionsOf(await stopRecording(computer, "one"));
 
     expect(state).toBe("ended");
     const url = SITE + "/sign-in";
@@ -395,6 +430,35 @@ describe.concurrent("recording", () => {
     expect(JSON.stringify(actions)).not.toMatch(/hunter|4711/u);
   });
 
+  test("it begins with the address and has no click that nobody made, also on a busy page", async ({
+    createComputer,
+  }) => {
+    const { computer } = await withPage(await createComputer(), "/busy");
+    const mira = await computer.connect("mira");
+    await computer.takeOver("mira", "a");
+    const actions = await recordWhileBusy(computer, mira);
+    expect(actions).toMatchObject([
+      { kind: "navigate", url: SITE + "/busy" },
+      { kind: "press", url: SITE + "/busy", key: "Enter" },
+      { kind: "navigate" },
+    ]);
+  });
+
+  test("it begins with no address rather than that of a page behind a busy one", async ({
+    createComputer,
+  }) => {
+    const { computer, places } = await withPage(await createComputer(), "/opens-busy");
+    const mira = await computer.connect("mira");
+    await computer.takeOver("mira", "a");
+    await mira.click(place(places, "open"));
+    await pageGot(computer, "/busy field ");
+    const actions = await recordWhileBusy(computer, mira);
+    expect(actions).toMatchObject([
+      { kind: "press", url: SITE + "/busy", key: "Enter" },
+      { kind: "navigate" },
+    ]);
+  });
+
   test("the last click and the field in use are in it, also in a frame of another site", async ({
     createComputer,
   }) => {
@@ -403,8 +467,8 @@ describe.concurrent("recording", () => {
     await computer.takeOver("mira", "a");
     await computer.call("PUT", "/recordings/one?person=mira&thread=a");
     await mira.click(place(places, "agree"));
-    await mira.click(place(places, "customer"));
-    await mira.write("Forma");
+    await pageGot(computer, "/form agree on");
+    await fill(computer, mira, "/form", places, { customer: "Forma" });
     await mira.click(place(places, "save"));
     const form = await actionsOf(
       await computer.call("POST", "/recordings/one/stop?person=mira&thread=a"),
@@ -418,6 +482,7 @@ describe.concurrent("recording", () => {
     // The field “User” is near the upper left corner of the frame.
     await mira.click([x - 250, y - 128]);
     await mira.write("jay");
+    await pageGot(computer, "/sign-in user jay");
     await computer.handBack("mira");
     // Handing back ends it, before anyone stops it.
     expect(await recordingIn(computer)).toMatchObject({ id: "two", state: "ended" });
@@ -432,20 +497,21 @@ describe.concurrent("recording", () => {
     const mira = await computer.connect("mira");
     await computer.takeOver("mira", "a");
     await computer.call("PUT", "/recordings/one?person=mira&thread=a");
-    await mira.click(place(places, "code"));
-    await mira.write("123456");
-    await mira.click(place(places, "number"));
-    await mira.write("987654");
-    await mira.click(place(places, "card"));
-    await mira.write("45678912");
-    await mira.click(place(places, "postal"));
-    await mira.write("1010");
-    await mira.click(place(places, "numeric"));
-    await mira.write("731902");
+    await fill(computer, mira, "/codes", places, {
+      code: "123456",
+      number: "987654",
+      card: "45678912",
+      postal: "1010",
+      numeric: "731902",
+    });
     await mira.click(place(places, "editable"));
+    await pageGot(computer, "/codes editable ....");
     await mira.write("4471");
+    await pageGot(computer, expect.stringMatching(/^\/codes editable .*4471/u));
     await mira.click(place(places, "key"));
+    await pageGot(computer, "/codes  ");
     await mira.click(place(places, "submit"));
+    await pageGot(computer, "/codes submit Sent 123456");
     await mira.click(place(places, "submit"));
     await computer.handBack("mira");
     const { actions } = await actionsOf(await stopRecording(computer, "one"));
@@ -486,8 +552,8 @@ describe.concurrent("recording", () => {
     await computer.takeOver("mira", "a");
     await computer.call("PUT", "/recordings/one?person=mira&thread=a");
     await mira.click(place(places, "show"));
-    await mira.click(place(places, "word"));
-    await mira.write("hunter2");
+    await pageGot(computer, "/sign-in show Show");
+    await fill(computer, mira, "/sign-in", places, { word: "hunter2" });
     await mira.click(place(places, "user"));
     const { actions } = await actionsOf(
       await computer.call("POST", "/recordings/one/stop?person=mira&thread=a"),
@@ -504,30 +570,39 @@ describe.concurrent("recording", () => {
     await computer.takeOver("mira", "a");
     await computer.call("PUT", "/recordings/one?person=mira&thread=a");
     mira.copy("hunter2-pasted");
+    await vi.waitFor(async () => {
+      const { output } = await computer.run("timeout 2 xclip -o -selection clipboard");
+      expect(output).toBe("hunter2-pasted");
+    }, 5000);
     await mira.click(place(places, "word"));
-    await sleep(500);
+    await pageGot(computer, "/checkout word ");
     await mira.paste();
-    await mira.click(place(places, "reference"));
-    await mira.write("4111111111111111");
+    await pageGot(computer, "/checkout word hunter2-pasted");
+    await fill(computer, mira, "/checkout", places, { reference: "4111111111111111" });
     await mira.click(place(places, "box0"));
-    for (const digit of "482913") {
+    for (const [index, digit] of ["4", "8", "2", "9", "1", "3"].entries()) {
+      await pageGot(computer, `/checkout box${index} `);
       await mira.write(digit);
-      await sleep(400);
     }
+    await pageGot(computer, "/checkout box5 3");
     await mira.click(place(places, "send"));
-    await sleep(1000);
-    const seen = await computer.run(
-      "curl -s http://127.0.0.1:9222/json/list | grep -c 'checkout/hunter2-pasted/482913'",
+    await pageGot(computer, "/checkout/hunter2-pasted/482913  ");
+    // A button over the whole page shows all three.
+    await mira.click(place(places, "word"));
+    await pageGot(
+      computer,
+      "/checkout/hunter2-pasted/482913 again Not hunter2-pasted, 482 913, 4111111111111111?",
     );
-    expect(seen.output.trim()).not.toBe("0");
-    // “Not hunter2-pasted, 482 913, 4111111111111111?” is on the button at the upper left.
-    await mira.click([80, 230]);
     const other = await computer.call("POST", "/recordings/one/stop?person=jay&thread=a");
     expect(other.status).toBe(404);
     const kept = await actionsOf(
       await computer.call("POST", "/recordings/one/stop?person=mira&thread=a"),
     );
     expect(kept.page).toContain("Order 27 is placed.");
+    expect(kept.actions.at(-1)).toMatchObject({
+      kind: "click",
+      target: { role: "button", name: "Not (hidden), (hidden), (hidden)?" },
+    });
     expect(kept.actions.findLast(({ kind }) => kind === "navigate")?.url).toBe(
       SITE + "/checkout/(hidden)/(hidden)",
     );
@@ -551,9 +626,7 @@ describe.concurrent("recording", () => {
     const { computer, places } = await withPage(await createComputer(), "/form");
     const mira = await computer.connect("mira");
     await computer.takeOver("mira", "a");
-    await mira.click(place(places, "customer"));
-    await mira.write("before");
-    await sleep(300);
+    await fill(computer, mira, "/form", places, { customer: "before" });
     await computer.call("PUT", "/recordings/one?person=mira&thread=a");
     await mira.click(place(places, "save"));
     const first = computer.call("POST", "/recordings/one/stop?person=mira&thread=a");
@@ -574,6 +647,7 @@ describe.concurrent("recording", () => {
     await computer.takeOver("mira", "a");
     await computer.call("PUT", "/recordings/one?person=mira&thread=a");
     await mira.click(place(places, "invent"));
+    await pageGot(computer, "/invented invent Invent");
     const { actions } = await actionsOf(
       await computer.call("POST", "/recordings/one/stop?person=mira&thread=a"),
     );

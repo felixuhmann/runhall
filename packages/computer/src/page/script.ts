@@ -221,8 +221,12 @@ export function pageScript({ id, pattern }: { id: string; pattern: string }) {
     }
   });
 
-  let enteredAt = 0;
+  let isEntering = false;
+  listen("keyup", (_, event) => {
+    isEntering &&= event.key !== "Enter";
+  });
   listen("keydown", (element, event) => {
+    isEntering = event.key === "Enter";
     const isNewLine = element instanceof HTMLTextAreaElement || element.isContentEditable;
     if (event.repeat || !(event.key === "Escape" || (event.key === "Enter" && !isNewLine))) {
       return;
@@ -230,12 +234,11 @@ export function pageScript({ id, pattern }: { id: string; pattern: string }) {
     if (isText(element)) {
       reportText(element);
     }
-    enteredAt = event.timeStamp;
     report(element, { kind: "press", key: event.key });
   });
   listen("click", (element, event) => {
-    // The browser makes such a click itself when Enter sends a form.
-    if (event.detail === 0 && event.timeStamp - enteredAt < 250) {
+    // The browser makes such a click itself when Enter sends a form, before anyone lets go of the key.
+    if (event.detail === 0 && isEntering) {
       return;
     }
     const control =

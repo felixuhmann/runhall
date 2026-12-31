@@ -1,18 +1,20 @@
+import type { Page } from "playwright-core";
 import { flushFieldsOf } from "../page/calls.ts";
 import { record } from "../takeover/recording.ts";
 import { ID, startBrowser } from "./browser.ts";
-import { focusedPage } from "./focus.ts";
+import { askForFocus } from "./focus.ts";
 import { hideFields } from "./page-text.ts";
+import { isTabOf } from "./tabs.ts";
 import { within } from "./within.ts";
 
-async function visiblePage() {
+async function askPages() {
   const open = await within(startBrowser(), null);
-  return focusedPage(open?.context.pages() ?? []);
+  return askForFocus(open?.context.pages() ?? []);
 }
 
 /** What the page in view says, without what is typed into its secret fields. */
 export async function readVisiblePage() {
-  const page = await visiblePage();
+  const { focused: page } = await askPages();
   if (!page || page.url() === "about:blank") {
     return null;
   }
@@ -21,10 +23,20 @@ export async function readVisiblePage() {
   return text?.replaceAll(/ \[(?:ref=\w+|cursor=\w+)\]/gu, "") ?? null;
 }
 
-/** Records the address in view, where a demonstration begins. */
-export async function recordVisiblePage() {
-  const page = await visiblePage();
-  if (page && page.url() !== "about:blank") {
+/**
+ * The page where a demonstration begins. A takeover brings the tab of its thread to the front, so that
+ * one counts when it alone is too busy to say so. With another busy page, such as the one that opened
+ * it, nobody knows which is in front, and no address is better than one that the person did not see.
+ */
+export async function findFirstPage(thread: string) {
+  const { focused, silent } = await askPages();
+  return (
+    focused ?? (silent.length === 1 ? silent.find((page) => isTabOf(page, thread)) : undefined)
+  );
+}
+
+export function recordAddress(page: Page) {
+  if (page.url() !== "about:blank") {
     record(page.url(), { kind: "navigate" });
   }
 }
