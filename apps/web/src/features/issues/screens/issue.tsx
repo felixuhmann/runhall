@@ -13,7 +13,6 @@ import { LeaveGuard } from "@/components/common/leave-guard";
 import { Neighbours } from "@/components/common/neighbours";
 import { Screen } from "@/components/common/screen";
 import { Shown } from "@/components/common/shown";
-import { SideSection } from "@/components/common/side-section";
 import { InTrash } from "@/components/common/trash";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
@@ -26,8 +25,6 @@ import {
 import { CommentDrafts } from "@/features/comments/model/comments";
 import { companyQuery } from "@/features/customers/api/queries";
 import { customersPath, salesPath } from "@/features/customers/model/address";
-import { ContactRow } from "@/features/customers/parts/contact-row";
-import { dealQuery } from "@/features/deals/api/queries";
 import { Markdown } from "@/features/editor/parts/markdown";
 import { SaveStatus } from "@/features/editor/parts/save-status";
 import { SeeNews } from "@/features/inbox/parts/see-news";
@@ -36,6 +33,7 @@ import { issueQuery, trashedIssuesQuery } from "@/features/issues/api/queries";
 import { Activity } from "@/features/issues/components/activity";
 import { ChangeDialog, changeKeys } from "@/features/issues/components/change-dialog";
 import type { Changed } from "@/features/issues/components/change-dialog";
+import { ContactsOfDeal } from "@/features/issues/components/contacts-of-deal";
 import { copyLink } from "@/features/issues/components/copy-link";
 import type { IssueDraft } from "@/features/issues/components/issue-editor";
 import { NewIssueDialog } from "@/features/issues/components/new-issue-dialog";
@@ -194,23 +192,6 @@ function IssueView({
       />
     </Screen>
   );
-}
-
-/** Whoever follows up has them at hand. */
-function ContactsOfDeal({ dealId }: { dealId: string }) {
-  const { workspace } = useShell();
-  const { data: { contacts, mainContact } = { contacts: [], mainContact: null } } = useQuery(
-    dealQuery(workspace.id, dealId),
-  );
-  return contacts.length > 0 ? (
-    <SideSection label="Contacts of the deal">
-      <ul className="grid gap-1">
-        {contacts.map((contact) => (
-          <ContactRow key={contact.id} contact={contact} isMain={contact.id === mainContact?.id} />
-        ))}
-      </ul>
-    </SideSection>
-  ) : null;
 }
 
 function Actions({

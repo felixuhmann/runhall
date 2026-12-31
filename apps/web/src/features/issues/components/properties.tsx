@@ -11,7 +11,7 @@ import { OpenCompany } from "@/features/customers/parts/open-company";
 import { DealPicker } from "@/features/deals/parts/deal-picker";
 import { OpenDeal } from "@/features/deals/parts/open-deal";
 import { AgentPicker } from "@/features/issues/components/agent-picker";
-import { ParentPicker } from "@/features/issues/components/issue-picker";
+import { ParentPicker } from "@/features/issues/components/parent-picker";
 import { useIssueEdit } from "@/features/issues/hooks/use-issue-edit";
 import { placesOf } from "@/features/issues/model/arrangement";
 import { DuePicker, PriorityPicker, StatusPicker } from "@/features/issues/parts/pickers";

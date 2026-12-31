@@ -1,6 +1,6 @@
 import { TRASH_DAYS, dayIn, dueGroup, flat, issueKey } from "@company/shared";
 import type { ArrangedGroup, IssueSummary, KeptView } from "@company/shared";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { Bookmark, CalendarClock, CircleDot, ListFilter, Plus, Trash2, X, Zap } from "lucide-react";
 import { useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
@@ -10,27 +10,22 @@ import { Confirm } from "@/components/common/confirm";
 import { EmptyState, Loaded } from "@/components/common/feedback";
 import { Hint } from "@/components/common/hint";
 import { Screen } from "@/components/common/screen";
-import { TrashList } from "@/components/common/trash";
 import { Button } from "@/components/ui/button";
-import { TableCell } from "@/components/ui/table";
 import type { IssueEdit } from "@/features/issues/api/mutations";
-import { trashedIssuesQuery } from "@/features/issues/api/queries";
 import { ChangeDialog, changeKeys } from "@/features/issues/components/change-dialog";
 import type { Changed } from "@/features/issues/components/change-dialog";
 import { IssueBoard, IssueList, LIST } from "@/features/issues/components/issue-groups";
-import type { Items } from "@/features/issues/components/issue-item";
 import { NewIssueDialog } from "@/features/issues/components/new-issue-dialog";
-import { RestoreIssue } from "@/features/issues/components/restore-issue";
 import { SelectionBar } from "@/features/issues/components/selection-bar";
 import { Toolbar } from "@/features/issues/components/toolbar";
-import { useIssueList } from "@/features/issues/hooks/use-issue-list";
 import type { ShownIssues } from "@/features/issues/hooks/use-issue-list";
+import type { Items } from "@/features/issues/hooks/use-item";
 import { isWithinScope, issuesPath, withoutFilters } from "@/features/issues/model/address";
 import { hasFilter, titleOf } from "@/features/issues/model/arrangement";
 import { moveIssue } from "@/features/issues/model/move";
 import { startIn } from "@/features/issues/model/start";
 import type { Within } from "@/features/issues/model/start";
-import { viewName, whyGiven } from "@/features/issues/model/wording";
+import { whyGiven } from "@/features/issues/model/wording";
 import { useEdits } from "@/features/issues/parts/use-edits";
 import { ViewActions } from "@/features/views/parts/view-actions";
 import { SaveViewDialog } from "@/features/views/parts/view-dialogs";
@@ -39,12 +34,6 @@ import { useFocused } from "@/hooks/use-focused";
 import { useKeys } from "@/hooks/use-keys";
 import { useShell } from "@/hooks/use-shell";
 import { useShown } from "@/hooks/use-shown";
-
-export function IssuesScreen() {
-  const list = useIssueList();
-  const { view, saved } = list.address;
-  return view === "trash" ? <IssueTrash /> : <IssueView key={saved ?? view} list={list} />;
-}
 
 const nothing: Array<ArrangedGroup> = [];
 const issuesIn = ({ issues }: ArrangedGroup) => issues;
@@ -423,27 +412,5 @@ export function IssueView({
         />
       ) : null}
     </>
-  );
-}
-
-function IssueTrash() {
-  const { workspace } = useShell();
-  return (
-    <Screen title={viewName.trash} trail={[{ label: "Issues", to: issuesPath(workspace.id) }]}>
-      <TrashList
-        query={useQuery(trashedIssuesQuery(workspace.id))}
-        what="Issues"
-        columns={["Issue"]}
-        cells={({ number, title }) => (
-          <TableCell className="max-w-32 truncate sm:max-w-96">
-            <span className="mr-2 text-muted-foreground tabular-nums">
-              {issueKey(workspace.issuePrefix, number)}
-            </span>
-            {title}
-          </TableCell>
-        )}
-        actions={({ number }) => <RestoreIssue number={number} isSmall />}
-      />
-    </Screen>
   );
 }

@@ -43,8 +43,8 @@ import {
   RoutineNewsScreen,
   SalesNewsScreen,
 } from "@/features/inbox/screens/inbox";
-import { IssuesScreen } from "@/features/issues/components/issue-view";
 import { IssueScreen } from "@/features/issues/screens/issue";
+import { IssuesScreen } from "@/features/issues/screens/issues";
 import { Models } from "@/features/models/screens/models";
 import { Home, PageScreen } from "@/features/pages/screens/page";
 import { History, OldRevision } from "@/features/pages/screens/page-history";

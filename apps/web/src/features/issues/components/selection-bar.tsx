@@ -3,7 +3,7 @@ import { Trash2, X } from "lucide-react";
 import { Hint } from "@/components/common/hint";
 import { Button } from "@/components/ui/button";
 import { changes } from "@/features/issues/components/change-dialog";
-import type { Items } from "@/features/issues/components/issue-item";
+import type { Items } from "@/features/issues/hooks/use-item";
 
 export function SelectionBar({
   issues,
