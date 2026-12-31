@@ -331,6 +331,26 @@ test("keeps what a teammate saved while the answer to an earlier save was on its
   await expect(mira.getByLabel("Instructions", { exact: true })).toHaveValue("By Ana");
 });
 
+test("knows its own save when the skill loads before the answer", async ({
+  solo: { page, workspace },
+}) => {
+  const { target, path } = await addSkill(page, workspace, "notes", "First");
+  await page.goto(path);
+  await page.getByLabel("Name of a new file").fill("a.txt");
+  await page.getByRole("button", { name: "New file" }).click();
+  await page.getByLabel("Text of a.txt").fill("One");
+  await page.getByRole("button", { name: "Close" }).first().click();
+  const { arrived, release } = await delayAnswer(page, "PATCH", "**/skills/" + target.skillId);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await arrived;
+  await comeBack(page);
+  await expect(page.getByText("Version 2 by")).toBeVisible();
+  await expect(page.getByText("Someone else changed this skill")).toHaveCount(0);
+  release();
+  await expect(page.getByText("Saved as version 2.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit a.txt" })).toBeVisible();
+});
+
 test("shows what was saved when nothing loads after it", async ({ solo: { page, workspace } }) => {
   const { target, path } = await addSkill(page, workspace, "notes", "First");
   await page.goto(path);

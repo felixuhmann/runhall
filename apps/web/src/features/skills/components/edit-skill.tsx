@@ -21,17 +21,20 @@ import { codeOf } from "@/lib/api/refusal";
 /** An archived one is only to read, unless someone was writing when a teammate archived it. */
 export function EditSkill({
   skill,
-  draft: { from, values, isUnsaved, isBehind, write, forget },
+  draft,
 }: {
   skill: Skill;
   draft: ReturnType<typeof useVersionedDraft<Skill, SkillValues>>;
 }) {
   const { workspace } = useShell();
+  const { from, values, isUnsaved, write, forget } = draft;
   const [reason, setReason] = useState("");
   const change = useSaveSkill(workspace.id, skill.id, () => {
     forget();
     setReason("");
   });
+  // While it saves, a newer version is most likely this one.
+  const isBehind = draft.isBehind && !change.isPending;
   const guard = useFormDraft(isUnsaved, "");
   const save = () => {
     change.mutate(
