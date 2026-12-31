@@ -1,0 +1,84 @@
+import { setTimeout as wait } from "node:timers/promises";
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { useChange } from "@/lib/queries";
+
+/** What happened, in its order. */
+let log: Array<string>;
+let client: QueryClient;
+
+/** What the hook gives when it is drawn once. Its change works without a screen. */
+function drawn<Result>(hook: () => Result): Result {
+  const results: Array<Result> = [];
+  const Probe = () => {
+    results.push(hook());
+    return null;
+  };
+  renderToString(createElement(QueryClientProvider, { client }, createElement(Probe)));
+  const [result] = results;
+  if (!result) {
+    throw new Error("The hook was not drawn.");
+  }
+  return result;
+}
+
+/** Shows something on the screen, which loads again when it is told to. */
+async function show(...queryKey: Array<string>) {
+  const query = {
+    queryKey,
+    queryFn: async () => {
+      await Promise.resolve();
+      log.push(`loaded ${queryKey.join(" ")}`);
+      return null;
+    },
+  };
+  new QueryObserver(client, query).subscribe(() => undefined);
+  await vi.waitUntil(() => client.getQueryData(queryKey) !== undefined);
+}
+
+beforeEach(async () => {
+  log = [];
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  await Promise.all([show("w", "one", "pages"), show("w", "two", "pages"), show("me")]);
+  log = [];
+  return () => {
+    client.clear();
+  };
+});
+
+describe("a change to one workspace", () => {
+  it("is over once this workspace and the account have loaded again", async () => {
+    const { mutateAsync } = drawn(() => useChange("one", () => Promise.resolve("saved")));
+    expect(await mutateAsync()).toBe("saved");
+    expect(log.toSorted()).toEqual(["loaded me", "loaded w one pages"]);
+  });
+
+  it("loads them again when it was refused, too, and only then says so", async () => {
+    const { mutateAsync } = drawn(() =>
+      useChange("one", () => Promise.reject(new Error("Refused"))),
+    );
+    await expect(mutateAsync()).rejects.toThrow("Refused");
+    expect(log.toSorted()).toEqual(["loaded me", "loaded w one pages"]);
+  });
+
+  it.each([
+    ["waits for the one before it in the same queue", "names", ["Ana", "Ana saved", "Sam"]],
+    ["goes at once without a queue", undefined, ["Ana", "Sam", "Ana saved"]],
+  ])("%s", async (_, queue, order) => {
+    const { mutateAsync } = drawn(() =>
+      useChange(
+        "one",
+        async (name: string) => {
+          log.push(name);
+          await wait(5);
+          log.push(`${name} saved`);
+        },
+        queue,
+      ),
+    );
+    await Promise.all([mutateAsync("Ana"), mutateAsync("Sam")]);
+    expect(log.filter((line) => !line.startsWith("loaded")).slice(0, 3)).toEqual(order);
+  });
+});
