@@ -1,6 +1,6 @@
 import { endpoints } from "@company/shared";
 import type { Agent, ChosenTools, McpServer, ToolAccount } from "@company/shared";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Package, Plug, Plus, Save, Server, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -35,12 +35,11 @@ import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
 import { formDraft } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
-import { agentQuery, serversQuery, useChange } from "@/lib/queries";
+import { serversQuery, useChange } from "@/lib/queries";
 
 export function AgentTools({ agent }: { agent: Agent }) {
   const { workspace } = useShell();
   const workspaceId = workspace.id;
-  const client = useQueryClient();
   const query = useQuery(serversQuery(workspaceId, agent.id));
   const [setup, setSetup] = useState<Setup>();
   const [filter, setFilter] = useState("");
@@ -184,8 +183,7 @@ export function AgentTools({ agent }: { agent: Agent }) {
           onClick={() => {
             if (edit) {
               save.mutate(edit, {
-                onSuccess: (saved) => {
-                  client.setQueryData(agentQuery(workspaceId, agent.id).queryKey, saved);
+                onSuccess: () => {
                   setEdit(undefined);
                   toast.success("Tools saved.");
                 },

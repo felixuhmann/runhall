@@ -236,7 +236,6 @@ function General({ agent, isGone, onDraft }: TabProps) {
       { ...values, base: baseOf(agent) },
       {
         onSuccess: (saved) => {
-          client.setQueryData(agentQuery(workspace.id, agent.id).queryKey, saved);
           // Something written while it was being saved stays.
           setWritten((now) => (now && now.values !== values ? { ...now, on: saved } : null));
           toast.success(

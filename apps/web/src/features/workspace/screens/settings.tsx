@@ -69,12 +69,10 @@ function WorkspaceDetails() {
         void form.handleSubmit((input) => {
           edit.mutate(input, {
             onSuccess: (saved) => {
-              client.setQueryData(workspaceQuery(workspace.id).queryKey, saved);
-              form.reset({
-                name: saved.name,
-                timeZone: saved.timeZone,
-                issuePrefix: saved.issuePrefix,
-              });
+              // The reload before this can have brought something newer.
+              const newest = client.getQueryData(workspaceQuery(workspace.id).queryKey) ?? saved;
+              const { name, timeZone, issuePrefix } = newest;
+              form.reset({ name, timeZone, issuePrefix }, { keepDirtyValues: false });
               toast.success("Changes saved.");
             },
           });

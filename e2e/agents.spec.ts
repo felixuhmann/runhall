@@ -1,7 +1,16 @@
 import { expect } from "@playwright/test";
 import type { Page, Route } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
-import { actOn, callApi, confirm, heading, pickModel, test, workspaceIn } from "./person.ts";
+import {
+  actOn,
+  callApi,
+  confirm,
+  delayAnswer,
+  heading,
+  pickModel,
+  test,
+  workspaceIn,
+} from "./person.ts";
 
 async function say(page: Page, message: string) {
   await page.getByLabel("Message").fill(message);
@@ -309,6 +318,34 @@ test("changes can be saved after someone else changed the agent and put it back"
   await expect(mira.getByText("Changes saved.")).toBeVisible();
   await mira.reload();
   await expect(mira.getByLabel("Instructions")).toHaveValue("Written by Mira.");
+});
+
+test("shows what another tab saved while the answer to an earlier save was on its way", async ({
+  solo: { page: mira, workspace },
+}) => {
+  const target = { workspaceId: workspaceIn(workspace), agentId: crypto.randomUUID() };
+  const finance = {
+    name: "Finance",
+    face: "🧮",
+    instructions: "Prepare payroll.",
+    model: null,
+    skillIds: [],
+    access: { kind: "public" as const, reads: [], edits: [] },
+  };
+  await callApi(mira, endpoints.createAgent, target, finance);
+  await mira.goto(`${workspace}/agents/${target.agentId}/settings`);
+  await mira.getByLabel("Instructions").fill("Written by Mira.");
+  const { arrived, release } = await delayAnswer(mira, "PATCH", "**/agents/" + target.agentId);
+  await mira.getByRole("button", { name: "Save changes" }).click();
+  await arrived;
+  await callApi(mira, endpoints.saveAgent, target, {
+    ...finance,
+    instructions: "Written elsewhere.",
+    base: { name: "Finance", face: "🧮", version: 2 },
+  });
+  release();
+  await expect(mira.getByText("Changes saved.")).toBeVisible();
+  await expect(mira.getByLabel("Instructions")).toHaveValue("Written elsewhere.");
 });
 
 test("a public agent reads with its role, for everyone in it, in shared threads and alone", async ({

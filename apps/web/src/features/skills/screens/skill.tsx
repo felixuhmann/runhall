@@ -422,7 +422,6 @@ function EditSkill({
       { ...values, reason, base: skill.newest.number },
       {
         onSuccess: (saved) => {
-          client.setQueryData(skillQuery(workspace.id, skill.id).queryKey, saved);
           onWrite(null);
           setReason("");
           toast.success(

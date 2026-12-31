@@ -1,9 +1,12 @@
 import { expect } from "@playwright/test";
+import { endpoints } from "../packages/shared/src/index.ts";
 import { linkFor } from "./mail.ts";
 import {
   actOn,
+  callApi,
   confirm,
   createWorkspace,
+  delayAnswer,
   heading,
   invite,
   joinAsNewAccount,
@@ -12,6 +15,7 @@ import {
   signIn,
   signUp,
   test,
+  workspaceIn,
 } from "./person.ts";
 
 test("an invited person joins and sees only what a member may do", async ({ browser }) => {
@@ -60,6 +64,23 @@ test("two tabs keep separate workspaces", async ({ solo: { page, workspace } }) 
   await expect(secondTab.getByLabel("Name")).toHaveValue("My desk");
   await page.reload();
   await expect(page.getByLabel("Name")).toHaveValue("Forma Studio");
+});
+
+test("settings show what another tab saved while the answer to an earlier save was on its way", async ({
+  solo: { page, workspace },
+}) => {
+  await page.goto(workspace + "/settings");
+  await page.getByLabel("Name").fill("By Mira");
+  const workspaceId = workspaceIn(workspace);
+  const { arrived, release } = await delayAnswer(page, "PATCH", "**/workspaces/" + workspaceId);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await arrived;
+  const other = { name: "Renamed elsewhere", timeZone: "UTC", issuePrefix: "NEW" };
+  await callApi(page, endpoints.editWorkspace, { workspaceId }, other);
+  release();
+  await expect(page.getByText("Changes saved.")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue("Renamed elsewhere");
+  await expect(page.getByLabel("Issue prefix")).toHaveValue("NEW");
 });
 
 test("outsiders and removed teammates get the same answer as a missing workspace", async ({
