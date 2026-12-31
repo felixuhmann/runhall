@@ -214,6 +214,14 @@ test("of two different changes one is refused, and its author keeps it", async (
   held.release();
   await expect(ana.getByText("Everyone sees the view like this now.")).toBeVisible();
   await expect(button(ana, "Board")).toHaveAttribute("aria-pressed", "true");
+  // The message covers no button of the view. It would stay as long as the mouse rests on it.
+  const bottom = await button(ana, "Update view").evaluate(
+    (it) => it.getBoundingClientRect().bottom,
+  );
+  const message = ana.locator("[data-sonner-toast]").first();
+  await expect
+    .poll(() => message.evaluate((it) => it.getBoundingClientRect().top))
+    .toBeGreaterThan(bottom);
   await button(ana, "Update view").click();
   await expect(button(ana, "Update view")).toHaveCount(0);
   await expect(button(mira, "Board")).toHaveAttribute("aria-pressed", "true");

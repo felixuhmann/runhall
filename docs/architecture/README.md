@@ -52,7 +52,7 @@ Every screen is built from [shadcn](https://ui.shadcn.com) components in their d
 | Rarer actions          | A `…` menu beside the thing they act on. Destructive ones are red and ask first                                                    |
 | Adding something small | A dialog, such as an invitation, an issue, a project, a company or a model connection. A page has a screen of its own              |
 | What an icon does      | A tooltip, under the pointer and with keyboard focus, with the keys that do the same. `IconButton` and `IconLink` ask for the name |
-| The result             | A toast at the top, away from Send. An error stays next to what caused it                                                          |
+| The result             | A toast at the top, away from Send and below the buttons of the screen. An error stays next to what caused it                      |
 
 `Screen` in `apps/web/src/components/common/screen.tsx` draws the bar and the content column. The same folder has the other parts that several screens share, such as `CreateForm` for a new thing, `SearchPicker` and `SearchDialog` for choosing from a list, `FilterMenu` and `ActiveFilters`, `NameCell`, `GroupHeader` and `ListCard` for lists, and `TrashList`. Look there before you build one.
 
