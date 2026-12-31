@@ -11,8 +11,11 @@ import {
   runnerFile,
 } from "@company/shared";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { WebSocket } from "ws";
+import { WebSocket, WebSocketServer } from "ws";
 import { z } from "zod";
+import { closeRuntime, createRuntime } from "../src/app/create-runtime.ts";
+import { deviceOf } from "../src/modules/devices/devices.service.ts";
+import { deviceSockets } from "../src/modules/devices/sockets.routes.ts";
 import { hashToken } from "../src/platform/token.ts";
 import {
   allow,
@@ -31,6 +34,7 @@ import {
   env,
   found,
   join,
+  options,
   outcome,
   person,
   problem,
@@ -325,6 +329,38 @@ describe.concurrent("a connected computer", () => {
     expect(await listOf(sam, workspaceId)).toMatchObject([{ id: requestId, isOnline: false }]);
     await listen({}, other.port);
     await untilOnline(sam, workspaceId, requestId);
+  });
+
+  it("is offline at once when its API fails to look after it", async () => {
+    const { sam, workspaceId } = await team();
+    const it = await computer(server.origin);
+    await allow(sam, workspaceId, it);
+    const runtime = createRuntime(options);
+    const sockets = deviceSockets(runtime);
+    const listener = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+    cleanups.push(async () => {
+      listener.close();
+      await sockets.stop();
+      await closeRuntime(runtime);
+    });
+    await once(listener, "listening");
+    const { port } = z.object({ port: z.number() }).parse(listener.address());
+    const own = await deviceOf(runtime, await keyOf(it));
+    listener.on("connection", (socket) => {
+      if (own) {
+        void sockets.hold(own, socket);
+      }
+    });
+    const look = vi.spyOn(runtime.database.devices, "hold");
+    const socket = new WebSocket("ws://127.0.0.1:" + port);
+    await untilOnline(sam, workspaceId, it.requestId);
+    look.mockRejectedValueOnce(new Error("The database is away for a moment"));
+    expect(await once(socket, "close")).toEqual([1012, expect.anything()]);
+    // Without an answer it would stay online for 30 seconds.
+    await vi.waitFor(
+      async () => expect(await listOf(sam, workspaceId)).toMatchObject([{ isOnline: false }]),
+      { timeout: 10_000, interval: 100 },
+    );
   });
 
   it("stays online while it answers, and never comes back once its time ran out", async () => {
