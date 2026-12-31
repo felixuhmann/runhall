@@ -108,7 +108,7 @@ export function connectedTools(pinned: Array<Connected>, tools: Array<Connected>
     return {};
   }
   const counts = Object.entries(Object.groupBy(tools, (it) => it.server)).map(
-    ([name, group]) => name + " (" + group?.length + ")",
+    ([name, group]) => name + " (" + (group?.length ?? 0) + ")",
   );
   return {
     mcp_search: tool({
@@ -169,7 +169,7 @@ export function connectedCall(
         account,
         label,
         fields: Object.entries(input)
-          .sort(([a], [b]) => {
+          .toSorted(([a], [b]) => {
             return Number(first.has(b)) - Number(first.has(a)) || (a < b ? -1 : Number(a > b));
           })
           .map(([field, value]) => ({

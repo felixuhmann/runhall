@@ -23,6 +23,7 @@ import { useShell } from "@/hooks/use-shell";
 import { pagesQuery, useChange } from "@/lib/queries";
 
 const [, webTarget] = linkTarget.options;
+const NO_PAGES: Array<string> = [];
 const linkClass =
   "flex min-w-0 flex-1 items-center gap-2 rounded-md outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground";
 
@@ -30,7 +31,7 @@ const linkClass =
 export function WorkLinks({
   name,
   links,
-  otherPages = [],
+  otherPages = NO_PAGES,
   edit,
   unlink,
 }: {

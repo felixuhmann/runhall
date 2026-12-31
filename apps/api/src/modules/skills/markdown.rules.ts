@@ -47,7 +47,7 @@ function header(
     // A common unquoted description contains a colon followed by a space.
     if (warnings && /^description: +[^"' #\n].*: /mu.test(text)) {
       const fixed = text.replace(
-        /^description: +(.+)$/mu,
+        /^description: +([^ \n].*)$/mu,
         (_, value: string) => "description: " + JSON.stringify(value),
       );
       warnings.push("Added quotes around the description.");

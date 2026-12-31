@@ -146,6 +146,9 @@ async function follow(
     }
   };
   io.closing.addEventListener("abort", () => void closeIdle());
+  if (io.closing.aborted) {
+    void closeIdle();
+  }
 
   for await (const message of asking) {
     now.problem = reasonOf(now.problem, read(message, turn, begin));

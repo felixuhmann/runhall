@@ -360,5 +360,4 @@ export const usesChatGpt = (
   value !== null &&
   "deviceId" in value &&
   value.harness === "codex" &&
-  sources !== undefined &&
-  sources.some(({ id }) => id === sourceIdOf(value));
+  sources?.some(({ id }) => id === sourceIdOf(value)) === true;

@@ -14,7 +14,7 @@ export function useNewPage(workspaceId: string) {
   const navigate = useNavigate();
   const { mutate, isPending } = useChange(workspaceId, async (parentId: string | null) => {
     const access: PageAccessInput = parentId
-      ? accessInput((await client.fetchQuery(pageQuery(workspaceId, parentId))).access)
+      ? accessInput((await client.query(pageQuery(workspaceId, parentId))).access)
       : { kind: "everyone" };
     const created = await call(
       endpoints.createPage,

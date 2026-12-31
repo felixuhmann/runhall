@@ -73,7 +73,7 @@ export function changedFiles(before: Skill, after: Skill) {
   const next = fingerprints(after);
   return [...new Set([...old.keys(), ...next.keys()])]
     .filter((path) => old.get(path) !== next.get(path))
-    .sort();
+    .toSorted();
 }
 
 export function readFolder(entries: Array<SkillEntry>, name?: string) {
@@ -119,7 +119,7 @@ export function readFolder(entries: Array<SkillEntry>, name?: string) {
 
 export function folderHash(folder: Skill) {
   const hash = createHash("sha256");
-  const hashes = [...fingerprints(folder)].sort(([a], [b]) => (a < b ? -1 : 1));
+  const hashes = [...fingerprints(folder)].toSorted(([a], [b]) => (a < b ? -1 : 1));
   hash.update(JSON.stringify(hashes));
   return hash.digest("hex");
 }

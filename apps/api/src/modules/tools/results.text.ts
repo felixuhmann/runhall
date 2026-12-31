@@ -4,20 +4,19 @@ import { z } from "zod";
 import { partOf } from "../../platform/text-part.ts";
 import { changeIn, receiptIn } from "../computers/receipts.text.ts";
 import { isConnected } from "../connections/connected-tools.rules.ts";
+import { connectedResult } from "../connections/connected-tools.text.ts";
 import { customerChange, customerLookup, customersInWords } from "../customers/customers.text.ts";
 import { dealLookup, dealsInWords } from "../deals/deals.text.ts";
 import { reportInWords, reportLookup } from "../deals/report.text.ts";
 import { macResult } from "../devices/calls.schemas.ts";
 import { changedIssue, findIssuesTool, readIssueTool } from "../issues/issues.schemas.ts";
 import { issueLookup, didToIssue } from "../issues/issues.text.ts";
-import { projectChange, projectLookup, projectsInWords } from "../projects/projects.text.ts";
-import { DIFFERS, UNKNOWN } from "../runs/requests.text.ts";
-import { foundSkills, skillLookup } from "../skills/skills.text.ts";
-export { PART_LENGTH } from "../../platform/text-part.ts";
-import { connectedResult } from "../connections/connected-tools.text.ts";
 import { searchPagesTool, pageName, written } from "../pages/pages.schemas.ts";
+import { projectChange, projectLookup, projectsInWords } from "../projects/projects.text.ts";
 import { changedRoutine } from "../routines/routines.schemas.ts";
 import { foundRoutines } from "../routines/routines.text.ts";
+import { DIFFERS, UNKNOWN } from "../runs/requests.text.ts";
+import { foundSkills, skillLookup } from "../skills/skills.text.ts";
 import {
   findThreadsTool,
   readThreadTool,
@@ -27,6 +26,7 @@ import {
 } from "../threads/threads.schemas.ts";
 
 export { partOf };
+export { PART_LENGTH } from "../../platform/text-part.ts";
 
 const escaped = (text: string) => text.replaceAll(/[\\[\]]/gu, String.raw`\$&`);
 

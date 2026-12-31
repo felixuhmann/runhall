@@ -7,8 +7,10 @@ import {
   addAgent,
   callApi,
   confirm,
+  delayAnswer,
   heading,
   loseAnswer,
+  loseReloads,
   pickModel,
   test,
   workspaceIn,
@@ -309,6 +311,32 @@ test("waits for the list of skills before it sends one", async ({ solo: { page, 
   await page.keyboard.press("Enter");
   await expect(page.getByText("In time", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Started weekly-report, version 1" })).toBeVisible();
+});
+
+test("keeps what a teammate saved while the answer to an earlier save was on its way", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const { target, path } = await addSkill(ana, workspace, "notes", "First");
+  await mira.goto(path);
+  await mira.getByLabel("Instructions", { exact: true }).fill("By Mira");
+  const { arrived, release } = await delayAnswer(mira, "PATCH", "**/skills/" + target.skillId);
+  await mira.getByRole("button", { name: "Save changes" }).click();
+  await arrived;
+  const text = { name: "notes", description: "Writes the notes", body: "By Ana" };
+  await callApi(ana, endpoints.saveSkill, target, { ...text, base: 2, reason: "", files: [] });
+  release();
+  await expect(mira.getByText("Saved as version 2.")).toBeVisible();
+  await expect(mira.getByLabel("Instructions", { exact: true })).toHaveValue("By Ana");
+});
+
+test("shows what was saved when nothing loads after it", async ({ solo: { page, workspace } }) => {
+  const { target, path } = await addSkill(page, workspace, "notes", "First");
+  await page.goto(path);
+  await page.getByLabel("Instructions", { exact: true }).fill("Second");
+  await loseReloads(page, "**/skills/" + target.skillId);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Saved as version 2.")).toBeVisible();
+  await expect(page.getByLabel("Instructions", { exact: true })).toHaveValue("Second");
 });
 
 test("copies what was on screen", async ({ team: { mira, ana, workspace } }) => {

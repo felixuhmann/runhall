@@ -286,7 +286,8 @@ it("updates one plugin across commits, keeps skills pinned and drops accounts at
   const save = (input: InstallSkillsInput) =>
     mira.ask(endpoints.installSkills, { workspaceId }, input);
   const initial = await read();
-  const [[made], [again]] = await Promise.all([save(initial.input), save((await read()).input)]);
+  const second = await read();
+  const [[made], [again]] = await Promise.all([save(initial.input), save(second.input)]);
   const id = made!.id;
   expect(again!.id).toBe(id);
   gitHub.push(repo, { ...first, "README.md": "changed" });

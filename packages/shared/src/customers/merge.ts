@@ -10,8 +10,10 @@ const mergeProperty = z.object({
 });
 export type MergeProperty = z.infer<typeof mergeProperty>;
 /** Where only one of the two has something, that counts, and nobody chooses. */
-export const isToChoose = ({ stays, other }: MergeProperty) =>
-  stays !== null && other !== null && stays !== other;
+export const isToChoose = (
+  it: MergeProperty,
+): it is MergeProperty & { stays: string; other: string } =>
+  it.stays !== null && it.other !== null && it.stays !== it.other;
 
 export const mergePreview = z.object({
   stays: customerName,

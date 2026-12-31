@@ -106,7 +106,7 @@ async function restrict(records: WorkspaceRecords, pageId: string, access: Selec
 }
 
 const listed = async ({ records }: Entry): Promise<Array<PageListItem>> =>
-  (await records.pages.live()).map(({ position, ...item }) => item);
+  (await records.pages.live()).map(({ position: _position, ...item }) => item);
 
 export function listPages(
   { database }: Runtime,

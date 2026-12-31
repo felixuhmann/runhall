@@ -53,7 +53,7 @@ export function skillPath(path: string, limit = limits.path) {
 
 export function checkPaths(entries: Array<{ path: string }>) {
   // The trailing slash puts each file immediately before any paths that use it as a folder.
-  const paths = entries.map(({ path }) => path.toLowerCase() + "/").sort();
+  const paths = entries.map(({ path }) => path.toLowerCase() + "/").toSorted();
   let previous;
   for (const path of paths) {
     if (previous && path.startsWith(previous)) {

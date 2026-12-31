@@ -603,7 +603,7 @@ describe.concurrent("recording", () => {
       kind: "click",
       target: { role: "button", name: "Not (hidden), (hidden), (hidden)?" },
     });
-    expect(kept.actions.filter(({ kind }) => kind === "navigate").at(-1)?.url).toBe(
+    expect(kept.actions.findLast(({ kind }) => kind === "navigate")?.url).toBe(
       SITE + "/checkout/(hidden)/(hidden)",
     );
     expect(JSON.stringify(kept)).not.toMatch(/hunter|pasted|482|913|4111/u);

@@ -3,7 +3,7 @@ const seen = new Set<string>();
 type Story = { file: string; id: string; name: string; status: string; slug: string };
 const stories: Array<Story> = [];
 const priority = ["company-brain.md", "inbox.md", "team.md", "agents.md", "meetings.md"];
-const files = readdirSync("docs/requirements").sort();
+const files = readdirSync("docs/requirements").toSorted();
 const prototype = readFileSync("docs/PROTOTYPE.md", "utf8");
 for (const file of new Set([...priority, ...files])) {
   if (!file.endsWith(".md")) {

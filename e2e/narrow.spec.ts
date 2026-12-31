@@ -194,6 +194,6 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
   }
   // The ways to the deals beside it come once the list is there, and must not take the room of the name.
   await page.goto(`${workspace}/sales/deals/${deal.id}`);
-  await expect(page.getByText(/^\d+ of 2$/)).toBeAttached();
+  await expect(page.getByText(/^\d+ of 2$/u)).toBeAttached();
   await expect(heading(page, LONG)).toBeVisible();
 });

@@ -492,7 +492,7 @@ it("lets a thread that an agent started go on after Stop of its starter", async 
   const goesOnToo = holdAnswer("quarterquarter", "tool");
   const target = await ask(calls(start("Task about the {quarter x2}", finance)));
   await Promise.all([goesOn.entered, goesOnToo.entered]);
-  const [event] = (await stored(workspaceId)).log.filter(({ kind }) => kind === "result");
+  const event = (await stored(workspaceId)).log.find(({ kind }) => kind === "result");
   const { output } = z.object({ output: changed }).parse(event?.content);
   const started = { workspaceId, conversationId: output.thread.id };
   await untilRun(owner, target, "running");

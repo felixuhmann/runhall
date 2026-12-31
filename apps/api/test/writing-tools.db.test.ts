@@ -392,7 +392,7 @@ describe("clearing a note", () => {
   it("also stops a call that is saved and has not run yet", async () => {
     const { workspaceId, agent } = await team("public", "follows");
     const question = `Please ${randomUUID()}`;
-    const { promise: isDone, resolve: done } = Promise.withResolvers<void>();
+    const { promise: isDone, resolve: end } = Promise.withResolvers<void>();
     let clearing: Promise<void> | undefined;
     during(question, 1, async () => {
       await jay.ask(endpoints.saveNote, agent, { text: "Wombat", baseRevision: 0 });
@@ -405,7 +405,7 @@ describe("clearing a note", () => {
         blocked();
         // The step is saved, and its call waits behind the person.
         await untilBlocked(tx, 2);
-      }).then(done);
+      }).then(end);
       await isBlocked;
     });
     const target = await start(jay, agent, script(question, [add("Quokka")]));

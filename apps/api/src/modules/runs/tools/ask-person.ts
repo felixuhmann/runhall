@@ -53,7 +53,7 @@ export const peopleTools = {
       const askedId =
         person === undefined ? undefined : await readerNamed(call, call.records, person);
       if (askedId === null) {
-        return `Nobody called “${person}” can open this thread. Nothing was asked. Leave out person to ask everyone here.`;
+        return `Nobody called “${person ?? ""}” can open this thread. Nothing was asked. Leave out person to ask everyone here.`;
       }
       const [first] = questions;
       return {

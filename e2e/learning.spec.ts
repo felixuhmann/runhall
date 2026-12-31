@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
-import { callApi, heading, pickModel, test, workspaceIn } from "./person.ts";
+import { callApi, heading, loseReloads, pickModel, test, workspaceIn } from "./person.ts";
 
 async function addAgent(page: Page, workspace: string, kind: "private" | "public") {
   const target = { workspaceId: workspaceIn(workspace), agentId: randomUUID() };
@@ -86,6 +86,27 @@ test("corrects an agent, sees what it learned, looks at it and takes it back", a
   await expect(page.getByText(/Restored version 1/u)).toBeVisible();
   await page.getByRole("tab", { name: "Skill", exact: true }).click();
   await expect(page.getByLabel("Instructions")).toHaveValue("All new.");
+});
+
+test("shows that something was taken back when nothing loads after it", async ({
+  solo: { page, workspace },
+}) => {
+  await page.goto(await addAgent(page, workspace, "private"));
+  await tell(page, "create_skill", {
+    name: "weekly-report",
+    description: "Writes the weekly report",
+    body: "Start with the summary.",
+    reason: "You asked for a skill",
+  });
+  const lesson = lessons(page, "Learned: weekly-report");
+  await expect(lesson).toBeVisible();
+  // Without the stream of the thread, only the answer can say it.
+  await loseReloads(page, "**/conversations/*/stream");
+  await page.reload();
+  await expect(lesson).toBeVisible();
+  await loseReloads(page, "**/conversations/**");
+  await lesson.getByRole("button", { name: "Undo" }).click();
+  await expect(lesson.getByText("You undid this.")).toBeVisible();
 });
 
 test("lets only an editor take back what a public agent changed about itself", async ({

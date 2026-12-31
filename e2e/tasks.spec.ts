@@ -159,7 +159,7 @@ test("a task paused two levels down is named and continued from its row, and the
   const back = mira.getByRole("list", { name: "Results came back" });
   await expect(back.getByRole("listitem")).toHaveText(["Middle · Ask Legal"], { timeout: 25_000 });
   await expect(row).toContainText("Done");
-  await expect(row.getByRole("button", { name: /^(Stop|Continue) / })).toHaveCount(0);
+  await expect(row.getByRole("button", { name: /^(Stop|Continue) /u })).toHaveCount(0);
   await expect(mira.getByText(/^I used the reports/u)).toBeVisible();
 });
 

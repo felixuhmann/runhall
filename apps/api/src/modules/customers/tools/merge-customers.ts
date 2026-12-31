@@ -64,14 +64,15 @@ async function planMerge(
       kind: "fields",
       fields: [
         ...properties.flatMap((it) => {
-          const [first, second] = keys.includes(it.key)
-            ? [it.other, it.stays]
-            : [it.stays, it.other];
-          return isToChoose(it)
-            ? [{ name: it.label, value: `${first}, not ${second}` }]
-            : it.stays === null
-              ? [{ name: it.label, value: `${it.other}, which was empty` }]
-              : [];
+          if (isToChoose(it)) {
+            const [first, second] = keys.includes(it.key)
+              ? [it.other, it.stays]
+              : [it.stays, it.other];
+            return [{ name: it.label, value: `${first}, not ${second}` }];
+          }
+          return it.stays === null && it.other !== null
+            ? [{ name: it.label, value: `${it.other}, which was empty` }]
+            : [];
         }),
         ...(moves.length > 0 ? [{ name: "Goes along", value: listOf(moves) }] : []),
         ...(agents.length > 0

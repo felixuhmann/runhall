@@ -1,9 +1,15 @@
 import { endpoints } from "@company/shared";
-import type { Inbox } from "@company/shared";
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import type { Conversation, Inbox } from "@company/shared";
+import { QueryClient, QueryObserver, queryOptions } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { fillPath } from "@/lib/api/call";
-import { inboxQuery, markNewsSeen } from "./queries.ts";
+import {
+  addToThread,
+  conversationQuery,
+  inboxQuery,
+  markNewsSeen,
+  sendAndShow,
+} from "./queries.ts";
 
 const workspaceId = "0b8f7c1e-6d3f-4a55-9a53-0f6f3d1c2b4a";
 const issue = { id: "7c0a4c0e-41a5-4b1e-8f0e-2f7a9f5f8d11", number: 1, title: "Invoice" };
@@ -129,5 +135,76 @@ describe("seeing the news of an issue", () => {
     answers.get(2)?.(false);
     await expect(newer).rejects.toThrow();
     expect(shown()).toEqual([2]);
+  });
+});
+
+describe("the answer to a change", () => {
+  const { queryKey } = queryOptions({
+    queryKey: ["text"],
+    queryFn: () => Promise.resolve("Loaded"),
+  });
+  const text = () => client.getQueryData(queryKey);
+
+  it("shows when nothing else arrived", async () => {
+    client.setQueryData(queryKey, "Before");
+    await sendAndShow(client, { queryKey }, () => Promise.resolve("Saved"));
+    expect(text()).toBe("Saved");
+  });
+
+  it("replaces nothing that arrived after the app forgot what was there", async () => {
+    client.setQueryData(queryKey, "Before");
+    await sendAndShow(client, { queryKey }, () => {
+      client.removeQueries({ queryKey });
+      // As often as before, because the count starts again.
+      client.setQueryData(queryKey, "Newer");
+      return Promise.resolve("Saved");
+    });
+    expect(text()).toBe("Newer");
+  });
+
+  it("does not come back after the app forgot what was there", async () => {
+    client.setQueryData(queryKey, "Before");
+    await sendAndShow(client, { queryKey }, () => {
+      client.removeQueries({ queryKey });
+      return Promise.resolve("Saved");
+    });
+    expect(text()).toBeUndefined();
+  });
+});
+
+describe("the answer to a change of a thread", () => {
+  const update: Conversation = {
+    id: issue.id,
+    tasks: [],
+    requests: [],
+    agent: { id: workspaceId, name: "Office", face: "📎", kind: "private" },
+    shared: false,
+    names: {},
+    model: null,
+    device: null,
+    events: [],
+    earlier: [],
+    run: {
+      id: workspaceId,
+      status: "complete",
+      claim: 1,
+      waitsForDevice: false,
+      reason: null,
+      draft: null,
+      used: null,
+    },
+    isLookingBack: true,
+  };
+  const { queryKey } = conversationQuery(workspaceId, update.id);
+
+  it("joins what is there", () => {
+    client.setQueryData(queryKey, { ...update, isLookingBack: false });
+    addToThread(client, workspaceId, update);
+    expect(client.getQueryData(queryKey)?.isLookingBack).toBe(true);
+  });
+
+  it("brings back no thread that the app forgot", () => {
+    addToThread(client, workspaceId, update);
+    expect(client.getQueryData(queryKey)).toBeUndefined();
   });
 });

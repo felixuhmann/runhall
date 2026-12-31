@@ -76,7 +76,7 @@ export function Composer({
   const isOpen = show && (matches.length > 0 || isLoading || !/\s/u.test(text));
   const select = (item: MentionChoice) => {
     choose(item);
-    aui.composer().setText(addressedTo(item, text));
+    aui.composer.setText(addressedTo(item, text));
     input.current?.focus();
   };
   useEffect(() => {
@@ -105,8 +105,7 @@ export function Composer({
     if (written === null) {
       return;
     }
-    const box = aui.composer();
-    box.setText(written + box.getState().text);
+    aui.composer.setText(written + aui.composer.getState().text);
     input.current?.focus();
     // Once, and not again when someone loads the page later.
     void navigate({ pathname, search }, { replace: true, state: null });

@@ -105,6 +105,7 @@ export function SlashMenu<On extends TextSession>({
   }
   const isAbove = caret.bottom + GAP + HEIGHT > window.innerHeight && caret.top > HEIGHT;
   return createPortal(
+    // oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- the text keeps the focus and handles the keys
     <div
       ref={list}
       id={id}
@@ -112,9 +113,8 @@ export function SlashMenu<On extends TextSession>({
       aria-label="Insert"
       style={{
         left: Math.max(8, Math.min(caret.left, window.innerWidth - WIDTH - 8)),
-        ...(isAbove
-          ? { bottom: window.innerHeight - caret.top + GAP }
-          : { top: caret.bottom + GAP }),
+        top: isAbove ? undefined : caret.bottom + GAP,
+        bottom: isAbove ? window.innerHeight - caret.top + GAP : undefined,
       }}
       className="fixed z-50 max-h-80 w-72 overflow-y-auto rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10"
       onMouseDown={(event) => {

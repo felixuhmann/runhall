@@ -14,6 +14,8 @@ import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { ThreadsButton } from "@/features/threads/components/threads-sidebar";
 
+const NO_TRAIL: Array<{ label: string; to: string }> = [];
+
 /**
  * Every screen in a workspace. The bar says where it is on the left and holds what can be done here
  * on the right. With `isDocument` the title stands large above the content too.
@@ -22,7 +24,7 @@ export function Screen({
   title,
   mark,
   workspace,
-  trail = [],
+  trail = NO_TRAIL,
   actions,
   isDocument = false,
   isFilled = false,

@@ -121,7 +121,7 @@ export function pageScript({ id, pattern }: { id: string; pattern: string }) {
     secretWords.test(
       [
         // A name in the code of a page says less than a label, so it never counts as a whole one.
-        `. ${element.getAttribute("name")} ${element.id} ${element.title}`.replaceAll(
+        `. ${element.getAttribute("name") ?? ""} ${element.id} ${element.title}`.replaceAll(
           /[_-]/gu,
           " ",
         ),

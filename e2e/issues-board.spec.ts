@@ -405,7 +405,7 @@ test("a change whose answer is lost is saved, and one that is refused is sent on
     route.request().method() === "PATCH" ? route.abort() : route.fallback(),
   );
   await ana.goto(`${workspace}/issues/3`);
-  await ana.getByRole("button", { name: /^Priority: / }).click();
+  await ana.getByRole("button", { name: /^Priority: /u }).click();
   await ana.getByRole("menuitemradio", { name: "High", exact: true }).click();
   await expect(ana.getByRole("alert")).toBeVisible();
   expect(sent.filter((number) => number === "3")).toHaveLength(3);

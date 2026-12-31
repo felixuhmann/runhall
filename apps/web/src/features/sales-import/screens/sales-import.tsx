@@ -378,8 +378,7 @@ function CheckFile({
                       preview={shown}
                       stages={stages}
                       onChange={(name, to) => {
-                        const others = { ...choice.stages };
-                        delete others[name.toLowerCase()];
+                        const { [name.toLowerCase()]: _changed, ...others } = choice.stages;
                         change({
                           columns: shown.columns.map((column) => column.to),
                           stages: to === null ? others : { ...others, [name.toLowerCase()]: to },
@@ -457,7 +456,6 @@ function Columns({
           const goals = goalsOf(column, kind, fields, workspace.role);
           return (
             // Two columns can have the same name.
-            // oxlint-disable-next-line react/no-array-index-key
             <TableRow key={index}>
               <TableCell className="wrap-anywhere whitespace-normal">
                 {name}

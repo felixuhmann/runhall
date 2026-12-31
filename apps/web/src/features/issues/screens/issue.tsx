@@ -79,7 +79,7 @@ export function IssueScreen() {
     return <MissingIssue number={number} />;
   }
   return (
-    <LoadedScreen query={isKept ? { ...query, error: null } : query} workspace={workspace}>
+    <LoadedScreen query={query} isKept={isKept} workspace={workspace}>
       {(issue) => <IssueView key={issue.id} issue={issue} gone={gone} onDraft={setHasDraft} />}
     </LoadedScreen>
   );

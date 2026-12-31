@@ -105,7 +105,11 @@ export function CallContent({
               <Fields fields={fields} />
               {edits.length > 0 ? (
                 <Edits
-                  label={content.parts.length > 1 ? `Changes in ${fields[0]?.value}` : "Changes"}
+                  label={
+                    content.parts.length > 1 && fields[0]
+                      ? `Changes in ${fields[0].value}`
+                      : "Changes"
+                  }
                   edits={edits}
                 />
               ) : null}
@@ -165,9 +169,7 @@ function Passage({ label, sign, text }: { label: string; sign: "+" | "−"; text
   return (
     <div
       className={`grid gap-1 border-l-4 px-3 py-2 not-first:border-t ${
-        sign === "+"
-          ? "border-l-emerald-600 bg-emerald-500/10 dark:border-l-emerald-500"
-          : "border-l-destructive bg-destructive/10"
+        sign === "+" ? "border-l-done bg-inserted/10" : "border-l-destructive bg-destructive/10"
       }`}
     >
       <p className="text-xs text-muted-foreground">
@@ -227,22 +229,22 @@ function NewPage({
 export function Whole({
   label,
   text,
-  children = <p className="wrap-anywhere whitespace-pre-wrap">{text}</p>,
+  children,
 }: {
   label: string;
   text: string;
   children?: ReactNode;
 }) {
   const [isWhole, setIsWhole] = useState(false);
+  const shown = children ?? <p className="wrap-anywhere whitespace-pre-wrap">{text}</p>;
   if (text.length <= LONG_TEXT) {
-    return children;
+    return shown;
   }
   return (
     <div className="grid gap-2">
       <section
         aria-label={label}
-        // Lets people scroll it with the keyboard.
-        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the keyboard can scroll it too
         tabIndex={0}
         className={
           isWhole
@@ -250,7 +252,7 @@ export function Whole({
             : "max-h-80 overflow-y-auto rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         }
       >
-        {children}
+        {shown}
       </section>
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         {text.length.toLocaleString("en")} characters.

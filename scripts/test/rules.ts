@@ -106,16 +106,26 @@ const changed = [...added, unused].map((it) => ({ ...it, before: readFileSync(it
 /** A folder that no feature has. */
 const stray = { file: `${web}/${a}/helpers/${id}.ts`, code: "export const probe = 1" };
 
-/** Only files with a look of their own may restyle a shadcn component. */
-const restyled = {
-  file: `${web}/components/common/${id}.tsx`,
-  code: `import { Button } from "@/components/ui/button";
+/** What the linter has to find. */
+const unclean = [
+  {
+    // Only files with a look of their own may restyle a shadcn component.
+    file: `${web}/components/common/${id}.tsx`,
+    rule: "no-restyle",
+    code: `import { Button } from "@/components/ui/button";
 
 export function Probe() {
   return <Button className="bg-red-500">Probe</Button>;
 }
 `,
-};
+  },
+  // A hook does not know who uses it, also in a feature that is not split yet.
+  ...[a, "features/issues"].map((feature) => ({
+    file: `${web}/${feature}/hooks/hook-${id}.ts`,
+    rule: "no-restricted-imports",
+    code: `export { target } from "@/${a}/components/target";\n`,
+  })),
+];
 
 const written: Array<string> = [];
 const run = (command: string, ...args: Array<string>) =>
@@ -126,7 +136,7 @@ try {
       mkdirSync(`${web}/${feature}/${layer}`, { recursive: true });
     }
   }
-  for (const { file, code } of [...targets, ...allowed, ...forbidden, restyled]) {
+  for (const { file, code } of [...targets, ...allowed, ...forbidden, ...unclean]) {
     writeFileSync(file, code, { flag: "wx" });
     written.push(file);
   }
@@ -171,9 +181,18 @@ try {
   if (layered.status === 0 || !layered.stderr.includes(stray.file)) {
     throw new Error("A feature may have any folder:\n" + layered.stdout + layered.stderr);
   }
-  const lint = run("vp", "lint", restyled.file);
-  if (lint.status === 0 || !lint.stdout.includes("no-restyle")) {
-    throw new Error("A restyled button passes the linter:\n" + lint.stdout + lint.stderr);
+  const lint = run("vp", "lint", "--format=unix", ...unclean.map(({ file }) => file));
+  const lines = lint.stdout.split("\n");
+  const passed = unclean.filter(
+    ({ file, rule }) => !lines.some((line) => line.includes(file) && line.includes(rule)),
+  );
+  if (passed.length > 0) {
+    throw new Error(
+      "The linter does not find:\n" +
+        passed.map(({ file, rule }) => `${rule} in ${file}\n`).join("") +
+        lint.stdout +
+        lint.stderr,
+    );
   }
 } finally {
   for (const { file, before } of changed) {

@@ -38,14 +38,21 @@ export async function chatgpt(
       over.resolve(wordsFor(end));
     },
   });
-  say(`\n  Open   ${link}\n`);
-  openInBrowser(host, link);
-  if (!host.hasDesktop) {
-    say(
-      `On another computer, run this first, with the name of this one, and keep it open:\n  ssh -L ${port}:127.0.0.1:${port} <this computer>\n`,
-    );
+  const stop = () => {
+    over.resolve("Nothing changed.");
+  };
+  signal.addEventListener("abort", stop, { once: true });
+  if (signal.aborted) {
+    stop();
+  } else {
+    say(`\n  Open   ${link}\n`);
+    openInBrowser(host, link);
+    if (!host.hasDesktop) {
+      say(
+        `On another computer, run this first, with the name of this one, and keep it open:\n  ssh -L ${port}:127.0.0.1:${port} <this computer>\n`,
+      );
+    }
   }
-  signal.addEventListener("abort", () => over.resolve("Nothing changed."), { once: true });
   try {
     say(await over.promise);
   } finally {

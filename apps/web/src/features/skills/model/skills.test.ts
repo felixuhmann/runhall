@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
+  audienceSearch,
   decodeText,
   encode,
   encodeText,
@@ -62,4 +63,8 @@ it("links to a folder or a file at a commit", () => {
   expect(gitHubLink({ ...place, path: "" }, "abc", "a#b.md")).toBe(
     "https://github.com/acme/skills/blob/abc/a%23b.md",
   );
+});
+
+it("leaves out the agent that nobody has chosen yet", () => {
+  expect(audienceSearch({ kind: "agent", agentId: null })).toBe("?for=");
 });

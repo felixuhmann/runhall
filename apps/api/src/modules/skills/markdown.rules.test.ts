@@ -129,7 +129,7 @@ describe("a skill folder", () => {
       folder.files
         .filter((f) => f.isScript)
         .map((f) => f.path)
-        .sort(),
+        .toSorted(),
     ).toEqual(["run", "script", "scripts/hello", "test.PY"]);
     expect(folder.files).toHaveLength(6);
     expect(readFolder(writeFolder(folder))).toEqual(folder);

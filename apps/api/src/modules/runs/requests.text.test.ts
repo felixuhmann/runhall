@@ -1,7 +1,13 @@
 import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vite-plus/test";
 import { openCalls, toMessages } from "./history.rules.ts";
-import { SWITCHED_OFF, waiting } from "./requests.text.ts";
+import {
+  SWITCHED_OFF,
+  answersMessage,
+  declinedMessage,
+  madeMessage,
+  waiting,
+} from "./requests.text.ts";
 import type { RunEvent, Step } from "./runs.schemas.ts";
 import { toScreen } from "./timeline.rules.ts";
 
@@ -270,4 +276,21 @@ describe("a card in the history", () => {
     expect(contents(history)[2]).toContain("Stopped before this ran.");
     expect(contents(history)[3]).toContain("was closed by Stop");
   });
+});
+
+it("never writes undefined for someone whose name nobody knows", () => {
+  const call = { ...card(ONE), by: JAY, routineId: null };
+  const nobody = new Map<string, string>();
+  const answers = [{ question: "Which month?", text: "May" }];
+  const texts = [null, TWO].map((id) =>
+    answersMessage({ ...call, for: id, decision: { kind: "answer", answers } }, answers, nobody),
+  );
+  const decision = { kind: "decline" as const, reason: "Not now" };
+  texts.push(
+    declinedMessage({ ...call, for: null, decision }, "Not now", nobody),
+    madeMessage({ ...call, toolCallId: "c", hasRun: true, output: "Saved." }, nobody),
+    madeMessage({ ...call, toolCallId: "c", hasRun: false, output: "Too late." }, nobody),
+  );
+  expect(texts.join("\n")).not.toContain("undefined");
+  expect(texts[1]).toContain('Agent "Someone", working for Someone answered');
 });

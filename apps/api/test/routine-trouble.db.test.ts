@@ -245,7 +245,7 @@ describe.concurrent("a run that waits when the next time comes", () => {
     await expect(waitingFor(at.mira, at)).resolves.toEqual([(await cardOf(at.mira, run)).id]);
     await untilRuns(at.mira, at, id, ["waits", "expired"]);
     expect(mail.sent()).toBe(0);
-    const [began] = (await stored(at.workspaceId)).log.filter(
+    const began = (await stored(at.workspaceId)).log.find(
       ({ conversationId }) => conversationId === run.conversationId,
     );
     expect(began?.content).toMatchObject({

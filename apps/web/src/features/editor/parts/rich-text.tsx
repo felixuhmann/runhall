@@ -214,10 +214,7 @@ export function RichText({
             COMMANDS.completion.run(session);
           }}
         >
-          <Sparkles
-            aria-hidden
-            className={cn("size-3", view.isCompleting && "text-emerald-600 dark:text-emerald-400")}
-          />
+          <Sparkles aria-hidden className={cn("size-3", view.isCompleting && "text-completing")} />
           {view.isCompleting ? "AI on" : "AI off"}
         </Toggle>
       </footer>
