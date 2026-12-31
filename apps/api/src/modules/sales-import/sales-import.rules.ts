@@ -1,10 +1,4 @@
-import {
-  domainOfEmails,
-  domainOfWebsite,
-  formatMoney,
-  formatNumber,
-  nameOfDomain,
-} from "@company/shared";
+import { formatMoney, formatNumber } from "@company/shared";
 import type {
   CsvTable,
   ImportPreview,
@@ -12,9 +6,9 @@ import type {
   SalesField,
   SalesKind,
 } from "@company/shared";
-import { isDomain } from "./cells.rules.ts";
 import { isMoney, readColumns } from "./columns.rules.ts";
 import type { Column } from "./columns.rules.ts";
+import { companiesOf, companyBook, companyOf, matchCompanies } from "./companies.rules.ts";
 import { draftOf, namedIn, whyUnnamed } from "./rows.rules.ts";
 import type { Draft, Mention, Outcomes } from "./rows.rules.ts";
 import { sayDay } from "./sales-import.text.ts";
@@ -27,75 +21,7 @@ import {
   placeKey,
   subjectOf,
 } from "./subjects.rules.ts";
-import type { ImportWorld, KnownRow, Subject } from "./subjects.rules.ts";
-
-const claim = <Key>(map: Map<Key, Subject>, key: Key, subject: Subject) => {
-  if (!map.has(key)) {
-    map.set(key, subject);
-  }
-};
-
-/**
- * The companies of the workspace and of the file. One is known by its domain, or else by its name.
- * Those in Trash are known by their domain only.
- */
-function companyBook(rows: Array<KnownRow>, newId: () => string) {
-  const domains = new Map<string, Subject>();
-  const names = new Map<string, Subject>();
-  const all: Array<Subject> = [];
-  /** How the file writes the name of each. */
-  const written = new Map<Subject, Map<string, string>>();
-  for (const row of rows) {
-    const subject = subjectOf("company", row);
-    all.push(subject);
-    for (const domain of row.domains) {
-      claim(domains, domain, subject);
-    }
-    if (!row.isTrashed) {
-      claim(names, keyOf(row.name), subject);
-    }
-  }
-  return {
-    all,
-    /** With `isOther`, one of the same name with another domain is another company. */
-    lookUp: (domain: string | null, name: string | null, isOther = false): Subject | undefined => {
-      const same = name === null ? undefined : names.get(keyOf(name));
-      return (
-        (domain === null ? undefined : domains.get(domain)) ??
-        (isOther && domain !== null && same?.has.has("domain") ? undefined : same)
-      );
-    },
-    create: (name: string): Subject => {
-      const subject = newSubject("company", newId(), name);
-      all.push(subject);
-      return subject;
-    },
-    /** From now on this name and this domain are those of the company. */
-    know: (subject: Subject, domain: string | null, name: string | null) => {
-      if (domain !== null) {
-        claim(domains, domain, subject);
-        if (domains.get(domain) === subject && !subject.has.has("domain")) {
-          fill(subject, { values: { domain } });
-        }
-      }
-      if (name !== null) {
-        claim(names, keyOf(name), subject);
-        const said = written.get(subject) ?? new Map<string, string>();
-        said.set(keyOf(name), said.get(keyOf(name)) ?? name);
-        written.set(subject, said);
-      }
-    },
-    together: (): ImportPreview["together"] => {
-      const domainOf = new Map([...domains].map(([domain, holder]) => [holder, domain]));
-      return [...written].flatMap(([subject, said]) => {
-        const others = [...said.values()].filter((name) => keyOf(name) !== keyOf(subject.name));
-        return others.length === 0
-          ? []
-          : { names: [subject.name, ...others], domain: domainOf.get(subject) ?? null };
-      });
-    },
-  };
-}
+import type { ImportWorld, Subject } from "./subjects.rules.ts";
 
 export interface ImportChoice {
   kind: SalesKind;
@@ -112,25 +38,6 @@ export interface ImportPlan {
 
 const ROWS_SHOWN = 20;
 
-const domainOf = ({ name, adds: { values } }: Draft) =>
-  values.website !== undefined
-    ? domainOfWebsite(values.website)
-    : name !== null && isDomain(name)
-      ? domainOfWebsite(`https://${name}`)
-      : null;
-/** What the file says about the company of a contact or deal. */
-const companyOf = ({ company, companyWebsite, adds }: Draft) => ({
-  name: company !== null && !isDomain(company) ? company : null,
-  /** Also a name that is a domain. */
-  written: company,
-  domain:
-    (companyWebsite && domainOfWebsite(companyWebsite)) ||
-    (company !== null && isDomain(company) && domainOfWebsite(`https://${company}`)) ||
-    domainOfEmails([...adds.emails]),
-  website: companyWebsite,
-  isNamed: company !== null || companyWebsite !== null,
-});
-const isFull = (draft: Draft) => companyOf(draft).domain !== null && companyOf(draft).isNamed;
 /** What an import would do. Null when a column cannot go where it should. It writes nothing. */
 export function planImport(
   table: CsvTable,
@@ -155,50 +62,6 @@ export function planImport(
       : (stageNamed(name)?.id ??
         world.stages.find(({ id }) => id === choice.stages[keyOf(name)])?.id ??
         null);
-
-  /** First those with a name and a domain, so that every other row finds a company by either. */
-  function placeAll(these: Array<Draft>): Map<Draft, Subject> {
-    const places = new Map<Draft, Subject>();
-    for (const draft of [...these.filter(isFull), ...these.filter((it) => !isFull(it))]) {
-      const { name, written, domain, website, isNamed } = companyOf(draft);
-      const known = book.lookUp(domain, written);
-      if (!known && !isNamed) {
-        continue;
-      }
-      const place =
-        known ??
-        book.create(name ?? written ?? (domain === null ? (website ?? "") : nameOfDomain(domain)));
-      if (known?.isNew && name !== null && isDomain(known.name)) {
-        known.name = name;
-      }
-      if (!place.isTrashed) {
-        book.know(place, domain, written);
-        fill(place, { values: website === null ? {} : { website } });
-      }
-      places.set(draft, place);
-    }
-    return places;
-  }
-  function placeCompanies() {
-    const usable = drafts.filter((draft) => !outcomes.has(draft));
-    const ordered = [
-      ...usable.filter((draft) => domainOf(draft) !== null),
-      ...usable.filter((draft) => domainOf(draft) === null),
-    ];
-    for (const draft of ordered) {
-      const domain = domainOf(draft);
-      const known = book.lookUp(domain, draft.name, true);
-      const website = draft.adds.values.website ?? "";
-      const subject =
-        known ?? book.create(draft.name ?? (domain === null ? website : nameOfDomain(domain)));
-      if (known?.isTrashed) {
-        outcomes.set(draft, "in_trash");
-        continue;
-      }
-      book.know(subject, domain, draft.name);
-      outcomes.set(draft, subject);
-    }
-  }
 
   const contacts = world.contacts.map((row) => subjectOf("contact", row));
   const addresses = new Map(
@@ -237,7 +100,7 @@ export function planImport(
       }
     }
     const alone = usable.filter((draft) => draft.adds.emails.size === 0);
-    const places = placeAll([...toPlace.values(), ...alone]);
+    const places = companiesOf([...toPlace.values(), ...alone], book);
     for (const [contact, draft] of toPlace) {
       const place = places.get(draft);
       if (place?.isTrashed) {
@@ -294,7 +157,7 @@ export function planImport(
       }
       return reason === null;
     });
-    const places = placeAll(usable);
+    const places = companiesOf(usable, book);
     const known = new Map<string, Array<Subject>>();
     for (const deal of world.deals.toSorted(
       (one, other) => Number(one.isTrashed) - Number(other.isTrashed),
@@ -360,7 +223,16 @@ export function planImport(
       outcomes.set(draft, reason);
     }
   }
-  ({ company: placeCompanies, contact: placeContacts, deal: placeDeals })[kind]();
+  if (kind === "company") {
+    const usable = drafts.filter((draft) => !outcomes.has(draft));
+    for (const [draft, outcome] of matchCompanies(usable, book)) {
+      outcomes.set(draft, outcome);
+    }
+  } else if (kind === "contact") {
+    placeContacts();
+  } else {
+    placeDeals();
+  }
 
   const seen = new Set<Subject>();
   const leftOut = new Map<LeftOutReason, Array<number>>();
