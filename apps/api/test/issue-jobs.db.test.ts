@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { CreateIssueInput } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import { addComment, addIssue, read, untilRead } from "./harness.ts";
@@ -251,7 +251,7 @@ it.runIf(TASKS_ADDRESS)(
         line.kind === "comment" ? [line, ...line.replies] : [],
       );
       const reports = comments.filter((line) => line.by.face !== null).map(({ body }) => body);
-      const { news, issues: about } = await owner.ask(endpoints.inbox, { workspaceId }, null);
+      const { news, issues: about } = await owner.ask(api.inbox.list, { workspaceId }, null);
       const flags = news
         .filter(({ thread }) => thread.id === target.conversationId)
         .flatMap(({ items }) => items);

@@ -1,4 +1,4 @@
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { askPerson, calls, jay, MONTH, onlyCard, owner, team } from "./cards.ts";
 import { join, person, untilRead, untilRun } from "./harness.ts";
@@ -38,7 +38,7 @@ it("shows 200 open cards and the news among 5,000 threads in well under a second
     // Until one is fast, because other tests that run beside this one slow down some of them.
     for (let round = 0; round < 20 && !times.some((time) => time < 1000); round++) {
       const start = performance.now();
-      const { waiting, news } = await who.ask(endpoints.inbox, { workspaceId }, null);
+      const { waiting, news } = await who.ask(api.inbox.list, { workspaceId }, null);
       times.push(Math.round(performance.now() - start));
       expect([waiting.length, news.length]).toEqual(who === owner ? [200, 50] : [201, 0]);
     }

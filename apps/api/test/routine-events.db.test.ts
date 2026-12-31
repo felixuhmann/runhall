@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints, nextTime, todayIn } from "@company/shared";
+import { api, nextTime, todayIn } from "@company/shared";
 import type { CreateDealInput, EventStart, Routine } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import {
@@ -608,7 +608,7 @@ describe.concurrent("whose routine hears of it", () => {
     await settled(at.jay, at, shared, 1);
     await expect(
       outcome(
-        at.mira.call(endpoints.routine, { workspaceId: at.workspaceId, routineId: own }, null),
+        at.mira.call(api.routines.read, { workspaceId: at.workspaceId, routineId: own }, null),
       ),
     ).resolves.toEqual(problem(404, "not_found"));
   });
@@ -843,11 +843,7 @@ describe.concurrent("a routine that waits for an event", () => {
       await expect(troubleOf(at.mira, at, id)).resolves.toMatchObject([{ kind: "paused", reason }]);
       await expect(
         outcome(
-          at.mira.call(
-            endpoints.changeRoutine,
-            { workspaceId, routineId: id },
-            { change: "resume" },
-          ),
+          at.mira.call(api.routines.change, { workspaceId, routineId: id }, { change: "resume" }),
         ),
       ).resolves.toEqual(problem(409, "nothing_left"));
     },
@@ -950,7 +946,7 @@ describe.concurrent("a routine that waits for an event", () => {
     await at.addDeal(at.jay, { name: "Works" });
     await look();
     await untilRuns(at.jay, at, id, ["done", "failed"]);
-    const { news } = await at.jay.ask(endpoints.inbox, { workspaceId: at.workspaceId }, null);
+    const { news } = await at.jay.ask(api.inbox.list, { workspaceId: at.workspaceId }, null);
     const { runs } = await routineOf(at.jay, at, id);
     expect(JSON.stringify(news)).toContain(runs[1]?.conversationId);
   });
@@ -1086,7 +1082,7 @@ describe.concurrent("a routine that waits for an event", () => {
     expect(change?.text).toMatch(/was deleted.*Nothing was saved/u);
     const target = { workspaceId, routineId: id };
     await expect(
-      outcome(at.jay.call(endpoints.changeRoutine, target, { change: "resume" })),
+      outcome(at.jay.call(api.routines.change, target, { change: "resume" })),
     ).resolves.toEqual(problem(409, "nothing_left"));
     expect((await routineOf(at.jay, at, id)).state).toBe("finished");
     // With other starts it can go on.

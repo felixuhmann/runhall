@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Transaction } from "@company/db";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { MacCall, PickedModel, ThreadModel, TurnPart } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import {
@@ -459,7 +459,7 @@ describe.concurrent("a device that is disconnected or out of reach", () => {
       null,
       null,
     ]);
-    const { news } = await mira.ask(endpoints.inbox, { workspaceId }, null);
+    const { news } = await mira.ask(api.inbox.list, { workspaceId }, null);
     expect(news.map(({ thread }) => thread.id)).toEqual([target.conversationId]);
     await say(mira, target, "Go on", undefined, await companyModel(it));
     await untilRun(mira, target, "complete");

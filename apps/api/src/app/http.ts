@@ -16,12 +16,14 @@ import { deviceRoutes } from "../modules/devices/devices.routes.ts";
 import type { RunnerFiles } from "../modules/devices/devices.service.ts";
 import { deviceSockets } from "../modules/devices/sockets.routes.ts";
 import { fileRoutes } from "../modules/files/files.routes.ts";
+import { inboxRoutes } from "../modules/inbox/inbox.routes.ts";
 import { issueRoutes } from "../modules/issues/issues.routes.ts";
 import { learningRoutes } from "../modules/learning/learning.routes.ts";
 import { modelRoutes } from "../modules/models/models.routes.ts";
 import { pageRoutes } from "../modules/pages/pages.routes.ts";
 import { projectRoutes } from "../modules/projects/projects.routes.ts";
 import { healthOf } from "../modules/routines/clock.service.ts";
+import { routineRoutes } from "../modules/routines/routines.routes.ts";
 import { runRoutes } from "../modules/runs/runs.routes.ts";
 import { salesActivityRoutes } from "../modules/sales-activity/sales-activity.routes.ts";
 import { salesFieldRoutes } from "../modules/sales-fields/sales-fields.routes.ts";
@@ -39,7 +41,6 @@ import type { RuntimeOptions } from "./create-runtime.ts";
 import { createEmailLimits } from "./email-limits.ts";
 import { defineOpenHandler } from "./handler.ts";
 import type { AppEnv } from "./handler.ts";
-import { registerRoutes } from "./routes.ts";
 
 const { health } = api;
 
@@ -112,11 +113,13 @@ export function createApp({ clientIpHeader, runner, ...options }: AppOptions) {
     dealRoutes,
     deviceRoutes({ clientAddress: (c) => clientAddress(c) ?? "", runner, sockets }),
     fileRoutes,
+    inboxRoutes,
     issueRoutes,
     learningRoutes,
     modelRoutes,
     pageRoutes,
     projectRoutes,
+    routineRoutes,
     runRoutes,
     salesActivityRoutes,
     salesFieldRoutes,
@@ -132,7 +135,6 @@ export function createApp({ clientIpHeader, runner, ...options }: AppOptions) {
   }
 
   app.get(health.read.path, defineOpenHandler(health.read)(healthOf(runtime.database)));
-  registerRoutes(app, runtime);
   return {
     app,
     /** Lets the server close. Browsers and computers connect again on their own. */
