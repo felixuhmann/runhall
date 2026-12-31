@@ -1,7 +1,8 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import type { AboutSales } from "@company/shared";
-import { modelColumns, threadModel, unlessModelRemoved } from "../models/picked-model.rules.ts";
+import { unlessModelRemoved } from "../models/models.repository.ts";
+import { modelColumns, threadModel } from "../models/picked-model.rules.ts";
 import type { ThreadModel } from "../models/picked-model.rules.ts";
 import { NAME_LENGTH } from "./threads.rules.ts";
 import type { Place, Work, WorkOn } from "./threads.rules.ts";

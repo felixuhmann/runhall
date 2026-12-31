@@ -51,7 +51,7 @@ export function FindBar({
   );
   useEffect(() => {
     if (current >= 0) {
-      editor.view.dom.querySelector(".found-current")?.scrollIntoView({ block: "center" });
+      editor.view.dom.querySelector("[data-current]")?.scrollIntoView({ block: "center" });
     }
   }, [editor, current, words]);
 

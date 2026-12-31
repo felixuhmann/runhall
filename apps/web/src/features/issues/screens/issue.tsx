@@ -127,8 +127,8 @@ function IssueView({
   const reading = (
     <>
       <p className="text-3xl font-semibold tracking-tight wrap-anywhere">{issue.title}</p>
-      <div className="page-text min-h-24">
-        <Markdown workspaceId={workspace.id} text={issue.body} />
+      <div className="min-h-24">
+        <Markdown isPage workspaceId={workspace.id} text={issue.body} />
       </div>
     </>
   );

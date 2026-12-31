@@ -1,6 +1,4 @@
-import { toolSummary } from "@company/shared";
 import type { ChosenTools, ToolAccount, ToolOwner, McpServer } from "@company/shared";
-import { z } from "zod";
 import type { Runtime } from "../../app/runtime.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
@@ -8,9 +6,9 @@ import { openKey } from "../../platform/sealed-key.ts";
 import type { ServerAccess } from "../skills/loaded-skill.text.ts";
 import { requiredServers } from "../skills/markdown.rules.ts";
 import type { Grant, Server } from "./connections.repository.ts";
-import { catalog } from "./connections.schemas.ts";
+import { catalog, toolSummaries } from "./connections.schemas.ts";
 import type { WithAccounts } from "./connections.service.ts";
-import { credentials } from "./oauth.client.ts";
+import { storedCredentials } from "./oauth.schemas.ts";
 
 /** An agent as far as its servers and accounts go. */
 interface Working {
@@ -47,10 +45,9 @@ export const place = (server: Server, row: Place) => ({
     row.revision,
   ]),
 });
-const stored = credentials.extend({ requestId: z.uuid() });
 export function openGrant(runtime: Runtime, server: Server, row: Grant) {
   const value = row.sealed && openKey(runtime.encryptionSecret, place(server, row), row.sealed);
-  return value ? stored.parse(JSON.parse(value)) : null;
+  return value ? storedCredentials.parse(JSON.parse(value)) : null;
 }
 
 export function resolveConnection(server: WithAccounts, owner: ToolOwner) {
@@ -87,7 +84,7 @@ export function view(runtime: Runtime, server: WithAccounts, owner?: ToolOwner):
         ...summary(row),
         owner: ownerOf(row),
         checkedAt: row.checkedAt.toISOString(),
-        tools: z.array(toolSummary).parse(known.tools),
+        tools: toolSummaries.parse(known.tools),
         skills: known.skills.map(({ frontmatter }) => ({
           name: frontmatter.name,
           description: frontmatter.description,

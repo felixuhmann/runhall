@@ -71,7 +71,14 @@ export function RichText({
   const { create } = useNewPage(workspace.id);
   const toolbar = useRef<HTMLDivElement>(null);
 
-  const { editor, openLink, openLinkAtCaret } = useTextEditor({ ref, start, extensions, onEdit });
+  const { editor, openLink, openLinkAtCaret } = useTextEditor({
+    ref,
+    start,
+    extensions,
+    // Blocks can be dropped in the space beside the text too, straight below their handle.
+    className: "min-h-[30vh] pb-16 xl:-mt-4 xl:-ml-16 xl:pt-4 xl:pl-16",
+    onEdit,
+  });
   const addPage = () => {
     create(pageId, (id) => {
       editor
@@ -181,7 +188,7 @@ export function RichText({
             tools,
           )
         : null}
-      <div data-writing className="page-text relative min-w-0">
+      <div data-writing className="relative min-w-0">
         <EditorContent editor={editor} />
         <SelectionMenu
           session={session}

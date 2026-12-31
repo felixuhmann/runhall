@@ -31,11 +31,7 @@ export function DealText({ deal }: { deal: Deal }) {
           ),
         }}
       />
-      {description ? (
-        <div className="page-text">
-          <Markdown workspaceId={workspace.id} text={description} />
-        </div>
-      ) : null}
+      {description ? <Markdown isPage workspaceId={workspace.id} text={description} /> : null}
       <div>
         <QuietButton
           icon={description ? Pencil : Plus}
