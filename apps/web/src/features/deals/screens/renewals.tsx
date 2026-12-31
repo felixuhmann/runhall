@@ -16,9 +16,9 @@ import { toast } from "sonner";
 import { LinkButton } from "@/components/common/buttons";
 import { EmptyState, Loaded } from "@/components/common/feedback";
 import { FilterChips, FilterChoices, ActiveFilters, FilterMenu } from "@/components/common/filters";
+import { NameCell } from "@/components/common/name-cell";
 import { RowMenu } from "@/components/common/row-menu";
 import { Screen } from "@/components/common/screen";
-import { TextLink } from "@/components/common/text-link";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import {
@@ -202,7 +202,6 @@ function RenewalRow({
   const navigate = useNavigate();
   const { id, name, company, monthly, lastContact, owner, renewal } = deal;
   const endsOn = deal.endsOn ?? today;
-  const Icon = customerIcon.company;
   const value = formatMoney(monthly ?? 0, workspace.currency);
   const next = renewal ? (
     <RenewalLink renewal={renewal} />
@@ -215,23 +214,17 @@ function RenewalRow({
   );
   return (
     <TableRow data-row={id}>
-      <TableCell className="w-full max-w-0">
-        <TextLink
-          to={dealPath(workspace.id, id, { state: ["won"] })}
-          title={`${company.name}: ${name}`}
-          className="flex min-w-0 items-center gap-3"
-        >
-          <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          <span className="grid min-w-0">
-            <span className="truncate font-medium">{company.name}</span>
-            <span className="truncate text-xs text-muted-foreground">{name}</span>
-          </span>
-        </TextLink>
+      <NameCell
+        to={dealPath(workspace.id, id, { state: ["won"] })}
+        icon={customerIcon.company}
+        name={company.name}
+        second={name}
+      >
         <p className="pl-7 text-xs whitespace-normal text-muted-foreground tabular-nums @2xl:hidden">
           {[`${value} a month`, ...(owner ? [owner.name] : [])].join(" · ")}
         </p>
         <div className="mt-1 flex min-w-0 pl-7 text-xs @xl:hidden">{next}</div>
-      </TableCell>
+      </NameCell>
       <TableCell className="hidden @2xl:table-cell">{value}</TableCell>
       <TableCell>
         <span className="grid">

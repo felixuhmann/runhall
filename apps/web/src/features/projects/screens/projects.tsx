@@ -2,9 +2,9 @@ import { projectStatusName } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Box, CircleCheck, Goal, Layers, ListFilter, Plus, X } from "lucide-react";
 import { useState } from "react";
-import type { ReactNode } from "react";
 import { LinkButton } from "@/components/common/buttons";
 import { EmptyState, Loaded } from "@/components/common/feedback";
+import { ListBody } from "@/components/common/list-body";
 import { Screen } from "@/components/common/screen";
 import { TrashList } from "@/components/common/trash";
 import { Badge } from "@/components/ui/badge";
@@ -115,9 +115,9 @@ function ProjectList({ view }: { view: Exclude<ProjectView, "trash"> }) {
             status.length > 0 ? all.filter((project) => status.includes(project.status)) : all;
           if (shown.length > 0) {
             return (
-              <Rows>
+              <ListBody>
                 <ProjectTable kind="project" rows={shown} />
-              </Rows>
+              </ListBody>
             );
           }
           if (all.length > 0) {
@@ -185,9 +185,9 @@ export function ObjectivesScreen() {
       <Loaded query={useQuery(objectivesQuery(workspace.id))}>
         {(objectives) =>
           objectives.length > 0 ? (
-            <Rows>
+            <ListBody>
               <ProjectTable kind="objective" rows={objectives} />
-            </Rows>
+            </ListBody>
           ) : (
             <EmptyState
               icon={Goal}
@@ -210,10 +210,6 @@ export function ObjectivesScreen() {
     </Screen>
   );
 }
-
-const Rows = ({ children }: { children: ReactNode }) => (
-  <div className="h-full overflow-y-auto border-t px-4 pb-16">{children}</div>
-);
 
 function ProjectTrash() {
   const { workspace } = useShell();

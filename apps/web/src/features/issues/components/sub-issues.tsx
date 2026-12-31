@@ -1,9 +1,9 @@
 import { issueKey, progressOf } from "@company/shared";
 import type { Issue } from "@company/shared";
-import { cn } from "cn";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { ErrorText } from "@/components/common/feedback";
+import { ListCard } from "@/components/common/list-card";
 import { Button } from "@/components/ui/button";
 import { IssueLine } from "@/features/issues/components/issue-line";
 import { NewIssueDialog } from "@/features/issues/components/new-issue-dialog";
@@ -32,32 +32,33 @@ export function SubIssues({
   const { done, of } = progressOf(children);
   const isSplit = children.length > 0;
   return (
-    <section
-      aria-label="Sub-issues"
-      className={cn("text-sm", isSplit && "overflow-hidden rounded-xl border")}
+    <ListCard
+      title="Sub-issues"
+      isBare={!isSplit}
+      head={
+        // The button stays the same one, so that it keeps the focus when the first sub-issue comes.
+        <>
+          {of > 0 ? (
+            <span className="text-muted-foreground tabular-nums">
+              {done} of {of} done
+            </span>
+          ) : null}
+          <Button
+            variant="ghost"
+            size={isSplit ? "icon-sm" : "sm"}
+            className={isSplit ? "ml-auto" : "-ml-2.5"}
+            aria-label={ADD}
+            title={ADD}
+            onClick={() => {
+              setIsAdding(true);
+            }}
+          >
+            <Plus aria-hidden />
+            {isSplit ? null : ADD}
+          </Button>
+        </>
+      }
     >
-      {/* The button stays the same one, so that it keeps the focus when the first sub-issue comes. */}
-      <div className={cn("flex items-center gap-3", isSplit && "h-11 pr-2 pl-4")}>
-        {isSplit ? <h2 className="font-semibold">Sub-issues</h2> : null}
-        {of > 0 ? (
-          <span className="text-muted-foreground tabular-nums">
-            {done} of {of} done
-          </span>
-        ) : null}
-        <Button
-          variant="ghost"
-          size={isSplit ? "icon-sm" : "sm"}
-          className={isSplit ? "ml-auto" : "-ml-2.5"}
-          aria-label={ADD}
-          title={ADD}
-          onClick={() => {
-            setIsAdding(true);
-          }}
-        >
-          <Plus aria-hidden />
-          {isSplit ? null : ADD}
-        </Button>
-      </div>
       {isSplit ? (
         <ul className="divide-y border-t">
           {children.map((child) => (
@@ -96,6 +97,6 @@ export function SubIssues({
           }}
         />
       ) : null}
-    </section>
+    </ListCard>
   );
 }

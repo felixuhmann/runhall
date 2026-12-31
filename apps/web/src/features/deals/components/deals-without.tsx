@@ -2,6 +2,7 @@ import { NO_OWNER } from "@company/shared";
 import type { DealSummary } from "@company/shared";
 import { Plus, TriangleAlert } from "lucide-react";
 import { BoardColumn } from "@/components/common/board";
+import { GroupHeader } from "@/components/common/group-header";
 import { TextLink } from "@/components/common/text-link";
 import { Button } from "@/components/ui/button";
 import { dealPath } from "@/features/deals/model/address";
@@ -22,28 +23,21 @@ export function DealsWithout({
   onAdd: (dealId: string) => void;
 }) {
   const header = (
-    <>
-      <TriangleAlert aria-hidden className="size-4 shrink-0 text-destructive" />
-      <h2 title={TITLE} className="min-w-0 truncate font-medium">
-        {TITLE}
-      </h2>
-      <span className="text-muted-foreground tabular-nums">{deals.length}</span>
-    </>
+    <GroupHeader
+      isBoard={isBoard}
+      icon={<TriangleAlert aria-hidden className="size-4 shrink-0 text-destructive" />}
+      name={TITLE}
+      count={deals.length}
+    />
   );
   const lines = deals.map((deal) => <DealLine key={deal.id} deal={deal} onAdd={onAdd} />);
   return isBoard ? (
-    <BoardColumn
-      aria-label={TITLE}
-      isOver={false}
-      header={
-        <div className="flex h-11 shrink-0 items-center gap-2 pr-2 pl-3 text-sm">{header}</div>
-      }
-    >
+    <BoardColumn aria-label={TITLE} isOver={false} header={header}>
       <ul className="divide-y rounded-xl bg-card">{lines}</ul>
     </BoardColumn>
   ) : (
     <section aria-label={TITLE}>
-      <div className="flex h-10 items-center gap-3 bg-muted/60 pr-2 pl-4 text-sm">{header}</div>
+      {header}
       <ul className="divide-y">{lines}</ul>
     </section>
   );

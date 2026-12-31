@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { LeaveGuard } from "@/components/common/leave-guard";
+import { ListCard } from "@/components/common/list-card";
 import { TextLink } from "@/components/common/text-link";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -40,18 +41,17 @@ export function FollowUps({ deal: { id, state } }: { deal: Deal }) {
   return (
     <Loaded query={query}>
       {() => (
-        <section
-          aria-label="Follow-ups"
-          className="@container overflow-hidden rounded-xl border text-sm"
-        >
-          <div className="flex h-11 items-center gap-3 px-4">
-            <h2 className="font-semibold">Follow-ups</h2>
-            {open.length > 0 ? (
+        <ListCard
+          title="Follow-ups"
+          className="@container"
+          head={
+            open.length > 0 ? (
               <span className="text-muted-foreground tabular-nums">{open.length}</span>
             ) : state === "open" ? (
               <NextFollowUp next={undefined} />
-            ) : null}
-          </div>
+            ) : null
+          }
+        >
           {open.length > 0 ? <ul className="divide-y border-t">{open.map(line)}</ul> : null}
           <NewFollowUp dealId={id} />
           {finished.length > 0 ? (
@@ -77,7 +77,7 @@ export function FollowUps({ deal: { id, state } }: { deal: Deal }) {
               </Collapsible>
             </div>
           ) : null}
-        </section>
+        </ListCard>
       )}
     </Loaded>
   );

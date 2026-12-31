@@ -2,7 +2,7 @@ import { NO_CUSTOMER, leadName, noLead, projectStatusName } from "@company/share
 import type { ObjectiveSummary, ProjectKind, ProjectSummary } from "@company/shared";
 import { Box, Goal } from "lucide-react";
 import type { ReactNode } from "react";
-import { TextLink } from "@/components/common/text-link";
+import { NameCell } from "@/components/common/name-cell";
 import {
   Table,
   TableBody,
@@ -85,7 +85,6 @@ function ProjectRow({
 }) {
   const { workspace } = useShell();
   const { kind, name, summary, status, lead, progress, targetOn, latest } = row;
-  const Icon = kind === "project" ? Box : Goal;
   const isCounted = kind === "project" || progress.of > 0;
   const below = [
     ...(hasCustomer && kind === "project" && row.company ? [row.company.name] : []),
@@ -101,27 +100,19 @@ function ProjectRow({
         : null;
   return (
     <TableRow>
-      <TableCell className="w-full max-w-0">
-        <TextLink
-          to={projectPath(workspace.id, row)}
-          title={name}
-          className="flex min-w-0 items-center gap-3 py-1"
-        >
-          <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          <span className="truncate font-medium">{name}</span>
-        </TextLink>
-        {summary ? (
-          <p title={summary} className="truncate pl-7 text-xs text-muted-foreground">
-            {summary}
-          </p>
-        ) : null}
+      <NameCell
+        to={projectPath(workspace.id, row)}
+        icon={kind === "project" ? Box : Goal}
+        name={name}
+        note={summary}
+      >
         <div className="pt-1 pl-7 whitespace-normal @2xl:hidden">
           <LatestHealth latest={latest} />
         </div>
         <p className="pl-7 text-xs wrap-anywhere whitespace-normal text-muted-foreground @4xl:hidden">
           {below.join(" · ")}
         </p>
-      </TableCell>
+      </NameCell>
       <TableCell className="hidden max-w-44 whitespace-normal @2xl:table-cell">
         <LatestHealth latest={latest} />
       </TableCell>

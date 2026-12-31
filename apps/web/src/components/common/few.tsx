@@ -1,6 +1,7 @@
 import { ArrowRight, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { LinkButton } from "@/components/common/buttons";
+import { ListCard } from "@/components/common/list-card";
 import { Button } from "@/components/ui/button";
 
 export const SHOWN = 5;
@@ -25,21 +26,24 @@ export function Few({
   children: ReactNode;
 }) {
   return (
-    <section aria-label={title} className="overflow-hidden rounded-xl border text-sm">
-      <div className="flex h-11 items-center gap-3 pr-2 pl-4">
-        <h2 className="font-semibold">{title}</h2>
-        <span className="text-muted-foreground tabular-nums">{count}</span>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="ml-auto"
-          aria-label={add}
-          title={add}
-          onClick={onAdd}
-        >
-          <Plus aria-hidden />
-        </Button>
-      </div>
+    <ListCard
+      title={title}
+      head={
+        <>
+          <span className="text-muted-foreground tabular-nums">{count}</span>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="ml-auto"
+            aria-label={add}
+            title={add}
+            onClick={onAdd}
+          >
+            <Plus aria-hidden />
+          </Button>
+        </>
+      }
+    >
       {count > 0 ? (
         <ul className="divide-y border-t">{children}</ul>
       ) : (
@@ -52,6 +56,6 @@ export function Few({
           </LinkButton>
         </div>
       ) : null}
-    </section>
+    </ListCard>
   );
 }

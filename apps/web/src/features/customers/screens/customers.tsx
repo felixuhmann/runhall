@@ -43,6 +43,7 @@ import { Choose } from "@/components/common/choose";
 import { EmptyState, Loaded } from "@/components/common/feedback";
 import { FilterChips, FilterChoices, ActiveFilters, FilterMenu } from "@/components/common/filters";
 import type { FilterField } from "@/components/common/filters";
+import { ListBody } from "@/components/common/list-body";
 import { Screen } from "@/components/common/screen";
 import { ShowMore } from "@/components/common/show-more";
 import { TrashList } from "@/components/common/trash";
@@ -332,7 +333,7 @@ function CustomerList<Row extends Pick<CompanySummary, "owner" | "lastContact" |
             {() => {
               if (shown.length > 0) {
                 return (
-                  <div data-scroller className="h-full overflow-y-auto border-t px-4 pb-16">
+                  <ListBody>
                     <Rows
                       rows={shown.slice(0, drawn.countIn("table"))}
                       fields={fieldsInTable(fields, orderField)}
@@ -345,7 +346,7 @@ function CustomerList<Row extends Pick<CompanySummary, "owner" | "lastContact" |
                         }}
                       />
                     ) : null}
-                  </div>
+                  </ListBody>
                 );
               }
               if (all.length > 0) {

@@ -1,8 +1,6 @@
 import { NO_COMPANY, NO_OWNER, relationshipName } from "@company/shared";
 import type { CompanySummary, ContactSummary, LastContact, SalesField } from "@company/shared";
-import type { LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
-import { TextLink } from "@/components/common/text-link";
+import { NameCell } from "@/components/common/name-cell";
 import { Outside } from "@/components/common/text-property";
 import {
   Table,
@@ -64,6 +62,7 @@ function CompanyRow({
   company,
   fields,
 }: Pick<Props<never>, "fields"> & { company: CompanySummary }) {
+  const { workspace } = useShell();
   const today = useToday();
   const { about, domain, relationship, mainContact, contactCount, labels, owner, lastContact } =
     company;
@@ -76,7 +75,7 @@ function CompanyRow({
   return (
     <TableRow>
       <NameCell
-        to={{ kind: "company", id: company.id }}
+        to={customerPath(workspace.id, { kind: "company", id: company.id })}
         icon={customerIcon.company}
         name={company.name}
         note={[domain, about].flatMap((part) => part ?? []).join(" · ")}
@@ -139,6 +138,7 @@ function ContactRow({
   contact,
   fields,
 }: Pick<Props<never>, "fields"> & { contact: ContactSummary }) {
+  const { workspace } = useShell();
   const today = useToday();
   const { role, company, emails, doNotContact, owner, lastContact } = contact;
   const [email] = emails;
@@ -151,10 +151,10 @@ function ContactRow({
   return (
     <TableRow>
       <NameCell
-        to={{ kind: "contact", id: contact.id }}
+        to={customerPath(workspace.id, { kind: "contact", id: contact.id })}
         icon={customerIcon.contact}
         name={contact.name}
-        note={role ?? ""}
+        note={role}
       >
         {doNotContact ? (
           <div className="pt-1 pl-7">
@@ -184,40 +184,6 @@ function ContactRow({
         {(field) => <FieldText field={field} values={contact.fields} />}
       </FieldCells>
     </TableRow>
-  );
-}
-
-function NameCell({
-  to,
-  icon: Icon,
-  name,
-  note,
-  children,
-}: {
-  to: Parameters<typeof customerPath>[1];
-  icon: LucideIcon;
-  name: string;
-  note: string;
-  children: ReactNode;
-}) {
-  const { workspace } = useShell();
-  return (
-    <TableCell className="w-full max-w-0">
-      <TextLink
-        to={customerPath(workspace.id, to)}
-        title={name}
-        className="flex min-w-0 items-center gap-3 py-1"
-      >
-        <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        <span className="truncate font-medium">{name}</span>
-      </TextLink>
-      {note ? (
-        <p title={note} className="truncate pl-7 text-xs text-muted-foreground">
-          {note}
-        </p>
-      ) : null}
-      {children}
-    </TableCell>
   );
 }
 
