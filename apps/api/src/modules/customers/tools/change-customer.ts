@@ -7,6 +7,7 @@ import {
   relationship,
   relationshipName,
 } from "@company/shared";
+import type { ChangeCompanyInput, ChangeContactInput } from "@company/shared";
 import { z } from "zod";
 import { isProblem } from "../../../platform/problem.ts";
 import { labelsCalled } from "../../issues/filter-by-name.rules.ts";
@@ -199,6 +200,23 @@ const approvable = (
 const ownersOf = (now: Member, next: Member) => [now, next].flatMap((it) => (it ? [it] : []));
 const isSo = (name: string) => `“${name}” is already so. Nothing was changed.`;
 
+/** Why a company cannot have this, unless another one has its domain. */
+function notForCompany(input: ChangeCompanyInput): string {
+  if (input.property === "mainContact") {
+    return "Only a contact of this company can be its main contact. Read the company again.";
+  }
+  return input.property === "link" && input.to.kind === "web" ? LINKED_ALREADY : NOT_FOUND;
+}
+/** Why a contact cannot have this, unless another one has the address. */
+function notForContact(input: ChangeContactInput, error: unknown): string {
+  if (input.property === "company") {
+    return noCustomerCalled(input.to ?? "", "company");
+  }
+  return isProblem(error) && error.code === "changed_elsewhere"
+    ? "This contact has no such address. Read the contact again."
+    : `A contact has at most ${EMAIL_LIMIT} addresses.`;
+}
+
 async function planCompanyPart(
   call: Call,
   given: string,
@@ -231,16 +249,7 @@ async function planCompanyPart(
   try {
     plan = await planCompanyChange(records, row, input);
   } catch (error_) {
-    return refused(
-      whyNot(
-        error_,
-        input.property === "mainContact"
-          ? "Only a contact of this company can be its main contact. Read the company again."
-          : input.property === "link" && input.to.kind === "web"
-            ? LINKED_ALREADY
-            : NOT_FOUND,
-      ),
-    );
+    return refused(whyNot(error_, notForCompany(input)));
   }
   if (!plan) {
     return isSo(row.name);
@@ -294,16 +303,7 @@ async function planContactPart(
   try {
     plan = await planContactChange(records, row, input);
   } catch (error_) {
-    return refused(
-      whyNot(
-        error_,
-        input.property === "company"
-          ? noCustomerCalled(input.to ?? "", "company")
-          : isProblem(error_) && error_.code === "changed_elsewhere"
-            ? "This contact has no such address. Read the contact again."
-            : `A contact has at most ${EMAIL_LIMIT} addresses.`,
-      ),
-    );
+    return refused(whyNot(error_, notForContact(input, error_)));
   }
   if (!plan) {
     return isSo(row.name);
