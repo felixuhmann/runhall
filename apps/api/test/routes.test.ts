@@ -1,6 +1,6 @@
 import { endpoints } from "@company/shared";
 import { expect, test } from "vite-plus/test";
-import { registered } from "./bare-app.ts";
+import { inWrongOrder, overlapping, registered } from "./bare-app.ts";
 
 /** What the server answers without an entry in the contract, because no JSON goes in and out there. */
 const WITHOUT_CONTRACT = [
@@ -53,4 +53,17 @@ test("every endpoint asks for a session once and before anything else, except wh
   );
   // One that is registered twice in a row would only have more layers.
   expect(others.filter(({ layers }) => layers.length !== 1)).toEqual([]);
+});
+
+test("of two routes that fit one address, the more exact one comes first", () => {
+  expect(inWrongOrder(addresses)).toEqual([]);
+  // Any pair that is turned around is found.
+  const pairs = overlapping(addresses);
+  expect(pairs.length).toBeGreaterThan(0);
+  for (const [first, later] of pairs) {
+    const turned = addresses.map((it) => (it === first ? later : it === later ? first : it));
+    expect(inWrongOrder(turned)).toContainEqual([later, first]);
+  }
+  // Nor can two pass where neither is the more exact one.
+  expect(inWrongOrder(["GET /a/:x/c", "GET /a/b/:y"])).toHaveLength(1);
 });

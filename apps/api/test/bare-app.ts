@@ -49,3 +49,34 @@ export function registered() {
   }
   return all;
 }
+
+const partsOf = (address: string) => address.slice(address.indexOf(" ") + 1).split("/");
+/** Whether one request can fit both. */
+function overlap(one: string, other: string) {
+  const [first, second] = [partsOf(one), partsOf(other)];
+  return (
+    one.split(" ", 1)[0] === other.split(" ", 1)[0] &&
+    first.length === second.length &&
+    first.every((part, index) => {
+      const its = second[index] ?? "";
+      return part === its || part.startsWith(":") || its.startsWith(":");
+    })
+  );
+}
+
+/** Each pair that one request can fit, in the order of the routes. The first one answers. */
+export const overlapping = (addresses: Array<string>) =>
+  addresses.flatMap((first, index) =>
+    addresses
+      .slice(index + 1)
+      .flatMap((later): Array<[string, string]> => (overlap(first, later) ? [[first, later]] : [])),
+  );
+
+/** Whether `one` has a word at each place where `other` has one, and is not the same. */
+const isMoreExact = (one: string, other: string) =>
+  one !== other &&
+  partsOf(other).every((part, index) => part.startsWith(":") || partsOf(one)[index] === part);
+
+/** Each pair where the first one takes requests that are meant for the second one. */
+export const inWrongOrder = (addresses: Array<string>) =>
+  overlapping(addresses).filter(([first, later]) => !isMoreExact(first, later));
