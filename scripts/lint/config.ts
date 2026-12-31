@@ -9,34 +9,25 @@ export const shadcn = [
   "apps/web/src/typeset.css",
 ];
 
-/** Features whose server calls and mixed files are not split yet. Each split removes its line. */
+/**
+ * Features where something beside api/ still works with the cache, or model/ still holds hooks and
+ * components. Each split removes its line.
+ */
 const unsplit = [
   "account",
   "agents",
   "chat",
-  "comments",
   "computers",
-  "connections",
   "customers",
   "deals",
-  "devices",
-  "editor",
   "inbox",
   "issues",
-  "labels",
-  "models",
   "pages",
   "projects",
-  "requests",
   "routines",
-  "sales-fields",
-  "sales-import",
   "sales-reports",
   "skills",
-  "threads",
-  "usage",
   "views",
-  "workspace",
 ];
 
 /** What no file of a feature imports. */
@@ -56,13 +47,14 @@ const bans = (
   "error",
   { paths, patterns: [...everywhere, ...patterns] },
 ];
+/** Only api/ knows what the server is asked. */
+const calls = ["@/lib/api/call", "@/lib/api/send-and-show"].map((name) => ({
+  name,
+  message: "Put the request in api/ of the feature.",
+}));
 /** For what shows something or helps with it. */
 const server = [
-  {
-    name: "@/lib/api/call",
-    importNames: ["call"],
-    message: "Put the request in api/ of the feature.",
-  },
+  ...calls,
   {
     name: query,
     importNames: ["useMutation", "useQueryClient"],
@@ -284,8 +276,12 @@ export const lint: OxlintConfig = {
       rules: { "shadcn/no-arbitrary-values": "off", "shadcn/no-restyle": "off" },
     },
     {
+      files: ["apps/web/src/{app,components,hooks}/**/*.{ts,tsx}", "apps/web/src/lib/*.ts"],
+      rules: { "no-restricted-imports": ["error", { paths: calls }] },
+    },
+    {
       files: ["apps/web/src/features/**/*.{ts,tsx}"],
-      rules: { "no-restricted-imports": bans([]) },
+      rules: { "no-restricted-imports": bans(calls) },
     },
     {
       // The interface says what it needs. Only api/ knows how the server and the cache work.
@@ -315,6 +311,7 @@ export const lint: OxlintConfig = {
       files: ["apps/web/src/features/*/model/**/*.ts"],
       rules: {
         "no-restricted-imports": bans([
+          ...calls,
           ...["react", "react-router", query, "sonner"].map((name) => ({
             name,
             message: "model/ holds plain functions.",
@@ -328,12 +325,24 @@ export const lint: OxlintConfig = {
       },
     },
     {
-      files: unsplit.map((feature) => `apps/web/src/features/${feature}/**/*.{ts,tsx}`),
-      rules: { "no-restricted-imports": bans([]) },
+      files: unsplit.map(
+        (feature) =>
+          `apps/web/src/features/${feature}/{screens,components,hooks,parts,model}/**/*.{ts,tsx}`,
+      ),
+      rules: { "no-restricted-imports": bans(calls) },
     },
     {
       files: unsplit.map((feature) => `apps/web/src/features/${feature}/hooks/**/*.{ts,tsx}`),
-      rules: { "no-restricted-imports": bans([], shown) },
+      rules: { "no-restricted-imports": bans(calls, shown) },
+    },
+    {
+      // These still ask the server themselves, until the work on routines is done.
+      files: [
+        "apps/web/src/features/routines/components/routine-panel.tsx",
+        "apps/web/src/features/routines/parts/{comes-back,routine-switch}.tsx",
+        "apps/web/src/features/inbox/screens/inbox.tsx",
+      ],
+      rules: { "no-restricted-imports": bans([]) },
     },
     {
       files: [
