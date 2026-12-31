@@ -119,10 +119,12 @@ export function agentRecords(tx: Transaction, workspaceId: string) {
         number: number;
         connectionId: string | null;
         model: string | null;
+        /** As `chosenTools` in the contract. */
+        tools: unknown;
       }>
     >`
       SELECT a.id, a.kind::text, n.name, n.face, v.instructions, v.number,
-        v.connection_id AS "connectionId", v.model
+        v.connection_id AS "connectionId", v.model, v.tools
       FROM agent a
       JOIN actor n ON n.workspace_id = a.workspace_id AND n.id = a.id
       LEFT JOIN agent_share s ON s.workspace_id = a.workspace_id AND s.agent_id = a.id AND s.user_id = scope_user()

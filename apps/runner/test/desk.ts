@@ -13,10 +13,15 @@ import type {
 } from "@company/shared";
 import { onTestFinished } from "vite-plus/test";
 import { z } from "zod";
-import { claude } from "../src/claude.ts";
-import { codex } from "../src/codex.ts";
-import { isHarnessFailure } from "../src/harness.ts";
-import type { Harness, TurnIO } from "../src/harness.ts";
+import { claude } from "../src/harnesses/claude/index.ts";
+import { codex } from "../src/harnesses/codex/index.ts";
+import { isHarnessFailure } from "../src/harnesses/harness.ts";
+import type { Harness } from "../src/harnesses/harness.ts";
+import { signInsIn } from "../src/chatgpt/login.ts";
+import { createMasker } from "../src/masking/masker.ts";
+import { offerOf } from "../src/turns/reports.ts";
+import { harnessTurn } from "../src/turns/turn.ts";
+import type { TurnLine } from "../src/turns/turn.ts";
 import { startAnthropic } from "./anthropic.ts";
 import type { Answer, Tokens } from "./anthropic.ts";
 import { claudeHost } from "./claude.ts";
@@ -57,17 +62,17 @@ async function newHome(finished: typeof onTestFinished, stop: () => void) {
   return home;
 }
 
-/** Takes the place of Runhall for one thread. */
+/** Takes the place of Runhall for one thread. It hears only what leaves the computer. */
 function runhall(
   name: HarnessName,
-  model: string,
-  harness: Harness,
+  { model, harness, home }: { model: string; harness: Harness; home: string },
   {
     verdict = () => "deny",
     found = (callId) => Promise.resolve({ type: "text", value: "Found " + callId }),
     picture = null,
   }: DeskOptions,
 ) {
+  const masker = createMasker(() => signInsIn(home));
   const begin: TurnBegin = {
     conversationId: randomUUID(),
     harness: name,
@@ -79,19 +84,22 @@ function runhall(
     own: true,
     resume: null,
   };
-  /** Runs a turn. Runhall answers its calls at once. */
-  function turn(change: Partial<TurnBegin> = {}) {
+  /** Runs a turn. Runhall answers its calls at once. With `isClosing` it wants the turn to end already. */
+  function turn(change: Partial<TurnBegin> = {}, isClosing = false) {
     const said: Array<Said> = [];
     const usages: Array<TurnUsage> = [];
     const stop = new AbortController();
     const closing = new AbortController();
+    if (isClosing) {
+      closing.abort();
+    }
     const untilStop = () =>
       new Promise<never>((_, fail) => {
         stop.signal.addEventListener("abort", () => {
           fail(new Error("Over"));
         });
       });
-    const io: TurnIO = {
+    const line: TurnLine = {
       closing: closing.signal,
       signal: stop.signal,
       draft: (text) => said.push({ kind: "draft", text }),
@@ -110,14 +118,16 @@ function runhall(
         return { callId: asks.callId, isAllowed, message: isAllowed ? "" : "It waits." };
       },
     };
-    const outcome = harness.run({ ...begin, ...change }, io).then(
-      () => null,
-      (error: unknown) => (isHarnessFailure(error) ? error.part : error),
-    );
+    const outcome = harness
+      .run({ ...begin, ...change }, harnessTurn(line, { masker, platform: "macos" }))
+      .then(
+        () => null,
+        (error: unknown) => (isHarnessFailure(error) ? error.part : error),
+      );
     const steps = () => said.flatMap((it) => (it.kind === "step" ? [it] : []));
     return { said, steps, usages, outcome, stop, closing };
   }
-  return { harness, begin, turn };
+  return { harness: { ...harness, report: () => offerOf(harness, masker) }, begin, turn };
 }
 
 const answering = <T>(script: Array<T> | (() => T), last: T) => {
@@ -136,7 +146,7 @@ export async function claudeDesk(
   const home = await newHome(finished, api.stop);
   const host = await claudeHost(home, api.url, settings);
   const harness = claude({ ...host, env: { ...host.env, ...env } }, home);
-  const desk = runhall("claude", "sonnet", harness, options);
+  const desk = runhall("claude", { model: "sonnet", harness, home }, options);
   return { ...desk, home, api, folder: resolve(home, "threads", desk.begin.conversationId) };
 }
 
@@ -152,7 +162,7 @@ export async function codexDesk(
   await installRunner(home);
   await signedIn(home, api);
   const harness = codex({ ...host, env: { ...host.env, ...env } }, home);
-  const desk = runhall("codex", MODELS[0]?.slug ?? "", harness, options);
+  const desk = runhall("codex", { model: MODELS[0]?.slug ?? "", harness, home }, options);
   return { ...desk, home, api, folder: resolve(home, "threads", desk.begin.conversationId) };
 }
 

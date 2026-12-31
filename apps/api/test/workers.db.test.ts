@@ -17,6 +17,7 @@ import type { Person } from "./harness.ts";
 import { creating, doing, later } from "./learning-harness.ts";
 import { MODEL_KEY } from "./model-server.ts";
 import { addAgent, unique } from "./skill-harness.ts";
+import { shop, teach } from "./teaching.ts";
 import { noticeLostWorkersAfter, startWorkerProcess } from "./worker-process.ts";
 
 let owner: Person;
@@ -37,6 +38,16 @@ const claimsOf = async (workspaceId: string) => {
 const searchFor = (query: string) => ({ name: "search_pages", input: { query } });
 
 const jobs = () => unrestricted((tx) => tx.$queryRaw`SELECT to_jsonb(job) FROM pgboss.job`);
+
+/** Of the jobs of a workspace in one queue, what pg-boss kept of why they failed. */
+const failuresIn = async (queue: string, workspaceId: string) => {
+  const rows = await unrestricted(
+    (tx) => tx.$queryRaw<Array<{ output: string }>>`
+      SELECT output::text FROM pgboss.job
+      WHERE name = ${queue} AND data->>'workspaceId' = ${workspaceId} AND output IS NOT NULL`,
+  );
+  return rows.map(({ output }) => output).join("\n");
+};
 
 describe("a worker process", () => {
   it(
@@ -197,5 +208,62 @@ describe("a worker process", () => {
         /Zanzibar|Quillfeather|sk-scripted|Answer from our pages|Took everything|violates check constraint/u,
       );
     }
+  });
+
+  it("queues nothing private when work beside a run fails", async () => {
+    const secret = "Quillfeather";
+    const worker = await startWorkerProcess();
+
+    // PostgreSQL quotes the text that it cannot read as a number.
+    await unrestricted(async (tx) => {
+      await tx.$executeRaw`ALTER TABLE event ADD CONSTRAINT quotes CHECK (kind <> 'results' OR content::text::int > 0) NOT VALID`;
+      await tx.$executeRaw`ALTER TABLE recording ADD CONSTRAINT quotes CHECK (draft::text::int > 0) NOT VALID`;
+      await tx.$executeRaw`ALTER TABLE skill_version ADD CONSTRAINT quotes CHECK (body::int > 0) NOT VALID`;
+    });
+
+    const tasks = await found(owner);
+    const teammate = await pickModel(owner, tasks, "teammate");
+    const handOver = { name: "delegate", input: { tasks: [{ title: secret, task: secret }] } };
+    const asked = `Calls: ${JSON.stringify([handOver])}`;
+    await askNew(owner, tasks, asked, await addAgent(owner, tasks, teammate));
+
+    const lessons = await found(owner);
+    const learner = await pickModel(owner, lessons, "learner");
+    const longWork = doing(...Array.from({ length: 10 }, (_, page) => searchFor(`page ${page}`)));
+    const thread = await askNew(
+      owner,
+      lessons,
+      longWork + later(creating(unique(), secret)),
+      await addAgent(owner, lessons, learner),
+    );
+    await untilRun(owner, thread, "complete");
+    // As if the thread had been quiet long enough.
+    await unrestricted(
+      (tx) => tx.$executeRaw`UPDATE pgboss.job SET start_after = now() WHERE name = 'look-backs'`,
+    );
+
+    const place = await shop();
+    await untilRun(place.owner, place.thread, "complete");
+    await teach(place, secret);
+
+    for (const [queue, workspaceId, printed] of [
+      ["threads", tasks, "Delivering a thread update failed"],
+      ["look-backs", lessons, "Looking back failed"],
+      ["drafts", place.workspaceId, "Writing a draft failed"],
+    ] as const) {
+      // The queue keeps why a try failed only until the next one ends.
+      const failure = await vi.waitFor(
+        async () => {
+          const text = await failuresIn(queue, workspaceId);
+          expect(text).toContain('"Failed"');
+          return text;
+        },
+        { timeout: 30_000 },
+      );
+      expect.soft(failure, queue).not.toMatch(/Quillfeather|invalid input syntax/u);
+      expect(worker.printed()).toContain(printed);
+    }
+    expect(JSON.stringify(await jobs())).not.toContain(secret);
+    expect(worker.printed()).not.toContain(secret);
   });
 });

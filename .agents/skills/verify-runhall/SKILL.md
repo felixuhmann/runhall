@@ -15,6 +15,7 @@ Automated checks come first. Then drive what changed the way a person would, usi
 | The worker, its queue or its steps     | `pnpm run test:crashes`  | 50 runs of 40 steps while workers are killed                |
 | Screens or routing                     | `pnpm run test:e2e`      | The journeys in `e2e/` on a build, in real Chromium         |
 | How issues are listed                  | `pnpm run test:speed`    | 5,000 issues open and change in time. Run nothing beside it |
+| `apps/runner`                          | `pnpm run test:runner`   | Both harnesses, signing in, masking and limits              |
 | `apps/runner`                          | `pnpm run test:db`       | Connecting, going offline, updating, turns, removing itself |
 | `packages/computer` or `computer-*.ts` | `pnpm run test:computer` | Sleep, updates, Stop, limits and removal in real Docker     |
 
@@ -30,7 +31,7 @@ pnpm exec playwright install chromium
 Then, from the repository root:
 
 ```sh
-app() { node scripts/verify-app.mjs "$@"; }
+app() { node scripts/verify/app.ts "$@"; }
 app up
 ```
 
@@ -82,4 +83,5 @@ app link mira@forma.example
 - A workspace endpoint goes through `enter()` in `apps/api/src/services/gate.ts`. Missing, foreign and revoked workspaces must give the same answer.
 - A screen that acts on a workspace takes its ID from the URL, so two tabs can stay in two workspaces.
 - Break the rule you added and watch its test fail before you trust it.
+- A browser test fails when one of its pages throws or logs an error, or gets an answer with 500 or higher. One that causes this on purpose names it with `allowError` from `e2e/person.ts`.
 - Add or update the feature’s file in the [map](features/README.md).

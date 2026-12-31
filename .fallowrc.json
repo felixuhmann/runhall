@@ -1,5 +1,17 @@
 {
   "$schema": "./node_modules/fallow/schema.json",
+  "entry": ["packages/computer/src/{server,main}.ts", "apps/api/src/infra/embedder-thread.ts"],
+  "supportEntry": [
+    "packages/computer/test/{docker-setup,measure,site}.{ts,mjs}",
+    "apps/api/test/outside-worker.ts",
+    "apps/runner/test/main.ts",
+    "scripts/**/*.{ts,mts,mjs}"
+  ],
+  "usedClassMembers": ["isSaving", "unsavedText"],
+  "ignoreExportsUsedInFile": true,
+  "ignoreExports": [{ "file": "apps/web/src/components/ui/**", "exports": ["*"] }],
+  "ignoreBinaries": ["setpriv"],
+  "rules": { "duplicate-export": "off", "test-only-export": "error" },
   "boundaries": {
     "coverage": {
       "requireAllFiles": true
@@ -25,8 +37,52 @@
         "publicFiles": ["packages/computer/src/contract.ts", "packages/computer/src/container.ts"]
       },
       {
-        "name": "runner",
-        "patterns": ["apps/runner/**"]
+        "name": "runner-tests",
+        "patterns": ["apps/runner/test/**", "apps/runner/src/**/*.test.ts", "apps/runner/*.ts"]
+      },
+      {
+        "name": "runner-system",
+        "patterns": ["apps/runner/src/system/**"]
+      },
+      {
+        "name": "runner-device",
+        "patterns": ["apps/runner/src/device/**"]
+      },
+      {
+        "name": "runner-chatgpt",
+        "patterns": ["apps/runner/src/chatgpt/**"]
+      },
+      {
+        "name": "runner-masking",
+        "patterns": ["apps/runner/src/masking/**"]
+      },
+      {
+        "name": "runner-claude",
+        "patterns": ["apps/runner/src/harnesses/claude/**"]
+      },
+      {
+        "name": "runner-codex",
+        "patterns": ["apps/runner/src/harnesses/codex/**"]
+      },
+      {
+        "name": "runner-harnesses",
+        "patterns": ["apps/runner/src/harnesses/**"]
+      },
+      {
+        "name": "runner-turns",
+        "patterns": ["apps/runner/src/turns/**"]
+      },
+      {
+        "name": "runner-connection",
+        "patterns": ["apps/runner/src/connection/**"]
+      },
+      {
+        "name": "runner-commands",
+        "patterns": ["apps/runner/src/commands/**"]
+      },
+      {
+        "name": "runner-entry",
+        "patterns": ["apps/runner/src/*.ts"]
       },
       {
         "name": "entries",
@@ -87,8 +143,97 @@
         "allow": ["computer"]
       },
       {
-        "from": "runner",
-        "allow": ["runner", "shared"]
+        "from": "runner-tests",
+        "allow": [
+          "runner-tests",
+          "runner-system",
+          "runner-device",
+          "runner-chatgpt",
+          "runner-masking",
+          "runner-claude",
+          "runner-codex",
+          "runner-harnesses",
+          "runner-turns",
+          "runner-connection",
+          "runner-commands",
+          "runner-entry",
+          "shared"
+        ]
+      },
+      {
+        "from": "runner-system",
+        "allow": ["runner-system", "shared"]
+      },
+      {
+        "from": "runner-device",
+        "allow": ["runner-device", "runner-system", "shared"]
+      },
+      {
+        "from": "runner-chatgpt",
+        "allow": ["runner-chatgpt", "runner-device", "runner-system", "shared"]
+      },
+      {
+        "from": "runner-masking",
+        "allow": ["runner-masking", "shared"]
+      },
+      {
+        "from": "runner-harnesses",
+        "allow": ["runner-harnesses", "runner-device", "runner-system", "shared"]
+      },
+      {
+        "from": "runner-claude",
+        "allow": ["runner-claude", "runner-harnesses", "runner-device", "runner-system", "shared"]
+      },
+      {
+        "from": "runner-codex",
+        "allow": [
+          "runner-codex",
+          "runner-harnesses",
+          "runner-chatgpt",
+          "runner-device",
+          "runner-system",
+          "shared"
+        ]
+      },
+      {
+        "from": "runner-turns",
+        "allow": ["runner-turns", "runner-harnesses", "runner-masking", "shared"]
+      },
+      {
+        "from": "runner-connection",
+        "allow": ["runner-connection", "runner-turns", "runner-device", "runner-system", "shared"]
+      },
+      {
+        "from": "runner-commands",
+        "allow": [
+          "runner-commands",
+          "runner-connection",
+          "runner-turns",
+          "runner-masking",
+          "runner-claude",
+          "runner-codex",
+          "runner-harnesses",
+          "runner-chatgpt",
+          "runner-device",
+          "runner-system",
+          "shared"
+        ]
+      },
+      {
+        "from": "runner-entry",
+        "allow": [
+          "runner-entry",
+          "runner-commands",
+          "runner-connection",
+          "runner-turns",
+          "runner-claude",
+          "runner-codex",
+          "runner-harnesses",
+          "runner-chatgpt",
+          "runner-device",
+          "runner-system",
+          "shared"
+        ]
       },
       {
         "from": "entries",
@@ -123,7 +268,13 @@
         "allow": [
           "api-tests",
           "computer",
-          "runner",
+          "runner-tests",
+          "runner-system",
+          "runner-claude",
+          "runner-codex",
+          "runner-harnesses",
+          "runner-connection",
+          "runner-commands",
           "scripted-models",
           "controllers",
           "infra",

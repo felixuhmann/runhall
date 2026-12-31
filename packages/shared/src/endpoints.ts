@@ -331,6 +331,13 @@ export const endpoints = {
   },
   /** Ends a run that works. The threads of its runs stay. */
   deleteRoutine: { method: "DELETE", path: routinePath, input: nothing, output: nothing },
+  /** The caller saw what the inbox says about it up to then. */
+  readRoutineNews: {
+    method: "POST",
+    path: `${routinePath}/read`,
+    input: readInput,
+    output: nothing,
+  },
   /** For whoever watches the installation. A worker looks at the clock every ten seconds. */
   health: {
     method: "GET",
@@ -1477,7 +1484,17 @@ export const endpoints = {
    * `forbidden` for Always from someone who cannot use the agent.
    */
   decide: { method: "POST", path: requestPath, input: decideInput, output: requestCard },
-  /** Takes back what the decision on this card allowed for a thread or always, and nothing else. */
+  /**
+   * Allows the tool of a card that expired for the routine that asked, from its next run on. What the
+   * card shows does not happen. `askAgain` takes it back.
+   */
+  allowInRoutine: {
+    method: "POST",
+    path: `${requestPath}/allow-in-routine`,
+    input: nothing,
+    output: requestCard,
+  },
+  /** Takes back what someone allowed on this card beyond its one call, and nothing else. */
   askAgain: {
     method: "POST",
     path: `${requestPath}/ask-again`,

@@ -109,7 +109,7 @@ allow() { # person on the page of the link, code
 - The model picker opens on the connection in use. With several, choose `desk · Scripted` before a model with a name that the workspace has too.
 - Claude Code keeps a session for each thread below `~/.claude/projects`. Afterwards remove the ones whose names contain `verify-runners`, and nothing else there.
 - Paid extra usage or a refusal as a third-party app ends a run by hand at once. Report it.
-- Real autostart is not part of a normal run, because it changes the computer you work on. When `apps/runner/src/service.ts` changes, run the command once without `--foreground`, with a `RUNHALL_HOME` of its own. Look at `launchctl print gui/$UID/com.runhall.device.<id>`, kill the process, see it come back, and disconnect it. The job, its file and the folder are gone then.
+- Real autostart is not part of a normal run, because it changes the computer you work on. When `apps/runner/src/device/autostart.ts` changes, run the command once without `--foreground`, with a `RUNHALL_HOME` of its own. Look at `launchctl print gui/$UID/com.runhall.device.<id>`, kill the process, see it come back, and disconnect it. The job, its file and the folder are gone then.
 - In production one address can ask ten times in ten minutes. The throwaway copy has no such limit. `Too many computers asked` means wait. It counts from the start of the API, so a restart clears it.
 - A change in `apps/runner` needs `app down` and `app up`, because the API reads the build when it starts.
 - A computer that loses its power shows as offline after 30 seconds, not at once.

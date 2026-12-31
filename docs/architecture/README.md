@@ -720,6 +720,7 @@ flowchart LR
     R -->|Ask| K[Card with the exact call]
     K -->|Allow once| D
     K -->|Allow in this thread| T[No card in this thread and its tasks] --> D
+    K -->|Allow in this routine| O[No card in the runs of this routine and their tasks] --> D
     K -->|Always allow| W[No card anywhere] --> D
     K -->|Don’t allow| M[The agent gets the reason]
 ```
@@ -730,7 +731,7 @@ flowchart LR
 
 **What the card showed is what happens.** Before an allowed call runs, the tool makes its card again from what is true now. If that is another card, for example because the agent on it has a new name, nothing runs. The agent learns why and can make the call again, which makes a new card unless someone allowed more than this call. **What is compared is what is used.** A tool looks up a page, its readers or an agent once, makes the card from that and works with exactly that. Before it looks, it takes the lock that a change of it needs, so the change comes first or waits until the call is saved. A call that could not work gets no card at all. The card of a page says who can read it. The request also keeps the IDs of those roles, people and labels, because another one can have the same name by then. What teammates change in the text around an approved passage is no reason to ask again.
 
-**Rules and allowances are two things.** `agent_tool_rule` has one row for each tool whose rule an editor chose. Editors do that in the **Tools** tab, at once and without a new version. `tool_grant` has what people allowed beyond one call. It names the card it came from, so **Ask again** takes back exactly that. It holds for one thread and the tasks below it, for one person of a private agent, or for everyone who uses a public one. It counts only while the rule is Ask, and an editor’s choice ends all of them. Both changes take the same lock, so neither can undo the other. A call shares that lock from the look at its rule until it is saved. Once Off or **Ask again** has returned, nothing that they end can still happen. The tab says who chose the rule and who allowed what.
+**Rules and allowances are two things.** `agent_tool_rule` has one row for each tool whose rule an editor chose. Editors do that in the **Tools** tab, at once and without a new version. `tool_grant` has what people allowed beyond one call. It names the card it came from, so **Ask again** takes back exactly that. It holds for one thread and the tasks below it, for one [routine](README.md#routines), for one person of a private agent, or for everyone who uses a public one. The one for a routine holds for what the routine caused, also in a task by another agent, and not for what a person asks in the thread of a run. It also holds when the instruction or the times of the routine change, which the card says. That is intended: a person trusts the routine with this tool, and **Ask again** takes that back. A card that expired still offers it. That allows the tool from the next run on, and never the call on the card. It counts only while the rule is Ask, and an editor’s choice ends all of them. Both changes take the same lock, so neither can undo the other. A call shares that lock from the look at its rule until it is saved. Once Off or **Ask again** has returned, nothing that they end can still happen. The tab says who chose the rule and who allowed what.
 
 **A tool without a rule has the default of its family.** All tools of Runhall are one family, which is On. A connected server will be another. The name of its tools in the rules begins with the ID of the server, so two servers with a tool of the same name never share an allowance.
 
@@ -896,7 +897,7 @@ The recording only says that something hidden was typed. The control server keep
 
 ## Routines
 
-This is the first part of the [plan for routines](routines.md). A person asks an agent for something regular, and from then on it begins by itself.
+These are the first two parts of the [plan for routines](routines.md). A person asks an agent for something regular, and from then on it begins by itself.
 
 ```mermaid
 flowchart LR
@@ -905,8 +906,12 @@ flowchart LR
     W[Clock in each worker] -->|every ten seconds: what is due?| R
     W -->|one transaction| N[Run: a thread with its job]
     R -->|a person: Run now| N
-    N -->|flag_result, a card or a pause| T[Threads and inbox]
+    W -->|Runhall was off too long, or the last run still works| X[Missed or Skipped, without a thread]
+    N -->|flag_result or a card| T[Threads and inbox]
     N -->|nothing to say| H[Only the last runs of the routine]
+    N -->|the next run comes before anyone answers| E[Expired: its cards can no longer be allowed]
+    X -->|missed| L[One line in the inbox for the routine]
+    N -->|failed| L
     N -->|marked as work of the routine| C[Tasks, threads and messages of the run]
     C -->|a card or a pause| T
 ```
@@ -917,21 +922,29 @@ flowchart LR
 
 **The clock is a query.** Every ten seconds each worker asks `due_routines` in the database, which knows all workspaces and returns only where to look. For each routine one transaction enters with the access of its run, locks the row with `SKIP LOCKED` and looks again whether it is due. Then it adds the run, its thread and its job and saves the next time, all together. `(routine_id, due_at)` is unique as well. So two workers, or one that dies before or after the commit, make one run, one thread and one answer, which `routine-crashes.db.test.ts` proves with killed workers. When the clock of a computer goes back, a time that already ran does not come again, because the next one is always later than the last run by time. `GET /api/health` says when a worker last looked. Anyone can ask, so the API reads it once in five seconds. It only moves forward.
 
-**A run is a thread.** Its first event is `routine` instead of a question. It keeps the instruction, the time and what the last run answered, so changing the routine changes no run under way. The model hears that nobody is watching, and that it calls `flag_result` only when there is something to say. Everything after that is as in any thread: tools, rules, cards, tasks, budgets, Stop. A person can write into it. How a run went is read from its thread and stored nowhere else. It hears the last answer only when everyone who can open its thread can open that one too. So nothing that a routine found for Only me reaches the others once it is for everyone.
+**A run is a thread.** Its first event is `routine` instead of a question. It keeps the instruction, the time and what the last run answered, so changing the routine changes no run under way. The model hears that nobody is watching, and that it calls `flag_result` only when there is something to say. Everything after that is as in any thread: tools, rules, cards, tasks, budgets, Stop. A person can write into it. How a run went is read from its thread. `routine_run.outcome` holds only what no thread can say: that a time was missed or skipped, and that a run expired or failed when a newer one took its place. It also hears what the last one answered. Whoever sees a run can open the one before it, because a routine keeps its people.
 
 **A run with nothing to say disturbs nobody.** `conversation.is_quiet` keeps its thread out of every list until the agent flags a result, a card opens, the work pauses or a person writes there. A card or a pause in a task below it counts too. Until then the last runs of the routine lead to it. Messages of people go before runs in the queue.
 
-**It runs in the workspace, for whoever asked.** A run uses the model and the accounts of the agent, never those of a device. Without a model it pauses and says so. A routine is for Only me, or for everyone with access to a public agent, by the same policy as threads. Whoever asked owns the threads of a shared one. When that person has left, `owners_of` finds who is next. An Only me routine goes with its person, also when an agent is no longer shared with them, and all routines go with their agent. While a person cannot use the public agent of an Only me routine, its times pass without a run.
+**It runs in the workspace, or on the computer of its person.** A run uses the model and the accounts of the agent. An Only me routine that someone asks for in a thread on [their own computer](README.md#your-devices) runs there, on their plan. `where` in `save_routine` changes that. Its run waits while the computer is away and names it, only to that person. Without a model, or once the computer was disconnected, it fails and says so instead of using what the workspace pays. A shared routine never runs on a computer of a person.
 
-**Two runs that the clock started never stand side by side.** While the last run works, waits for an answer or is paused, a new time is skipped. After a time without a worker, one late run begins and the next time counts from then. What a person sees of late, missed and skipped times is [step 2 of the plan](routines.md#implementation).
+**It works for whoever asked.** A routine is for Only me, or for everyone with access to a public agent, by the same policy as threads. That is chosen when it is added and never changes, as with a thread, so what its runs found, which computer they used and what their cards would do stays with the people it was for. The database refuses to change it. When a person wants it for others, the agent adds a new one for them, and deletes the old one if the person wants that. `save_routine` says so and saves nothing. Whoever asked owns the threads of a shared one. When that person has left, `owners_of` finds who is next, and `routine_owner` tells the inbox the same. An Only me routine goes with its person, also when an agent is no longer shared with them, and all routines go with their agent. While a person cannot use the public agent of an Only me routine, its times pass without a run.
+
+**After a time without a worker, one run stands for all times that passed.** It is for the last one of them, if that was less than 12 hours ago. The agent hears that it is late and since when, and the thread says **Started late**. Otherwise nothing runs, and the history says **Missed** once.
+
+**Two runs of a routine never stand side by side.** `meet` in `services/routine-clock.ts` decides what becomes of a time. While the last run works, the time is **Skipped**. A run that waits for an answer, a budget or a computer makes room. Its cards say **Expired**, nothing that they showed happens, and the new run hears how the last one ended. A run whose computer stayed away until then is **Missed**. **Run now** makes room in the same way. A thread that a person made theirs stays as it is, and the next run begins beside it. To end a run, the clock takes the workspace alone. For all others it shares it, so a busy routine holds nobody up.
+
+**After five failed runs in a row Runhall pauses the routine.** A run that pauses, for whatever reason, reads **Failed** until someone continues it. The pause comes with the next time, so **Try again** can still save the last one. A plan that is used up or signed out is no reason to try five times. While it is known when it works again, the times until then are skipped. Otherwise the routine pauses at once. Switching it on begins the count again.
+
+**The inbox has one line for a routine in trouble**, not one for each run: missed, failed, paused, or without a tool whose account is signed out. The run goes on with its other tools and hears that people know already. Only the owner of the routine gets the line. It goes once they read it, and a failure also once a run works again. A missed run stays until then, however many runs follow. The same trouble in the next run does not bring it back. `routine_read` holds what each person has seen.
 
 **An agent keeps its own routines.** `find_routines`, `read_routine`, `save_routine` and `control_routine` start On and change at once, without a card, because a person asked. An agent reaches only its own. In a run nobody asked, so there it can end its own routine and nothing else. For whom a step works says the newest work that it has seen in its thread: the start of a run, a task, a message or an answer. What an agent sends keeps in its event which routine caused it. So tasks, new threads, messages and answers stay work of the routine, also in a thread that works already. The words of a person name no routine. Once the agent has seen them, it can change routines for that person, and so can everything that it hands on from there. `run.routine_id` only says which runs of a model belong to a run of the routine, to tell how that went.
 
-**Deleting ends what nobody could find again.** Everyone who can use the routine can switch it, run it and delete it on the screen. Deleting or ending a routine stops every run that works, with its tasks, also one that was only for someone else. When a person wrote or answered a question in the thread of a run or in one of its tasks, that thread is theirs. It is in their list, and they can stop it there, so everything in it goes on, also the tasks that the run handed over before. Deleting keeps the threads and cannot be undone.
+**Deleting ends what nobody could find again.** Everyone who can use the routine can switch it, run it and delete it on the screen. Deleting or ending a routine ends every run that works or waits, with its tasks. Their open cards expire, so nobody can bring the work back. When a person wrote or answered a question in the thread of a run or in one of its tasks, that thread is theirs. It is in their list, and they can stop it there, so everything in it goes on, also the tasks that the run handed over before. Deleting keeps the threads and cannot be undone.
 
-**The panel stands beside the chat.** The line **Created routine** or **Updated routine** in the chat opens it, and so do the routines above the threads of their agent. Its address has `?routine=`, so Back and a reload work. **Edit** puts “Edit your routine” with its name into the message box, because the agent makes the change.
+**The panel stands beside the chat.** The line **Created routine** or **Updated routine** in the chat opens it, and so do the routines above the threads of their agent. It says why Runhall paused a routine, and the runs that failed for the same reason say only **Failed**. Its address has `?routine=`, so Back and a reload work. **Edit** puts “Edit your routine” with its name into the message box, because the agent makes the change.
 
-**Ten requests measure whether an agent chooses well.** Four ask for a routine, three change one, one asks to come back once and two only want an answer. Each goes to a real model three times, and `ten-routines.db.test.ts` checks which routines there are afterwards. Nothing fails by the count. To run it, set `ROUTINES_ADDRESS`, `ROUTINES_MODEL`, `ROUTINES_KEY_FILE` and `ROUTINES_REPORT` and run `pnpm run test:db ten-routines.db`. On 30 December 2026 DeepSeek V4.1 Flash did the right thing 30 of 30 times, twice.
+**Ten requests measure whether an agent chooses well.** Four ask for a routine, three change one, one asks to come back once and two only want an answer. Each goes to a real model three times, and `ten-routines.db.test.ts` checks which routines there are afterwards. Nothing fails by the count. To run it, set `ROUTINES_ADDRESS`, `ROUTINES_MODEL`, `ROUTINES_KEY_FILE` and `ROUTINES_REPORT` and run `pnpm run test:db ten-routines.db`. On 30 December 2026 DeepSeek V4.1 Flash did the right thing 30 of 30 times, twice, and so it did on 31 December with the text that says whom a routine is for never changes.
 
 ## Proposed first build
 
@@ -1018,6 +1031,8 @@ This is the first step of the [plan for devices](devices.md). A person connects 
 **Online is a connection that opened or answered in the last 30 seconds.** The runner holds one WebSocket to any API. The row names the connection that counts, so a newer one replaces an older one. Every API asks the database once a second what became of its connections. So **Disconnect** works through any of them, and an API that was killed leaves nothing online. A connection whose time ran out never comes back. The runner opens a new one.
 
 **The runner removes itself only on the word of Runhall.** That is a close code, or a header on a refused connection. A sign-in page of a network or a broken proxy means that it tries again. It removes its key first and stops its service last, so a removal that was cut off continues at the next start.
+
+**The runner has layers.** `commands` start everything. `connection` pairs and stays connected, `turns` keeps the turns over a lost connection, and `harnesses` drives Claude Code and Codex. A harness says every word as it is. The turn masks it, cuts it and checks files before it leaves the computer. `chatgpt`, `device` and `system` are below. `.fallowrc.json` says which may use which.
 
 **An installation gives out its own runner.** `apps/runner` is built into one file without dependencies, and the API serves it as a package for `npx`. The address holds its version, because `npx` keeps what it once loaded from an address. A runner with another version is refused, loads the new file, checks its hash and starts again. The person agrees to that before **Allow**.
 
@@ -1164,6 +1179,7 @@ flowchart LR
     P[Paused work] --> N
     I[Comments, mentions, assignments and closed issues] --> N
     D[Comments, mentions and new owners in Sales] --> N
+    U[Routines that missed a run, failed or were paused] --> N
     W -->|decide, here or in the chat| X[Gone for every owner]
     W -->|Later| S[Back when the snooze ends]
     N -->|it was open, or Mark as read| Y[Gone for this person, up to what they saw]
@@ -1182,6 +1198,8 @@ flowchart LR
 **News of issues are a second list.** The query for threads is unchanged. `comment-records.ts` reads what is new for this person in the 50 issues where something happened last, and the browser puts both lists in one order by time. An entry shows who did what, with **Open issue**, **Mark as read** and **Next**. There is no **Later**, because an issue has no snooze. News leave with an issue that goes to Trash and return with it. [Issues](README.md#issues) says who hears of what.
 
 **News of Sales are a third list, made the same way.** `sales-activity-records.ts` reads them from the 50 companies and deals where something happened last. An entry has **Open deal** or **Open company** in the place of **Open issue**. [Activity of Sales](README.md#activity-of-sales) says who hears of what.
+
+**Trouble of routines is a fourth list.** `routineNews` in `services/inbox.ts` has one entry for each [routine](README.md#routines) of this person that needs attention, with **Open routine**, the thread of the run and **Mark as read**. A failed run is therefore no news of its thread as well. Its cards wait like all others.
 
 **Thousands of threads take a fraction of a second.** `owners_of` answers who owns many threads at once, for the inbox and the lists of threads. Partial indexes find open cards, paused runs and flagged results. `many-requests.db.test.ts` proves it with 5,000 threads and 200 open cards for one person, while the database still plans for a handful and for no thread that anyone has read.
 
@@ -1205,7 +1223,7 @@ The gateway is a workspace interface in the API. The web client uses ordinary HT
 
 ### Claude Code on your own computer
 
-This is the third step of the [plan for devices](devices.md). `apps/runner/src/claude.ts` drives the installed, unmodified Claude Code through Anthropic’s Agent SDK, for **Only me** threads alone. It needs version 2.1.358 or newer.
+This is the third step of the [plan for devices](devices.md). `apps/runner/src/harnesses/claude` drives the installed, unmodified Claude Code through Anthropic’s Agent SDK, for **Only me** threads alone. It needs version 2.1.358 or newer.
 
 ```mermaid
 flowchart LR
@@ -1229,7 +1247,7 @@ flowchart LR
 - **Stop** ends the command that runs, and what earlier commands of this turn left in the background. The runner looks at the process groups of a command while it runs, and ends those. So a program that a very short command left in the background can go on after **Stop**, and so can one that leaves its group on purpose. A command whose runner was killed can go on too, and the thread says that nobody knows what came of it.
 - What is still waiting for an answer when a turn ends, by **Stop** or by a failure, gets none, because every answer would cost another request.
 
-**Little leaves the computer.** `mask.ts` replaces the key of the device, the login of Codex and what is a key by its form everywhere, also in answers and in the input of Runhall’s tools. It reads the login before each turn and again for each part that leaves, because Codex can renew it at any time, and forgets none that it knew. In calls on the Mac and their results it also replaces what a name such as `password=` gives away, and cuts after 8 KB. Elsewhere such a guess would break code that Claude writes. So a secret without a known form reaches Runhall if Claude copies it into an answer or a page. Claude itself still sees everything.
+**Little leaves the computer.** The turn masks what the coding tools say, so none of them can forget to. `masking/masker.ts` replaces the key of the device, the login of Codex and what is a key by its form everywhere, also in answers and in the input of Runhall’s tools. It reads the login before each turn and again for each part that leaves, because Codex can renew it at any time, and forgets none that it knew. In calls on the Mac and their results it also replaces what a name such as `password=` gives away, and cuts after 8 KB. Elsewhere such a guess would break code that Claude writes. So a secret without a known form reaches Runhall if Claude copies it into an answer or a page. Claude itself still sees everything.
 
 **A session goes on where it can.** The next turn continues it if nothing else happened in the thread and the note about the person is the same. Otherwise a new one begins with the history from Runhall, also after a wait, a pause, a lost worker or an answer of a company model. A summary, a look back and the last step before a pause leave no session behind. Each thread has a folder in the folder of the device. **Disconnect** removes the program and the key, and keeps the folder of a thread if there are files in it.
 
@@ -1239,7 +1257,7 @@ An independently opened Claude Code client can also [use the gateway](../researc
 
 ### Codex on your own computer
 
-This is the sixth step of the [plan for devices](devices.md). `apps/runner/src/codex.ts` drives the installed, unmodified Codex through `codex app-server`, for **Only me** threads alone. It needs version 0.180.0 or newer. **A person who changes from Claude Code to Codex notices no difference, except for what this section names.** Cards, masking, history, Stop, resuming, pauses, [waiting for the device](README.md#when-the-device-is-away), **Continue on company server**, [hand-offs](README.md#hand-offs-on-a-device) and [looking back](README.md#looking-back-on-a-device) are the same code. `harnesses.test.ts`, `harnesses.db.test.ts`, `device-bare-turns.db.test.ts`, `device-drafts.db.test.ts`, `mac-crashes.db.test.ts` and `device-waiting-crashes.db.test.ts` run the same cases with both.
+This is the sixth step of the [plan for devices](devices.md). `apps/runner/src/harnesses/codex` drives the installed, unmodified Codex through `codex app-server`, for **Only me** threads alone. It needs version 0.180.0 or newer. **A person who changes from Claude Code to Codex notices no difference, except for what this section names.** Cards, masking, history, Stop, resuming, pauses, [waiting for the device](README.md#when-the-device-is-away), **Continue on company server**, [hand-offs](README.md#hand-offs-on-a-device) and [looking back](README.md#looking-back-on-a-device) are the same code. `test/harnesses/both.test.ts`, `harnesses.db.test.ts`, `device-bare-turns.db.test.ts`, `device-drafts.db.test.ts`, `mac-crashes.db.test.ts` and `device-waiting-crashes.db.test.ts` run the same cases with both.
 
 ```mermaid
 flowchart LR
@@ -1251,9 +1269,9 @@ flowchart LR
     C -->|a token for this turn| H[runhall token] --> L[(Login in the folder of the device)]
 ```
 
-**One signs in for Runhall, and not with the login of Codex.** OpenAI [asks for that](https://developers.openai.com/codex/app-server/#auth-endpoints). The command on **Your devices** opens a page on the computer itself, with **Continue with ChatGPT** and a box for work in the background. The same command changes the account and signs out. When ChatGPT does not confirm that, the page says to disconnect Runhall there too. It keeps the consent of an account until someone switches it off there, which also signs out, and says welcome once for each account. A renewal that comes back without the plan counts as signed out. Each device has its own login, in `chatgpt.sqlite` in its folder, which only the person can read. The runner, Codex and the sign-in take turns with it, because each refresh token works once. The server never gets it.
+**One signs in for Runhall, and not with the login of Codex.** OpenAI [asks for that](https://developers.openai.com/codex/app-server/#auth-endpoints). The command on **Your devices** opens a page on the computer itself, with **Continue with ChatGPT** and a box for work in the background. The same command changes the account and signs out. When ChatGPT does not confirm that, the page says to disconnect Runhall there too. It keeps the consent of an account until someone switches it off there, which also signs out, and says welcome once for each account. A renewal that comes back without the plan counts as signed out. Each device has its own login, in `chatgpt.sqlite` in its folder, which only the person can read. The runner, Codex and the sign-in take turns with it, because each refresh token works once. A login that nobody can read, such as one of another version, counts as signed out, and the next sign-in replaces it. The server never gets it.
 
-**Codex fetches its token with a command.** `runhall token` gives out the token that is there. When Codex asks a second time in a turn, OpenAI refused that one, and the command renews it. The token is in no argument, setting or variable. A turn belongs to one account. Before Codex gets a result, an answer to a card or a note, the runner looks at the saved login, and ends the turn as signed out when the account or its consent is gone. The list of models belongs to its account too. The sandbox denies Codex the login, the key of the device and the program itself, also for a command that someone allowed.
+**Codex fetches its token with a command.** `runhall token` gives out the token that is there. When Codex asks a second time in a turn, OpenAI refused that one, and the command renews it. Codex gives it longer than two of our requests can take, because a renewal that is cut off can lose the sign-in. The token is in no argument, setting or variable. A turn belongs to one account. Before Codex gets a result, an answer to a card or a note, the runner looks at the saved login, and ends the turn as signed out when the account or its consent is gone. The list of models belongs to its account too. The sandbox denies Codex the login, the key of the device and the program itself, also for a command that someone allowed.
 
 **What it used counts once.** Codex says the total of the thread, and the runner counts what came to it in this turn. A thread that goes on says first what it had used before. It says so only after the calls of an answer, so the cost goes with the next step, or with a step without words when the turn fails.
 

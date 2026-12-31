@@ -218,7 +218,6 @@ test("5,000 issues open, change their layout and group and are filtered in time"
     Math.round(JSON.stringify((await answer(list.cursor)).list).length / 1024),
   ];
   // The numbers are what this test is for, also when it passes.
-  // oxlint-disable-next-line no-console
   console.log(JSON.stringify(sorted));
   expect(sorted.open?.[ROUNDS - 2]).toBeLessThanOrEqual(1500);
   expect(sorted.layout?.[ROUNDS - 2]).toBeLessThanOrEqual(500);

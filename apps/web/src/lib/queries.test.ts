@@ -27,7 +27,13 @@ let close: () => void;
 
 const listed = (): Inbox => {
   const items = [2, 1].flatMap((position) => (position > known ? item(position) : []));
-  return { waiting: [], news: [], issues: items.length > 0 ? [{ issue, items }] : [], sales: [] };
+  return {
+    waiting: [],
+    news: [],
+    routines: [],
+    issues: items.length > 0 ? [{ issue, items }] : [],
+    sales: [],
+  };
 };
 
 beforeEach(async () => {

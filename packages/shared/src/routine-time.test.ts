@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { routineSettings } from "./routine-contracts.ts";
 import type { StartDays, Times, When } from "./routine-contracts.ts";
-import { nextTime, timeAfter, whensInWords, zoneInWords } from "./routine-time.ts";
+import { lastCome, nextTime, timeAfter, whensInWords, zoneInWords } from "./routine-time.ts";
 
 const weekdays: StartDays = { week: ["monday", "tuesday", "wednesday", "thursday", "friday"] };
 const everyDay: StartDays = { week: [...(weekdays.week ?? []), "saturday", "sunday"] };
@@ -282,5 +282,30 @@ describe("a start less than 15 minutes after the last one is left out", () => {
     expect(timeAfter(all, new Date("2027-01-04T08:00Z"), new Date("2027-01-04T11:20Z"))).toEqual(
       new Date("2027-01-04T12:00Z"),
     );
+  });
+});
+
+describe("the last time that came while no worker looked", () => {
+  const hourly = [start(everyDay, { every: 60, from: "00:00", to: "23:00" }, "UTC")];
+  const daily = [start(everyDay, { at: ["08:00"] }, "UTC")];
+  const within = 12 * 60 * 60_000;
+  const last = (all: Array<When>, first: string, now: string) =>
+    lastCome(all, new Date(first), { now: new Date(now), within })
+      ?.toISOString()
+      .slice(0, 16);
+
+  it("is the last of several", () => {
+    expect(last(hourly, "2027-01-04T08:00Z", "2027-01-04T10:59Z")).toBe("2027-01-04T10:00");
+    expect(last(hourly, "2027-01-04T08:00Z", "2027-01-04T08:00Z")).toBe("2027-01-04T08:00");
+  });
+
+  it("is one that still helps, also when the first one no longer does", () => {
+    expect(last(hourly, "2027-01-01T08:00Z", "2027-01-04T10:59Z")).toBe("2027-01-04T10:00");
+    expect(last(daily, "2027-01-01T08:00Z", "2027-01-04T10:59Z")).toBe("2027-01-04T08:00");
+  });
+
+  it("is none when all of them are too long ago", () => {
+    expect(last(daily, "2027-01-04T08:00Z", "2027-01-04T20:01Z")).toBeUndefined();
+    expect(last(daily, "2027-01-04T08:00Z", "2027-01-04T19:59Z")).toBe("2027-01-04T08:00");
   });
 });

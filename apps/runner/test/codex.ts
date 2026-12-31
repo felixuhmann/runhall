@@ -1,10 +1,15 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdir, realpath, symlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { changeLogin, tokensOf } from "../src/chatgpt.ts";
-import { programIn } from "../src/folder.ts";
-import { thisHost } from "../src/host.ts";
-import type { Host } from "../src/host.ts";
+import { DatabaseSync } from "node:sqlite";
+import { setImmediate } from "node:timers/promises";
+import { accountIn, changeLogin, loginFilesIn } from "../src/chatgpt/login.ts";
+import { tokensOf } from "../src/chatgpt/tokens.ts";
+import { programIn } from "../src/device/folder.ts";
+import { thisHost } from "../src/system/host.ts";
+import type { Host } from "../src/system/host.ts";
 import type { startOpenAi } from "./openai.ts";
 
 const triples: Record<string, string> = {
@@ -81,3 +86,29 @@ export const signedIn = (
       result: undefined,
     }),
   );
+
+/** Puts something else in the place of a login, as another version of Runhall can. */
+export function replaceLogin(device: string, value: string | Uint8Array) {
+  const database = new DatabaseSync(loginFilesIn(device)[0] ?? "");
+  database.exec("CREATE TABLE IF NOT EXISTS login (id INTEGER PRIMARY KEY, value TEXT NOT NULL)");
+  database.prepare("INSERT OR REPLACE INTO login (id, value) VALUES (1, ?)").run(value);
+  database.close();
+}
+
+/** Begins to save the login while a process of its own, such as the one for a token, reads it for a second. */
+export async function savingLate(device: string) {
+  const script = `
+    const database = new (require("node:sqlite").DatabaseSync)(process.argv[1]);
+    database.exec("BEGIN");
+    database.prepare("SELECT value FROM login").all();
+    console.log("reads");
+    setTimeout(() => {}, 1000);`;
+  const reader = spawn(process.execPath, ["-e", script, loginFilesIn(device)[0] ?? ""], {
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  await once(reader.stdout, "data");
+  const saved = accountIn(device);
+  // By then it has tried to save.
+  await setImmediate();
+  return { saved };
+}

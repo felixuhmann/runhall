@@ -166,7 +166,7 @@ import {
 import { readNote, saveNote } from "../services/notes.ts";
 import { isProblem, Problem } from "../services/problem.ts";
 import { deleteReadRole, saveReadRole } from "../services/read-roles.ts";
-import { askAgain, decide, readRequestContent } from "../services/requests.ts";
+import { allowInRoutine, askAgain, decide, readRequestContent } from "../services/requests.ts";
 import type { Actor, Runtime } from "../services/runtime.ts";
 import { previewShare, shareThread } from "../services/sharing.ts";
 import {
@@ -217,6 +217,7 @@ import { healthOf } from "../services/routine-clock.ts";
 import {
   changeRoutine,
   deleteRoutine,
+  markRoutineRead,
   listRoutines,
   readRoutine,
   startRoutine,
@@ -795,6 +796,9 @@ export function registerRoutes(
     startRoutine(runtime, actor, params, input.runId),
   );
   signedIn(endpoints.deleteRoutine, (actor, { params }) => deleteRoutine(runtime, actor, params));
+  signedIn(endpoints.readRoutineNews, (actor, { input, params }) =>
+    markRoutineRead(runtime, actor, params, input),
+  );
   open(endpoints.health, healthOf(runtime.database));
   signedIn(endpoints.setAgentRoles, (actor, { input, params }) =>
     setAgentRoles(runtime, actor, params, input),
@@ -900,6 +904,7 @@ export function registerRoutes(
     readRequestContent(runtime, actor, params),
   );
   signedIn(endpoints.decide, (actor, { input, params }) => decide(runtime, actor, params, input));
+  signedIn(endpoints.allowInRoutine, (actor, { params }) => allowInRoutine(runtime, actor, params));
   signedIn(endpoints.askAgain, (actor, { params }) => askAgain(runtime, actor, params));
   signedIn(endpoints.stopTask, (actor, { params }) => stopTask(runtime, actor, params));
   signedIn(endpoints.continueTask, (actor, { params }) => continueTask(runtime, actor, params));

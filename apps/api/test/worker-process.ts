@@ -77,4 +77,3 @@ export async function startWorkerProcess(preload?: string) {
     wake,
   };
 }
-export type WorkerProcess = Awaited<ReturnType<typeof startWorkerProcess>>;

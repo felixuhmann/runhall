@@ -22,7 +22,7 @@ import { enterAs } from "./gate.ts";
 import { connectedCall, snapshot, unwrap } from "./tools/connected.ts";
 import type { Connected } from "./tools/connected.ts";
 import { prepareWrite, ruleOf } from "./tools/registry.ts";
-import { unavailable } from "./tools/tool.ts";
+import { routineOf, unavailable } from "./tools/tool.ts";
 import type { Call, Card, Dispatch, Outside, Outcome, RunContext, Write } from "./tools/tool.ts";
 
 type Settling = RunContext &
@@ -34,15 +34,19 @@ type Settling = RunContext &
 type Pending = Awaited<ReturnType<WorkspaceRecords["runs"]["pending"]>>[number];
 type Due = Awaited<ReturnType<WorkspaceRecords["requests"]["due"]>>[number];
 
-/** What decides whether a call asks: the person of a private agent, the thread and those above it. */
+/**
+ * What decides whether a call asks: the person of a private agent, the thread and those above it, and
+ * the routine that it works for.
+ */
 export async function placeOf(
   { requests }: Pick<WorkspaceRecords, "requests">,
   reader: Reader,
-  conversationId: string,
+  { conversationId, routineId }: { conversationId: string; routineId: string | null },
 ): Promise<Place> {
   return {
     userId: "userId" in reader ? reader.userId : null,
     threads: [conversationId, ...(await requests.above(conversationId))],
+    routineId,
   };
 }
 
@@ -51,11 +55,12 @@ export async function placeOf(
  * that it names.
  */
 export async function ruleFor(
-  { records, reader, job, agentId }: Call,
+  context: Call,
   tool: string,
   write: Write | Outside | null,
   connected?: Connected,
 ) {
+  const { records, reader, job, agentId } = context;
   if (write?.kind === "write") {
     if (write.savesAgent) {
       await records.agents.lock(agentId);
@@ -64,7 +69,11 @@ export async function ruleFor(
   }
   await records.toolRules.lockShared(agentId);
   const saved = await records.toolRules.of(agentId);
-  const place = await placeOf(records, reader, job.conversationId);
+  const { conversationId } = job;
+  const place = await placeOf(records, reader, {
+    conversationId,
+    routineId: await routineOf(context),
+  });
   const own = ruleOf(saved, tool, place, connected && defaultRule(connected.readOnly));
   const also = write?.kind === "write" ? write.also : undefined;
   const other = also ? ruleOf(saved, also.tool, place) : "on";

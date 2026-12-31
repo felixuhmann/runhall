@@ -6,29 +6,36 @@ export interface SavedRule {
   rule: ToolRule;
 }
 
-/** What someone allowed on a card: for one person, for one thread, or with neither for everyone. */
+/** What someone allowed on a card: for one person, one thread or one routine, or else for everyone. */
 export interface Grant {
   tool: string;
   userId: string | null;
   conversationId: string | null;
+  routineId: string | null;
 }
 
-/** Where a call is made: for whom, in a private agent, and in which thread and those above it. */
+/**
+ * Where a call is made: for whom, in a private agent, in which thread and those above it, and for which
+ * routine.
+ */
 export interface Place {
   userId: string | null;
   threads: ReadonlyArray<string>;
+  routineId: string | null;
 }
 
 /** Off and On hold for everyone. Only Ask leaves room for what someone allowed. */
 export function effectiveRule(
   rule: ToolRule,
   grants: ReadonlyArray<Omit<Grant, "tool">>,
-  { userId, threads }: Place,
+  { userId, threads, routineId }: Place,
 ): ToolRule {
   const isAllowedHere = grants.some((it) =>
-    it.conversationId === null
-      ? it.userId === null || it.userId === userId
-      : threads.includes(it.conversationId),
+    it.conversationId !== null
+      ? threads.includes(it.conversationId)
+      : it.routineId !== null
+        ? it.routineId === routineId
+        : it.userId === null || it.userId === userId,
   );
   return rule === "ask" && isAllowedHere ? "on" : rule;
 }

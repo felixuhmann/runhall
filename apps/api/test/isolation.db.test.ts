@@ -294,7 +294,7 @@ const inputs = (
     ["updateAgent", { version: 1 }],
     ["saveNote", { text: "Taken", baseRevision: 0 }],
     ["restoreRevision", { baseRevision: 1 }],
-    ["setAgentTool", { rule: "off", base: "on" }],
+    ["setAgentTool", { rule: "off", base: "ask" }],
     ["decide", { decision: "decline", reason: null }],
     ["ask", { agentId: helperId, shared: false, question: "Who?", files: [], skills: [] }],
     ["say", { id: randomUUID(), text: "Only 2026", files: [], skills: [] }],
@@ -337,6 +337,7 @@ const inputs = (
     ["answerDraft", { answer: "Ours" }],
     ["changeRoutine", { change: "pause" }],
     ["startRoutine", { runId: randomUUID() }],
+    ["readRoutineNews", { through: "2026-12-27T09:00:00.000Z" }],
     [
       "saveDraft",
       {
@@ -456,27 +457,26 @@ async function world() {
       model: { connectionId, model: "works" },
     },
   );
-  const requestId = randomUUID();
+  const itsTool = { workspaceId, agentId, tool: "delegate" };
+  await owner.ask(endpoints.setAgentTool, itsTool, { rule: "ask", base: "on" });
+  const [requestId, expiredId] = [randomUUID(), randomUUID()];
   // No worker runs here, and only an agent opens a card.
-  await unrestricted(async (tx) => {
+  const card = await unrestricted(async (tx) => {
     const run = await tx.run.findFirstOrThrow({ where: { workspaceId, conversationId: asked } });
-    await tx.request.create({
-      data: {
-        workspaceId,
-        id: requestId,
-        conversationId: asked,
-        agentId,
-        runId: run.id,
-        step: 2,
-        call: 1,
-        toolCallId: "call",
-        tool: "delegate",
-        kind: "approval",
-        input: {},
-        title: "Hand over a task",
-        content: { kind: "fields", fields: [] },
-      },
-    });
+    const data = {
+      workspaceId,
+      conversationId: asked,
+      agentId,
+      runId: run.id,
+      step: 2,
+      tool: "delegate",
+      kind: "approval" as const,
+      input: {},
+      title: "Hand over a task",
+      content: { kind: "fields", fields: [] },
+    };
+    await tx.request.create({ data: { ...data, id: requestId, call: 1, toolCallId: "call" } });
+    return data;
   });
   const sharedThreadId = randomUUID();
   await owner.ask(
@@ -552,23 +552,23 @@ async function world() {
   if (!plugin || !pluginPart) {
     throw new Error("Missing plugin");
   }
+  const call = { toolCallId: "call", toolName: "run_command", input: { command: "make" } };
+  const step = {
+    connectionId,
+    model: "works",
+    tokens: { input: 1, output: 1 },
+    cost: null,
+    milliseconds: 1,
+    claim: 1,
+    messages: [{ role: "assistant", content: [{ type: "tool-call", ...call }] }],
+    instructions: 1,
+    note: null,
+    seen: 1,
+  };
   // The computer it went to is gone.
   await unrestricted(async (tx) => {
     const place = { workspaceId, conversationId };
     const { id: runId } = await tx.run.findFirstOrThrow({ where: place });
-    const call = { toolCallId: "call", toolName: "run_command", input: { command: "make" } };
-    const step = {
-      connectionId,
-      model: "works",
-      tokens: { input: 1, output: 1 },
-      cost: null,
-      milliseconds: 1,
-      claim: 1,
-      messages: [{ role: "assistant", content: [{ type: "tool-call", ...call }] }],
-      instructions: 1,
-      note: null,
-      seen: 1,
-    };
     const detail = { computerId: randomUUID(), home: new Date().toISOString() };
     const sent = { step: 3, toolCallId: "call", detail };
     await tx.event.createMany({
@@ -620,8 +620,8 @@ async function world() {
   );
   const routineId = randomUUID();
   // Only an agent adds one, and no worker runs here.
-  await unrestricted((tx) =>
-    tx.routine.create({
+  await unrestricted(async (tx) => {
+    await tx.routine.create({
       data: {
         workspaceId,
         id: routineId,
@@ -634,8 +634,27 @@ async function world() {
         when: [FRIDAY],
         nextAt: new Date("2099-01-02T15:00:00.000Z"),
       },
-    }),
-  );
+    });
+    // A card that the routine caused, and that its next run replaced.
+    await tx.$executeRaw`
+      UPDATE "event" SET "content" = "content" || jsonb_build_object('routineId', ${routineId}::text)
+      WHERE "conversation_id" = ${asked}::uuid AND "position" = 1`;
+    await tx.event.create({
+      data: {
+        workspaceId,
+        conversationId: asked,
+        runId: card.runId,
+        position: card.step,
+        kind: "step",
+        words: "",
+        content: step,
+      },
+    });
+    const expired = { state: "expired" as const, decidedAt: new Date() };
+    await tx.request.create({
+      data: { ...card, ...expired, id: expiredId, call: 2, toolCallId: "expired" },
+    });
+  });
   const { review } = await owner.ask(endpoints.sharePreview, finished, { agentId: publicAgentId });
   const [allowed, asking] = [await askingComputer(), await askingComputer()];
   await owner.ask(endpoints.allowDevice, { workspaceId }, { ...allowed, userId: owner.id });
@@ -674,6 +693,7 @@ async function world() {
     agentThreadId: asked,
     taskId: randomUUID(),
     requestId,
+    expiredId,
     tool: "delegate",
     position: "1",
     commandId: "3-1",
@@ -804,6 +824,8 @@ describe.concurrent("from inside", () => {
         // Only a finished Only me thread can be shared.
         ...((name === "share" || name === "sharePreview") && { conversationId: made.finishedId }),
         ...(name === "continueOnCompany" && { conversationId: made.waitingId }),
+        // Only a card that expired leaves this open.
+        ...(name === "allowInRoutine" && { requestId: made.expiredId }),
         ...(name === "undoLesson" && { position: "2" }),
         // The computer that is awake belongs to this agent.
         ...(endpoint.path.includes(":conversationId/computer") && {

@@ -23,7 +23,13 @@ export default defineConfig({
   },
   lint: {
     ...cloudflare,
-    options: { typeAware: true },
+    options: {
+      ...cloudflare.options,
+      // `tsc` does that, for each package with its own settings.
+      typeCheck: false,
+      // An error, once the last of these comments in apps/web/src are gone.
+      reportUnusedDisableDirectives: "warn",
+    },
     ignorePatterns: [...cloudflare.ignorePatterns, "**/generated/**", "**/dist/**", ...shadcn],
     jsPlugins: [
       ...(cloudflare.jsPlugins ?? []),
@@ -39,7 +45,7 @@ export default defineConfig({
           "vitest/no-disabled-tests": "error",
           "vitest/expect-expect": "error",
           "vitest/no-conditional-expect": "error",
-          "vitest/valid-expect": "error",
+          "vitest/valid-expect": ["error", { maxArgs: 2 }],
         },
       },
       {
@@ -74,7 +80,15 @@ export default defineConfig({
     ],
   },
   test: {
-    include: ["apps/**/*.test.ts", "packages/**/*.test.ts", "scripts/**/*.test.mjs"],
-    exclude: ["**/node_modules/**", "**/*.db.test.*", "**/*.computer.test.ts"],
+    // A test that checks nothing fails, also when the check sits in a callback that never ran.
+    expect: { requireAssertions: true },
+    include: ["apps/**/*.test.ts", "packages/**/*.test.ts", "scripts/**/*.test.ts"],
+    exclude: [
+      "**/node_modules/**",
+      // `pnpm run test:runner` has these.
+      "apps/runner/**",
+      "**/*.db.test.*",
+      "**/*.computer.test.ts",
+    ],
   },
 });
