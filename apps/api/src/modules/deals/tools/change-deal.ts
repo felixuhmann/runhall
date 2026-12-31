@@ -15,7 +15,6 @@ import {
 } from "@company/shared";
 import type { ChangeDealInput, DealStage } from "@company/shared";
 import { z } from "zod";
-import { enterAs } from "../../../database/gate.ts";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { isProblem } from "../../../platform/problem.ts";
 import { applyEdits, explainRefusal } from "../../../platform/text-edits.ts";
@@ -43,7 +42,7 @@ import { linkFields } from "../../tools/links.ts";
 import { memberCalled } from "../../tools/people.ts";
 import { prepared, refused, signerOf, saved } from "../../tools/plan.ts";
 import { reads, writes } from "../../tools/tool.ts";
-import type { Approvable, Call, RunContext } from "../../tools/tool.ts";
+import type { Approvable, Call, Reading } from "../../tools/tool.ts";
 import { listOf, problemsIn, NOT_FOUND } from "../../tools/wording.text.ts";
 import {
   ownersCalled,
@@ -76,10 +75,10 @@ import {
 
 /** The same filter, order and sum as on the screen. It comes before the limit. */
 function findDeals(
-  { runtime, reader, job: { workspaceId } }: RunContext,
+  { reader, inRecords }: Reading,
   { words = "", order = "closes", ...given }: z.output<typeof findDealsTool.input>,
 ): Promise<z.output<typeof findDealsTool.output> | string> {
-  return enterAs(runtime.database, workspaceId, reader, async (entry) => {
+  return inRecords(async (entry) => {
     const { records, workspace } = entry;
     const deals = await records.deals.live();
     const { me, owner } = await ownersCalled(entry, reader, deals, given.owner ?? []);
@@ -546,42 +545,37 @@ export const dealTools = {
     description:
       "Returns a deal: its customer, state, which is open, won or lost, the stage it is or was in, owner, what it is worth once and each month, the day it should close, the day it was won or lost and why it was lost, the days from which and until which it runs, its project, the deal it renews and the one that renews it, source, who sent it, labels, own fields, its open follow-ups, the one due first at the beginning, its description as text, the contacts who take part, pages and links, and its activity, the newest first: what happened to it, and the comments, calls, meetings and emails that people and agents wrote down, with their id. lastContact is the newest call, meeting or email. id comes from find_deals or read_customer. A long description and much activity come in parts. Never write to a contact with doNotContact. Open a page with read_page and a follow-up, which is an issue, with read_issue. create_issue with deal adds one. Pages that you cannot open are left out.",
     input: readDealTool.input,
-    run: ({ runtime, reader, job: { workspaceId } }, { id: given, from, olderActivity }) =>
-      enterAs(
-        runtime.database,
-        workspaceId,
-        reader,
-        async (entry): Promise<z.output<typeof readDealTool.output> | string> => {
-          const { records, workspace } = entry;
-          const row = await dealWith(records, given);
-          if (typeof row === "string") {
-            return row;
-          }
-          const about = await aboutDeals(entry, await allIssues(records));
-          const activity = (await activityOfDeal(records, row.id)).flatMap((it) =>
-            toldOf(it, (change) => inOneLine(inWords(change, about.currency))),
-          );
-          return {
-            ...dealForModel(row, about),
-            ownFields: describeFields(about.own),
-            ...partOf(row.description, from),
-            contacts: (await records.contacts.ofDeal(row.id)).map(
-              ({ id, name, role, company, emails, doNotContact }) => ({
-                id,
-                name,
-                role,
-                company,
-                emails,
-                doNotContact,
-              }),
-            ),
-            links: (await records.deals.links(row.id)).map(({ id, title, ...to }) =>
-              to.kind === "page" ? { id, title, pageId: to.pageId } : { id, title, url: to.url },
-            ),
-            ...newestOf(activity, workspace.timeZone, olderActivity),
-          };
-        },
-      ),
+    run: ({ inRecords }, { id: given, from, olderActivity }) =>
+      inRecords(async (entry): Promise<z.output<typeof readDealTool.output> | string> => {
+        const { records, workspace } = entry;
+        const row = await dealWith(records, given);
+        if (typeof row === "string") {
+          return row;
+        }
+        const about = await aboutDeals(entry, await allIssues(records));
+        const activity = (await activityOfDeal(records, row.id)).flatMap((it) =>
+          toldOf(it, (change) => inOneLine(inWords(change, about.currency))),
+        );
+        return {
+          ...dealForModel(row, about),
+          ownFields: describeFields(about.own),
+          ...partOf(row.description, from),
+          contacts: (await records.contacts.ofDeal(row.id)).map(
+            ({ id, name, role, company, emails, doNotContact }) => ({
+              id,
+              name,
+              role,
+              company,
+              emails,
+              doNotContact,
+            }),
+          ),
+          links: (await records.deals.links(row.id)).map(({ id, title, ...to }) =>
+            to.kind === "page" ? { id, title, pageId: to.pageId } : { id, title, url: to.url },
+          ),
+          ...newestOf(activity, workspace.timeZone, olderActivity),
+        };
+      }),
   }),
   create_deal: writes({
     setting: { title: "Create deals", about: "Adds a deal under its own name." },

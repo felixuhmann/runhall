@@ -1,6 +1,5 @@
 import { textOf } from "@company/shared";
 import type { z } from "zod";
-import { enterAs } from "../../../database/gate.ts";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { partOf } from "../../../platform/text-part.ts";
 import { readResource } from "../../connections/accounts.service.ts";
@@ -124,12 +123,6 @@ function findSkills({ skills, serverSkills }: RunContext, query: string) {
     .map(({ skill: { name, description } }) => ({ name, description }));
 }
 
-/** As whoever reads in the thread. */
-const inRecords = <T>(
-  { runtime, reader, job }: RunContext,
-  work: (records: WorkspaceRecords) => Promise<T>,
-) => enterAs(runtime.database, job.workspaceId, reader, ({ records }) => work(records));
-
 const offered = ({ skills, serverSkills }: RunContext) => skills.length + serverSkills.length > 0;
 
 export const skillTools = {
@@ -145,7 +138,7 @@ export const skillTools = {
       );
       return remote
         ? loadServerSkill(context, remote, input)
-        : inRecords(context, (records) => loadSkill(records, context, input));
+        : context.inRecords(({ records }) => loadSkill(records, context, input));
     },
   }),
   find_skills: reads({

@@ -4,6 +4,8 @@ import type { Tool } from "ai";
 import type { z } from "zod";
 import type { Runtime } from "../../app/runtime.ts";
 import type { Reader } from "../../database/actors.ts";
+import { enterAs } from "../../database/gate.ts";
+import type { Entry } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import type { Job } from "../../platform/queue.ts";
@@ -32,6 +34,12 @@ export interface RunContext {
   readsPictures: boolean;
   /** Whether the thread runs on a device of its person. */
   onDevice: boolean;
+}
+
+/** What a read gets. It works before the transaction that saves the step, so it opens its own. */
+export interface Reading extends RunContext {
+  /** One transaction, with the access that whoever reads in the thread has at that moment. */
+  inRecords: <T>(work: (entry: Pick<Entry, "records" | "workspace">) => Promise<T>) => Promise<T>;
 }
 
 export interface Call extends RunContext {
@@ -168,6 +176,12 @@ const refused: Write = {
   run: async () => "The input was invalid. Nothing changed.",
 };
 
+const reading = (context: RunContext): Reading => ({
+  ...context,
+  inRecords: (work) =>
+    enterAs(context.runtime.database, context.job.workspaceId, context.reader, work),
+});
+
 /** The SDK validates the input and runs reads during the step. It can repeat them. */
 export function reads<Input>({
   description,
@@ -177,7 +191,7 @@ export function reads<Input>({
   run,
 }: Definition<Input> & {
   setting: Setting | null;
-  run: (context: RunContext, input: Input) => Promise<object | string>;
+  run: (context: Reading, input: Input) => Promise<object | string>;
 }): ToolSpec {
   return {
     effect: "read",
@@ -192,7 +206,7 @@ export function reads<Input>({
             ? unavailable
             : (await isSwitchedOff())
               ? SWITCHED_OFF
-              : run(context, given),
+              : run(reading(context), given),
       }),
   };
 }

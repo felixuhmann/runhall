@@ -8,9 +8,8 @@ import {
   todayIn,
 } from "@company/shared";
 import type { z } from "zod";
-import { enterAs } from "../../../database/gate.ts";
 import { reads } from "../../tools/tool.ts";
-import type { RunContext } from "../../tools/tool.ts";
+import type { Reading } from "../../tools/tool.ts";
 import { ownersCalled } from "../by-name.service.ts";
 import { PERIODS } from "../deals.text.ts";
 import { USUAL_PERIOD, readSalesReportTool } from "../report.text.ts";
@@ -19,10 +18,10 @@ import { USUAL_PERIOD, readSalesReportTool } from "../report.text.ts";
 const FEW = 10;
 
 function readSalesReport(
-  { runtime, reader, job: { workspaceId } }: RunContext,
+  { reader, inRecords }: Reading,
   { period = USUAL_PERIOD, owner: called }: z.output<typeof readSalesReportTool.input>,
 ): Promise<z.output<typeof readSalesReportTool.output> | string> {
-  return enterAs(runtime.database, workspaceId, reader, async (entry) => {
+  return inRecords(async (entry) => {
     const { records, workspace } = entry;
     const deals = await records.deals.live();
     const { me, owner } = await ownersCalled(

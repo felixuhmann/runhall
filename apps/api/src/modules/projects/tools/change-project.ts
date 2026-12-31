@@ -14,7 +14,6 @@ import {
 import type { CustomerName, ProjectKind } from "@company/shared";
 import { z } from "zod";
 import type { Signer } from "../../../database/actors.ts";
-import { enterAs } from "../../../database/gate.ts";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { isProblem } from "../../../platform/problem.ts";
 import { filterOfCustomers, noCustomerCalled } from "../../customers/by-name.rules.ts";
@@ -367,7 +366,7 @@ export const projectTools = {
       "Finds projects, or objectives, which are goals that projects serve. The best match of words first, or all by name without words. At most 20 of total come. customer has IDs of companies from find_customers, or none, and is only for projects. issues and completed say how much is done, without what is canceled or a duplicate.",
     input: findProjectsTool.input,
     run: async (
-      { runtime, reader, job: { workspaceId } },
+      { runtime, inRecords },
       { kind, words, customer = [] },
     ): Promise<z.output<typeof findProjectsTool.output> | string> => {
       if (kind === "objective" && customer.length > 0) {
@@ -376,7 +375,7 @@ export const projectTools = {
       const wanted = words === undefined ? null : await wantedBy(runtime, words);
       const forModel: (row: ProjectRow) => FoundProject =
         kind === "project" ? projectForModel : objectiveForModel;
-      return enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
+      return inRecords(async ({ records }) => {
         const projects = recordsOf(records, kind);
         const wantedCustomers = filterOfCustomers(
           customer,
@@ -409,58 +408,53 @@ export const projectTools = {
     description:
       "Returns a project with its customer, its milestones by day, its links, the objectives it serves and the deals behind it, or an objective with its projects. home is a page: open it with read_page and write it with edit_page. Pages that you cannot open are left out.",
     input: readProjectTool.input,
-    run: ({ runtime, reader, job: { workspaceId } }, { kind, id: given }) =>
-      enterAs(
-        runtime.database,
-        workspaceId,
-        reader,
-        async ({ records }): Promise<z.output<typeof readProjectTool.output> | string> => {
-          const row = await projectWith(records, kind, given);
-          if (typeof row === "string") {
-            return row;
-          }
-          const projects = recordsOf(records, kind);
-          const { home, links } = await projects.links(row.id);
-          const [update] = await projects.updates(row.id, 1);
-          const latest = update
-            ? { health: update.health, by: update.by.name, at: update.at, text: update.body }
-            : null;
-          if (kind === "objective") {
-            const served = await records.projects.withIds(row.projects.map(({ id }) => id));
-            return {
-              ...objectiveForModel(row),
-              latest,
-              home,
-              projects: served.map(projectForModel),
-            };
-          }
+    run: ({ inRecords }, { kind, id: given }) =>
+      inRecords(async ({ records }): Promise<z.output<typeof readProjectTool.output> | string> => {
+        const row = await projectWith(records, kind, given);
+        if (typeof row === "string") {
+          return row;
+        }
+        const projects = recordsOf(records, kind);
+        const { home, links } = await projects.links(row.id);
+        const [update] = await projects.updates(row.id, 1);
+        const latest = update
+          ? { health: update.health, by: update.by.name, at: update.at, text: update.body }
+          : null;
+        if (kind === "objective") {
+          const served = await records.projects.withIds(row.projects.map(({ id }) => id));
           return {
-            ...projectForModel(row),
+            ...objectiveForModel(row),
             latest,
-            milestones: countProject(row).milestoneDetails.map(
-              ({ id, name, dueOn, progress, isDone }) => ({
-                id,
-                name,
-                due: dueOn,
-                issues: progress,
-                isDone,
-              }),
-            ),
-            objectives: row.objectives,
-            deals: (await records.deals.ofProject(row.id)).map(({ once, monthly, ...deal }) => ({
-              ...deal,
-              once: once === null ? null : once / 100,
-              monthly: monthly === null ? null : monthly / 100,
-            })),
             home,
-            links: links.map((link) =>
-              link.kind === "page"
-                ? { id: link.id, title: link.title, pageId: link.pageId }
-                : { id: link.id, title: link.title, url: link.url },
-            ),
+            projects: served.map(projectForModel),
           };
-        },
-      ),
+        }
+        return {
+          ...projectForModel(row),
+          latest,
+          milestones: countProject(row).milestoneDetails.map(
+            ({ id, name, dueOn, progress, isDone }) => ({
+              id,
+              name,
+              due: dueOn,
+              issues: progress,
+              isDone,
+            }),
+          ),
+          objectives: row.objectives,
+          deals: (await records.deals.ofProject(row.id)).map(({ once, monthly, ...deal }) => ({
+            ...deal,
+            once: once === null ? null : once / 100,
+            monthly: monthly === null ? null : monthly / 100,
+          })),
+          home,
+          links: links.map((link) =>
+            link.kind === "page"
+              ? { id: link.id, title: link.title, pageId: link.pageId }
+              : { id: link.id, title: link.title, url: link.url },
+          ),
+        };
+      }),
   }),
   create_project: writes({
     setting: {

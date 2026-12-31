@@ -40,7 +40,6 @@ import type {
 } from "@company/shared";
 import { z } from "zod";
 import type { Signer } from "../../../database/actors.ts";
-import { enterAs } from "../../../database/gate.ts";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { isProblem } from "../../../platform/problem.ts";
 import { applyEdits, explainRefusal } from "../../../platform/text-edits.ts";
@@ -50,7 +49,7 @@ import { wantedBy } from "../../search/passages.service.ts";
 import { memberCalled, textNaming } from "../../tools/people.ts";
 import { prepared } from "../../tools/plan.ts";
 import { reads, writes } from "../../tools/tool.ts";
-import type { Approvable, Call, Outcome, RunContext } from "../../tools/tool.ts";
+import type { Approvable, Call, Outcome, Reading } from "../../tools/tool.ts";
 import { problemsIn, ended, listOf } from "../../tools/wording.text.ts";
 import type { WorkEvent } from "../activity.rules.ts";
 import { issueCalled, assignmentCalled, dealCalled, customerCalled } from "../by-name.service.ts";
@@ -609,7 +608,7 @@ async function planComment(
 
 /** The same filter and order as in the lists of people. It comes before the limit. */
 async function findIssues(
-  { runtime, reader, job: { workspaceId } }: RunContext,
+  { runtime, reader, inRecords }: Reading,
   { words = "", order, ...named }: z.output<typeof findIssuesTool.input>,
 ): Promise<z.output<typeof findIssuesTool.output> | string> {
   // A model may ask with a whole paragraph.
@@ -619,7 +618,7 @@ async function findIssues(
     return problemsIn(error);
   }
   const wanted = query ? await wantedBy(runtime, query) : null;
-  return enterAs(runtime.database, workspaceId, reader, async (entry) => {
+  return inRecords(async (entry) => {
     const { issuePrefix, timeZone } = entry.workspace;
     const { agents, issues, labels, projects, deals, members } = entry.records;
     const all = await allIssues(entry.records);
@@ -703,47 +702,42 @@ export const issueTools = {
     description:
       "Returns an issue as it is now: its title, status, priority, assignee, the agent that works on it, due day, labels, project, milestone, deal, customer, parent, sub-issues with how many of them are done, relations to other issues, where side says what this issue is to the other one, such as blocks or duplicated_by, who created it, its description as text and its comments, the oldest first. Name it by its key, such as FOR-12. A long description comes in parts, and at first only the newest comments come, at most 30.",
     input: readIssueTool.input,
-    run: ({ runtime, reader, job: { workspaceId } }, { issue: name, from, olderComments }) =>
-      enterAs(
-        runtime.database,
-        workspaceId,
-        reader,
-        async ({ records }): Promise<z.output<typeof readIssueTool.output> | string> => {
-          const row = await issueCalled(records, name);
-          if (typeof row === "string") {
-            return row;
-          }
-          const prefix = await records.issues.prefix();
-          const relations = (await records.issues.relations(row.number)).map(({ side, issue }) => ({
-            side,
-            key: issueKey(prefix, issue.number),
-            title: issue.title,
-            status: issue.status,
-          }));
-          const othersAt = (wanted: IssueSide) =>
-            relations.flatMap(({ side, ...issue }) => (side === wanted ? [issue] : []));
-          const subIssues = othersAt("child");
-          const projects = await records.projects.choices();
-          const places = await placesAmong(records, projects, [row.dealId]);
-          return {
-            ...forModel({
-              issue: row,
-              agent: row.agent?.name ?? null,
-              labels: await records.labels.all(),
-              projects,
-              deal: [...places.deals.values()][0] ?? null,
-              customer: await customerNow(records, row, places),
-            }),
-            parent: othersAt("parent")[0] ?? null,
-            subIssues: { ...progressOf(subIssues), issues: subIssues },
-            relations: relations.filter(({ side }) => side !== "parent" && side !== "child"),
-            createdBy: await records.issues.createdBy(row.id),
-            lastEdit: { by: row.savedBy, at: row.savedAt.toISOString() },
-            ...partOf(row.body, from),
-            ...commentsIn(await records.comments.list(row.id), olderComments),
-          };
-        },
-      ),
+    run: ({ inRecords }, { issue: name, from, olderComments }) =>
+      inRecords(async ({ records }): Promise<z.output<typeof readIssueTool.output> | string> => {
+        const row = await issueCalled(records, name);
+        if (typeof row === "string") {
+          return row;
+        }
+        const prefix = await records.issues.prefix();
+        const relations = (await records.issues.relations(row.number)).map(({ side, issue }) => ({
+          side,
+          key: issueKey(prefix, issue.number),
+          title: issue.title,
+          status: issue.status,
+        }));
+        const othersAt = (wanted: IssueSide) =>
+          relations.flatMap(({ side, ...issue }) => (side === wanted ? [issue] : []));
+        const subIssues = othersAt("child");
+        const projects = await records.projects.choices();
+        const places = await placesAmong(records, projects, [row.dealId]);
+        return {
+          ...forModel({
+            issue: row,
+            agent: row.agent?.name ?? null,
+            labels: await records.labels.all(),
+            projects,
+            deal: [...places.deals.values()][0] ?? null,
+            customer: await customerNow(records, row, places),
+          }),
+          parent: othersAt("parent")[0] ?? null,
+          subIssues: { ...progressOf(subIssues), issues: subIssues },
+          relations: relations.filter(({ side }) => side !== "parent" && side !== "child"),
+          createdBy: await records.issues.createdBy(row.id),
+          lastEdit: { by: row.savedBy, at: row.savedAt.toISOString() },
+          ...partOf(row.body, from),
+          ...commentsIn(await records.comments.list(row.id), olderComments),
+        };
+      }),
   }),
   create_issue: writes({
     setting: { title: "Create issues", about: "Creates issues under its own name." },

@@ -42,7 +42,6 @@ import type {
 } from "@company/shared";
 import { z } from "zod";
 import type { Signer } from "../../../database/actors.ts";
-import { enterAs } from "../../../database/gate.ts";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { isProblem } from "../../../platform/problem.ts";
 import { aboutDeals } from "../../deals/deals.service.ts";
@@ -73,7 +72,7 @@ import { linkFields } from "../../tools/links.ts";
 import { memberCalled } from "../../tools/people.ts";
 import { prepared, withId } from "../../tools/plan.ts";
 import { reads, writes } from "../../tools/tool.ts";
-import type { Approvable, Call, Outcome, RunContext } from "../../tools/tool.ts";
+import type { Approvable, Call, Outcome, Reading } from "../../tools/tool.ts";
 import { ended, listOf, problemsIn, LINKED_ALREADY, NOT_FOUND } from "../../tools/wording.text.ts";
 import { filterOfPeople } from "../../workspaces/people-by-name.rules.ts";
 import type { CompanyRow, ContactRow } from "../activity.schemas.ts";
@@ -188,10 +187,10 @@ const answer = (found: Array<FoundCustomer>, own: Array<SalesField>) => ({
 });
 /** The same filter and order as in the tables of people. They come before the limit. */
 function findCustomers(
-  { runtime, reader, job: { workspaceId } }: RunContext,
+  { reader, inRecords }: Reading,
   { kind, words = "", order = "name", ...given }: z.output<typeof findCustomersTool.input>,
 ): Promise<z.output<typeof findCustomersTool.output> | string> {
-  return enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
+  return inRecords(async ({ records }) => {
     const me = "userId" in reader ? reader.userId : reader.privateTo;
     const people = (await records.members()).map(({ userId, user }) => ({
       userId,
@@ -891,58 +890,53 @@ export const customerTools = {
     description:
       "Returns a company with its contacts, deals, projects, open issues, pages and links, or a contact, and the activity, the newest first. That is what happened, and the comments, calls, meetings and emails that people and agents wrote down, with their id. A company also has those of its deals and the updates of its projects, and a contact the calls, meetings and emails in which they took part. about says which deal or company a line belongs to, if it is another. lastContact is the newest call, meeting or email. Much activity comes in parts. Of the open issues the newest 20 of total come, and find_issues with customer finds the rest. id comes from find_customers. The first of the addresses is the one to write to. Never write to a contact with doNotContact. Open a page with read_page. Pages that you cannot open are left out.",
     input: readCustomerTool.input,
-    run: ({ runtime, reader, job: { workspaceId } }, { kind, id: given, olderActivity }) =>
-      enterAs(
-        runtime.database,
-        workspaceId,
-        reader,
-        async (entry): Promise<z.output<typeof readCustomerTool.output> | string> => {
-          const { records, workspace } = entry;
-          const { companies, contacts } = records;
-          const fields = await records.fields.all();
-          const ownOf = (of: SalesKind) => fields.filter((field) => field.kind === of);
-          const own = ownOf(kind);
-          if (kind === "contact") {
-            const row = await withId(contacts, kind, given);
-            if (typeof row === "string") {
-              return row;
-            }
-            const activity = (await activityOfContact(records, row.id)).flatMap((it) =>
-              it.kind === "logged" ? toldOf(it, sayChange, it.about) : toldOf(it, sayChange),
-            );
-            return {
-              ...contactForModel(row, own),
-              ownFields: describeFields(own),
-              isMain: row.isMain,
-              ...newestOf(activity, workspace.timeZone, olderActivity),
-            };
-          }
-          const row = await withId(companies, kind, given);
+    run: ({ inRecords }, { kind, id: given, olderActivity }) =>
+      inRecords(async (entry): Promise<z.output<typeof readCustomerTool.output> | string> => {
+        const { records, workspace } = entry;
+        const { companies, contacts } = records;
+        const fields = await records.fields.all();
+        const ownOf = (of: SalesKind) => fields.filter((field) => field.kind === of);
+        const own = ownOf(kind);
+        if (kind === "contact") {
+          const row = await withId(contacts, kind, given);
           if (typeof row === "string") {
             return row;
           }
-          const issues = await allIssues(records);
-          const about = await aboutDeals(entry, issues);
-          const activity = (await activityOfCompany(records, row.id)).flatMap((it) =>
-            toldOfCompany(it, about.currency),
+          const activity = (await activityOfContact(records, row.id)).flatMap((it) =>
+            it.kind === "logged" ? toldOf(it, sayChange, it.about) : toldOf(it, sayChange),
           );
           return {
-            ...companyForModel(row, own),
+            ...contactForModel(row, own),
             ownFields: describeFields(own),
-            contacts: (await contacts.ofCompany(row.id)).map((contact) =>
-              contactForModel(contact, ownOf("contact")),
-            ),
-            deals: (await records.deals.ofCompany(row.id)).map((deal) => dealForModel(deal, about)),
-            ...(await workFor(records, row.id, issues)),
-            links: (await companies.links(row.id)).map(({ id, title, ...link }) =>
-              link.kind === "page"
-                ? { id, title, pageId: link.pageId }
-                : { id, title, url: link.url },
-            ),
+            isMain: row.isMain,
             ...newestOf(activity, workspace.timeZone, olderActivity),
           };
-        },
-      ),
+        }
+        const row = await withId(companies, kind, given);
+        if (typeof row === "string") {
+          return row;
+        }
+        const issues = await allIssues(records);
+        const about = await aboutDeals(entry, issues);
+        const activity = (await activityOfCompany(records, row.id)).flatMap((it) =>
+          toldOfCompany(it, about.currency),
+        );
+        return {
+          ...companyForModel(row, own),
+          ownFields: describeFields(own),
+          contacts: (await contacts.ofCompany(row.id)).map((contact) =>
+            contactForModel(contact, ownOf("contact")),
+          ),
+          deals: (await records.deals.ofCompany(row.id)).map((deal) => dealForModel(deal, about)),
+          ...(await workFor(records, row.id, issues)),
+          links: (await companies.links(row.id)).map(({ id, title, ...link }) =>
+            link.kind === "page"
+              ? { id, title, pageId: link.pageId }
+              : { id, title, url: link.url },
+          ),
+          ...newestOf(activity, workspace.timeZone, olderActivity),
+        };
+      }),
   }),
   create_customer: writes({
     setting: {

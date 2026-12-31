@@ -1,6 +1,5 @@
 import { decideInput, waitReason } from "@company/shared";
 import { z } from "zod";
-import { enterAs } from "../../../database/gate.ts";
 import { bringFiles } from "../../computers/watched-commands.service.ts";
 import { answersTo, carryOn } from "../../runs/decisions.service.ts";
 import { questionsOf } from "../../runs/deliver.service.ts";
@@ -17,8 +16,8 @@ const listAgents = reads({
   setting: null,
   description: "Names, IDs and jobs of the agents you can hand work to.",
   input: z.object({}),
-  run: ({ runtime, reader, job }) =>
-    enterAs(runtime.database, job.workspaceId, reader, async ({ records }) =>
+  run: ({ inRecords }) =>
+    inRecords(async ({ records }) =>
       (await records.agents.usable()).map(({ id, name, instructions }) => ({
         id,
         name,

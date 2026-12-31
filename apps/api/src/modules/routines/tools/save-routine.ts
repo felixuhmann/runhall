@@ -13,7 +13,6 @@ import {
 } from "@company/shared";
 import type { Routine, RoutineSettings, When } from "@company/shared";
 import { z } from "zod";
-import { enterAs } from "../../../database/gate.ts";
 import { isProblem } from "../../../platform/problem.ts";
 import { chosenWith } from "../../connections/access.service.ts";
 import { isOnDevice } from "../../devices/devices.rules.ts";
@@ -99,8 +98,8 @@ const findRoutines = reads({
   description:
     "Lists your routines: the work that you do by yourself at certain times, again and again or once. Each has its times, when it runs next, who sees it, and how its last run stands. runsLeft is null when it goes on until someone ends it. answersInThread is null when each run opens a new thread. state is on, paused or finished. A run that waits needs a person or a computer. A time is missed when Runhall or the computer was off, or the thread was busy, until it was too late, and skipped when the last run still worked. A run expired when nobody answered its cards before the next one. Look here before you add one, and when a person asks what you do regularly or when you come back.",
   input: z.object({}),
-  run: ({ runtime, reader, job, agentId }) =>
-    enterAs(runtime.database, job.workspaceId, reader, async ({ records }) => ({
+  run: ({ agentId, inRecords }) =>
+    inRecords(async ({ records }) => ({
       routines: await Promise.all(
         (await records.routines.of(agentId)).map(async (row) =>
           found(row, await runsOf(records, row.id, 1)),
@@ -114,8 +113,8 @@ const readRoutine = reads({
   description:
     "Returns one of your routines with its whole instruction, its starts as save_routine takes them, and its last runs. Read what a run did with read_thread and its threadId.",
   input: z.object({ routineId: z.uuid().toLowerCase() }),
-  run: ({ runtime, reader, job, agentId }, { routineId }) =>
-    enterAs(runtime.database, job.workspaceId, reader, async ({ records }) => {
+  run: ({ agentId, inRecords }, { routineId }) =>
+    inRecords(async ({ records }) => {
       const row = await records.routines.find(routineId);
       if (row?.agentId !== agentId) {
         return NO_ROUTINE;
