@@ -28,15 +28,10 @@ import { skillsQuery } from "@/features/skills/api/queries";
 import { AudienceField } from "@/features/skills/components/audience-field";
 import { OfferedFiles } from "@/features/skills/components/skill-files";
 import { SkillUpdate } from "@/features/skills/components/skill-update";
-import {
-  gitHubLink,
-  isChosen,
-  isSameAudience,
-  placeOf,
-  shortCommit,
-  skillPath,
-} from "@/features/skills/model/skills";
-import type { AudienceChoice } from "@/features/skills/model/skills";
+import { skillPath } from "@/features/skills/model/address";
+import { isChosen, isSameAudience } from "@/features/skills/model/skill";
+import type { AudienceChoice } from "@/features/skills/model/skill";
+import { gitHubLink, placeOf, shortCommit } from "@/features/skills/model/source";
 import { explainAdded } from "@/features/skills/model/wording";
 import { Part } from "@/features/skills/parts/part";
 import { SkillNeeds } from "@/features/skills/parts/skill-needs";

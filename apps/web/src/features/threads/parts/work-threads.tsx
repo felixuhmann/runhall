@@ -10,7 +10,7 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { conversationPath } from "@/features/chat/model/conversations";
+import { conversationPath } from "@/features/chat/model/address";
 import { AgentFace } from "@/features/people/parts/names";
 import { useShell } from "@/hooks/use-shell";
 import { formatAgo, formatInstant } from "@/lib/format/time";

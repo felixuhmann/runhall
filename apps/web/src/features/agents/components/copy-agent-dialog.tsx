@@ -2,7 +2,7 @@ import type { Agent } from "@company/shared";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { NewAgentDialog } from "@/features/agents/components/new-agent-dialog";
-import { agentPath, agentSettingsPath } from "@/features/agents/model/agents";
+import { agentPath, agentSettingsPath } from "@/features/agents/model/address";
 import { useShell } from "@/hooks/use-shell";
 
 /**

@@ -60,7 +60,7 @@ import {
 import { AccountMenu } from "@/features/account/parts/account-frame";
 import { agentsQuery } from "@/features/agents/api/queries";
 import { NewAgentDialog } from "@/features/agents/components/new-agent-dialog";
-import { agentPath, agentSettingsPath, agentsPath } from "@/features/agents/model/agents";
+import { agentPath, agentSettingsPath, agentsPath } from "@/features/agents/model/address";
 import { inboxQuery } from "@/features/inbox/api/queries";
 import { InboxPanel } from "@/features/inbox/components/inbox-panel";
 import { useNotifier } from "@/features/inbox/hooks/notifications";
@@ -70,7 +70,7 @@ import { AgentFace, WorkspaceMark } from "@/features/people/parts/names";
 import { ProjectsPanel } from "@/features/projects/components/projects-panel";
 import { routinesQuery } from "@/features/routines/api/routines";
 import { needAttention, routinesPath } from "@/features/routines/model/routines";
-import { pluginsPath, skillsPath } from "@/features/skills/model/skills";
+import { pluginsPath, skillsPath } from "@/features/skills/model/address";
 import type { Panel } from "@/hooks/use-panel";
 
 interface Props {

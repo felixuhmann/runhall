@@ -5,13 +5,9 @@ import { useLocation } from "react-router";
 import { PanelItem } from "@/components/common/panel-item";
 import { SidebarContent, SidebarFooter, SidebarGroup, SidebarMenu } from "@/components/ui/sidebar";
 import { objectivesQuery, projectsQuery } from "@/features/projects/api/queries";
-import {
-  objectivesPath,
-  projectViewName,
-  projectsIn,
-  projectsPath,
-  useProjectAddress,
-} from "@/features/projects/model/projects";
+import { useProjectAddress } from "@/features/projects/hooks/use-project-address";
+import { objectivesPath, projectViewName, projectsPath } from "@/features/projects/model/address";
+import { projectsIn } from "@/features/projects/model/progress";
 
 const views = [
   { view: "all", icon: Layers },

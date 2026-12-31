@@ -1,7 +1,7 @@
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { useCreatePage } from "@/features/pages/api/mutations";
-import { pagePath } from "@/features/pages/model/pages";
+import { pagePath } from "@/features/pages/model/address";
 import { explain } from "@/lib/api/explain";
 
 /** Creates an empty page and opens it. It starts with the readers of the page above it, if any. */

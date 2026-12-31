@@ -3,8 +3,8 @@ import type { DealSummary } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, Tag, UserRound } from "lucide-react";
 import type { FilterField } from "@/components/common/filters";
-import { AssigneeIcon } from "@/features/issues/parts/icons";
 import { labelsQuery } from "@/features/labels/api/queries";
+import { AssigneeIcon } from "@/features/people/parts/assignee-icon";
 import { peopleQuery } from "@/features/workspace/api/queries";
 import { useShell } from "@/hooks/use-shell";
 

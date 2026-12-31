@@ -19,9 +19,10 @@ import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Textarea } from "@/components/ui/textarea";
 import { useRewriteText } from "@/features/editor/api/mutations";
-import { diffLines, passageIn, rangeIn, replacePassage } from "@/features/editor/model/passage";
+import { passageIn, rangeIn, replacePassage } from "@/features/editor/model/passage";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
+import { lineDiff } from "@/lib/line-diff";
 import { COMMANDS } from "./commands.ts";
 import type { TextSession } from "./commands.ts";
 import { keyText } from "./keys.tsx";
@@ -170,7 +171,7 @@ export function AskAi({
           </Button>
         </div>
         <div className="max-h-60 overflow-y-auto rounded-md border p-2 text-xs leading-relaxed">
-          {diffLines(data.before, data.after).map(({ kind, text }, index) => (
+          {lineDiff(data.before, data.after).map(({ kind, text }, index) => (
             <div
               // Lines can repeat, and the list never changes.
               key={index}

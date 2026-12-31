@@ -11,8 +11,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { FieldIcon } from "@/features/deals/parts/icons";
 import { NO_FIELD_VALUE, filterInWords, withFilter } from "@/features/sales-fields/model/fields";
+import { FieldIcon } from "./field-icon.tsx";
 
 /** The filter of these fields, in parts for a toolbar: what stands in its menu, its chips and the dialog it opens. */
 export function useFieldFilters(

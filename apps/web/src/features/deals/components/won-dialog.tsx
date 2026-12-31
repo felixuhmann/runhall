@@ -15,16 +15,17 @@ import { DayPicker } from "@/components/common/picker";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { DealProjectPicker, useCustomer } from "@/features/customers/parts/pickers";
+import { useCustomer } from "@/features/customers/parts/company-picker";
 import { useClosing } from "@/features/deals/hooks/use-closing";
 import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
-import { NO_AMOUNT, readAmount, writeAmount } from "@/features/deals/model/deals";
-import { projectPath } from "@/features/projects/model/projects";
+import { NO_AMOUNT, readAmount, writeAmount } from "@/features/deals/model/amount";
+import { projectPath } from "@/features/projects/model/address";
 import { LeadPicker } from "@/features/projects/parts/pickers";
 import { peopleQuery } from "@/features/workspace/api/queries";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell, useToday } from "@/hooks/use-shell";
 import { Box, CheckField, FollowUpChoices } from "./closing-fields.tsx";
+import { DealProjectPicker } from "./deal-project-picker.tsx";
 
 interface Props {
   deal: DealSummary;

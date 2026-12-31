@@ -16,24 +16,22 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useCreateCompany } from "@/features/customers/api/mutations";
 import { companiesQuery, contactsQuery } from "@/features/customers/api/queries";
-import { newCompany } from "@/features/customers/model/customers";
-import {
-  AmountPicker,
-  CompanyPicker,
-  ContactPicker,
-  OwnerPicker,
-  SourcePicker,
-  StagePicker,
-} from "@/features/customers/parts/pickers";
+import { newCompany } from "@/features/customers/model/company";
+import { CompanyPicker } from "@/features/customers/parts/company-picker";
+import { ContactPicker } from "@/features/customers/parts/contact-picker";
 import { useCreateDeal } from "@/features/deals/api/mutations";
 import { dealsQuery } from "@/features/deals/api/queries";
-import { newDeal } from "@/features/deals/model/deals";
+import { newDeal } from "@/features/deals/model/start";
+import { StagePicker } from "@/features/deals/parts/stage-picker";
 import { labelsQuery } from "@/features/labels/api/queries";
-import { LabelPicker } from "@/features/labels/parts/labels";
+import { LabelPicker } from "@/features/labels/parts/label-picker";
+import { OwnerPicker } from "@/features/people/parts/person-picker";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
+import { AmountPicker } from "./amount-picker.tsx";
+import { SourcePicker } from "./source-picker.tsx";
 
 /** What is known already, such as the stage whose column it is added in. */
 type Start = Partial<Pick<CreateDealInput, "ownerId" | "source" | "labelIds">> & {

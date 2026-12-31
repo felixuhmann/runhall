@@ -1,8 +1,9 @@
 import { api } from "@company/shared";
 import type { Page, PageAccessInput, SavePageInput } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { NEW_PAGE_TITLE, accessInput, withMoved } from "@/features/pages/model/pages";
-import type { PageMove } from "@/features/pages/model/pages";
+import { NEW_PAGE_TITLE } from "@/features/pages/model/address";
+import { accessInput, withMoved } from "@/features/pages/model/tree";
+import type { PageMove } from "@/features/pages/model/tree";
 import { call } from "@/lib/api/call";
 import { codeOf } from "@/lib/api/refusal";
 import { sendAndShow } from "@/lib/api/send-and-show";

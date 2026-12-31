@@ -1,6 +1,6 @@
 import type { PageEdit } from "@company/shared";
 import { Link } from "react-router";
-import { conversationPath } from "@/features/chat/model/conversations";
+import { conversationPath } from "@/features/chat/model/address";
 import { AgentFace, PersonAvatar } from "@/features/people/parts/names";
 import { useShell } from "@/hooks/use-shell";
 import { formatInstant } from "@/lib/format/time";

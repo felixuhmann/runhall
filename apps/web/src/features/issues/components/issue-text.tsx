@@ -6,15 +6,17 @@ import type { ReactNode, Ref } from "react";
 import { SelectionMenu, TableMenu } from "@/features/editor/parts/bubble";
 import { textCommands } from "@/features/editor/parts/commands";
 import type { Panel, TextSession } from "@/features/editor/parts/commands";
-import { useTitleAndText } from "@/features/editor/parts/draft";
-import type { Caret, DraftHandle } from "@/features/editor/parts/draft";
-import { LinkCard, LinkDialog } from "@/features/editor/parts/links";
-import { ImageDialog, TableDialog } from "@/features/editor/parts/panels";
+import { ImageDialog } from "@/features/editor/parts/image-dialog";
+import { LinkCard } from "@/features/editor/parts/link-card";
+import { LinkDialog } from "@/features/editor/parts/link-dialog";
 import { PlainText } from "@/features/editor/parts/plain-text";
 import { SlashMenu } from "@/features/editor/parts/slash";
+import { TableDialog } from "@/features/editor/parts/table-dialog";
 import { canFormat, useTextEditor } from "@/features/editor/parts/text-editor";
 import type { TextHandle } from "@/features/editor/parts/text-editor";
 import { TitleBox } from "@/features/editor/parts/title-box";
+import type { Caret, DraftHandle } from "@/features/editor/parts/use-draft";
+import { useTitleAndText } from "@/features/editor/parts/use-title-and-text";
 import "@/editor.css";
 
 export function IssueText({

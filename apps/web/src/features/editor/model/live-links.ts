@@ -1,9 +1,10 @@
 import { salesKind } from "@company/shared";
 import type { SalesKind } from "@company/shared";
-import { customerPath, manyCustomers } from "@/features/customers/model/customers";
-import { issuePath, linkedIssue, pastedIssue } from "@/features/issues/model/issues";
-import { addressIn, linkedPageId, pagePath, pastedPage } from "@/features/pages/model/pages";
-import type { Here } from "@/features/pages/model/pages";
+import { customerPath } from "@/features/customers/model/address";
+import { manyCustomers } from "@/features/customers/model/names";
+import { issuePath, linkedIssue, pastedIssue } from "@/features/issues/model/address";
+import { addressIn, linkedPageId, pagePath, pastedPage } from "@/features/pages/model/address";
+import type { Here } from "@/features/pages/model/address";
 
 /** Where a link leads that shows what its target is called now, as `<page:ID>` or `<deal:ID>` does. */
 export type LiveTarget =

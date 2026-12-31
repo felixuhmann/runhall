@@ -51,17 +51,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import {
-  groupByName,
-  hasFilter,
-  hasScope,
-  layoutName,
-  orderName,
-  viewName,
-  withoutFilters,
-} from "@/features/issues/model/issues";
-import type { IssueAddress } from "@/features/issues/model/issues";
-import { AssigneeIcon, PriorityIcon, StatusIcon } from "@/features/issues/parts/icons";
+import { withoutFilters } from "@/features/issues/model/address";
+import type { IssueAddress } from "@/features/issues/model/address";
+import { hasFilter, hasScope } from "@/features/issues/model/arrangement";
+import { groupByName, layoutName, orderName, viewName } from "@/features/issues/model/wording";
+import { PriorityIcon, StatusIcon } from "@/features/issues/parts/icons";
+import { AssigneeIcon } from "@/features/people/parts/assignee-icon";
 import { AgentFace } from "@/features/people/parts/names";
 
 const { status, priority, due } = issueFilter.shape;

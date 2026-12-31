@@ -14,12 +14,14 @@ import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/co
 import { Input } from "@/components/ui/input";
 import { useCreateContact } from "@/features/customers/api/mutations";
 import { companiesQuery } from "@/features/customers/api/queries";
-import { companyOfEmail, customerPath } from "@/features/customers/model/customers";
-import { CompanyPicker, OwnerPicker } from "@/features/customers/parts/pickers";
+import { customerPath } from "@/features/customers/model/address";
+import { companyOfEmail } from "@/features/customers/model/company";
+import { OwnerPicker } from "@/features/people/parts/person-picker";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { codeOf, knownIn } from "@/lib/api/refusal";
+import { CompanyPicker } from "./company-picker.tsx";
 
 interface New {
   /** Where it is added. Then nobody is led to the new contact. */

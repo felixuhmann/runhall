@@ -1,12 +1,13 @@
 import { dealsInOrder, noDealFilter } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { salesPath } from "@/features/customers/model/customers";
+import { salesPath } from "@/features/customers/model/address";
 import { dealsQuery } from "@/features/deals/api/queries";
 import { DealsWithout } from "@/features/deals/components/deals-without";
 import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
 import { IssueView } from "@/features/issues/components/issue-view";
 import { useIssueList } from "@/features/issues/hooks/use-issue-list";
-import { followUpsPath, titleOf } from "@/features/issues/model/issues";
+import { followUpsPath } from "@/features/issues/model/address";
+import { titleOf } from "@/features/issues/model/arrangement";
 import { useShell } from "@/hooks/use-shell";
 
 /** What to do next in all deals, and the deals where nobody knows. */

@@ -14,20 +14,15 @@ export const shadcn = [
  * components. Each split removes its line.
  */
 const unsplit = [
-  "account",
   "agents",
   "chat",
   "computers",
-  "customers",
-  "deals",
   "inbox",
   "issues",
   "pages",
   "projects",
   "routines",
-  "sales-reports",
   "skills",
-  "views",
 ];
 
 /** What no file of a feature imports. */
@@ -74,13 +69,11 @@ const shown = [
 const editor = [
   "ask-ai",
   "bubble",
-  "draft",
   "drag",
   "find",
   "keys",
-  "links",
   "live-link-view",
-  "panels",
+  "outline-panel",
   "plain-text",
   "rich-text",
   "save-status",

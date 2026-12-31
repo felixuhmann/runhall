@@ -6,13 +6,14 @@ import { AlarmClockOff, CircleDot, Clock, RotateCcw, Users } from "lucide-react"
 import { useRef, useState } from "react";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { RowMenu } from "@/components/common/row-menu";
-import { customerPath } from "@/features/customers/model/customers";
-import { customerIcon } from "@/features/deals/parts/icons";
-import { issuePath } from "@/features/issues/model/issues";
-import { useRoutineLink } from "@/features/routines/model/routines";
+import { customerPath } from "@/features/customers/model/address";
+import { customerIcon } from "@/features/customers/parts/icons";
+import { issuePath } from "@/features/issues/model/address";
 import type { RunBegan } from "@/features/routines/model/routines";
 import { ComesBack } from "@/features/routines/parts/comes-back";
+import { useRoutineLink } from "@/features/routines/parts/use-routine-at";
 import { threadQuery } from "@/features/threads/api/queries";
+import { nameOfThread } from "@/features/threads/model/threads";
 import { ThreadDialog } from "@/features/threads/parts/thread-forms";
 import type { ThreadForm } from "@/features/threads/parts/thread-forms";
 import {
@@ -20,9 +21,9 @@ import {
   describeOwners,
   describePlace,
 } from "@/features/threads/parts/thread-menu";
-import { nameOf, useOrganize } from "@/features/threads/parts/use-organize";
 import { useShell } from "@/hooks/use-shell";
 import { formatDayAndTime } from "@/lib/format/time";
+import { useOrganize } from "./use-organize.ts";
 
 /**
  * The line above a thread: who owns it, whether someone put it aside, and what can be done about
@@ -56,8 +57,11 @@ export function ThreadBar({
       <div className="mx-auto flex min-h-10 w-full max-w-3xl items-center gap-3 border-b py-1 text-sm">
         {began ? <Clock aria-hidden className="size-4 shrink-0" /> : null}
         <div className="flex min-w-0 flex-1 flex-col md:flex-row md:gap-3">
-          <span className={cn("truncate font-medium", !began && "flex-1")} title={nameOf(thread)}>
-            {nameOf(thread)}
+          <span
+            className={cn("truncate font-medium", !began && "flex-1")}
+            title={nameOfThread(thread)}
+          >
+            {nameOfThread(thread)}
           </span>
           {began ? (
             <time dateTime={began.at} className="flex-1 truncate text-muted-foreground">

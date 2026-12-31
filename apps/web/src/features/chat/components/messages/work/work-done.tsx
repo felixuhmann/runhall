@@ -38,30 +38,30 @@ import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Spinner } from "@/components/ui/spinner";
 import { agentsQuery } from "@/features/agents/api/queries";
-import { agentNotePath } from "@/features/agents/model/agents";
+import { agentNotePath } from "@/features/agents/model/address";
 import { useStopCommand } from "@/features/chat/api/mutations";
 import { commandQuery, stepResultsQuery } from "@/features/chat/api/queries";
 import { SentFiles } from "@/features/chat/components/files";
+import { conversationPath } from "@/features/chat/model/address";
+import type { Work } from "@/features/chat/model/messages";
+import { summaryOf, withoutOldLooks } from "@/features/chat/model/work";
 import {
   aKind,
   changeName,
   commandName,
-  conversationPath,
   shortCommand,
-  summaryOf,
   troubleOf,
   withFilter,
-  withoutOldLooks,
-} from "@/features/chat/model/conversations";
-import type { Work } from "@/features/chat/model/conversations";
+} from "@/features/chat/model/work-text";
 import { TaskContext } from "@/features/chat/parts/thread-context";
-import { customerPath, importPath, manyCustomers } from "@/features/customers/model/customers";
+import { customerPath, importPath } from "@/features/customers/model/address";
+import { manyCustomers } from "@/features/customers/model/names";
 import { Markdown } from "@/features/editor/parts/markdown";
-import { issuePath } from "@/features/issues/model/issues";
-import { pagePath } from "@/features/pages/model/pages";
-import { projectPath } from "@/features/projects/model/projects";
+import { issuePath } from "@/features/issues/model/address";
+import { pagePath } from "@/features/pages/model/address";
+import { projectPath } from "@/features/projects/model/address";
 import { Whole } from "@/features/requests/parts/request-content";
-import { skillPath } from "@/features/skills/model/skills";
+import { skillPath } from "@/features/skills/model/address";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 

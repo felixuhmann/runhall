@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { useSidebar } from "@/components/ui/sidebar";
 import { agentsQuery } from "@/features/agents/api/queries";
 import { NewAgentDialog } from "@/features/agents/components/new-agent-dialog";
-import { agentPath } from "@/features/agents/model/agents";
+import { agentPath } from "@/features/agents/model/address";
 import { ThreadList } from "@/features/threads/components/thread-list";
 import { NewMessage, ThreadsSpace } from "@/features/threads/components/threads-sidebar";
 import { useAreThreadsShown } from "@/features/threads/parts/threads-button";

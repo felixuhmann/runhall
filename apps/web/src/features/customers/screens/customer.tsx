@@ -32,12 +32,12 @@ import { CompanyProperties, ContactProperties } from "@/features/customers/compo
 import { CompanyTitle, ContactTitle } from "@/features/customers/components/title";
 import { useCompanyEdit } from "@/features/customers/hooks/use-customer-edit";
 import {
-  countCustomers,
   customerPath,
   customerViewName,
   customersPath,
   salesPath,
-} from "@/features/customers/model/customers";
+} from "@/features/customers/model/address";
+import { countCustomers } from "@/features/customers/model/names";
 import { CompanyWork } from "@/features/customers/screens/company/company-work";
 import { CompanyDeals, FewDeals, NewCompanyDeal } from "@/features/deals/components/company-deals";
 import { IssueView } from "@/features/issues/components/issue-view";

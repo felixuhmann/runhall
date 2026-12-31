@@ -17,12 +17,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { AmountPicker, OwnerPicker, StagePicker } from "@/features/customers/parts/pickers";
 import { DealMenu } from "@/features/deals/components/deal-menu";
 import { NextFollowUp } from "@/features/deals/components/next-follow-up";
 import type { DealEdits } from "@/features/deals/hooks/use-deal-edit";
 import { StateIcon } from "@/features/deals/parts/icons";
-import { LabelChips } from "@/features/labels/parts/labels";
+import { StagePicker } from "@/features/deals/parts/stage-picker";
+import { LabelChips } from "@/features/labels/parts/label-chips";
+import { OwnerPicker } from "@/features/people/parts/person-picker";
 import {
   FieldCell,
   FieldCells,
@@ -31,6 +32,7 @@ import {
 } from "@/features/sales-fields/parts/fields";
 import { useShell } from "@/hooks/use-shell";
 import { formatDay } from "@/lib/format/time";
+import { AmountPicker } from "./amount-picker.tsx";
 
 interface Props extends DealEdits {
   stages: Array<DealStage>;

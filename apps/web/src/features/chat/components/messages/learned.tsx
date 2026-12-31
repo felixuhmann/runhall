@@ -16,13 +16,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { agentsQuery, agentVersionsQuery } from "@/features/agents/api/queries";
-import { agentSettingsPath } from "@/features/agents/model/agents";
+import { agentSettingsPath } from "@/features/agents/model/address";
 import { useUndoLesson } from "@/features/chat/api/mutations";
-import { nameFor } from "@/features/chat/model/conversations";
-import type { Authors, Learned } from "@/features/chat/model/conversations";
+import { nameFor } from "@/features/chat/model/messages";
+import type { Authors } from "@/features/chat/model/messages";
+import type { Learned } from "@/features/chat/model/turns";
 import { TaskContext } from "@/features/chat/parts/thread-context";
 import { skillFileQuery, skillsQuery, skillVersionQuery } from "@/features/skills/api/queries";
-import { skillPath } from "@/features/skills/model/skills";
+import { skillPath } from "@/features/skills/model/address";
 import { ChangedFile } from "@/features/skills/parts/changed-file";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";

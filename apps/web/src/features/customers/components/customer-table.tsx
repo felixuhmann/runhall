@@ -12,12 +12,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { customerPath, describeLastContact } from "@/features/customers/model/customers";
+import { customerPath } from "@/features/customers/model/address";
+import { describeLastContact } from "@/features/customers/model/wording";
 import { CustomerLink } from "@/features/customers/parts/customer-link";
 import { DoNotContactBadge } from "@/features/customers/parts/do-not-contact";
-import { RelationshipIcon, customerIcon } from "@/features/deals/parts/icons";
-import { AssigneeIcon } from "@/features/issues/parts/icons";
-import { LabelChips } from "@/features/labels/parts/labels";
+import { RelationshipIcon, customerIcon } from "@/features/customers/parts/icons";
+import { LabelChips } from "@/features/labels/parts/label-chips";
+import { AssigneeIcon } from "@/features/people/parts/assignee-icon";
 import {
   FieldCells,
   FieldHeads,

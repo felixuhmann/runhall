@@ -21,7 +21,7 @@ import {
 } from "@/features/comments/model/comments";
 import type { CommentDraft, CommentDrafts } from "@/features/comments/model/comments";
 import { useMentionables } from "@/features/comments/parts/use-mentionables";
-import { NO_MODEL } from "@/features/issues/model/issues";
+import { NO_MODEL } from "@/features/issues/model/wording";
 import { AgentFace, PersonAvatar } from "@/features/people/parts/names";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";

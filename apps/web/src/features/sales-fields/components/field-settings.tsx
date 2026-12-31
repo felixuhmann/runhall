@@ -20,14 +20,10 @@ import {
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { companiesQuery, contactsQuery } from "@/features/customers/api/queries";
-import {
-  countRecords,
-  customerViewName,
-  describeUses,
-  manyCustomers,
-} from "@/features/customers/model/customers";
+import { customerViewName } from "@/features/customers/model/address";
+import { countRecords, manyCustomers } from "@/features/customers/model/names";
+import { describeUses } from "@/features/customers/model/wording";
 import { dealsQuery } from "@/features/deals/api/queries";
-import { FieldIcon } from "@/features/deals/parts/icons";
 import { useChangeSettings, useDeleteFromSettings } from "@/features/sales-fields/api/mutations";
 import { fieldUsesQuery } from "@/features/sales-fields/api/queries";
 import { NameDialog } from "@/features/sales-fields/components/name-dialog";
@@ -36,6 +32,7 @@ import {
   describeRefusal,
   useIsSalesEditor,
 } from "@/features/sales-fields/hooks/use-sales-settings";
+import { FieldIcon } from "@/features/sales-fields/parts/field-icon";
 import { useFields } from "@/features/sales-fields/parts/use-fields";
 import { useShell } from "@/hooks/use-shell";
 

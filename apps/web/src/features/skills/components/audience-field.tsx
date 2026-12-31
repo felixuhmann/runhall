@@ -11,7 +11,7 @@ import {
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { agentsQuery } from "@/features/agents/api/queries";
 import { AgentChoice } from "@/features/agents/parts/agent-choice";
-import type { AudienceChoice } from "@/features/skills/model/skills";
+import type { AudienceChoice } from "@/features/skills/model/skill";
 import { useShell } from "@/hooks/use-shell";
 
 const audiences = [

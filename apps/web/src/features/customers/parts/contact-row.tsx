@@ -6,7 +6,7 @@ import { RowMenu } from "@/components/common/row-menu";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { customerPath } from "@/features/customers/model/customers";
+import { customerPath } from "@/features/customers/model/address";
 import { PersonAvatar } from "@/features/people/parts/names";
 import { useShell } from "@/hooks/use-shell";
 import { DoNotContactBadge } from "./do-not-contact.tsx";

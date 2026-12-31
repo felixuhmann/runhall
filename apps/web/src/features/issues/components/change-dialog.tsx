@@ -36,9 +36,10 @@ import {
 import { companiesQuery } from "@/features/customers/api/queries";
 import { dealsQuery } from "@/features/deals/api/queries";
 import type { IssueEdit } from "@/features/issues/api/mutations";
-import { assignmentTo, whyGiven } from "@/features/issues/model/issues";
+import { assignmentTo } from "@/features/issues/model/move";
+import { whyGiven } from "@/features/issues/model/wording";
 import { priorityOptions, statusOptions } from "@/features/issues/parts/pickers";
-import { LabelOptions } from "@/features/labels/parts/labels";
+import { LabelOptions } from "@/features/labels/parts/label-picker";
 import { assigneeOptions } from "@/features/people/parts/person-picker";
 import { projectOptions } from "@/features/projects/parts/place-pickers";
 import { useShell } from "@/hooks/use-shell";

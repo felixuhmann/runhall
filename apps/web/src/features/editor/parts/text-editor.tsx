@@ -5,15 +5,15 @@ import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import { useImperativeHandle, useRef } from "react";
 import type { Ref } from "react";
 import { useNavigate } from "react-router";
+import { elementAt } from "@/features/editor/model/dom";
 import { addressOf, pathOf, targetOf } from "@/features/editor/model/live-links";
 import { readMarkdown, writeMarkdown } from "@/features/editor/model/markdown";
 import { Paste } from "@/features/editor/model/paste";
 import { isLiveLink, schemaExtensions, targetIn } from "@/features/editor/model/schema";
 import { Tables } from "@/features/editor/model/tables";
-import { isOutside } from "@/features/pages/model/pages";
+import { isOutside } from "@/features/pages/model/address";
 import { useShell } from "@/hooks/use-shell";
 import { LiveLinkView } from "./live-link-view.tsx";
-import { elementAt } from "./view.ts";
 
 const shared = [
   ...schemaExtensions.map((extension) =>

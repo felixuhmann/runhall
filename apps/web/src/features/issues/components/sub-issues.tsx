@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/button";
 import { IssueLine } from "@/features/issues/components/issue-line";
 import { NewIssueDialog } from "@/features/issues/components/new-issue-dialog";
 import { RestoreIssue } from "@/features/issues/components/restore-issue";
-import { assignmentTo, issuePath, useIssueAddress } from "@/features/issues/model/issues";
+import { useIssueAddress } from "@/features/issues/hooks/use-issue-address";
+import { issuePath } from "@/features/issues/model/address";
+import { assignmentTo } from "@/features/issues/model/move";
 import { useShell } from "@/hooks/use-shell";
 
 const ADD = "Add sub-issue";
