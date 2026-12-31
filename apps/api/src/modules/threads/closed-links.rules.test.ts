@@ -276,10 +276,11 @@ it.each([
   `/w/${HERE}/projects/objectives`,
 ])("takes little time for 100,000 characters of %s", (part) => {
   const long = `${BASE}${page(OPEN)}${part.repeat(100_000 / part.length)}x`;
-  const start = performance.now();
+  const start = process.threadCpuUsage();
   copied(long);
   copied(`\`\`\`\n${long}\n\`\`\``);
-  expect(performance.now() - start).toBeLessThan(1000);
+  // Microseconds.
+  expect(process.threadCpuUsage(start).user).toBeLessThan(1_000_000);
 });
 
 it("finds the IDs in a text as they are read", () => {
