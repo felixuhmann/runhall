@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
-import { open } from "node:fs/promises";
+import { chmodSync, existsSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { readDevice } from "./folder.ts";
@@ -65,8 +65,98 @@ export const loginFilesIn = (folder: string) =>
   [FILE, FILE + "-journal"].map((name) => resolve(folder, name));
 const hasLogin = (folder: string) => existsSync(resolve(folder, FILE));
 
-const isBusy = (error: unknown) =>
-  error instanceof Error && "errcode" in error && error.errcode === 5;
+const codeOf = (error: unknown) =>
+  // The rest of the number only says more about the same.
+  error instanceof Error && "errcode" in error ? Number(error.errcode) & 0xff : null;
+const isBusy = (error: unknown) => codeOf(error) === 5;
+/** What is there is no database, or not a whole one. */
+const isBroken = (error: unknown) => [11, 26].includes(codeOf(error) ?? 0);
+
+function databaseAt(file: string, timeout: number) {
+  // Only now, because it is newer than the oldest Node that can say what is wrong.
+  const { DatabaseSync: Database } = process.getBuiltinModule("node:sqlite");
+  const database = new Database(file, { timeout });
+  // An old token must not stay in a part of the file that nothing uses.
+  database.exec("PRAGMA secure_delete = ON");
+  return database;
+}
+
+/**
+ * The login as it is now. One that nobody can read, such as of another version, is removed at once, so
+ * that no token stays that Runhall cannot mask. The person signs in again.
+ */
+function readLogin(database: DatabaseSync): ChatGptLogin | null {
+  const isThere = database.prepare("SELECT 1 FROM sqlite_master WHERE name = 'login'").get();
+  // As bytes, because a text ends at its first zero byte here, and more can come after it.
+  const row = isThere && database.prepare("SELECT CAST(value AS BLOB) AS bytes FROM login").get();
+  if (!row) {
+    return null;
+  }
+  try {
+    return login.parse(
+      JSON.parse(Buffer.from(z.instanceof(Uint8Array).parse(row.bytes)).toString()),
+    );
+  } catch {
+    // Only this one. A sign-in can have saved another meanwhile.
+    database.prepare("DELETE FROM login WHERE CAST(value AS BLOB) IS ?").run(row.bytes ?? null);
+    return null;
+  }
+}
+
+/** Removes the file when it is broken, because it would be in the way of the next sign-in. */
+function removeBroken(folder: string) {
+  // Nobody can lock a broken file. Without a lock, the second process would remove the new file of the
+  // first.
+  const lock = databaseAt(resolve(folder, "chatgpt-repair.sqlite"), 5000);
+  try {
+    lock.exec("BEGIN IMMEDIATE");
+    const database = databaseAt(resolve(folder, FILE), 5000);
+    try {
+      readLogin(database);
+    } catch (error) {
+      if (!isBroken(error)) {
+        throw error;
+      }
+      // The journal first, because the next one can belong to a new file.
+      for (const file of loginFilesIn(folder).toReversed()) {
+        rmSync(file, { force: true });
+      }
+    } finally {
+      database.close();
+    }
+  } finally {
+    lock.close();
+  }
+}
+
+async function untilFree(database: DatabaseSync, sql: string) {
+  for (;;) {
+    try {
+      database.exec(sql);
+      return;
+    } catch (error) {
+      if (!isBusy(error)) {
+        throw error;
+      }
+    }
+    await sleep(25);
+  }
+}
+
+/** Waits until nobody else has the login. From then on nobody else gets it before this is closed. */
+async function openLogin(file: string) {
+  const database = databaseAt(file, 0);
+  try {
+    await untilFree(database, "BEGIN IMMEDIATE");
+    // Before anything is in it. SQLite gives its other file the same.
+    chmodSync(file, 0o600);
+    database.exec("CREATE TABLE IF NOT EXISTS login (id INTEGER PRIMARY KEY, value TEXT NOT NULL)");
+    return { database, now: readLogin(database) };
+  } catch (error) {
+    database.close();
+    throw error;
+  }
+}
 
 /**
  * Reads the login and saves what `work` makes of it, with nobody else in between. The runner, Codex
@@ -77,40 +167,26 @@ export async function changeLogin<T>(
   folder: string,
   work: (now: ChatGptLogin | null) => Promise<{ next: ChatGptLogin | null; result: T }>,
 ): Promise<T> {
-  // Only now, because it is newer than the oldest Node that can say what is wrong.
-  const { DatabaseSync } = await import("node:sqlite");
   const file = resolve(folder, FILE);
-  await (await open(file, "a", 0o600)).close();
-  const database = new DatabaseSync(file, { timeout: 0 });
+  const { database, now } = await openLogin(file).catch(async (error: unknown) => {
+    if (!isBroken(error)) {
+      throw error;
+    }
+    removeBroken(folder);
+    return openLogin(file);
+  });
   try {
-    const locked = (sql: string) => {
-      try {
-        database.exec(sql);
-        return true;
-      } catch (error) {
-        if (isBusy(error)) {
-          return false;
-        }
-        throw error;
-      }
-    };
-    while (!locked("BEGIN IMMEDIATE")) {
-      await sleep(25);
+    const { next, result } = await work(now);
+    if (next) {
+      const save = database.prepare("INSERT OR REPLACE INTO login (id, value) VALUES (1, ?)");
+      save.run(JSON.stringify(next));
+    } else {
+      database.exec("DELETE FROM login");
     }
-    // An old token must not stay in a part of the file that nothing uses.
-    database.exec("PRAGMA secure_delete = ON");
-    database.exec("CREATE TABLE IF NOT EXISTS login (id INTEGER PRIMARY KEY, value TEXT NOT NULL)");
-    const row = database.prepare("SELECT value FROM login").get();
-    const { next, result } = await work(
-      row ? login.parse(JSON.parse(z.string().parse(row.value))) : null,
-    );
-    database
-      .prepare("INSERT OR REPLACE INTO login (id, value) SELECT 1, ? WHERE ?1 IS NOT NULL")
-      .run(next && JSON.stringify(next));
-    // Someone who only looks can hold it for a moment.
-    while (!locked("COMMIT")) {
-      await sleep(25);
-    }
+    // Someone who only looks can hold it for a moment. SQLite lets nobody else begin to look meanwhile,
+    // so this waits without a pause. In a pause, `signInsIn` would block this process until it gives up.
+    database.exec("PRAGMA busy_timeout = 5000");
+    await untilFree(database, "COMMIT");
     return result;
   } finally {
     database.close();
@@ -126,19 +202,19 @@ export function signInsIn(folder: string): Array<string> {
   if (!hasLogin(folder)) {
     return [key];
   }
-  const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
-  const database = new DatabaseSync(resolve(folder, FILE), { timeout: 5000 });
+  const database = databaseAt(resolve(folder, FILE), 5000);
   try {
-    const isThere = database.prepare("SELECT 1 FROM sqlite_master WHERE name = 'login'").get();
-    const row = isThere && database.prepare("SELECT value FROM login").get();
-    if (!row) {
-      return [key];
+    const now = readLogin(database);
+    return [key, now?.idToken ?? "", now?.tokens?.access ?? "", now?.tokens?.refresh ?? ""];
+  } catch (error) {
+    if (!isBroken(error)) {
+      throw error;
     }
-    const { idToken, tokens: had } = login.parse(JSON.parse(z.string().parse(row.value)));
-    return [key, idToken ?? "", had?.access ?? "", had?.refresh ?? ""];
   } finally {
     database.close();
   }
+  removeBroken(folder);
+  return [key];
 }
 
 /** Whose plan this may use, also in the background. It says nothing about the person. */

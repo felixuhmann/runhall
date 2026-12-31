@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { describe, expect, it, onTestFinished } from "vite-plus/test";
+import { replaceLogin, savingLate } from "../test/codex.ts";
 import { startOpenAi } from "../test/openai.ts";
 import { signInTo } from "./chatgpt-sign-in.ts";
-import { accountIn, changeLogin, loginFilesIn, signOut, tokenFor } from "./chatgpt.ts";
+import { accountIn, changeLogin, loginFilesIn, signInsIn, signOut, tokenFor } from "./chatgpt.ts";
 import type { ChatGptLogin } from "./chatgpt.ts";
 import { saveDevice } from "./folder.ts";
 import { thisHost } from "./host.ts";
@@ -209,6 +210,201 @@ describe("signing in to ChatGPT", () => {
     expect((await fetch(new URL("/", at))).status).toBe(404);
     expect(await tokenIn(folder, "a turn")).toBeNull();
   });
+
+  it("keeps the address of its page from who guesses, and the sign-in under way", async () => {
+    const { api, folder, open } = await computer();
+    const { at, over } = await open();
+    const start = await fetch(at + "start", {
+      method: "POST",
+      body: new URLSearchParams(agree),
+      redirect: "manual",
+    });
+    const guess = await fetch(new URL("/auth/callback?code=x&state=x&client_id=oaiapp_x", at));
+    const page = await guess.text();
+    expect(page).toContain("This sign-in is over");
+    expect(page).not.toContain(new URL(at).pathname);
+    expect(page).not.toContain("<form");
+    // The person is still at ChatGPT and comes back.
+    const back = await fetch(start.headers.get("location") ?? "");
+    expect(await back.text()).toContain("You’re using your ChatGPT plan");
+    await over;
+    expect(api.signIn.granted).toHaveLength(1);
+    expect(await tokenIn(folder, "a turn")).toEqual(expect.any(String));
+  });
+});
+
+/** What is new each time has a name instead. */
+const steady = (page: string, at: string) =>
+  page
+    .replaceAll(new URL(at).pathname, "/<secret>/")
+    .replaceAll(/agreed to that on [^.]+\./gu, "agreed to that on <date>.");
+
+describe("the pages of the sign-in", () => {
+  it("are these", async () => {
+    const { api, open, signIn } = await computer();
+    const pages: Record<string, string> = {};
+    const styles = new Set<string>();
+    const keep = async (name: string, at: string, answer: Promise<Response>) => {
+      const page = steady(await (await answer).text(), at);
+      pages[name] = page.replace(/<style>[^]*<\/style>/u, (style) => {
+        styles.add(style);
+        return "<the style>";
+      });
+    };
+    const first = await open();
+    await keep("nobody is signed in", first.at, fetch(first.at));
+    await keep("without the box", first.at, press(first.at, "start"));
+    await keep("signed in for the first time", first.at, press(first.at, "start", agree));
+    await first.over;
+    const second = await open();
+    await keep("someone is signed in", second.at, fetch(second.at));
+    await keep("signed out", second.at, press(second.at, "sign-out"));
+    await second.over;
+    const third = await open();
+    await keep("the account agreed before", third.at, fetch(third.at));
+    await keep("signed in again", third.at, press(third.at, "start"));
+    await third.over;
+    const fourth = await open();
+    await keep("switched off", fourth.at, press(fourth.at, "switch-off"));
+    await fourth.over;
+    for (const button of ["sign-out", "switch-off"]) {
+      await signIn();
+      const { at, over } = await open();
+      api.signIn.isOutOfReach = true;
+      await keep(button + ", and ChatGPT did not hear of it", at, press(at, button));
+      await over;
+      api.signIn.isOutOfReach = false;
+    }
+    expect([...styles, pages]).toMatchSnapshot();
+  });
+
+  it("show words from elsewhere as words", async () => {
+    const { api, open, signIn } = await computer();
+    api.signIn.subject = `<script>alert("a&b")</script>`;
+    await signIn();
+    const { at } = await open();
+    const page = await (await fetch(at)).text();
+    expect(page).not.toContain("<script>");
+    expect(page).toMatch(
+      /&\S+;script&\S+;alert\(&\S+;a&\S+;b&\S+;\)&\S+;\/script&\S+;@example\.com/u,
+    );
+  });
+
+  it("stay out of every cache and frame, and say to nobody where they are", async () => {
+    const { open } = await computer();
+    const { at } = await open();
+    const answers = [await fetch(at), await press(at, "start")];
+    expect(answers.map(({ status }) => status)).toEqual([200, 400]);
+    for (const { headers } of answers) {
+      expect(Object.fromEntries(headers)).toMatchObject({
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-store",
+        "referrer-policy": "no-referrer",
+        "x-frame-options": "DENY",
+      });
+    }
+    const leaves = await fetch(at + "start", {
+      method: "POST",
+      body: new URLSearchParams(agree),
+      redirect: "manual",
+    });
+    expect([leaves.status, leaves.headers.get("referrer-policy")]).toEqual([303, "no-referrer"]);
+  });
+
+  it("answer only what they have themselves", async () => {
+    const { open } = await computer();
+    const { at } = await open();
+    const asked = [
+      fetch(new URL("/", at)),
+      fetch(at + "start"),
+      fetch(at + "other"),
+      press(at, ""),
+      press(new URL("/", at).href, "start", agree),
+      press(new URL("/", at).href, "sign-out"),
+    ];
+    for (const answer of await Promise.all(asked)) {
+      expect([answer.status, await answer.text()]).toEqual([404, ""]);
+    }
+  });
+});
+
+const OLD = "an-older-LEAK-token";
+/** A broken one is removed, which is as good as an empty one. */
+const fileOf = (folder: string) =>
+  readFile(loginFilesIn(folder)[0] ?? "", "latin1").catch(() => "");
+const unreadable: Array<[string, (folder: string) => void | Promise<void>]> = [
+  ["of another version", (folder) => replaceLogin(folder, JSON.stringify({ token: OLD }))],
+  ["that is no JSON", (folder) => replaceLogin(folder, `{"refresh":${OLD}"}`)],
+  ["with a zero byte", (folder) => replaceLogin(folder, JSON.stringify({}) + "\0" + OLD)],
+  ["that is no text", (folder) => replaceLogin(folder, Buffer.from(OLD))],
+  ["that is no database", (folder) => writeFile(loginFilesIn(folder)[0] ?? "", OLD.repeat(500))],
+];
+
+describe.each(unreadable)("a login %s", (_, breaks) => {
+  it("counts as signed out, and signing in again repairs it", async () => {
+    const { folder, login, open, signIn } = await computer();
+    await signIn();
+    await breaks(folder);
+    expect(await accountIn(folder)).toBeNull();
+    expect(await tokenFor(folder, "a turn", "x")).toBeNull();
+    const { at, stop, over } = await open();
+    expect(await (await fetch(at)).text()).toContain("Continue with ChatGPT");
+    stop.abort();
+    await over;
+    expect(await signIn()).toContain("You’re using your ChatGPT plan");
+    expect(await tokenIn(folder, "a turn")).toBe((await login())?.tokens?.access);
+    expect(await fileOf(folder)).not.toContain(OLD);
+  });
+
+  it("is gone after signing out", async () => {
+    const { folder, signIn } = await computer();
+    await signIn();
+    await breaks(folder);
+    expect(await signOut(folder)).toBe(true);
+    expect(await fileOf(folder)).not.toContain(OLD);
+    expect(await accountIn(folder)).toBeNull();
+  });
+
+  it("is gone once anything asks what to mask", async () => {
+    const { folder, login, signIn } = await computer();
+    await signIn();
+    await breaks(folder);
+    expect(signInsIn(folder).filter(Boolean)).toEqual(["key"]);
+    expect(await fileOf(folder)).not.toContain(OLD);
+    await signIn();
+    expect(signInsIn(folder)).toContain((await login())?.tokens?.access);
+  });
+});
+
+it("loses nothing when many find a broken file at the same time", async () => {
+  const { folder } = await computer();
+  await writeFile(loginFilesIn(folder)[0] ?? "", OLD.repeat(500));
+  const names = Array.from({ length: 20 }, (_, index) => `person ${index}`);
+  await Promise.all(
+    names.map((name) =>
+      changeLogin(folder, (now) => {
+        const accounts = { ...now?.accounts, [name]: { consentedAt: null } };
+        const empty = { hostId: "", auth: "", client: null, idToken: null };
+        return Promise.resolve({
+          next: { ...empty, accounts, isPlanOff: false, tokens: null },
+          result: null,
+        });
+      }),
+    ),
+  );
+  const saved = await changeLogin(folder, (now) => Promise.resolve({ next: null, result: now }));
+  expect(Object.keys(saved?.accounts ?? {}).toSorted()).toEqual(names.toSorted());
+  expect(
+    await changeLogin(folder, (now) => Promise.resolve({ next: null, result: now })),
+  ).toBeNull();
+});
+
+it("can be read at once after a save that had to wait for another process", async () => {
+  const { folder, login, signIn } = await computer();
+  await signIn();
+  const { saved } = await savingLate(folder);
+  expect(signInsIn(folder)).toContain((await login())?.tokens?.access);
+  expect(await saved).not.toBeNull();
 });
 
 describe("the token", () => {
@@ -252,6 +448,6 @@ describe("the token", () => {
     api.signIn.refreshError = { status: 400, error: "invalid_grant" };
     expect(await tokenIn(folder, "b")).toBeNull();
     expect(await tokenIn(folder, "c")).toBeNull();
-    expect(await readFile(loginFilesIn(folder)[0] ?? "", "latin1")).not.toContain("LEAK-refresh");
+    expect(await fileOf(folder)).not.toContain("LEAK-refresh");
   });
 });

@@ -307,3 +307,25 @@ it("sends only the report that began last, also when an older one ends after it"
     { harnesses: [{ version: "newer" }] },
   ]);
 });
+
+it("offers the other coding tools when it cannot look at one, and looks again later", async () => {
+  const say = vi.fn();
+  const read = vi.fn(report).mockRejectedValueOnce(new Error("Its file is broken"));
+  const turns = openTurns(
+    [
+      { name: "codex", report: read, run: vi.fn() },
+      { name: "scripted", report, run: vi.fn() },
+    ],
+    { say, stayAwake: () => vi.fn() },
+  );
+  onTestFinished(turns.end);
+  const sent: Array<FromDevice> = [];
+  await turns.connected((message) => {
+    sent.push(message);
+  });
+  const missing = await report();
+  expect(sent.at(-1)).toEqual({ type: "report", harnesses: [missing] });
+  expect(say).toHaveBeenCalledWith("Runhall could not look at codex. Its file is broken");
+  await turns.report();
+  expect(sent.at(-1)).toEqual({ type: "report", harnesses: [missing, missing] });
+});
