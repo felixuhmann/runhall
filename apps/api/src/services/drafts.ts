@@ -175,7 +175,8 @@ export const workOnDrafts = (runtime: Runtime, listener: Listener) =>
       if (!isProblem(error) || error.code !== "not_found") {
         logFailure("Writing a draft failed", error);
         // pg-boss stores what it catches with every cause, and those can quote a recording.
-        throw new Error("Failed", { cause: error });
+        // oxlint-disable-next-line preserve-caught-error
+        throw new Error("Failed");
       }
     }
   });
