@@ -24,7 +24,8 @@ import type { EndedTurn } from "./events.ts";
 import { failureOf, refused } from "./failures.ts";
 import { modelsFor } from "./models.ts";
 import { COMMAND_MS, homeIn, settingArgs } from "./settings.ts";
-import { counting } from "./transcript.ts";
+import { openTranscript } from "./transcript.ts";
+import type { Words } from "./transcript.ts";
 import { threadIn } from "../../device/folder.ts";
 import { stateOf } from "../workspace.ts";
 import { closed, failed, isHarnessFailure } from "../harness.ts";
@@ -37,7 +38,6 @@ import type { Host } from "../../system/host.ts";
 import { startedBy } from "../../system/processes.ts";
 import { asText, outputText } from "../history.ts";
 import { pictureParts } from "../pictures.ts";
-import { countingUsage } from "../usage.ts";
 
 /** The first version that all of this was tried with. */
 export const LOWEST_VERSION = "0.180.0";
@@ -47,9 +47,8 @@ const STOP_MS = 5000;
 /** A call from its start until Runhall knows what came of it. */
 interface Call {
   its: Item;
-  /** What the model had written before it, and what that cost. */
-  text: string;
-  tokens: { input: number; output: number };
+  /** What the model had written before it. */
+  words: Words;
   /** The question of Codex about it: for a tool of Runhall the call itself. */
   asks: PromiseWithResolvers<Heard>;
   hasAsked: boolean;
@@ -127,31 +126,15 @@ export function codex(host: Host, device: string): Harness {
     }
 
     const calls = new Map<string, Call>();
-    /** Calls that Runhall does not have yet. A draft belongs to the step after all of them. */
-    let unsent = 0;
-    let text = "";
-    let writing = "";
-    /** A script of before can still make a call after the final answer. That call leaves the words. */
-    let isFinal = false;
-    /** The last words that can be the answer, also when a call took them because Codex did not say. */
-    let answer = "";
-    /** Codex says after each response what it used. A second time means that the model went on. */
-    let isAnswerOver = false;
-    /** What no step says yet. */
-    let tokens = { input: 0, output: 0 };
-    const count = counting();
-    const addUsage = countingUsage(io.usage);
-    let answers = 0;
-    /** The one that answers. OpenAI can take another one. */
-    let answering = begin.model;
+    const transcript = openTranscript(begin.model, io.usage);
     let turnId = "";
     let threadId = "";
     let isOver = false;
     /** Codex says what an answer cost only after its calls. Runhall adds this to them. */
     const sendCost = () => {
-      if (tokens.input + tokens.output > 0) {
+      const tokens = transcript.takeCost();
+      if (tokens) {
         io.step({ text: "", calls: [], tokens, isLast: false, session: null });
-        tokens = { input: 0, output: 0 };
       }
     };
     const tell = (problem: HarnessFailure) => {
@@ -194,43 +177,28 @@ export function codex(host: Host, device: string): Harness {
       }
       const call: Call = {
         its,
-        text: isFinal ? "" : text,
-        tokens,
+        words: transcript.beginCall(),
         asks: Promise.withResolvers(),
         hasAsked: false,
         end: Promise.withResolvers(),
       };
       calls.set(its.id, call);
-      text = isFinal ? text : "";
-      tokens = { input: 0, output: 0 };
-      unsent += 1;
       line = line.then(() => (its.type === "dynamicToolCall" ? takeOurs(call) : takeOwn(call)));
       line.catch(over.reject);
       return call;
     };
 
-    function send({ text: said, tokens: cost }: Call, call: Step["calls"][number]) {
-      unsent -= 1;
-      io.step({
-        text: said,
-        calls: [call],
-        tokens: cost,
-        isLast: false,
-        session: null,
-      });
+    function send({ words }: Call, call: Step["calls"][number]) {
+      transcript.callSent();
+      io.step({ ...words, calls: [call], isLast: false, session: null });
     }
 
     /** A call of a tool of Runhall. */
     async function takeOurs(call: Call) {
       const heard = await Promise.race([call.asks.promise, call.end.promise]);
       if (!heard || !("method" in heard) || io.closing.aborted) {
-        // Codex found its input wrong, or Runhall takes no more. The words before it belong to the next step.
-        unsent -= 1;
-        text = [call.text, text].filter(Boolean).join("\n\n");
-        tokens = {
-          input: tokens.input + call.tokens.input,
-          output: tokens.output + call.tokens.output,
-        };
+        // Codex found its input wrong, or Runhall takes no more.
+        transcript.dropCall(call.words);
         return;
       }
       const { callId, tool, arguments: input } = toolAsks.parse(heard.params);
@@ -385,12 +353,13 @@ export function codex(host: Host, device: string): Harness {
         case "turn/started":
           turnId = turnStarted.parse(params).turn.id;
           break;
-        case "item/agentMessage/delta":
-          writing += delta.parse(params).delta;
-          if (unsent === 0) {
-            io.draft([text, writing].filter(Boolean).join("\n\n"));
+        case "item/agentMessage/delta": {
+          const draft = transcript.write(delta.parse(params).delta);
+          if (draft !== null) {
+            io.draft(draft);
           }
           break;
+        }
         case "item/started": {
           const its = itemIn(params);
           if (its) {
@@ -401,11 +370,7 @@ export function codex(host: Host, device: string): Harness {
         case "item/completed": {
           const { data: message } = written.safeParse(params);
           if (message) {
-            writing = "";
-            text = [text, message.item.text].filter(Boolean).join("\n\n");
-            isFinal = message.item.phase === "final_answer";
-            answer = message.item.phase === "commentary" ? "" : message.item.text;
-            isAnswerOver = false;
+            transcript.add(message.item);
           }
           const its = itemIn(params);
           if (its) {
@@ -427,21 +392,15 @@ export function codex(host: Host, device: string): Harness {
           // A thread that goes on first says its total, under the turn of before. That can come together
           // with the thread itself, before its ID is known here.
           if (!threadId || its.threadId === threadId) {
-            const used = count(tokenUsage);
-            if (its.turnId === turnId) {
-              const input = used.input + used.cacheRead + used.cacheWrite;
-              answers += 1;
-              addUsage(String(answers), answering, used);
-              answer = isAnswerOver ? "" : answer;
-              isAnswerOver = true;
-              tokens = { input: tokens.input + input, output: tokens.output + used.output };
-            }
+            transcript.spend(tokenUsage, its.turnId === turnId);
           }
           break;
         }
         case "model/rerouted": {
           const its = rerouted.parse(params);
-          answering = its.threadId === threadId ? its.toModel : answering;
+          if (its.threadId === threadId) {
+            transcript.answersWith(its.toModel);
+          }
           break;
         }
         case "turn/completed": {
@@ -488,14 +447,13 @@ export function codex(host: Host, device: string): Harness {
       if (last.status !== "completed") {
         throw last.error ? failureOf(last.error) : failed("retry", "Codex broke off");
       }
-      text ||= answer;
-      if (!text) {
+      const words = transcript.last();
+      if (!words.text) {
         throw failed("failed", "Codex ended without an answer");
       }
       io.step({
-        text,
+        ...words,
         calls: [],
-        tokens,
         isLast: true,
         session: begin.own ? `${threadId}:${turnId}:${termsOf(begin)}` : null,
       });
@@ -503,8 +461,9 @@ export function codex(host: Host, device: string): Harness {
       void ending.stop();
       if (!io.signal.aborted) {
         // An answer that came before a failure may have cost something.
-        if (text) {
-          io.step({ text, calls: [], tokens, isLast: false, session: null });
+        const words = transcript.rest();
+        if (words.text) {
+          io.step({ ...words, calls: [], isLast: false, session: null });
         } else {
           sendCost();
         }
@@ -557,10 +516,9 @@ export function codex(host: Host, device: string): Harness {
                 environments: [],
               }),
         }));
-      ({
-        thread: { id: threadId },
-        model: answering,
-      } = started.parse(thread));
+      const { model: answering, ...its } = started.parse(thread);
+      threadId = its.thread.id;
+      transcript.answersWith(answering);
       const news = asText(prompt.slice(forked ? (resume?.from ?? 0) : 0));
       // A thread that goes on keeps its first instructions, with the time of that turn.
       const now = forked ? clockIn(instructions) : [];
