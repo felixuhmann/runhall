@@ -32,7 +32,7 @@ it(`lists ${ROUTINES} routines with ${RUNS + SKIPPED} runs each in ${FAST_MS} ms
       FROM "routine" r, generate_series(1, ${ROUTINES - 1}::int) copy WHERE r."id" = ${id}::uuid`;
     await tx.$executeRaw`
       INSERT INTO "routine_run" ("workspace_id", "id", "routine_id", "conversation_id", "due_at", "started_by")
-      SELECT c."workspace_id", gen_random_uuid(), r."id", c."id", now() - c.n * interval '1 minute', 'time'
+      SELECT c."workspace_id", gen_random_uuid(), r."id", c."id", now() - (c.n + 1) * interval '1 minute', 'time'
       FROM (
         SELECT *, row_number() OVER (ORDER BY "id") - 1 AS n FROM "conversation"
         WHERE "workspace_id" = ${workspaceId}::uuid AND "title" = (
