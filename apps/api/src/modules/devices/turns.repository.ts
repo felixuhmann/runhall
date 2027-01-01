@@ -4,8 +4,8 @@ import { DEVICE_GONE_SECONDS, planPause, turnPart } from "@company/shared";
 import type { PlanPause, TurnPart } from "@company/shared";
 import { z } from "zod";
 import { storable } from "../../platform/stored-json.ts";
+import type { Claim } from "../runs/claims.repository.ts";
 import type { RunKey } from "../runs/events.repository.ts";
-import type { Claim } from "../runs/runs.repository.ts";
 import type { Begin, Result } from "./turns.schemas.ts";
 
 /**

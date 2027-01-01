@@ -17,10 +17,10 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { companiesQuery } from "@/features/customers/api/queries";
-import { countCustomers } from "@/features/customers/model/names";
 import { dealsQuery } from "@/features/deals/api/queries";
 import { issuesQuery } from "@/features/issues/api/queries";
 import { useCreateLabel, useDeleteLabel, useRenameLabel } from "@/features/labels/api/mutations";
+import { describeLoss } from "@/features/labels/model/labels";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 
@@ -97,18 +97,13 @@ function EditedLabel({ label: { id, name } }: { label: Label }) {
   const [isDeleting, setIsDeleting] = useState(false);
   const { data } = useQuery(issuesQuery(workspace.id));
   const { data: companies } = useQuery(companiesQuery(workspace.id));
-  const count = data?.issues.filter(({ labelIds }) => labelIds.includes(id)).length ?? 0;
   const { data: sold } = useQuery(dealsQuery(workspace.id));
   const has = ({ labels }: { labels: Array<Label> }) => labels.some((label) => label.id === id);
-  const [companyCount, dealCount] = [
-    companies?.filter(has).length ?? 0,
-    sold?.deals.filter(has).length ?? 0,
-  ];
-  const customerCount = companyCount + dealCount;
-  const losing = [
-    ...(count > 0 || customerCount === 0 ? [count === 1 ? "1 issue" : `${count} issues`] : []),
-    ...(customerCount > 0 ? [countCustomers({ company: companyCount, deal: dealCount })] : []),
-  ].join(" and ");
+  const losing = describeLoss({
+    issue: data?.issues.filter(({ labelIds }) => labelIds.includes(id)).length ?? 0,
+    company: companies?.filter(has).length ?? 0,
+    deal: sold?.deals.filter(has).length ?? 0,
+  });
   const rename = useRenameLabel(workspace.id, id);
   const remove = useDeleteLabel(workspace.id, id);
   const input = renameLabelInput.safeParse({ name: text });
@@ -152,7 +147,7 @@ function EditedLabel({ label: { id, name } }: { label: Label }) {
         onOpenChange={setIsDeleting}
         icon={Trash2}
         title={`Delete the label ${name}?`}
-        body={`${losing} ${count + customerCount === 1 ? "loses" : "lose"} it. This cannot be undone.`}
+        body={`${losing} This cannot be undone.`}
         action="Delete label"
         mutation={remove}
         onDone={() => {

@@ -195,18 +195,16 @@ async function prepare(call: Call, given: Input): Promise<Approvable | string> {
   }
 }
 
-export const organizeTools = {
-  organize_thread: writes({
-    setting: {
-      title: "Organize threads",
-      about: "Renames, snoozes, settles, reopens and assigns threads.",
-    },
-    // The call already holds its own thread. Alone in the workspace, it can take a second one
-    // while the agent there reaches for this one.
-    exclusive: ({ threadId }) => threadId !== undefined,
-    description:
-      "Renames, snoozes, wakes, settles, reopens or assigns a thread for everyone in it. Use it only when a person asks. Leave out threadId for this thread. title is the new name, and an empty one takes the name away. until is a local time such as 2027-01-04T09:00, in the time zone of the person you work for. person is the name of the new owner. Settling this thread takes effect when your reply ends, and a new message cancels it. A thread where an agent still works, a request is open or a person wrote something you have not seen cannot be settled, and the result says so.",
-    input,
-    ...prepared(prepare),
-  }),
-};
+export const organizeThread = writes({
+  setting: {
+    title: "Organize threads",
+    about: "Renames, snoozes, settles, reopens and assigns threads.",
+  },
+  // The call already holds its own thread. Alone in the workspace, it can take a second one
+  // while the agent there reaches for this one.
+  exclusive: ({ threadId }) => threadId !== undefined,
+  description:
+    "Renames, snoozes, wakes, settles, reopens or assigns a thread for everyone in it. Use it only when a person asks. Leave out threadId for this thread. title is the new name, and an empty one takes the name away. until is a local time such as 2027-01-04T09:00, in the time zone of the person you work for. person is the name of the new owner. Settling this thread takes effect when your reply ends, and a new message cancels it. A thread where an agent still works, a request is open or a person wrote something you have not seen cannot be settled, and the result says so.",
+  input,
+  ...prepared(prepare),
+});

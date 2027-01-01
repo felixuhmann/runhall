@@ -1,9 +1,10 @@
 import { getSchema } from "@tiptap/core";
 import { AllSelection, EditorState, TextSelection } from "@tiptap/pm/state";
 import { describe, expect, it } from "vite-plus/test";
-import { readMarkdown, writeMarkdown } from "./markdown.ts";
 import { passageIn, replacePassage } from "./passage.ts";
+import { readMarkdown } from "./read-markdown.ts";
 import { schemaExtensions } from "./schema.ts";
+import { writeMarkdown } from "./write-markdown.ts";
 
 const schema = getSchema(schemaExtensions);
 

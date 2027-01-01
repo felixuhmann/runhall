@@ -1,9 +1,11 @@
 import { setTimeout as wait } from "node:timers/promises";
 import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { createElement } from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { useChange } from "./use-change.ts";
+import { useChange, useConfirmedChange } from "./use-change.ts";
 
 /** What happened, in its order. */
 let log: Array<string>;
@@ -80,5 +82,66 @@ describe("a change to one workspace", () => {
     );
     await Promise.all([mutateAsync("Ana"), mutateAsync("Sam")]);
     expect(log.filter((line) => !line.startsWith("loaded")).slice(0, 3)).toEqual(order);
+  });
+});
+
+const nothing = () => undefined;
+
+/** Keeps a hook on a screen, where it can be drawn again. The screen has only what React asks of one. */
+function stay<Result>(hook: () => Result) {
+  vi.stubGlobal("window", { HTMLIFrameElement: EventTarget });
+  const ownerDocument = { nodeType: 9, addEventListener: nothing };
+  const place = { nodeType: 1, nodeName: "DIV", tagName: "DIV", addEventListener: nothing };
+  const root = createRoot(Object.assign(Object.create(null), place, { ownerDocument }));
+  let shown: Result | undefined;
+  const Probe = ({ use }: { use: () => Result }) => {
+    shown = use();
+    return null;
+  };
+  const draw = (use: () => Result) => {
+    flushSync(() => {
+      root.render(createElement(QueryClientProvider, { client }, createElement(Probe, { use })));
+    });
+  };
+  draw(hook);
+  return {
+    draw,
+    now: () => {
+      if (!shown) {
+        throw new Error("The hook was not drawn.");
+      }
+      return shown;
+    },
+  };
+}
+
+describe("a change that someone confirmed", () => {
+  it("goes out as it was confirmed, also when the screen says something else by then", async () => {
+    const answers: Array<() => void> = [];
+    const held = new Promise<void>((resolve) => {
+      answers.push(resolve);
+    });
+    const before = drawn(() => useChange("one", () => held, "stages"));
+    const moveTo = (stage: string) => () =>
+      useConfirmedChange(
+        "one",
+        (to: string) => {
+          log.push(`moved to ${to}, asked for ${stage}`);
+          return Promise.resolve(to);
+        },
+        stage,
+        "stages",
+      );
+    const screen = stay(moveTo("Qualified"));
+    const first = before.mutateAsync();
+    const confirmed = screen.now().mutateAsync();
+    screen.draw(moveTo("Negotiation"));
+    expect(screen.now()).toMatchObject({ isPending: true, sent: "Qualified" });
+    answers[0]?.();
+    await first;
+    expect(await confirmed).toBe("Qualified");
+    expect(log).toContain("moved to Qualified, asked for Qualified");
+    await vi.waitUntil(() => !screen.now().isPending);
+    expect(screen.now().sent).toBeUndefined();
   });
 });

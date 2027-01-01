@@ -152,11 +152,14 @@ export function stopAsking() {
  */
 export function formDraft(onChange?: (isUnsaved: boolean) => void) {
   let isUnsaved = false;
-  let written = "";
+  let written: string | (() => string) = "";
   let isSaving = false;
   return {
-    /** `text` is what someone wrote in it, if they should be able to copy it. */
-    set: (next: boolean, text = "") => {
+    /**
+     * `text` is what someone wrote in it, if they should be able to copy it. A function for what takes
+     * a while to put together. It runs only when someone needs the text.
+     */
+    set: (next: boolean, text: string | (() => string) = "") => {
       written = text;
       if (next !== isUnsaved) {
         isUnsaved = next;
@@ -171,7 +174,12 @@ export function formDraft(onChange?: (isUnsaved: boolean) => void) {
       }
     },
     isSaving: () => isSaving,
-    unsavedText: () => (isUnsaved ? written : ""),
+    unsavedText: () => {
+      if (!isUnsaved) {
+        return "";
+      }
+      return typeof written === "string" ? written : written();
+    },
     isUnsaved: () => isUnsaved,
     flush: () => Promise.resolve(!isUnsaved),
     saveLast: () => !isUnsaved,

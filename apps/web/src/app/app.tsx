@@ -23,12 +23,11 @@ import { AgentSettings } from "@/features/agents/screens/agent-settings";
 import { AgentsFrame, AllAgents } from "@/features/agents/screens/agents";
 import { McpServers } from "@/features/connections/screens/mcp-servers";
 import { Plugins } from "@/features/connections/screens/plugins";
-import { CompanyScreen, ContactScreen } from "@/features/customers/screens/customer";
-import {
-  CompaniesScreen,
-  ContactsScreen,
-  SalesTrash,
-} from "@/features/customers/screens/customers";
+import { CompaniesScreen } from "@/features/customers/screens/companies";
+import { CompanyScreen } from "@/features/customers/screens/company";
+import { ContactScreen } from "@/features/customers/screens/contact";
+import { ContactsScreen } from "@/features/customers/screens/contacts";
+import { SalesTrash } from "@/features/customers/screens/sales-trash";
 import { DealScreen } from "@/features/deals/screens/deal";
 import { DealsScreen } from "@/features/deals/screens/deals";
 import { FollowUpsScreen } from "@/features/deals/screens/follow-ups";
@@ -43,8 +42,8 @@ import {
   RoutineNewsScreen,
   SalesNewsScreen,
 } from "@/features/inbox/screens/inbox";
-import { IssuesScreen } from "@/features/issues/components/issue-view";
 import { IssueScreen } from "@/features/issues/screens/issue";
+import { IssuesScreen } from "@/features/issues/screens/issues";
 import { Models } from "@/features/models/screens/models";
 import { Home, PageScreen } from "@/features/pages/screens/page";
 import { History, OldRevision } from "@/features/pages/screens/page-history";
@@ -57,8 +56,8 @@ import { RoutineScreen } from "@/features/routines/screens/routine";
 import { RoutineTrashScreen } from "@/features/routines/screens/routine-trash";
 import { RoutinesScreen } from "@/features/routines/screens/routines";
 import { SalesSettings } from "@/features/sales-fields/screens/sales-settings";
-import { ImportScreen, ImportedScreen } from "@/features/sales-import/screens/sales-import";
-import { SalesReportsScreen } from "@/features/sales-reports/screens/sales-reports";
+import { ImportedScreen } from "@/features/sales-import/screens/imported";
+import { ImportScreen } from "@/features/sales-import/screens/sales-import";
 import { AddSkill } from "@/features/skills/screens/add-skill";
 import { DraftScreen } from "@/features/skills/screens/draft";
 import { SkillScreen } from "@/features/skills/screens/skill";
@@ -74,6 +73,9 @@ const AgentScreen = lazy(async () => ({
 }));
 const ThreadScreen = lazy(async () => ({
   default: (await import("@/features/chat/screens/agent")).ThreadScreen,
+}));
+const SalesReportsScreen = lazy(async () => ({
+  default: (await import("@/features/sales-reports/screens/sales-reports")).SalesReportsScreen,
 }));
 const Spending = lazy(async () => ({
   default: (await import("@/features/usage/screens/spending")).Spending,

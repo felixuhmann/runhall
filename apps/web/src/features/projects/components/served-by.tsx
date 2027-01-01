@@ -46,7 +46,7 @@ export function ServedBy({ objective }: { objective: Objective }) {
         <PendingButton
           ref={addButton}
           icon={Plus}
-          pending={edit.isPending}
+          pending={false}
           variant="ghost"
           size="sm"
           onClick={() => {
@@ -83,7 +83,7 @@ export function ServedBy({ objective }: { objective: Objective }) {
         <AddProject
           without={new Set(projects.map(({ id }) => id))}
           onPick={(projectId) => {
-            void edit.send({ property: "project", projectId, isServed: true });
+            void edit.sendNext({ property: "project", projectId, isServed: true });
           }}
           onClose={() => {
             setIsPicking(false);

@@ -190,7 +190,7 @@ export function AgentSettings() {
 
 function General({ agent, isGone, onDraft }: TabProps) {
   const { workspace } = useShell();
-  const { values, isUnsaved, isBehind, write, forget, settle } = useVersionedDraft({
+  const { values, isUnsaved, isBehind, write, forget, send, settle } = useVersionedDraft({
     now: agent,
     valuesOf: inputOf,
     isSame: isSameInput,
@@ -200,6 +200,7 @@ function General({ agent, isGone, onDraft }: TabProps) {
   const change = useSaveAgent(workspace.id, agent.id, settle);
   const draft = useDraft(isUnsaved, writtenIn(values), onDraft);
   const save = () => {
+    send();
     change.mutate(
       { ...values, base: baseOf(agent) },
       {
