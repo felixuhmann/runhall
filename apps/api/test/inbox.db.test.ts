@@ -392,12 +392,10 @@ describe("news", () => {
     await see(owner, target);
     await expect(newsFor(owner, target)).resolves.toEqual([]);
     // Someone who saw it and snoozed it wants to hear of it again.
-    await organize(owner, target, { action: "snooze", until: inTime(1000) });
+    await organize(owner, target, { action: "snooze", until: inTime(HOUR) });
     await expect(newsFor(owner, target)).resolves.toEqual([]);
-    await vi.waitFor(async () => expect(await newsFor(owner, target)).toHaveLength(1), {
-      timeout: 5000,
-      interval: 100,
-    });
+    await pass(target, HOUR);
+    await expect(newsFor(owner, target)).resolves.toHaveLength(1);
     await say(owner, target, "Continue.");
     await untilSaid(target, "Continued.");
     await expect(newsFor(owner, target)).resolves.toEqual([]);
