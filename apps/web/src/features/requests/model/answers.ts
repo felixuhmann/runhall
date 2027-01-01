@@ -1,5 +1,5 @@
 /** A typed answer can read like a choice on the way, so each says which it is. */
-export interface Answer {
+interface Answer {
   text: string;
   isOwn: boolean;
 }
