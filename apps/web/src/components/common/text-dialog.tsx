@@ -1,6 +1,7 @@
 import { Check } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useState } from "react";
+import type { ComponentProps } from "react";
 import type { z } from "zod";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
@@ -18,6 +19,25 @@ function whatStandsThere(text: string, isLong: boolean) {
     return "Save again to replace the new text, or cancel to read it.";
   }
   return text ? `It is now “${text}”.` : "It is empty now.";
+}
+
+/** Where someone writes it, in one line or in several. */
+function Writing({
+  isLong,
+  onText,
+  ...box
+}: Pick<
+  ComponentProps<"input">,
+  "id" | "aria-invalid" | "aria-describedby" | "value" | "readOnly"
+> & { isLong: boolean; onText: (text: string) => void }) {
+  const onChange = ({ target }: { target: { value: string } }) => {
+    onText(target.value);
+  };
+  return isLong ? (
+    <Textarea {...box} className="max-h-96 min-h-48" onChange={onChange} />
+  ) : (
+    <Input {...box} autoComplete="off" onChange={onChange} />
+  );
 }
 
 /**
@@ -97,29 +117,15 @@ export function TextDialog<Value>({
       >
         <LeaveGuard draft={draft} />
         <FormField label={label} error={problem}>
-          {(control) =>
-            isLong ? (
-              <Textarea
-                {...control}
-                value={text}
-                readOnly={isPending}
-                className="max-h-96 min-h-48"
-                onChange={({ target }) => {
-                  setText(target.value);
-                }}
-              />
-            ) : (
-              <Input
-                {...control}
-                value={text}
-                readOnly={isPending}
-                autoComplete="off"
-                onChange={({ target }) => {
-                  setText(target.value);
-                }}
-              />
-            )
-          }
+          {(control) => (
+            <Writing
+              {...control}
+              isLong={isLong}
+              value={text}
+              readOnly={isPending}
+              onText={setText}
+            />
+          )}
         </FormField>
         {refusal ? (
           <ErrorText>

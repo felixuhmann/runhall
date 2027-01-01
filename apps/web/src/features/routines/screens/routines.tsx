@@ -73,32 +73,13 @@ export function RoutinesScreen() {
             </EmptyState>
           ) : (
             groupsOf(routines, suggested.data ?? []).map((group) => (
-              <section key={group.name} aria-label={group.name} className="grid gap-3">
-                <h2 className="flex gap-2 text-sm font-semibold">
-                  {group.name}
-                  <span className="font-normal text-muted-foreground tabular-nums">
-                    {group.routines.length + group.suggestions.length}
-                  </span>
-                </h2>
-                <ul className="divide-y overflow-hidden rounded-xl border">
-                  {group.suggestions.map((suggestion) => (
-                    <SuggestionRow key={suggestion.id} suggestion={suggestion} />
-                  ))}
-                  {group.routines.map((routine) => (
-                    <RoutineRow
-                      key={routine.id}
-                      routine={routine}
-                      isLast={routine.id === switched}
-                      onSwitch={() => {
-                        setSwitched(routine.id);
-                      }}
-                      onEdit={() => {
-                        setEditing(routine.id);
-                      }}
-                    />
-                  ))}
-                </ul>
-              </section>
+              <Group
+                key={group.name}
+                group={group}
+                switched={switched}
+                onSwitch={setSwitched}
+                onEdit={setEditing}
+              />
             ))
           )
         }
@@ -128,3 +109,44 @@ export function RoutinesScreen() {
     </Screen>
   );
 }
+
+/** The routines in one state, after what agents suggest. */
+const Group = ({
+  group,
+  switched,
+  onSwitch,
+  onEdit,
+}: {
+  group: ReturnType<typeof groupsOf>[number];
+  /** The ID of the routine that someone turned on or off last. */
+  switched: string | null;
+  onSwitch: (id: string) => void;
+  onEdit: (id: string) => void;
+}) => (
+  <section aria-label={group.name} className="grid gap-3">
+    <h2 className="flex gap-2 text-sm font-semibold">
+      {group.name}
+      <span className="font-normal text-muted-foreground tabular-nums">
+        {group.routines.length + group.suggestions.length}
+      </span>
+    </h2>
+    <ul className="divide-y overflow-hidden rounded-xl border">
+      {group.suggestions.map((suggestion) => (
+        <SuggestionRow key={suggestion.id} suggestion={suggestion} />
+      ))}
+      {group.routines.map((routine) => (
+        <RoutineRow
+          key={routine.id}
+          routine={routine}
+          isLast={routine.id === switched}
+          onSwitch={() => {
+            onSwitch(routine.id);
+          }}
+          onEdit={() => {
+            onEdit(routine.id);
+          }}
+        />
+      ))}
+    </ul>
+  </section>
+);

@@ -11,6 +11,7 @@ import { foundIn } from "@/features/editor/model/search";
 import type { Session } from "./command.ts";
 
 /** Finds and replaces words in this page. */
+// oxlint-disable-next-line max-lines-per-function -- the keys, the focus and the matches change each other.
 export function FindBar({
   session: { editor },
   onClose,

@@ -27,6 +27,7 @@ interface TypedMenu<Item extends { id: string }> {
 }
 
 /** Offers a list while someone types a sign and a name. What they pick stays in the text as words. */
+// oxlint-disable-next-line max-lines-per-function -- the text, the caret and the keys change each other.
 export function useTypedMenu<Item extends { id: string }>({
   input,
   text,

@@ -28,6 +28,7 @@ export interface Source {
   blocks: Map<DocNode, { index: number; from: number; to: number }>;
 }
 
+// oxlint-disable-next-line max-lines-per-function -- the cases call each other and all need the schema and the text.
 function reader(schema: Schema, text: string) {
   const make = (name: string, attrs: Attributes | null = null, content?: Array<DocNode>) =>
     schema.node(name, attrs, content);

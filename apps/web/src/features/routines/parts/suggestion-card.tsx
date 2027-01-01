@@ -42,8 +42,7 @@ function Suggested({ id }: { id: string }) {
 }
 
 function SuggestionCard({ suggestion }: { suggestion: RoutineSuggestion }) {
-  const { me, workspace } = useShell();
-  const routineLink = useRoutineLink();
+  const { workspace } = useShell();
   const suggestionLink = useSuggestionLink();
   const add = useCreateRoutine(suggestion.id);
   const dismiss = useDismiss(suggestion.id);
@@ -59,7 +58,6 @@ function SuggestionCard({ suggestion }: { suggestion: RoutineSuggestion }) {
   }, [isOpen]);
   const problem = problemOf(suggestion, localTimeZone);
   const error = add.error ?? dismiss.error;
-  const settled = settledText(suggestion, me.user.id);
   return (
     <section
       ref={box}
@@ -126,22 +124,32 @@ function SuggestionCard({ suggestion }: { suggestion: RoutineSuggestion }) {
           </div>
         </>
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-          <p className="flex items-center gap-2 text-muted-foreground">
-            {state === "added" ? (
-              <Check aria-hidden className="size-4 shrink-0" />
-            ) : (
-              <CircleSlash aria-hidden className="size-4 shrink-0" />
-            )}
-            {settled}
-          </p>
-          {state === "added" ? (
-            <LinkButton icon={Clock} size="sm" variant="outline" to={routineLink(workspace.id, id)}>
-              Open routine
-            </LinkButton>
-          ) : null}
-        </div>
+        <Decided suggestion={suggestion} />
       )}
     </section>
+  );
+}
+
+/** What someone decided, and the way to the routine that came of it. */
+function Decided({ suggestion }: { suggestion: RoutineSuggestion }) {
+  const { me, workspace } = useShell();
+  const routineLink = useRoutineLink();
+  const { id, state } = suggestion;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+      <p className="flex items-center gap-2 text-muted-foreground">
+        {state === "added" ? (
+          <Check aria-hidden className="size-4 shrink-0" />
+        ) : (
+          <CircleSlash aria-hidden className="size-4 shrink-0" />
+        )}
+        {settledText(suggestion, me.user.id)}
+      </p>
+      {state === "added" ? (
+        <LinkButton icon={Clock} size="sm" variant="outline" to={routineLink(workspace.id, id)}>
+          Open routine
+        </LinkButton>
+      ) : null}
+    </div>
   );
 }

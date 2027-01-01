@@ -31,8 +31,8 @@ export function NewRoutine({
   const openChat = useInChat();
   const [empty] = useState(() => newValues(localTimeZone));
   const [blank] = useState(() => ({ ...empty, ...(suggestion ? valuesIn(suggestion) : start) }));
-  const draft = useExampleDrafts(blank);
-  const { values, example, isExample } = draft;
+  const drafts = useExampleDrafts(blank);
+  const { values } = drafts;
   const who = useRoutineAgent(suggestion);
   const { agent, agentId, isPublic, isShared } = who;
   const fits = fitting(values, isShared);
@@ -62,25 +62,13 @@ export function NewRoutine({
         values={values}
         hearers={suggestion?.alsoHear ?? []}
         written={changedIn(empty, fits)}
-        isUnsaved={draft.isUnsaved}
+        isUnsaved={drafts.isUnsaved}
         notice={
           suggestion && became ? () => <NotAdded became={became} routineId={suggestion.id} /> : null
         }
         start={
           suggestion || start ? null : (
-            <StartFrom
-              agentId={agentId}
-              isExample={isExample}
-              picked={example}
-              onExamples={(next) => {
-                draft.setIsExample(next);
-                forget();
-              }}
-              onPick={(next) => {
-                draft.setExample(next);
-                forget();
-              }}
-            />
+            <StartFrom agentId={agentId} drafts={drafts} onChange={forget} />
           )
         }
         agent={(isTried) => (
@@ -123,7 +111,7 @@ export function NewRoutine({
               }
         }
         onChange={(change) => {
-          draft.write(change);
+          drafts.write(change);
           // What someone writes is for the agent that stands there, also for the only one.
           who.keep();
           forget();
