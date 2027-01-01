@@ -1,8 +1,9 @@
 import { isPlanPause } from "@company/shared";
 import type { Run } from "@company/shared";
+import { nameOfLookup } from "./lookup-text.ts";
 import { pauseText } from "./pauses.ts";
 import type { Turn } from "./turns.ts";
-import { nameOfLookup, shortCommand } from "./work-text.ts";
+import { shortCommand } from "./work-text.ts";
 
 function pauseOf({ run, entries }: Pick<Turn, "run" | "entries">): string | null {
   const { reason } = run;
