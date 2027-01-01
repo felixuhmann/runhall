@@ -359,7 +359,13 @@ export async function connectMail(
     server,
     /** What this account finds there from now on. */
     fill: (...messages: Mailbox["messages"]) => {
-      const mailbox: Mailbox = { messages, keepsSent: false, answer: "ok", before: null };
+      const mailbox: Mailbox = {
+        messages,
+        keepsSent: false,
+        afterSending: null,
+        answer: "ok",
+        before: null,
+      };
       modelServer.mail.mailboxes.set(key, mailbox);
       return mailbox;
     },

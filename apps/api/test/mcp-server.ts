@@ -15,6 +15,8 @@ export interface Mailbox {
   messages: Array<Email | { id: string; messages: Array<Email> }>;
   /** Whether an email that it sends is there too, and the answer has its ID. */
   keepsSent: boolean;
+  /** What it answers to sending, in place of the ID alone. */
+  afterSending: null | ((id: string) => Mailbox["messages"][number]);
   answer: "ok" | "refuse" | "down" | "silent" | "clock" | "limited";
   /** Before it answers, once the call has arrived. */
   before: null | ((subject: string) => Promise<void>);
@@ -167,7 +169,13 @@ export function mailServer() {
       const messages = z
         .array(z.object({ id: z.string(), from: z.string(), subject: z.string() }))
         .parse(await json(request));
-      state.mailboxes.set(box, { messages, keepsSent: true, answer: "ok", before: null });
+      state.mailboxes.set(box, {
+        messages,
+        keepsSent: true,
+        afterSending: null,
+        answer: "ok",
+        before: null,
+      });
       send(200, { messages: messages.length });
       return;
     }
@@ -387,7 +395,7 @@ export function mailServer() {
         const subject = params?.arguments?.subject ?? "";
         mailbox.messages.unshift({ id, from: "Cleo", subject });
       }
-      return JSON.stringify({ id });
+      return JSON.stringify(mailbox.afterSending?.(id) ?? { id });
     };
     const result = { content: [{ type: "text", text: inMailbox() }] };
     switch (state.answer) {

@@ -6,10 +6,8 @@ import { enter, enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { changesIn, contentsOf, isFailed, seenOf } from "../tools/changes.rules.ts";
 import type { Answer, Contents } from "../tools/changes.rules.ts";
-import { fieldsIn } from "../tools/news.rules.ts";
 import { readFor } from "../tools/reading.service.ts";
 import type { Reads } from "../tools/reading.service.ts";
-import { listOf } from "../tools/wording.text.ts";
 import type { Watch } from "./watches.repository.ts";
 import { changeStartsIn, startKey } from "./watches.rules.ts";
 
@@ -75,13 +73,11 @@ async function lookTwice(
     return second;
   }
   const { at, answer, contents } = second;
-  const differs = changesIn(contents, seenOf(first.contents, null));
-  if (differs.length > 0) {
-    const fields = fieldsIn(differs).map((name) => `“${name}”`);
-    const where = fields.length > 0 ? ` in ${listOf(fields)}` : "";
+  if (changesIn(contents, seenOf(first.contents, null)).length > 0) {
+    // Everyone in a shared thread can read this, and even the name of a field can be that of a customer.
     return {
       tool,
-      reason: `${answer.name}. Two looks in a row differ${where}, so it would start a run each time. Ask it for something that stays the same until something happens, or use a time. If something really came in just now, save it again.`,
+      reason: `${answer.name}. Two looks in a row differ, so it would start a run each time. Ask it for something that stays the same until something happens, or use a time. If something really came in just now, save it again.`,
     };
   }
   return {

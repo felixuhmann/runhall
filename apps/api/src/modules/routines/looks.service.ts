@@ -9,10 +9,11 @@ import type { WorkspaceRecords } from "../../database/records.ts";
 import { logFailure } from "../../platform/failure-log.ts";
 import { changesIn, contentsOf, isFailed, seen, seenOf } from "../tools/changes.rules.ts";
 import type { Answer, Contents, Seen } from "../tools/changes.rules.ts";
-import { idsIn, newsIn, toTell } from "../tools/news.rules.ts";
+import { newsIn, proofsIn, toTell } from "../tools/news.rules.ts";
 import type { News } from "../tools/news.rules.ts";
 import { hasPerson, readFor } from "../tools/reading.service.ts";
 import { identityOf } from "../tools/written.rules.ts";
+import type { Proof } from "../tools/written.rules.ts";
 import { heldBackNow } from "./events.service.ts";
 import { holdPlace, placeNow } from "./place.service.ts";
 import type { Place } from "./place.service.ts";
@@ -111,17 +112,11 @@ async function othersNews(
   if (changes.length === 0) {
     return [];
   }
-  const identities = new Map(idsIn(changes).map((id) => [id, identityOf(server, id)]));
+  const keyOf = (proof: Proof) => identityOf(server, proof);
   const since = minutesAfter(seenAt, -SHOWS_WITHIN_MINUTES);
-  const written = await watches.written([...identities.values()], since);
-  const known = new Map(written.map(({ identity, isMade }) => [identity, isMade]));
-  return newsIn(changes, (ids) => {
-    const its = ids.map((id) => known.get(identities.get(id) ?? ""));
-    if (its.length === 0 || its.includes(undefined)) {
-      return null;
-    }
-    return its.includes(true) ? "made" : "touched";
-  });
+  const asked = new Set(proofsIn(changes).map(keyOf));
+  const written = new Set(await watches.written([...asked], since));
+  return newsIn(changes, (proof) => written.has(keyOf(proof)));
 }
 
 /** What the answer shows, or why it says nothing about what is there. */

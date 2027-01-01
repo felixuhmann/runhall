@@ -90,7 +90,7 @@ export function watchRecords(tx: Transaction, workspaceId: string) {
     },
 
     /**
-     * What a run of a routine wrote. It stays for the looks of all routines here, with no word about
+     * What a call of a run wrote. It stays for the looks of all routines here, with no word about
      * which run that was.
      */
     note: async (written: Array<Written>, at: Date) => {
@@ -106,12 +106,17 @@ export function watchRecords(tx: Transaction, workspaceId: string) {
           DO UPDATE SET "at" = greatest("routine_write"."at", excluded."at")`;
     },
 
-    /** Those of these that runs of any routine here wrote since then. */
-    written: (identities: Array<string>, since: Date) =>
-      tx.$queryRaw<Array<Written>>`
-        SELECT "identity", bool_or("is_made") AS "isMade" FROM "routine_write"
+    /**
+     * Those of these that runs of any routine here wrote. A server can list an email long after it was sent,
+     * so what a run made is its own for as long as we know of it. A value that it put on something counts
+     * only since then, because someone else can have put the same there again.
+     */
+    written: async (identities: Array<string>, since: Date) => {
+      const rows = await tx.$queryRaw<Array<Pick<Written, "identity">>>`
+        SELECT DISTINCT "identity" FROM "routine_write"
         WHERE "workspace_id" = ${workspaceId}::uuid AND "identity" = ANY(${identities}::text[])
-          AND "at" > ${since}
-        GROUP BY "identity"`,
+          AND ("is_made" OR "at" > ${since})`;
+      return rows.map(({ identity }) => identity);
+    },
   };
 }

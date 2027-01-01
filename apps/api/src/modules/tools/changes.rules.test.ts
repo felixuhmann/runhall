@@ -4,7 +4,8 @@ import type { Json } from "./answers.rules.ts";
 import { changesIn, contentsOf, isFailed, MOST_MARKS, seenOf } from "./changes.rules.ts";
 import type { Contents, Seen } from "./changes.rules.ts";
 import { changesMessage } from "./changes.text.ts";
-import { fieldsIn, newsIn, TOLD, toTell } from "./news.rules.ts";
+import { newsIn, TOLD, toTell } from "./news.rules.ts";
+import { identityOf, writtenBy } from "./written.rules.ts";
 
 const NOW = new Date("2027-01-11T09:00:00Z");
 const LATER = new Date("2027-01-11T09:15:00Z");
@@ -82,8 +83,6 @@ const texts = (...all: Array<Json>) => all.map((one) => JSON.stringify(one)).joi
 const fails = (answer: unknown, before: unknown = null) =>
   isFailed(read(answer), before === null ? null : look(before));
 const job = (more: object) => ({ jobId: "job-7", state: "running", error: null, ...more });
-const fields = (first: unknown, second: unknown) => fieldsIn(changesIn(read(second), look(first)));
-const balances = (ada: number) => ({ balances: { ada, "Ben Secret": ada } });
 const thread = (...ids: Array<string>) => ({
   threads: [{ threadId: "t-1", messages: ids.map((id) => email(id)) }],
 });
@@ -274,10 +273,26 @@ describe("the same content", () => {
       { name: "Ben", amount: 7 },
     ];
     expect(between(texts(ada, ben), texts(ben))).toEqual([]);
+    expect(between(texts({ ...ada, tags: ["a"] }), texts({ ...ada, tags: ["a"] }, ben))).toEqual([
+      inWords(ben),
+    ]);
     expect(between(texts(ada, ben), texts({ ...ben, amount: 8 }))).toEqual([
       '{"amount":8,"name":"Ben"}',
     ]);
   });
+});
+
+it("is the same list in one block and in several", () => {
+  const [a, b, c] = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  for (const wrap of [
+    (...all: Array<Json>): Json => all,
+    (...all: Array<Json>): Json => ({ messages: all, total: 1 }),
+  ]) {
+    const [joined, split] = [wrap(a, b, c), texts(wrap(a, b), wrap(c))];
+    expect(between(joined, split)).toEqual([]);
+    expect(between(split, joined)).toEqual([]);
+    expect(between(wrap(a, b), split)).toEqual(['{"id":"c"}']);
+  }
 });
 
 describe("an answer that says that something went wrong", () => {
@@ -288,7 +303,21 @@ describe("an answer that says that something went wrong", () => {
     expect(fails({ success: false, message: "Try again later." })).toBe(true);
     expect(fails("Error: rate limited")).toBe(true);
     expect(fails({ error: "Rate limited", messages: [] }, inbox("m-11"))).toBe(true);
-    expect(fails({ messages: [] }, inbox("m-11"))).toBe(false);
+    // The mailbox was empty before too, so nobody can miss an entry.
+    const empty = { messages: [] };
+    for (const answer of [
+      { ...empty, ...limited },
+      { data: empty, total: 0, ...limited },
+      { ...empty, success: false },
+      texts(empty, limited),
+      texts([], limited),
+    ]) {
+      expect(fails(answer, empty)).toBe(true);
+    }
+    expect(fails(empty, inbox("m-11"))).toBe(false);
+    expect(between(inbox("m-11"), { ...inbox("m-12", "m-11"), ...limited })).toEqual([
+      inWords(email("m-12")),
+    ]);
     expect(fails({ resultSizeEstimate: 0 }, inbox("m-11"))).toBe(false);
     expect(fails({ ...inbox("m-11"), error: null })).toBe(false);
   });
@@ -300,85 +329,146 @@ describe("an answer that says that something went wrong", () => {
   });
 });
 
-it("names the fields that differ, and never a value or what came in", () => {
-  const list = { messages: [email("m-11")] };
-  expect(fields({ ...list, asked: 1 }, { ...list, asked: 2 })).toEqual(["asked"]);
-  expect(fields(shop(5, 2, 1), shop(6, 2, 2))).toEqual(["price", "rate"]);
-  expect(fields(inbox("m-11"), inbox("m-12", "m-11"))).toEqual([]);
-  expect(fields(balances(1), balances(2))).toEqual(["balances"]);
-  expect(fields({ "Ada Secret": 1 }, { "Ada Secret": 2 })).toEqual([]);
-  expect(fields("Salary: 1", "Salary: 2")).toEqual([]);
-});
-
-const conversation = (id: string, ...ids: Array<string>) => ({
+/** With the last message as its preview. */
+const conversation = (id: string, ...all: Array<{ id: string; body: string }>) => ({
   id,
-  snippet: `Up to ${ids.at(-1)}`,
-  messages: ids.map((one) => ({ id: one, body: `Text ${one}` })),
+  snippet: all.at(-1)?.body ?? "",
+  messages: all,
 });
+const message = (id: string, body = `Text ${id}`) => ({ id, body });
+interface Wrote {
+  input: Json;
+  answer: Json;
+}
+/** What is left for the model after runs made these calls. */
+function left(first: unknown, second: unknown, ...calls: Array<Wrote>) {
+  const all = calls.flatMap((call) => writtenBy("mail", call));
+  const written = new Set(all.map(({ identity }) => identity));
+  const changes = changesIn(read(second), look(first));
+  return newsIn(changes, (proof) => written.has(identityOf("mail", proof))).map(({ text }) => text);
+}
 
 describe("what runs wrote themselves", () => {
-  type Its = "made" | "touched";
-  const left = (first: unknown, second: unknown, written: Record<string, Its>) =>
-    newsIn(changesIn(read(second), look(first)), (ids) => {
-      const its = ids.map((id) => written[id]);
-      return its.length === 0 || its.includes(undefined)
-        ? null
-        : its.includes("made")
-          ? "made"
-          : "touched";
-    }).map(({ text }) => text);
-  it("is left out, and nothing that someone else did", () => {
-    const [first, second] = [inbox("m-11"), inbox("m-14", "m-13", "m-1", "m-11")];
-    // A run put a label on m-14, so it is still new.
-    expect(left(first, second, { "m-13": "made", "m-14": "touched" })).toEqual([
+  const before = [conversation("t-10", message("m-1"))];
+  const own = message("sent-2", "Thanks");
+  const reply = { input: { threadId: "t-10", body: "Thanks" }, answer: { id: "sent-2" } };
+  const answered = conversation("t-10", message("m-1"), own);
+
+  it("is an email that it sent, and not one that it only labeled", () => {
+    const [first, second] = [inbox("m-11"), inbox("m-14", "m-13", "m-12", "m-11")];
+    const sent = { input: { subject: "Letter" }, answer: { id: "m-13", threadId: "t-3" } };
+    const labeled = { input: { id: "m-14", label: "New" }, answer: { id: "m-14" } };
+    expect(left(first, second, sent, labeled)).toEqual([
       inWords(email("m-14")),
-      inWords(email("m-1")),
+      inWords(email("m-12")),
     ]);
-    const answers = messages("mail-3", "mail-2", "mail-1");
-    const sent = { "mail-2": "made", "t-1": "made" } as const;
-    expect(left(messages("mail-1"), answers, sent)).toEqual([
-      '{"messageId":"mail-3","threadId":"t-1"}',
-    ]);
-    expect(left(deal("A"), deal("B"), {})).toEqual(["deal-7\nname: B"]);
-    expect(left(deal("A"), deal("B"), { "deal-7": "touched" })).toEqual([]);
   });
 
-  it("is told apart message by message in a conversation", () => {
-    const before = [conversation("t-1", "m-1")];
-    const reply = { "t-1": "touched", "own-1": "made" } as const;
-    expect(left(before, [conversation("t-1", "m-1", "own-1")], reply)).toEqual([]);
-    const [both, ...others] = left(before, [conversation("t-1", "m-1", "own-1", "m-2")], reply);
+  it("is its reply, with the preview of the conversation that shows it", () => {
+    for (const answer of [
+      { id: "sent-2" },
+      { id: "sent-2", threadId: "t-10" },
+      "Sent. Message ID: sent-2, thread ID: t-10",
+    ]) {
+      expect(left(before, [answered], { ...reply, answer })).toEqual([]);
+      expect(left(before[0], answered, { ...reply, answer })).toEqual([]);
+    }
+    const long = message("sent-2", "Thank you for the invoice.\nWe will pay it on Friday.");
+    const shown = { ...conversation("t-10", message("m-1"), long), snippet: "Thank you for the…" };
+    expect(left(before, [shown], reply)).toEqual([]);
+  });
+
+  it("is a row that names the message and its conversation", () => {
+    const rows = [{ messageId: "sent-2", threadId: "t-10" }];
+    expect(left([], rows, reply)).toEqual([]);
+    expect(left([], [{ messageId: "m-3", threadId: "t-10" }], reply)).toHaveLength(1);
+  });
+
+  it("is never the message of someone else", () => {
+    const both = conversation("t-10", message("m-1"), own, message("m-3", "Please call"));
+    // A server that answers with the whole conversation does not say who wrote what.
+    const calls: Array<Wrote> = [
+      reply,
+      { ...reply, answer: both },
+      { ...reply, answer: { thread: both } },
+      { ...reply, answer: [both] },
+      { ...reply, answer: both.messages },
+      { input: { replyTo: "m-1", body: "Thanks" }, answer: both },
+      { input: { replyTo: "m-1", body: "Thanks" }, answer: { id: "sent-2", threadId: "t-10" } },
+      { ...reply, answer: "ID: sent-2, Thanks\nID: m-3, Please call" },
+    ];
+    for (const call of calls) {
+      for (const [first, second] of [
+        [before, [both]],
+        [before[0], both],
+        [[], [both]],
+        [before, [{ ...both, messages: undefined }]],
+        [[], [{ threadId: "t-10", snippet: "Please call" }]],
+        [[], [{ id: "m-3", threadId: "t-10" }]],
+      ]) {
+        expect(left(first, second, call).join("\n")).toMatch(/Please call|m-3/u);
+      }
+    }
+    expect(left(before, [both], reply).join("\n")).not.toContain("Thanks");
+  });
+
+  it("is a conversation that it began, and not an answer there", () => {
+    const began = { input: { to: "Ada", body: "Thanks" }, answer: { id: "sent-2" } };
+    const alone = conversation("t-2", own);
+    expect(left(before, [alone, ...before], began)).toEqual([]);
+    const both = conversation("t-2", own, message("m-3"));
+    expect(left(before, [both, ...before], began)).toHaveLength(1);
+    // The server names only the conversation, and someone answered already.
+    const opened = { input: { title: "Plan" }, answer: { id: "t-2" } };
+    const [text, ...others] = left(before, [both, ...before], opened);
     expect(others).toEqual([]);
-    expect(both).toContain("Text m-2");
-    expect(both).not.toContain("Text own-1");
-    // It began this one, and someone answered already.
-    const began = { "t-2": "made", "own-2": "made" } as const;
-    expect(left(before, [conversation("t-2", "own-2"), ...before], began)).toEqual([]);
-    const [answer] = left(before, [conversation("t-2", "own-2", "m-3"), ...before], began);
-    expect(answer).toContain("Text m-3");
-    expect(answer).not.toContain("Text own-2");
-    // The server gave only the ID of the message, or the run answered in a new one of someone else.
-    expect(left(before, [conversation("t-2", "own-2"), ...before], { "own-2": "made" })).toEqual(
-      [],
-    );
-    const joined = { "t-3": "touched", "own-3": "made" } as const;
-    expect(left(before, [conversation("t-3", "m-4", "own-3"), ...before], joined)).toHaveLength(1);
+    expect(text).toContain("Text m-3");
+    // Nothing says that the run wrote its title.
+    expect(left(before, [{ ...alone, title: "Help" }, ...before], began)).toHaveLength(1);
   });
 
-  it("knows an attachment of its own email, and a label that it put on an issue", () => {
-    const own = email("own-1", { attachments: [{ id: "file-9", name: "Plan" }] });
-    expect(left([], [own], { "own-1": "made" })).toEqual([]);
+  it("is a value that it put on a thing, and no other one there", () => {
+    const won = { input: { id: "deal-7", change: { name: "B" } }, answer: { id: "deal-7" } };
+    expect(left(deal("A"), deal("B"), won)).toEqual([]);
+    expect(left(deal("A"), deal("C"), won)).toEqual(["deal-7\nname: C"]);
+    expect(left([{ ...deal("A")[0], note: "x" }], [{ ...deal("B")[0], note: "B" }], won)).toEqual([
+      "deal-7\nnote: B",
+    ]);
+    // Whoever writes a page anew also writes what others had added.
+    const text = "One\nAdded by Ada";
+    const rewrote = { input: { id: "page-1", body: text }, answer: { id: "page-1" } };
+    expect(left(page("One"), page(text), rewrote)).toEqual(["body: Added by Ada"]);
+  });
+
+  it("is a label that it put on an issue, and its comment", () => {
     const label = { id: "label-1", name: "Bug" };
     const [ownNote, note] = [
       { id: "c-1", text: "Done." },
-      { id: "c-2", text: "Thanks." },
+      { id: "c-2", text: "Done." },
     ];
-    const before = issue("open", []);
-    const wrote = { "A-1": "touched", "c-1": "made" } as const;
-    expect(left(before, issue("closed", [label], [ownNote]), wrote)).toEqual([]);
-    expect(left(before, issue("closed", [label], [ownNote, note]), wrote)).toEqual([inWords(note)]);
-    expect(left([before], [issue("open", [label])], wrote)).toEqual([]);
-    expect(left([before], [issue("open", [label])], {})).toHaveLength(1);
+    const open = issue("open", []);
+    const calls: Array<Wrote> = [
+      {
+        input: { issue: "1", state: "closed", addLabels: ["Bug"] },
+        answer: { issue: { number: 1, key: "A-1" } },
+      },
+      { input: { issue: "1", text: "Done." }, answer: { id: "c-1", issue: "A-1" } },
+    ];
+    const edited = { lastEdit: { by: "Cleo", at: "2027-01-11" } };
+    const closed = { ...issue("closed", [label], [ownNote]), ...edited };
+    expect(left(open, closed, ...calls)).toEqual([]);
+    expect(left([open], [closed], ...calls)).toEqual([]);
+    expect(left(open, { ...closed, labels: ["Bug"] }, ...calls)).toEqual([]);
+    expect(left(open, issue("closed", [label], [ownNote, note]), ...calls)).toEqual([
+      inWords(note),
+    ]);
+    const other = { id: "label-2", name: "Urgent" };
+    expect(left([open], [issue("closed", [label, other])], ...calls)).toHaveLength(1);
+  });
+
+  it("is nothing that only has the same short number", () => {
+    const contact = { input: { name: "Ada" }, answer: { id: 12 } };
+    expect(left([], [{ id: 12, subject: "Help" }], contact)).toHaveLength(1);
   });
 });
 

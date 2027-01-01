@@ -98,7 +98,7 @@ it(`knows ${NEW} new things among ${WRITTEN} that runs wrote`, { timeout: 180_00
         SELECT ${workspaceId}::uuid, 'old-' || n, n % 2 = 0, now() - n * interval '1 second'
         FROM generate_series(1, ${WRITTEN}::int) n`,
     );
-    const identities = Array.from({ length: NEW }, () => identityOf("mail", randomUUID()));
+    const identities = Array.from({ length: NEW }, () => identityOf("mail", [randomUUID()]));
     const [own = ""] = identities;
     const took: Array<number> = [];
     await enterAs(
@@ -113,7 +113,7 @@ it(`knows ${NEW} new things among ${WRITTEN} that runs wrote`, { timeout: 180_00
           const start = performance.now();
           const written = await watches.written(identities, since);
           took.push(performance.now() - start);
-          expect(written).toEqual([{ identity: own, isMade: true }]);
+          expect(written).toEqual([own]);
         }
       },
     );

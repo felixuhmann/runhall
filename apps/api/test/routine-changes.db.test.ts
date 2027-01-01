@@ -220,10 +220,10 @@ describe.concurrent("a routine that waits for something new", () => {
     );
     await expect(refusal(at, at.watching(15, {}))).resolves.toMatch(/subject/u);
     at.mailbox.answer = "clock";
-    // Only the name of the field, which is enough to ask for something else.
     const differs = await refusal(at, at.watching());
-    expect(differs).toMatch(/differ.*“asked”.*Nothing was saved/u);
-    expect(differs).not.toMatch(/asked\W+\d/u);
+    expect(differs).toMatch(/Two looks in a row differ.*Nothing was saved/u);
+    // Even the name of a field can be that of a customer.
+    expect(differs).not.toContain("asked");
     at.mailbox.answer = "refuse";
     const refused = await refusal(at, at.watching());
     expect(refused).toMatch(/refused to answer.*Nothing was saved/u);
@@ -578,6 +578,34 @@ describe.concurrent("no loop", () => {
     const [, , third] = await heard(at, await settled(at.mira, at, id, 3));
     expect(third).toContain("mail-4");
     expect(third).not.toMatch(/mail-3|sent-/u);
+  });
+
+  it("never takes the message of someone else for its own, whatever the server answers", async () => {
+    const at = await postOffice();
+    const messages = [email("mail-1")];
+    const conversation = { id: "thread-10", messages };
+    at.mailbox.messages = [conversation];
+    // Ada writes while the run sends its reply, and the server answers with all of it.
+    at.mailbox.afterSending = (id) => {
+      messages.push(email("mail-3", "Please call"), email(id, "Thanks"));
+      return conversation;
+    };
+    await at.mira.ask(
+      api.agentTools.set,
+      { ...at.agentOf(), tool: at.sending },
+      { rule: "on", base: "ask" },
+    );
+    const id = await addFor(at.mira, at, [at.watching()]);
+    const call: ToolCall = { name: at.sending, input: { subject: "Thanks" } };
+    await unrestricted((tx) =>
+      tx.routine.updateMany({ where: { id }, data: { instruction: doing(call) } }),
+    );
+    messages.push(email("mail-2"));
+    await comeToLook(at, id);
+    await settled(at.mira, at, id, 1);
+    await comeToLook(at, id);
+    const [, second] = await heard(at, await settled(at.mira, at, id, 2));
+    expect(second).toContain("Please call");
   });
 
   it("does not start again for the comment of its own run, and does for that of a person", async () => {

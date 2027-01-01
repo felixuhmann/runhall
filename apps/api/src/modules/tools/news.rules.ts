@@ -1,69 +1,101 @@
 import { z } from "zod";
-import type { Change, Inner, Item } from "./changes.rules.ts";
+import { fieldNamed } from "./answers.rules.ts";
+import type { Change, Given, Inner, Part } from "./changes.rules.ts";
+import type { Proof } from "./written.rules.ts";
 
 /** Of what is new, for the model. It can look at the rest itself. */
 export const TOLD = { entries: 30, entry: 2000, all: 16_000 };
-/** Of the fields that differ between two looks, so many are named. */
-const NAMED_FIELDS = 5;
+/** A text this long is the beginning of a message and not a word that another one begins with too. */
+const LEAST_PREVIEW = 20;
 
-/** Whether a run of a routine wrote what has these IDs, and whether it made it. */
-type OwnOf = (ids: ReadonlyArray<string>) => "made" | "touched" | null;
+/** Whether a call of a run proves this. */
+type IsProven = (proof: Proof) => boolean;
 
-/** Lists of what someone puts on a thing, and not of what happens in it. */
-const PUT_ON =
-  /(?:label|tag|categor|assignee|member|attendee|participant|recipient|follower|watcher|subscriber|reviewer|owner|relation|dependenc|link|milestone|reaction)/iu;
-
-/**
- * Whether a run did this itself. It made it, or it put it on something, such as a label on an issue.
- * What it only changed is still new to whoever has not seen it.
- */
-function isOwnEntry(own: OwnOf, { ids, list }: Omit<Inner, "mark">, owners: Item["owners"]) {
-  const its = own(ids);
-  const isIn = owners.some((around) => own(around) !== null);
-  return its === "made" || (isIn && (its === "touched" || PUT_ON.test(list)));
-}
-
-/** What someone else did in one item. Null when a run did all of it. */
-function othersIn({ item, isAdded, parts }: Change, own: OwnOf): Change | null {
-  const { entry, owners } = item;
-  const around = entry ? [...owners, entry.ids] : owners;
-  const isOwnPart = ({ part, added }: Change["parts"][number]) => {
-    const last = part.within.at(-1);
-    if (added) {
-      return isOwnEntry(own, added, around);
-    }
-    return last ? own(last.ids) !== null : around.some((ids) => own(ids) !== null);
-  };
-  if (!entry || !isAdded) {
-    const left = parts.filter((one) => !isOwnPart(one));
-    return left.length > 0 ? { item, isAdded, parts: left } : null;
-  }
-  const lists = Map.groupBy(
-    parts.filter(({ added }) => added !== null),
-    ({ part }) => part.field,
+/** The proofs that someone put one of these values on the thing. */
+const proofsOf = (thing: ReadonlyArray<string>, given: ReadonlyArray<Given>): Array<Proof> =>
+  thing.flatMap((id) =>
+    given.flatMap(({ field, values }) =>
+      values.map((value): Proof => [id, fieldNamed(field), value]),
+    ),
   );
-  // A list in which something is from a run has what runs and others write, such as emails.
-  const shared = [...lists.values()].filter((list) =>
-    list.some(({ added }) => added !== null && own(added.ids) === "made"),
-  );
-  const isOwn = isOwnEntry(own, entry, owners);
-  if (!isOwn && (shared.length === 0 || own(entry.ids) === "touched")) {
-    return { item, isAdded, parts };
-  }
-  const left = shared.flat().filter((one) => !isOwnPart(one));
-  return left.length > 0 ? { item, isAdded: isOwn ? false : isAdded, parts: left } : null;
-}
+const isMade = ({ names }: Pick<Inner, "names">, isProven: IsProven) =>
+  names.length > 0 && names.every((name) => isProven([name]));
 
-/** Every ID that says whose work the changes are. */
-export const idsIn = (changes: ReadonlyArray<Change>) => [
-  ...new Set(
-    changes.flatMap(({ item, parts }) => [
-      ...(item.entry?.ids ?? []),
-      ...item.owners.flat(),
-      ...parts.flatMap(({ part }) => part.within.flatMap(({ ids }) => ids)),
-    ]),
-  ),
+/** What each thing in which a part stands is called, from the outside in. */
+const aroundOf = ({ item }: Change, { within }: Part): Array<Array<string>> => [
+  ...item.owners,
+  ...(item.entry ? [item.entry.names] : []),
+  ...within.map(({ names }) => names),
 ];
+
+/** Every proof that tells whose work the changes are. */
+export const proofsIn = (changes: ReadonlyArray<Change>): Array<Proof> =>
+  changes.flatMap((change) => {
+    const { entry, owners } = change.item;
+    const ownIds = [
+      entry?.names ?? [],
+      ...change.parts.flatMap(({ part }) => part.within.map(({ names }) => names)),
+    ];
+    return [
+      ...ownIds.flat().map((id): Proof => [id]),
+      ...proofsOf(owners.at(-1) ?? [], entry?.given ?? []),
+      ...change.parts.flatMap(({ part }) => {
+        const around = aroundOf(change, part);
+        const inner = part.within.at(-1);
+        return [
+          ...proofsOf(around.at(-1) ?? [], part.given),
+          ...proofsOf(around.at(-2) ?? [], inner?.given ?? []),
+        ];
+      }),
+    ];
+  });
+
+const plain = (text: string) => text.replaceAll(/\s+/gu, " ").trim();
+/** Whether a text is a preview of one of these, such as the last message of a conversation. */
+function isPreview(text: string, of: ReadonlyArray<string>): boolean {
+  const start = plain(text.replace(/(?:…|\.{3})\s*$/u, ""));
+  const isShortened = start !== plain(text) || start.length >= LEAST_PREVIEW;
+  return start !== "" && of.some((one) => one === start || (isShortened && one.startsWith(start)));
+}
+
+/** What the messages say that runs made in the same thing. */
+function ownTexts(changes: ReadonlyArray<Change>, isProven: IsProven): Array<string> {
+  return changes.flatMap(({ item }) => {
+    const isOwnItem = item.entry !== null && isMade(item.entry, isProven);
+    return item.parts.flatMap(({ within, given }) => {
+      const inner = within.at(-1);
+      return (inner ? isMade(inner, isProven) : isOwnItem)
+        ? given.flatMap(({ values }) => values.map(plain))
+        : [];
+    });
+  });
+}
+
+/** What someone else did in one item. Null when the calls of runs prove that all of it is theirs. */
+function othersIn(change: Change, own: ReadonlyArray<string>, isProven: IsProven): Change | null {
+  const { item, isAdded, parts } = change;
+  const isPut = (thing: Array<string> | undefined, given: ReadonlyArray<Given>) =>
+    proofsOf(thing ?? [], given).some(isProven);
+  const left = parts.filter(({ part, isInNew }) => {
+    const around = aroundOf(change, part);
+    const inner = part.within.at(-1);
+    return inner && isInNew
+      ? !isMade(inner, isProven) && !isPut(around.at(-2), inner.given)
+      : !isPut(around.at(-1), part.given) &&
+          !part.given.some(({ values }) => values.some((value) => isPreview(value, own)));
+  });
+  if (!item.entry || !isAdded) {
+    return left.length > 0 ? { ...change, parts: left } : null;
+  }
+  if (isMade(item.entry, isProven) || isPut(item.owners.at(-1), item.entry.given)) {
+    // Someone can have answered there already.
+    const others = left.filter(({ part }) => part.within.length > 0);
+    return others.length > 0 ? { item, isAdded: false, parts: others } : null;
+  }
+  // A conversation that is new, and in which nothing stands that a run did not write.
+  const isAllOwn = own.length > 0 && left.length === 0;
+  return isAllOwn ? null : change;
+}
 
 export interface News {
   /** What tells it apart, for an entry that has an ID. */
@@ -71,10 +103,29 @@ export interface News {
   text: string;
 }
 
-/** What others did, in words for the model. Things that belong together come as one. */
-export const newsIn = (changes: ReadonlyArray<Change>, own: OwnOf = () => null): Array<News> =>
-  changes.flatMap((change) => {
-    const others = othersIn(change, own);
+/** The values and the messages of one thing that is read alone are changes of their own. */
+const homeOf = ({ item }: Change) =>
+  item.owners.length > 0 ? JSON.stringify(item.owners.at(-1)) : "";
+
+/**
+ * What is new, in words for the model. Things that belong together come as one. What runs wrote is left out
+ * only where a call proves it, so a message of someone else is never lost.
+ */
+export function newsIn(
+  changes: ReadonlyArray<Change>,
+  isProven: IsProven = () => false,
+): Array<News> {
+  const inOne = new Map(
+    [...Map.groupBy(changes, homeOf)].map(([home, some]) => [
+      home,
+      home ? ownTexts(some, isProven) : [],
+    ]),
+  );
+  return changes.flatMap((change) => {
+    const own = change.item.entry
+      ? ownTexts([change], isProven)
+      : (inOne.get(homeOf(change)) ?? []);
+    const others = othersIn(change, own, isProven);
     if (!others) {
       return [];
     }
@@ -86,22 +137,7 @@ export const newsIn = (changes: ReadonlyArray<Change>, own: OwnOf = () => null):
       text: isAdded ? item.whole : item.entry ? `${ids.join(" ")}\n${texts}` : texts,
     };
   });
-
-const FIELD_NAME = /^[a-z][A-Za-z0-9_]{0,30}$/u;
-/**
- * The fields that had another value a moment ago. It is only their names, because a teammate can read
- * what the agent hears. What is in another place of the answer has none.
- */
-export const fieldsIn = (changes: ReadonlyArray<Change>): Array<string> =>
-  [
-    ...new Set(
-      changes.flatMap(({ isAdded, parts }) =>
-        isAdded ? [] : parts.flatMap(({ part, added }) => (added ? [] : (part.field ?? []))),
-      ),
-    ),
-  ]
-    .filter((name) => FIELD_NAME.test(name))
-    .slice(0, NAMED_FIELDS);
+}
 
 /** `more` is how many more are new. */
 export const told = z.object({ entries: z.array(z.string()), more: z.int() });

@@ -3,12 +3,18 @@ import {
   errorIn,
   hash,
   isAboutAnswer,
+  isAboutEdit,
+  isAboutSuccess,
   isAddress,
   isFields,
   isOtherId,
   isOwnId,
   momentOf,
+  namesOf,
+  putOn,
+  said,
   valueOf,
+  wordsIn,
 } from "./answers.rules.ts";
 import type { Fields, Json } from "./answers.rules.ts";
 
@@ -43,17 +49,22 @@ export type Answer =
 export const seen = z.object({ entries: z.array(z.string()), marks: z.array(z.string()) });
 export type Seen = z.infer<typeof seen>;
 
+/** What someone who wrote it could have given for a field. */
+export interface Given {
+  field: string;
+  values: Array<string>;
+}
 /** An entry of a list inside another one, such as a message of a thread or a label of an issue. */
 export interface Inner {
   mark: string;
-  ids: Array<string>;
-  list: string;
+  /** The IDs that name it, none for what only its content tells apart. */
+  names: Array<string>;
+  given: Array<Given>;
 }
-interface Part {
+export interface Part {
   mark: string;
   text: string;
-  /** The field of the entry, or of the whole answer, in which it stands. */
-  field: string | null;
+  given: Array<Given>;
   /** The entries in which it stands, from the outside in. */
   within: Array<Inner>;
   /** Remembered, but never new by itself. */
@@ -62,8 +73,8 @@ interface Part {
 /** One line, one value or one entry of a list. */
 export interface Item {
   /** Null for what only its content tells apart. */
-  entry: { mark: string; ids: Array<string>; list: string; rank: number | null } | null;
-  /** The IDs of what it stands in, such as an issue that is read alone with its comments. */
+  entry: (Inner & { ids: Array<string>; list: string; rank: number | null }) | null;
+  /** The names of what it stands in, such as an issue that is read alone with its comments. */
   owners: Array<Array<string>>;
   whole: string;
   parts: Array<Part>;
@@ -85,8 +96,8 @@ export interface Change {
   isAdded: boolean;
   parts: Array<{
     part: Part;
-    /** The outermost entry inside the item that is new with it. */
-    added: Inner | null;
+    /** Whether the innermost entry in which it stands is new with it. */
+    isInNew: boolean;
   }>;
 }
 
@@ -112,7 +123,7 @@ const COUNTS = new Set(
 );
 /** Such as unreadCount or total, which say again how many entries there are, or hasMore. */
 function isCounter(key: string, value: Json): boolean {
-  const words = key.split(/(?=[A-Z])|[_\- ]/u).map((word) => word.toLowerCase());
+  const words = wordsIn(key);
   return typeof value === "boolean"
     ? words.includes("more") || words.includes("next")
     : typeof value === "number" &&
@@ -141,34 +152,44 @@ function rankOf(fields: Fields, [id = ""]: Array<string>): number | null {
   return times[0] ?? (/^\d+$/u.test(id) ? Number(id) : null);
 }
 
+const namesIn = (value: Json) => (isFields(value) ? namesOf(value).map(({ id }) => id) : []);
+/** The texts of an entry such as a label, which has an ID and a name. Of what happens in a thing, none. */
+const givenFor = (field: string, entry: Json): Array<Given> =>
+  putOn(field)
+    ? [{ field, values: (isFields(entry) ? Object.values(entry) : [entry]).flatMap(said) }]
+    : [];
+
 /**
  * What can be new in an entry with an ID: its texts, its numbers, and the entries inside it, such as the
  * emails of a thread. Someone who reads an email changes a yes, a count, a time or a label, so these say
  * nothing.
  */
-function partsOf(fields: Fields, path: string, field?: string): Array<Part> {
-  return Object.entries(fields).flatMap(([key, value]) => {
+function partsOf(
+  fields: Fields,
+  path: string,
+  { ids = [], around = [] }: { ids?: Array<string>; around?: Array<Given> },
+): Array<Part> {
+  return Object.entries(fields).flatMap(([key, value]): Array<Part> => {
     const at = `${path}.${key}`;
-    const common = { field: field ?? key, within: [], isQuiet: false };
+    const isItsId = isOwnId(key) || isOtherId(key) || isAddress(key);
+    if (isAboutEdit(key) || (isItsId && said(value).some((id) => ids.includes(id)))) {
+      return [];
+    }
     if (isFields(value)) {
-      return partsOf(value, at, common.field);
+      return partsOf(value, at, { around: givenFor(key, value) });
     }
     if (Array.isArray(value)) {
       return value.filter(isFields).flatMap((entry) => {
-        const ids = idsOf(entry);
-        const id = ids.join(" ");
+        const entryIds = idsOf(entry);
+        const id = entryIds.join(" ");
         const text = JSON.stringify(entry);
-        if (ids.length === 0) {
-          return { ...common, mark: hash(at, steady(text)), text };
-        }
-        const inner = { mark: hash(at, id), ids, list: key };
+        const given = givenFor(key, entry);
+        const mark = hash(at, id || steady(text));
+        const inner: Inner = { mark, names: id ? namesIn(entry) : [], given };
+        const inside = id ? partsOf(entry, `${at}.${id}`, { ids: entryIds }) : [];
         return [
-          { ...common, mark: inner.mark, text, within: [inner] },
-          ...partsOf(entry, `${at}.${id}`, common.field).map((part) => ({
-            ...part,
-            text,
-            within: [inner, ...part.within],
-          })),
+          { mark, text, given, within: [inner], isQuiet: false },
+          ...inside.map((part) => ({ ...part, text, within: [inner, ...part.within] })),
         ];
       });
     }
@@ -180,9 +201,9 @@ function partsOf(fields: Fields, path: string, field?: string): Array<Part> {
       (typeof value === "number" && (isTime(key) || isCounter(key, value))) ||
       isAboutAnswer(key);
     const text = textIn(value);
-    return isKnown
-      ? []
-      : { ...common, mark: hash(at, steady(withoutQuery(text))), text: `${key}: ${text}` };
+    const given = [{ field: key, values: said(value) }, ...around];
+    const mark = hash(at, steady(withoutQuery(text)));
+    return isKnown ? [] : [{ mark, text: `${key}: ${text}`, given, within: [], isQuiet: false }];
   });
 }
 
@@ -195,71 +216,82 @@ interface Around {
   hasList: boolean;
   now: Date;
   owners: Item["owners"];
-  /** The field of the whole answer. */
-  field: string | null;
+  given: Array<Given>;
 }
 
-function rowOf(entry: Json, path: string, { owners, field }: Around): Item {
+const lastOf = (path: string) => path.split(".").at(-1) ?? "";
+
+function rowOf(entry: Json, path: string, { owners }: Around): Item {
   const whole = textIn(entry);
   const ids = isFields(entry) ? idsOf(entry) : [];
+  const field = lastOf(path);
+  const given = givenFor(field, entry);
   if (!isFields(entry) || ids.length === 0) {
     const mark = hash(path, steady(whole));
-    const part = { mark, text: whole, field, within: [], isQuiet: false };
+    const values = isFields(entry) ? given : [{ field, values: said(entry) }];
+    const part = { mark, text: whole, given: values, within: [], isQuiet: false };
     return { entry: null, owners, whole, parts: [part] };
   }
   const id = ids.join(" ");
+  const names = namesIn(entry);
   return {
-    entry: { mark: hash(path, id), ids, list: path, rank: rankOf(entry, ids) },
+    entry: { mark: hash(path, id), names, given, ids, list: path, rank: rankOf(entry, ids) },
     owners,
     whole,
-    parts: partsOf(entry, `${path}.${id}`),
+    parts: partsOf(entry, `${path}.${id}`, { ids }),
   };
 }
 
 /**
  * The answer of a tool as single things: the entries of its lists, and each value beside them, except those
- * that only count the entries.
+ * that only count the entries or say whether that worked.
  */
 function itemsOf(value: Json, path: string, around: Around): Array<Item> {
   if (Array.isArray(value)) {
     return value.map((entry) => rowOf(entry, path, around));
   }
   if (isFields(value)) {
-    const ids = idsOf(value);
-    const owners = ids.length > 0 ? [...around.owners, ids] : around.owners;
+    const names = namesIn(value);
+    // Whoever an issue is given to is no thing of its own here.
+    const isOwner = names.length > 0 && around.given.length === 0;
+    const owners = isOwner ? [...around.owners, names] : around.owners;
     return Object.entries(value).flatMap(([key, inner]) =>
-      isAboutAnswer(key) || (around.hasList && isCounter(key, inner))
+      isAboutAnswer(key) ||
+      isAboutEdit(key) ||
+      (around.hasList && isCounter(key, inner)) ||
+      (around.hasList && owners.length === 0 && isAboutSuccess(key))
         ? []
         : itemsOf(inner, path ? `${path}.${key}` : key, {
             ...around,
             owners,
-            field: around.field ?? key,
+            given: isFields(inner) ? givenFor(key, inner) : around.given,
           }),
     );
   }
   if (value === null) {
     return [];
   }
-  const { owners, field } = around;
+  const { owners, given } = around;
   return textIn(value)
     .split("\n")
     .filter((line) => /[\p{L}\p{N}]/u.test(line))
     .map((line) => {
       const text = path ? `${path}: ${line}` : line;
-      const isQuiet = isAboutNow(value, around.now);
-      return {
-        entry: null,
-        owners,
-        whole: text,
-        parts: [{ mark: hash(path, steady(line)), text, field, within: [], isQuiet }],
+      const part: Part = {
+        mark: hash(path, steady(line)),
+        text,
+        given: [{ field: lastOf(path), values: [line.trim()] }, ...given],
+        within: [],
+        isQuiet: isAboutNow(value, around.now),
       };
+      return { entry: null, owners, whole: text, parts: [part] };
     });
 }
 
 /** Null when it is too much to be watched. */
 export function contentsOf(text: string, now: Date): Contents | null {
   const value = valueOf(text);
-  const around: Around = { hasList: hasList(value), now, owners: [], field: null };
+  const around: Around = { hasList: hasList(value), now, owners: [], given: [] };
   // The same line can stand there twice, and a third one is new.
   const times = new Map<string, number>();
   const items = itemsOf(value, "", around).map((item) => {
@@ -269,7 +301,8 @@ export function contentsOf(text: string, now: Date): Contents | null {
     const parts = item.parts.map((part) => {
       const count = (times.get(part.mark) ?? 0) + 1;
       times.set(part.mark, count);
-      return count === 1 ? part : { ...part, mark: hash(part.mark, String(count)) };
+      // Nobody knows which of them someone else wrote.
+      return count === 1 ? part : { ...part, given: [], mark: hash(part.mark, String(count)) };
     });
     return { ...item, parts };
   });
@@ -374,7 +407,7 @@ export function changesIn(contents: Contents, before: Seen): Array<Change> {
     const parts = item.parts.flatMap((part) =>
       part.isQuiet || known.has(part.mark)
         ? []
-        : { part, added: part.within.find(({ mark }) => !known.has(mark)) ?? null },
+        : { part, isInNew: part.within.some(({ mark }) => !known.has(mark)) },
     );
     return isAdded || parts.length > 0 ? { item, isAdded, parts } : [];
   });

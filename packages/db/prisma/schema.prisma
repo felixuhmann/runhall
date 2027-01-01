@@ -1070,9 +1070,9 @@ model RoutineWatch {
 /// What a run of a routine wrote, so that no look takes it for something new. It names no run.
 model RoutineWrite {
   workspaceId String   @map("workspace_id") @db.Uuid
-  /// A hash of its ID and its server.
+  /// A hash of its server and the ID of what it made, or the thing, the field and the value it put there.
   identity    String
-  /// Whether the run made it, and did not only change or name it.
+  /// Whether it made the thing, and did not only put a value on it.
   isMade      Boolean  @map("is_made")
   at          DateTime @db.Timestamptz(3)
 
