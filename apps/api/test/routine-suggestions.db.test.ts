@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { api, suggestedRoutine } from "@company/shared";
-import type { CreateRoutineInput, RoutineSuggestion, When } from "@company/shared";
+import type { When } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
-import { outcome, problem, read, say, stored, unrestricted, untilRun, work } from "./harness.ts";
-import type { Person, Target } from "./harness.ts";
+import { outcome, problem, stored, unrestricted, untilRun, work } from "./harness.ts";
+import type { Person } from "./harness.ts";
 import {
   addRoutine,
-  allow,
   allLookedAt,
+  allow,
   ask,
   askFirst,
   cardOf,
@@ -28,7 +28,20 @@ import {
   troubleOf,
   untilLast,
 } from "./routines.ts";
-import type { Office, ToolCall } from "./routines.ts";
+import {
+  add,
+  adding,
+  answerTo,
+  dismiss,
+  inOffice,
+  listed,
+  NAME,
+  propose,
+  routinesOf,
+  suggest,
+  suggestedIn,
+  suggestion,
+} from "./suggestions.ts";
 
 // What an agent proposes, and what people do with it.
 
@@ -36,52 +49,6 @@ beforeAll(async () => {
   await work();
   await work();
 });
-
-const NAME = "Quiet deals";
-const suggest = (input: object = {}): ToolCall => ({
-  name: "suggest_routine",
-  input: { name: NAME, instruction: PLAIN, when: [FRIDAY], ...input },
-});
-const inOffice = ({ workspaceId }: Office) => ({ workspaceId });
-/** What the lines of a thread say about its suggestions, and why there is none. */
-const suggestedIn = async (who: Person, target: Target) =>
-  (await read(who, target)).events.flatMap((event) =>
-    event.kind === "result" && event.change?.kind === "suggestion" ? [event.change] : [],
-  );
-/** The agent suggests this in a new thread. */
-async function propose(
-  who: Person,
-  at: Office,
-  input: object = {},
-  setting?: Parameters<typeof ask>[3],
-) {
-  const target = await ask(who, at, [suggest(input)], setting);
-  await untilRun(who, target, "complete");
-  const [change] = await suggestedIn(who, target);
-  if (!change) {
-    throw new Error("The agent did not call the tool");
-  }
-  return { target, text: change.text, id: change.suggestion?.id ?? "" };
-}
-const listed = (who: Person, at: Office) =>
-  who.ask(api.routines.listSuggestions, inOffice(at), null);
-const suggestion = (who: Person, at: Office, suggestionId: string) =>
-  who.ask(api.routines.readSuggestion, { ...inOffice(at), suggestionId }, null);
-const dismiss = (who: Person, at: Office, suggestionId: string) =>
-  who.ask(api.routines.dismissSuggestion, { ...inOffice(at), suggestionId }, null);
-/** What Add sends, and what the form sends after someone changed it. */
-const adding = (
-  { id, agent, content }: RoutineSuggestion,
-  more: Partial<CreateRoutineInput> = {},
-): CreateRoutineInput => {
-  const { answersHere: _, ...choices } = content;
-  return { ...choices, id, agentId: agent.id, ...more };
-};
-const add = async (who: Person, at: Office, id: string, more?: Partial<CreateRoutineInput>) =>
-  who.ask(api.routines.create, inOffice(at), adding(await suggestion(who, at, id), more));
-const answerTo = (who: Person, at: Office, input: CreateRoutineInput) =>
-  outcome(who.call(api.routines.create, inOffice(at), input));
-const routinesOf = (who: Person, at: Office) => who.ask(api.routines.list, inOffice(at), null);
 
 describe.concurrent("a suggestion of an agent", () => {
   it("waits for a person beside the answer, and is no routine until someone adds it", async () => {
@@ -370,84 +337,6 @@ describe.concurrent("an agent with an idea", () => {
     // A yes in words finds it too.
     const call = save({ name: NAME, instruction: PLAIN, when: [FRIDAY] });
     await expect(tell(at.jay, at, [call])).resolves.toMatchObject([{ routine: { id } }]);
-  });
-
-  it("adds what someone agrees to in words, and the card says so", async () => {
-    const at = await office();
-    const { id, target } = await propose(at.jay, at);
-    const call = save({ name: NAME, instruction: PLAIN, when: [FRIDAY] });
-    await say(at.jay, target, `Yes.\nCalls: ${JSON.stringify([call])}`);
-    await untilRun(at.jay, target, "complete");
-    await expect(told(at.jay, target)).resolves.toMatchObject([
-      { did: "created", routine: { id } },
-    ]);
-    await expect(suggestion(at.jay, at, id)).resolves.toMatchObject({
-      state: "added",
-      settledBy: { id: at.jay.id },
-    });
-  });
-
-  const YES = save({ name: NAME, instruction: PLAIN, when: [FRIDAY] });
-
-  it("adds nothing twice when someone presses Add while a yes in words waits for approval", async () => {
-    const at = await office();
-    await askFirst(at, "save_routine");
-    const { id, target } = await propose(at.jay, at);
-    await say(at.jay, target, `Yes.\nCalls: ${JSON.stringify([YES])}`);
-    await untilRun(at.jay, target, "complete");
-    const card = await cardOf(at.jay, target);
-    await add(at.jay, at, id);
-    await allow(at.jay, at, card.id);
-    await untilRun(at.jay, target, "complete");
-    const { log } = await stored(at.workspaceId);
-    expect(JSON.stringify(log)).toContain(`so the routine is there: <routine:${id}>`);
-    await expect(routinesOf(at.jay, at)).resolves.toMatchObject([{ id }]);
-  });
-
-  it("saves nothing for an approval whose suggestion was added and deleted meanwhile", async () => {
-    const at = await office();
-    await askFirst(at, "save_routine");
-    const { id, target } = await propose(at.jay, at);
-    await say(at.jay, target, `Yes.\nCalls: ${JSON.stringify([YES])}`);
-    await untilRun(at.jay, target, "complete");
-    const card = await cardOf(at.jay, target);
-    await add(at.jay, at, id);
-    await remove(at.jay, at, id);
-    await allow(at.jay, at, card.id);
-    await untilRun(at.jay, target, "complete");
-    await expect(routinesOf(at.jay, at)).resolves.toEqual([]);
-  });
-
-  it("adds what someone allows, also when it was dismissed while that waited", async () => {
-    const at = await office();
-    await askFirst(at, "save_routine");
-    const { id, target } = await propose(at.jay, at);
-    await say(at.jay, target, `Yes.\nCalls: ${JSON.stringify([YES])}`);
-    await untilRun(at.jay, target, "complete");
-    const card = await cardOf(at.jay, target);
-    await dismiss(at.jay, at, id);
-    await allow(at.jay, at, card.id);
-    await untilRun(at.jay, target, "complete");
-    await expect(routinesOf(at.jay, at)).resolves.toMatchObject([{ id }]);
-    await expect(suggestion(at.jay, at, id)).resolves.toMatchObject({ state: "added" });
-  });
-
-  it("adds nothing twice when Add comes just before a yes in words, or with it", async () => {
-    const at = await office();
-    const { id } = await propose(at.jay, at);
-    await add(at.jay, at, id);
-    const [late] = await tell(at.jay, at, [YES]);
-    expect(late).toMatchObject({ routine: null });
-    expect(late?.text).toContain(`so the routine is there: <routine:${id}>`);
-    await expect(routinesOf(at.jay, at)).resolves.toMatchObject([{ id }]);
-    // After it was deleted, the same words add a new one.
-    await remove(at.jay, at, id);
-    const [anew] = await tell(at.jay, at, [YES]);
-    expect(anew?.routine?.id).not.toBe(id);
-    const other = await office();
-    const both = await propose(other.jay, other);
-    await Promise.all([add(other.jay, other, both.id), tell(other.jay, other, [YES])]);
-    await expect(routinesOf(other.jay, other)).resolves.toMatchObject([{ id: both.id }]);
   });
 
   it("only suggests in a run, in new threads, and without a line in the inbox", async () => {

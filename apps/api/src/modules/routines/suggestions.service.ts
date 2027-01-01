@@ -83,24 +83,36 @@ export async function whyNotSuggest(
   return whyNot(name, { routines: await routines.of(agentId), before, waiting });
 }
 
+interface AgreedTo {
+  id: string;
+  /** Null until someone adds it, and “elsewhere” when this thread does not see the one that they added. */
+  routine: "here" | "elsewhere" | null;
+}
+
 /**
  * The suggestion that a person says yes to in words, also one that was dismissed before. Nobody else
- * decides about it until the transaction ends. `isAdded` is whether its routine is there already.
+ * decides about it until the transaction ends.
  */
 export async function agreedTo(
   { routines, suggestions }: WorkspaceRecords,
   agentId: string,
   { name, privateTo }: { name: string; privateTo: string | null },
-): Promise<{ id: string; isAdded: boolean } | null> {
+): Promise<AgreedTo | null> {
   const row = (await suggestions.called(agentId, name)).find((it) => it.privateTo === privateTo);
   const locked = row && (await suggestions.lock(row.id));
   if (!locked) {
     return null;
   }
   const { id, state } = locked;
-  const isAdded = state === "added";
-  // A new one can follow after someone deleted its routine.
-  return isAdded && !(await routines.find(id)) ? null : { id, isAdded };
+  if (state !== "added") {
+    return { id, routine: null };
+  }
+  if (await routines.find(id)) {
+    return { id, routine: "here" };
+  }
+  // A new one can follow after someone deleted its routine. One that is not even in Trash can be that of
+  // somebody who added it for themselves.
+  return (await routines.here([id])).length > 0 ? null : { id, routine: "elsewhere" };
 }
 
 /**

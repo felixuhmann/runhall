@@ -50,7 +50,10 @@ async function prepareSave(
     given.name && !old
       ? await agreedTo(records, agentId, { name: given.name, privateTo: onlyReaderOf(call) })
       : null;
-  if (suggested?.isAdded) {
+  if (suggested?.routine === "elsewhere") {
+    return "Someone added this suggestion of yours already. Tell the person that. Nothing was saved.";
+  }
+  if (suggested?.routine === "here") {
     return `Someone added this suggestion of yours already, so the routine is there: <routine:${suggested.id}>. Tell the person, with this link. To change it, give its routineId. Nothing was saved.`;
   }
   const id = old?.id ?? suggested?.id ?? randomUUID();
