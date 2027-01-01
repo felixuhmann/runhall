@@ -32,7 +32,7 @@ accountRoutes.get(
 accountRoutes.patch(
   accounts.editInstallation.path,
   defineHandler(accounts.editInstallation)(({ var: { runtime, actor } }, { json }) =>
-    editInstallation(runtime, actor, json),
+    editInstallation(runtime.database, actor.id, json),
   ),
 );
 accountRoutes.post(
