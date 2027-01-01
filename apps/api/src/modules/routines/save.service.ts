@@ -17,6 +17,7 @@ import { describeRoutine } from "./overview.service.ts";
 import type { RoutineRow } from "./routines.repository.ts";
 import { computerOf } from "./routines.rules.ts";
 import { ONLY_THEIRS } from "./routines.text.ts";
+import { placeSuggested } from "./suggestions.service.ts";
 import { firstLooksOf, readerOf, watchesOf, withToolNames } from "./watches.service.ts";
 import type { FirstLook } from "./watches.service.ts";
 
@@ -67,6 +68,20 @@ function computerProblem({ privateTo, answersIn }: NewRoutine, computer: Given["
     : refusal("computer", "A routine that answers in a thread runs where that thread does.");
 }
 
+/** All settings but its starts: what someone chose, and else what it had. */
+function chosenOr(old: RoutineRow | null, given: Given) {
+  const { deviceId, harness, model } =
+    given.computer === undefined && old ? old : (given.computer ?? NO_COMPUTER);
+  return {
+    name: given.name ?? old?.name ?? "",
+    instruction: given.instruction ?? old?.instruction ?? "",
+    runsLeft: given.runsLeft === undefined ? (old?.runsLeft ?? null) : given.runsLeft,
+    deviceId,
+    harness,
+    model,
+  };
+}
+
 /**
  * What a routine will be when these settings are saved, or why they cannot be. The form and
  * `save_routine` both save it with this, so the same rules hold for them. Needs the lock on the routine.
@@ -98,7 +113,7 @@ export async function planSave(
   if (!when) {
     return refusal("when", "Someone changed this routine just now. Read it and try again.");
   }
-  const runsLeft = given.runsLeft === undefined ? (old?.runsLeft ?? null) : given.runsLeft;
+  const chosen = chosenOr(old, given);
   const now = new Date();
   const plan = planStarts(
     old && {
@@ -107,26 +122,18 @@ export async function planSave(
       when: before,
       pausedBecause: routinePause.nullable().parse(old.pausedBecause),
     },
-    { when, runsLeft, isGiven: given.when !== undefined || given.runsLeft !== undefined },
+    {
+      when,
+      runsLeft: chosen.runsLeft,
+      isGiven: given.when !== undefined || given.runsLeft !== undefined,
+    },
     { now, timeZone },
   );
   if ("problem" in plan) {
     return plan;
   }
   const { state, nextAt, isAgain, listensAnew } = plan;
-  const { deviceId, harness, model } =
-    given.computer === undefined && old ? old : (given.computer ?? NO_COMPUTER);
-  const settings = {
-    name: given.name ?? old?.name ?? "",
-    instruction: given.instruction ?? old?.instruction ?? "",
-    when,
-    runsLeft,
-    state,
-    nextAt,
-    deviceId,
-    harness,
-    model,
-  };
+  const settings = { ...chosen, when, state, nextAt };
   const alsoHear = told.all.map(({ id }) => id);
   return {
     settings,
@@ -200,7 +207,7 @@ async function save(
   }
 }
 
-/** Repeating the request finds the one that it added. */
+/** Repeating the request finds the one that it added. With the ID of a suggestion it adds that. */
 export async function createRoutine(
   runtime: Runtime,
   actor: Actor,
@@ -224,6 +231,7 @@ export async function createRoutine(
   const request = { userId: actor.id, workspaceId, lock: "shared" } as const;
   return enter(runtime.database, request, async (entry) => {
     const { records } = entry;
+    const suggested = await placeSuggested(records, actor.id, { id, agentId, isShared });
     if (!(await records.routines.find(id))) {
       const [agent] = await records.agents.usable(agentId);
       if (!agent) {
@@ -232,9 +240,13 @@ export async function createRoutine(
       if (isShared && agent.kind !== "public") {
         throw new Problem("invalid");
       }
-      const fresh = { id, agentId, agentKind: agent.kind, privateTo, ownerId: actor.id };
+      const answersIn = suggested?.answersIn ?? null;
+      const fresh = { id, agentId, agentKind: agent.kind, privateTo, ownerId: actor.id, answersIn };
       await checkComputer(runtime, entry, actor.id, given.computer);
-      await save(records, actor.id, { fresh: { ...fresh, answersIn: null }, given }, looks);
+      await save(records, actor.id, { fresh, given }, looks);
+      if (suggested) {
+        await records.suggestions.settle(id, "added", actor.id, { onlyOpen: false });
+      }
     }
     return describeRoutine(records, actor.id, id);
   });

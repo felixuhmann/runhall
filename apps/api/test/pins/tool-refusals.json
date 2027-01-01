@@ -484,6 +484,24 @@
     ]
   },
   {
+    "tool": "suggest_routine",
+    "input": {
+      "name": "Once",
+      "instruction": "Look.",
+      "when": [
+        {
+          "on": "once",
+          "at": "soonT09:00",
+          "timeZone": "Europe/Vienna"
+        }
+      ]
+    },
+    "card": null,
+    "heard": [
+      "AI_InvalidToolInputError: Invalid input for tool suggest_routine: AI_TypeValidationError: Type validation failed: Value: {\"name\":\"Once\",\"instruction\":\"Look.\",\"when\":[{\"on\":\"once\",\"at\":\"soonT09:00\",\"timeZone\":\"Europe/Vienna\"}]}.\nError message: [\n  {\n    \"code\": \"custom\",\n    \"path\": [\n      \"when\",\n      0,\n      \"at\"\n    ],\n    \"message\": \"Give a day and a time, such as 2027-01-07T09:00.\"\n  }\n]"
+    ]
+  },
+  {
     "tool": "save_routine",
     "input": {
       "name": "Once",

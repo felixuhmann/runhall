@@ -56,11 +56,10 @@ export function eventOf({ source, kind, about, isAdded }: Noted): RoutineEvent |
   }
   switch (about) {
     case "issue":
-      return kind === "status"
-        ? "issue_moved"
-        : kind === "label" && isAdded
-          ? "issue_labeled"
-          : null;
+      if (kind === "status") {
+        return "issue_moved";
+      }
+      return kind === "label" && isAdded ? "issue_labeled" : null;
     case "deal":
       return OF_DEAL[kind] ?? null;
     case "contact":

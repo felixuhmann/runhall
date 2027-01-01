@@ -140,8 +140,11 @@ const isEmpty = (value: Json): boolean =>
  */
 export function errorIn(values: Array<Json>): "alone" | "beside" | null {
   const errors = values.map(errorOf);
+  if (errors.every((error) => error === null)) {
+    return null;
+  }
   const isAlone = values.every((value, index) => isEmpty(value) || errors[index] === "alone");
-  return errors.every((error) => error === null) ? null : isAlone ? "alone" : "beside";
+  return isAlone ? "alone" : "beside";
 }
 function errorOf(value: Json): "alone" | "beside" | null {
   if (typeof value === "string") {
@@ -153,6 +156,9 @@ function errorOf(value: Json): "alone" | "beside" | null {
   const hasError = Object.entries(value).some(([key, inner]) =>
     isSuccess(key) ? inner === false : isError(key) && !isEmpty(inner),
   );
+  if (!hasError) {
+    return null;
+  }
   const isAlone = Object.entries(value).every(
     ([key, inner]) =>
       isAboutSuccess(key) ||
@@ -162,5 +168,5 @@ function errorOf(value: Json): "alone" | "beside" | null {
       isEmpty(inner) ||
       (/^status$/iu.test(key) && (typeof inner === "number" || inner === "error")),
   );
-  return hasError ? (isAlone ? "alone" : "beside") : null;
+  return isAlone ? "alone" : "beside";
 }

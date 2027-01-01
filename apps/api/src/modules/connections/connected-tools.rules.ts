@@ -54,6 +54,22 @@ const words = (value: string) =>
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
 
+/** How well a tool fits what was asked for. 0 is not at all. */
+function scoreOf(item: Listed, query: string, terms: Array<string>): number {
+  if (item.alias === query) {
+    return 4;
+  }
+  if (item.name === query) {
+    return 3;
+  }
+  const name = words(item.name);
+  if (terms.every((term) => name.includes(term))) {
+    return 2;
+  }
+  const all = new Set([...name, ...words(item.description + " " + item.server)]);
+  return terms.every((term) => all.has(term)) ? 1 : 0;
+}
+
 export function searchTools(
   tools: Array<Listed>,
   { query, server, from = 0 }: z.infer<typeof searchInput>,
@@ -64,18 +80,7 @@ export function searchTools(
       if (server && item.server.toLowerCase() !== server.toLowerCase()) {
         return [];
       }
-      const name = words(item.name);
-      const all = new Set([...name, ...words(item.description + " " + item.server)]);
-      const score =
-        item.alias === query
-          ? 4
-          : item.name === query
-            ? 3
-            : terms.every((term) => name.includes(term))
-              ? 2
-              : terms.every((term) => all.has(term))
-                ? 1
-                : 0;
+      const score = scoreOf(item, query, terms);
       return score ? [{ item, score }] : [];
     })
     .toSorted((a, b) => b.score - a.score || a.item.alias.localeCompare(b.item.alias));

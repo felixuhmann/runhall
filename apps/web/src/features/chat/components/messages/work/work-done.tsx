@@ -557,7 +557,7 @@ function ChangeLine({
       </Opens>
     );
   }
-  if (change.kind === "routine") {
+  if (change.kind === "routine" || change.kind === "suggestion") {
     return (
       <Opens icon={Clock} label={change.text}>
         <StepResult position={position} place={0} />

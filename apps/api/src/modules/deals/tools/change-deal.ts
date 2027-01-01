@@ -100,12 +100,32 @@ async function findNamed(call: Call, given: Given) {
 }
 type Named = Exclude<Awaited<ReturnType<typeof findNamed>>, string>;
 
+const contactChanges = ({ contactIds, removedIds }: Named) =>
+  [
+    ...contactIds.map((contactId) => ({ contactId, isOn: true })),
+    ...removedIds.map((contactId) => ({ contactId, isOn: false })),
+  ].map((contact) => ({ property: "contact", ...contact }));
+
+const linkChanges = ({ addPages = [], addLinks = [], removeLinks = [] }: Given) => [
+  ...addPages.map((pageId) => ({
+    property: "link",
+    to: { kind: "page", pageId: pageId.trim() },
+  })),
+  ...addLinks.map((web) => ({ property: "link", to: { kind: "web", ...web } })),
+  ...removeLinks.map((id) => ({ property: "unlink", id: id.trim() })),
+];
+
+/** The end first where it moves on, so that it never comes before the start on the way. */
+function dayChanges(row: DealRow, { startsOn, endsOn }: Given) {
+  const starts = set("startsOn", row.startsOn, startsOn);
+  const ends = set("endsOn", row.endsOn, endsOn);
+  const isLater = endsOn === null || (endsOn ?? "") > (row.endsOn ?? "~");
+  return isLater ? [...ends, ...starts] : [...starts, ...ends];
+}
+
 /** Everything that the agent wants, one change each, with the values of now as what it saw. */
 function changesOf(row: DealRow, given: Given, named: Named, description: string): Array<unknown> {
   const { name, once, monthly, closesOn, source } = given;
-  const starts = set("startsOn", row.startsOn, given.startsOn);
-  const ends = set("endsOn", row.endsOn, given.endsOn);
-  const isLater = given.endsOn === null || (given.endsOn ?? "") > (row.endsOn ?? "~");
   return [
     ...set("name", row.name, name),
     ...set("company", row.company.id, named.company?.id),
@@ -116,25 +136,16 @@ function changesOf(row: DealRow, given: Given, named: Named, description: string
     ...(once === undefined ? [] : set("once", row.once, hundredths(once))),
     ...(monthly === undefined ? [] : set("monthly", row.monthly, hundredths(monthly))),
     ...set("closesOn", row.closesOn, closesOn),
-    // The end first where it moves on, so that it never comes before the start on the way.
-    ...(isLater ? [ends, starts] : [starts, ends]).flat(),
+    ...dayChanges(row, given),
     ...set("project", row.project?.id ?? null, given.project?.trim() ?? given.project),
     ...set("willRenew", row.willRenew, given.willRenew),
     ...set("source", row.source, source),
     ...set("sentBy", row.sentBy?.id ?? null, named.sentById),
-    ...[
-      ...named.contactIds.map((contactId) => ({ contactId, isOn: true })),
-      ...named.removedIds.map((contactId) => ({ contactId, isOn: false })),
-    ].map((contact) => ({ property: "contact", ...contact })),
+    ...contactChanges(named),
     ...set("mainContact", row.mainContact?.id ?? null, named.mainContactId),
     ...named.added.map(({ id }) => ({ property: "label", labelId: id, isOn: true })),
     ...named.removed.map(({ id }) => ({ property: "label", labelId: id, isOn: false })),
-    ...(given.addPages ?? []).map((pageId) => ({
-      property: "link",
-      to: { kind: "page", pageId: pageId.trim() },
-    })),
-    ...(given.addLinks ?? []).map((web) => ({ property: "link", to: { kind: "web", ...web } })),
-    ...(given.removeLinks ?? []).map((id) => ({ property: "unlink", id: id.trim() })),
+    ...linkChanges(given),
     ...named.values.map(({ field: { id }, value }) => ({
       property: "field",
       fieldId: id,

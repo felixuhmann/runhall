@@ -9,6 +9,7 @@ import { Problem } from "../../platform/problem.ts";
 import { chosenWith } from "../connections/access.service.ts";
 import { modelColumns, pickedModel } from "../models/picked-model.rules.ts";
 import { OPEN } from "../runs/runs.rules.ts";
+import type { RunEvent } from "../runs/runs.schemas.ts";
 import { stopTree } from "../runs/stop.service.ts";
 import { replyOf } from "../runs/timeline.rules.ts";
 import { describeRoutine } from "./overview.service.ts";
@@ -29,6 +30,14 @@ interface Target {
   routineId: string;
 }
 
+/** What a run said last, also when it was stopped. */
+function lastWords(event: RunEvent | undefined) {
+  if (event?.kind === "step") {
+    return replyOf(event.content.messages).text;
+  }
+  return event?.kind === "stopped" ? event.content.text : "";
+}
+
 /** The newest run with a thread. Whoever sees the next one can open it, because a routine keeps its people. */
 async function lastOf({ routines, events, tasks }: WorkspaceRecords, routineId: string) {
   const last = await routines.last(routineId);
@@ -37,16 +46,10 @@ async function lastOf({ routines, events, tasks }: WorkspaceRecords, routineId: 
   }
   const position = await tasks.lastReply(last.latestId);
   const event = position === null ? undefined : await events.find(last.conversationId, position);
-  const text =
-    event?.kind === "step"
-      ? replyOf(event.content.messages).text
-      : event?.kind === "stopped"
-        ? event.content.text
-        : "";
   return {
     at: last.dueAt.toISOString(),
     state: last.state,
-    text: text.slice(0, LAST_LENGTH).toWellFormed(),
+    text: lastWords(event).slice(0, LAST_LENGTH).toWellFormed(),
     threadId: last.conversationId,
   } satisfies LastRun;
 }

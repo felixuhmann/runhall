@@ -29,13 +29,14 @@ const REFUSED = "You are only looking back. Nothing was done.";
  */
 const whileLookingBack = (tools: ToolSet, onDevice: boolean): ToolSet =>
   Object.fromEntries(
-    Object.entries(tools).flatMap(([name, tool]) =>
-      LOOK_BACK_TOOLS.has(name)
-        ? [[name, tool]]
-        : onDevice
-          ? []
-          : [[name, tool.execute ? { ...tool, execute: async () => REFUSED } : tool]],
-    ),
+    Object.entries(tools)
+      .filter(([name]) => LOOK_BACK_TOOLS.has(name) || !onDevice)
+      .map(([name, tool]) => [
+        name,
+        LOOK_BACK_TOOLS.has(name) || !tool.execute
+          ? tool
+          : { ...tool, execute: async () => REFUSED },
+      ]),
   );
 
 /**

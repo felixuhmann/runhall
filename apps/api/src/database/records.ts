@@ -27,6 +27,7 @@ import { usageRecords } from "../modules/models/usage.repository.ts";
 import { pageRecords } from "../modules/pages/pages.repository.ts";
 import { projectRecords } from "../modules/projects/projects.repository.ts";
 import { routineRecords } from "../modules/routines/routines.repository.ts";
+import { suggestionRecords } from "../modules/routines/suggestions.repository.ts";
 import { watchRecords } from "../modules/routines/watches.repository.ts";
 import { claimRecords } from "../modules/runs/claims.repository.ts";
 import { eventRecords } from "../modules/runs/events.repository.ts";
@@ -161,6 +162,7 @@ export function workspaceRecords(
     },
     threads: threadRecords(tx, workspaceId),
     routines: routineRecords(tx, workspaceId),
+    suggestions: suggestionRecords(tx, workspaceId),
     watches: watchRecords(tx, workspaceId),
     inbox: inboxRecords(tx, workspaceId),
     agents: agentRecords(tx, workspaceId),
@@ -186,15 +188,13 @@ export function workspaceRecords(
     actingAs: <T>(
       who: string | { agentId: string } | { userId: string; actorId: string },
       work: () => Promise<T>,
-    ) =>
-      as(
-        typeof who === "string"
-          ? { userId: who, workspaceId }
-          : "userId" in who
-            ? { workspaceId, ...who }
-            : { workspaceId, agentId: who.agentId, privateTo: null },
-        work,
-      ),
+    ) => {
+      if (typeof who === "string") {
+        return as({ userId: who, workspaceId }, work);
+      }
+      const person = "userId" in who ? who : { agentId: who.agentId, privateTo: null };
+      return as({ workspaceId, ...person }, work);
+    },
 
     /** Runs `work` with the same access, and signs what it adds as an agent that works for a person. */
     signingAs: <T>(agentId: string, work: () => Promise<T>) =>

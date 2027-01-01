@@ -22,6 +22,7 @@ import {
   stateText,
   tookText,
 } from "./routines.ts";
+import { suggestion } from "./suggestion.fixtures.ts";
 
 const thread = "4d1c5a4e-6f0c-4d0e-9d3b-0a4a3c1f7e11";
 const limit: PauseReason = {
@@ -245,7 +246,7 @@ const failed = (at: string): ListedRoutine["trouble"] => [
 
 describe("the page of routines", () => {
   it("puts one with trouble first, whatever else is true of it, and leaves out empty groups", () => {
-    const groups = groupsOf([
+    const all = [
       routine({ name: "By event", nextAt: null }),
       routine({ name: "Later" }),
       routine({ name: "Soon", nextAt: "2027-01-07T16:00:00.000Z" }),
@@ -253,13 +254,17 @@ describe("the page of routines", () => {
       routine({ name: "New", state: "finished", last: ran("2027-01-02T08:00:00.000Z") }),
       routine({ name: "Failed", trouble: failed("2027-01-02T08:00:00.000Z") }),
       routine({ name: "Stopped", state: "paused", trouble: failed("2027-01-03T08:00:00.000Z") }),
-    ]);
+    ];
+    const groups = groupsOf(all, [suggestion()]);
     expect(groups.map(({ name, routines }) => [name, routines.map((it) => it.name)])).toEqual([
       ["Needs attention", ["Stopped", "Failed"]],
+      ["Suggested", []],
       ["Scheduled", ["Soon", "Later", "By event"]],
       ["Finished", ["New", "Old"]],
     ]);
-    expect(groupsOf([])).toEqual([]);
+    expect(groups.map(({ suggestions }) => suggestions.length)).toEqual([0, 1, 0, 0]);
+    expect(groupsOf(all, []).map(({ name }) => name)).not.toContain("Suggested");
+    expect(groupsOf([], [])).toEqual([]);
   });
 
   it("says who paused one, or that its failures did", () => {

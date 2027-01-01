@@ -49,11 +49,10 @@ export const fieldsMatch = (values: FieldValues, filters: Array<FieldFilter>) =>
 export const fieldTexts = (values: FieldValues, fields: Array<SalesField>): Array<string> =>
   fields.flatMap(({ id: fieldId, type, choices }) => {
     const value = values[fieldId];
-    return typeof value !== "string" || type === "date"
-      ? []
-      : type === "text"
-        ? value
-        : (choices.find((choice) => choice.id === value)?.name ?? []);
+    if (typeof value !== "string" || type === "date") {
+      return [];
+    }
+    return type === "text" ? value : (choices.find((choice) => choice.id === value)?.name ?? []);
   });
 
 const alphabet = new Intl.Collator("en");

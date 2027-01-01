@@ -171,8 +171,11 @@ export function withToolNames(
     ...looks.map(({ start, name }) => [start, name] as const),
   ]);
   const named = when.flatMap((one): Array<When> => {
-    const name = one.on === "change" ? names.get(startKey(one)) : null;
-    return one.on !== "change" ? [one] : name ? [{ ...one, name }] : [];
+    if (one.on !== "change") {
+      return [one];
+    }
+    const name = names.get(startKey(one));
+    return name ? [{ ...one, name }] : [];
   });
   return named.length === when.length ? named : null;
 }

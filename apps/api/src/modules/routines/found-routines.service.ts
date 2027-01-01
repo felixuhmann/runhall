@@ -1,6 +1,7 @@
-import { shownIn, whens, whensInZones, zonesOf } from "@company/shared";
+import { shownIn, suggestedRoutine, whens, whensInZones, zonesOf } from "@company/shared";
 import type { Routine } from "@company/shared";
 import type { RoutineRow } from "./routines.repository.ts";
+import type { SuggestionRow } from "./suggestions.repository.ts";
 
 export const timesOf = (row: Pick<RoutineRow, "when">) => whens.parse(row.when);
 
@@ -14,6 +15,19 @@ function nextInWords({ nextAt, ...row }: Pick<RoutineRow, "when" | "nextAt">) {
 export const nextToTell = (row: Pick<RoutineRow, "when" | "nextAt">) =>
   nextInWords(row) ?? "when that happens";
 
+/** Enough of an earlier suggestion to know the same idea again. */
+export function suggestedBefore({ state, content }: SuggestionRow) {
+  const { name, instruction, when } = suggestedRoutine.parse(content);
+  return { name, state, when: whensInZones(when), instruction: instruction.slice(0, 300) };
+}
+
+function whereItRuns({ answersIn, harness }: RoutineRow) {
+  if (answersIn !== null) {
+    return "where its thread runs";
+  }
+  return harness === null ? "workspace" : "computer of its person";
+}
+
 export function found(row: RoutineRow, [last]: Routine["runs"]) {
   return {
     id: row.id,
@@ -25,12 +39,7 @@ export function found(row: RoutineRow, [last]: Routine["runs"]) {
     answersInThread: row.answersIn,
     who: row.privateTo === null ? "everyone" : "only_me",
     alsoHear: row.alsoHear.map(({ name }) => name),
-    where:
-      row.answersIn !== null
-        ? "where its thread runs"
-        : row.harness === null
-          ? "workspace"
-          : "computer of its person",
+    where: whereItRuns(row),
     lastRun: last ? { at: last.dueAt, state: last.state } : null,
   };
 }
