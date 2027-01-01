@@ -66,23 +66,24 @@ export function useSetAgentTools(workspaceId: string, agentId: string, onSaved: 
   });
 }
 
-/** `onSaved` runs once the answer is in the cache, before everything loads again. */
+/**
+ * `onSaved` runs once the answer is in the cache, before everything loads again. Whoever took away
+ * their own right to edit no longer sees the form after that.
+ */
 export function useSetAgentRoles(
   workspaceId: string,
   agentId: string,
   input: SetAgentRolesInput,
-  onSaved: () => void,
+  onSaved: (changed: Agent) => void,
 ) {
   const client = useQueryClient();
   const query = agentQuery(workspaceId, agentId);
   return useChange(workspaceId, async () => {
     try {
-      const changed = await call(api.agents.setRoles, {
-        param: { workspaceId, agentId },
-        json: input,
-      });
-      client.setQueryData(query.queryKey, changed);
-      onSaved();
+      const changed = await sendAndShow(client, query, () =>
+        call(api.agents.setRoles, { param: { workspaceId, agentId }, json: input }),
+      );
+      onSaved(changed);
       return changed;
     } catch (error) {
       await reloadChanged(client, error, query);
@@ -102,11 +103,9 @@ export function useSetAgentTool(
   const query = agentToolsQuery(workspaceId, agentId);
   return useChange(workspaceId, async (rule: ToolRule) => {
     try {
-      const saved = await call(api.agentTools.set, {
-        param: { workspaceId, agentId, tool },
-        json: { rule, base },
-      });
-      client.setQueryData(query.queryKey, saved);
+      await sendAndShow(client, query, () =>
+        call(api.agentTools.set, { param: { workspaceId, agentId, tool }, json: { rule, base } }),
+      );
     } catch (error) {
       // What explains the refusal names the rule as it is now.
       await reloadChanged(client, error, query);
@@ -159,13 +158,13 @@ async function saveNote(
   agentId: string,
   input: SaveNoteInput,
 ) {
-  const { queryKey } = noteQuery(workspaceId, agentId);
+  const query = noteQuery(workspaceId, agentId);
   try {
-    const saved = await call(api.agents.saveNote, { param: { workspaceId, agentId }, json: input });
-    client.setQueryData(queryKey, saved);
-    return saved;
+    return await sendAndShow(client, query, () =>
+      call(api.agents.saveNote, { param: { workspaceId, agentId }, json: input }),
+    );
   } catch (error) {
-    await reloadChanged(client, error, { queryKey });
+    await reloadChanged(client, error, query);
     throw error;
   }
 }

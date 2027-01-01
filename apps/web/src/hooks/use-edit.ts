@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { useIsShown } from "@/hooks/use-is-shown";
 import { useShell } from "@/hooks/use-shell";
 import { codeOf } from "@/lib/api/refusal";
-import { useChange } from "@/lib/api/use-change";
+import { editsOf, useChange } from "@/lib/api/use-change";
 
 /** `now` is the thing as it is, when somebody else changed the same about it meanwhile. */
 export type Answer<Now> = { isSaved: true } | { isSaved: false; now: Now | null };
@@ -31,7 +31,7 @@ export function useEdit<It extends { id: string; name: string }, Input>({
   const client = useQueryClient();
   const isShown = useIsShown();
   const [refusal, setRefusal] = useState<string | null>(null);
-  const { mutateAsync, isPending } = useChange(workspace.id, save, `edits of ${shown.id}`);
+  const { mutateAsync, isPending } = useChange(workspace.id, save, editsOf(shown.id));
   const sendNext = (input: Input): Promise<Answer<It>> =>
     mutateAsync(input).then(
       () => ({ isSaved: true }),

@@ -16,7 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useUpdateAgent } from "@/features/agents/api/mutations";
-import { isSameModel, isSameSkills } from "@/features/agents/model/agent";
+import { isSameModel, isSameSkills, nameSkills } from "@/features/agents/model/agent";
 import { skillsQuery } from "@/features/skills/api/queries";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
@@ -27,14 +27,7 @@ export function NewerVersion({ agent, yours }: { agent: Agent; yours: AgentVersi
   const { workspace } = useShell();
   const [isLooking, setIsLooking] = useState(false);
   const { name, newest } = agent;
-  const { data: skills = [] } = useQuery(skillsQuery(workspace.id));
-  const namesOf = (ids: Array<string>) =>
-    ids
-      .map(
-        (id) => skills.find((skill) => skill.id === id)?.name ?? "A skill that only its owner sees",
-      )
-      .toSorted()
-      .join("\n") || "No skills";
+  const { data: skills } = useQuery(skillsQuery(workspace.id));
   const update = useUpdateAgent(workspace.id, agent.id, newest.number);
   const takeIt = (size: "sm" | "default") => (
     <PendingButton
@@ -104,8 +97,8 @@ export function NewerVersion({ agent, yours }: { agent: Agent; yours: AgentVersi
           <Difference
             label="Skills"
             isSame={isSameSkills(yours.skillIds, newest.skillIds)}
-            yours={namesOf(yours.skillIds)}
-            newest={namesOf(newest.skillIds)}
+            yours={nameSkills(yours.skillIds, skills)}
+            newest={nameSkills(newest.skillIds, skills)}
           />
           <Difference
             label="Tools"

@@ -23,6 +23,9 @@ export function useChange<Output, Input = void>(
   });
 }
 
+/** The queue of everything that changes one thing, such as a project, wherever someone changes it. */
+export const editsOf = (id: string) => `edits of ${id}`;
+
 /**
  * A change that someone confirmed and that waits for the others in its `queue`. A mutation that waits
  * takes over whatever its component gives it at the next render, so everything that was confirmed goes
