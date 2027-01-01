@@ -45,15 +45,12 @@ export function AddServer({
         if (agentId === undefined) {
           return;
         }
-        add.mutate(
-          { name, address, agentId, headers: sent },
-          {
-            onSuccess: () => {
-              toast.success("Server added.");
-              close();
-            },
+        add.mutate(() => ({ name, address, agentId, headers: sent }), {
+          onSuccess: () => {
+            toast.success("Server added.");
+            close();
           },
-        );
+        });
       }}
       close={close}
     >

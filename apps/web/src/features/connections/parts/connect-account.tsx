@@ -43,7 +43,7 @@ export function ConnectAccount({
       submit={{ icon: Plug, label: asked === "key" ? "Connect" : "Continue" }}
       onSubmit={() => {
         connect.mutate(
-          {
+          () => ({
             requestId,
             owner,
             returnTo: pathname + search,
@@ -53,7 +53,7 @@ export function ConnectAccount({
               asked === "key"
                 ? { kind: "key", key }
                 : { kind: "discover", clientId: client.trim() || null },
-          },
+          }),
           {
             onSuccess: ({ kind }) => {
               if (kind === "connected") {
