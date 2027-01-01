@@ -7,21 +7,35 @@ import { FixedField } from "@/features/routines/parts/form/fixed-field";
 import type { RoutineAgent } from "@/features/routines/parts/form/use-routine-agent";
 import { useShell } from "@/hooks/use-shell";
 
-/** The agent that does it. That of a suggestion stays the same. */
-export function AgentField({
-  who: { agents, agent, agentId, isGone },
-  isFixed,
-  isTried,
-  isOnComputer,
-  onChange,
-}: {
+interface Choice {
   who: RoutineAgent;
-  isFixed: boolean;
   /** Whether someone tried to save, so that it says what is missing. */
   isTried: boolean;
   isOnComputer: boolean;
   onChange: (agentId: string) => void;
-}) {
+}
+
+/** The agent that does it. That of a suggestion stays the same. */
+export function AgentField({ isFixed, ...choice }: Choice & { isFixed: boolean }) {
+  const { agent } = choice.who;
+  return isFixed && agent ? (
+    <FixedField label="Agent" icon={null}>
+      <span className="flex items-center gap-2">
+        <AgentFace face={agent.face} />
+        {agent.name}
+      </span>
+    </FixedField>
+  ) : (
+    <AgentSelect {...choice} />
+  );
+}
+
+function AgentSelect({
+  who: { agents, agentId, isGone },
+  isTried,
+  isOnComputer,
+  onChange,
+}: Choice) {
   const { workspace } = useShell();
   const { data } = useQuery({
     ...agentQuery(workspace.id, agentId ?? ""),
@@ -29,16 +43,6 @@ export function AgentField({
   });
   const missing = isTried && agentId === null ? "Choose an agent." : undefined;
   const hasNoModel = data?.id === agentId && data?.yours?.model === null && !isOnComputer;
-  if (isFixed && agent) {
-    return (
-      <FixedField label="Agent" icon={null}>
-        <span className="flex items-center gap-2">
-          <AgentFace face={agent.face} />
-          {agent.name}
-        </span>
-      </FixedField>
-    );
-  }
   return (
     <FormField
       label="Agent"
