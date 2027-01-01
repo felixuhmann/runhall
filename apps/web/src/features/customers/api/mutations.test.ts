@@ -3,17 +3,15 @@ import { countSentBesideAnEdit } from "@/lib/api/edits.fixtures";
 import { useDeleteContact, useTrashCustomer } from "./mutations.ts";
 
 it.each([
-  { what: "deletes a contact", hook: () => useDeleteContact("forma", "ren") },
+  { what: "deletes a contact", useChangeOfIt: () => useDeleteContact("forma", "ren").mutateAsync },
   {
     what: "moves a contact to Trash",
-    hook: () => useTrashCustomer("forma", "contact", "ren"),
+    useChangeOfIt: () => useTrashCustomer("forma", "contact", "ren").mutateAsync,
   },
   {
     what: "moves a company to Trash",
-    hook: () => useTrashCustomer("forma", "company", "ren"),
+    useChangeOfIt: () => useTrashCustomer("forma", "company", "ren").mutateAsync,
   },
-])("$what after the edits before", async ({ hook }) => {
-  await expect(
-    countSentBesideAnEdit("ren", hook, ({ mutateAsync }) => mutateAsync()),
-  ).resolves.toEqual({ early: 0, late: 1 });
+])("$what after the edits before", async ({ useChangeOfIt }) => {
+  await expect(countSentBesideAnEdit("ren", useChangeOfIt)).resolves.toEqual({ early: 0, late: 1 });
 });

@@ -13,17 +13,20 @@ export function drawn<Result>(client: QueryClient, hook: () => Result): Result {
     return null;
   };
   renderToString(createElement(QueryClientProvider, { client }, createElement(Probe)));
-  return results[0]!;
+  const [result] = results;
+  if (result === undefined) {
+    throw new Error("The hook was not drawn.");
+  }
+  return result;
 }
 
 /**
  * Starts an edit of the thing with this ID, as its properties do, and then the change of this hook.
  * Gives how many requests went out before the edit was over, and how many in the end.
  */
-export async function countSentBesideAnEdit<Hook>(
+export async function countSentBesideAnEdit(
   id: string,
-  hook: () => Hook,
-  change: (hook: Hook) => Promise<unknown>,
+  useChangeOfIt: () => () => Promise<object | null>,
 ) {
   let sent = 0;
   vi.stubGlobal("fetch", () => {
@@ -36,7 +39,7 @@ export async function countSentBesideAnEdit<Hook>(
     useChange("forma", () => vi.waitUntil(() => isDone), editsOf(id)),
   );
   const editing = edit.mutateAsync();
-  const changing = change(drawn(client, hook)).catch(() => null);
+  const changing = drawn(client, useChangeOfIt)().catch(() => null);
   await wait(5);
   const early = sent;
   isDone = true;

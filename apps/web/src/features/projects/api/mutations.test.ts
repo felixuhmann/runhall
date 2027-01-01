@@ -56,25 +56,24 @@ function screenFor<Result>() {
 it.each([
   {
     what: "deletes a milestone",
-    hook: () =>
-      useDeleteMilestone(workspaceId, "app", "beta", { name: "Beta", dueOn: "2027-02-01" }, nothing),
+    useChangeOfIt: () =>
+      useDeleteMilestone(workspaceId, "app", "beta", { name: "Beta", dueOn: "2027-02-01" }, nothing)
+        .mutateAsync,
   },
   {
     what: "removes a project from an objective",
-    hook: () => useRemoveFromObjective(workspaceId, "app", "site"),
+    useChangeOfIt: () => useRemoveFromObjective(workspaceId, "app", "site").mutateAsync,
   },
   {
     what: "moves a project to Trash",
-    hook: () => useTrashProject(workspaceId, "project", "app"),
+    useChangeOfIt: () => useTrashProject(workspaceId, "project", "app").mutateAsync,
   },
   {
     what: "moves an objective to Trash",
-    hook: () => useTrashProject(workspaceId, "objective", "app"),
+    useChangeOfIt: () => useTrashProject(workspaceId, "objective", "app").mutateAsync,
   },
-])("$what after the edits before", async ({ hook }) => {
-  await expect(
-    countSentBesideAnEdit("app", hook, ({ mutateAsync }) => mutateAsync()),
-  ).resolves.toEqual({ early: 0, late: 1 });
+])("$what after the edits before", async ({ useChangeOfIt }) => {
+  await expect(countSentBesideAnEdit("app", useChangeOfIt)).resolves.toEqual({ early: 0, late: 1 });
 });
 
 it("deletes the milestone as it was at the press, also when it changes while the deletion waits", async () => {

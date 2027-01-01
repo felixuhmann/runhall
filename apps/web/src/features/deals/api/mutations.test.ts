@@ -1,4 +1,5 @@
 import { setTimeout as wait } from "node:timers/promises";
+import type { CloseDealInput } from "@company/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
@@ -67,42 +68,43 @@ it("sends the changes of a deal one after another, from the list and from the de
 });
 
 const lumo = { id: "lumo" };
-const lost = {
+const lost: CloseDealInput = {
   to: "lost",
   id: "request",
   on: "2027-01-01",
   reason: "price",
   note: null,
   followUps: [],
-} as const;
+};
 it.each([
   {
     what: "closes a deal",
-    hook: () => {
+    useChangeOfIt: () => {
       const { mutateAsync } = useCloseDeal(workspaceId, "lumo");
       return () => mutateAsync(lost);
     },
   },
   {
     what: "reopens a deal",
-    hook: () => {
+    useChangeOfIt: () => {
       const { mutateAsync } = useReopenDeal(workspaceId);
       return () => mutateAsync(lumo);
     },
   },
   {
     what: "renews a deal",
-    hook: () => {
+    useChangeOfIt: () => {
       const { mutateAsync } = useStartRenewal(workspaceId);
       return () => mutateAsync(lumo);
     },
   },
   {
     what: "moves a deal to Trash",
-    hook: () => useTrashDeal(workspaceId, "lumo").mutateAsync,
+    useChangeOfIt: () => useTrashDeal(workspaceId, "lumo").mutateAsync,
   },
-])("$what after the changes before", async ({ hook }) => {
-  await expect(
-    countSentBesideAnEdit<() => Promise<unknown>>("lumo", hook, (change) => change()),
-  ).resolves.toEqual({ early: 0, late: 1 });
+])("$what after the changes before", async ({ useChangeOfIt }) => {
+  await expect(countSentBesideAnEdit("lumo", useChangeOfIt)).resolves.toEqual({
+    early: 0,
+    late: 1,
+  });
 });
