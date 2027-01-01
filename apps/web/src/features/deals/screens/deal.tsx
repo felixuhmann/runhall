@@ -104,6 +104,7 @@ function DealLinks({ deal }: { deal: Deal }) {
       name={deal.name}
       links={deal.links}
       edit={useDealEdit(deal)}
+      titleEdit={useDealEdit(deal)}
       unlink={(id) => changeDeal(workspace.id, deal.id, { property: "unlink", id })}
     />
   );
