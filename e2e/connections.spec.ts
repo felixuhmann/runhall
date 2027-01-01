@@ -1,7 +1,16 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { api } from "../packages/shared/src/index.ts";
-import { callApi, workspaceIn, confirm, loseReloads, MODELS, pickModel, test } from "./person.ts";
+import {
+  callApi,
+  workspaceIn,
+  confirm,
+  delayAnswer,
+  loseReloads,
+  MODELS,
+  pickModel,
+  test,
+} from "./person.ts";
 
 async function signIn(page: Page, name: string) {
   const dialog = page.getByRole("dialog");
@@ -451,4 +460,27 @@ test("an MCP server for one agent stays with it, from its settings and from Conn
   await ana.getByRole("button", { name: "Add MCP server" }).click();
   await expect(who).toContainText(long);
   expect(await dialog.evaluate((it) => it.scrollWidth - it.clientWidth)).toBe(0);
+});
+
+test("nothing offers to discard a new MCP server while it is saved", async ({
+  solo: { page, workspace },
+}) => {
+  await page.goto(workspace + "/connections/skills");
+  await page.getByRole("link", { name: "MCP servers" }).click();
+  await page.getByRole("button", { name: "Add MCP server" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add MCP server" });
+  await dialog.getByLabel("Server name").fill("Mail");
+  await dialog.getByLabel("Server address").fill(MODELS + "/mail");
+  const added = await delayAnswer(page, "PUT", "**/api/workspaces/*/mcp-servers/*");
+  await dialog.getByRole("button", { name: "Add server" }).click();
+  await added.arrived;
+  await page.goBack();
+  // oxlint-disable-next-line playwright/no-wait-for-timeout -- A question would take a moment to come.
+  await page.waitForTimeout(200);
+  await expect(page).toHaveURL(/mcp-servers$/u);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  added.release();
+  await expect(page.getByText("Server added.")).toBeVisible();
+  await expect(dialog).toHaveCount(0);
 });
