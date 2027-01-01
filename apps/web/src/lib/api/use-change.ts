@@ -23,5 +23,30 @@ export function useChange<Output, Input = void>(
   });
 }
 
+/**
+ * A change that someone confirmed and that waits for the others in its `queue`. A mutation that waits
+ * takes over whatever its component gives it at the next render, so everything that was confirmed goes
+ * along as its input. `sent` is that input while the change is on its way, for the screen to show.
+ */
+export function useConfirmedChange<Output, Input>(
+  workspaceId: string,
+  send: (input: Input) => Promise<Output>,
+  input: Input,
+  queue: string,
+) {
+  const { mutateAsync, reset, isPending, error, variables } = useChange(
+    workspaceId,
+    (confirmed: { send: typeof send; input: Input }) => confirmed.send(confirmed.input),
+    queue,
+  );
+  return {
+    mutateAsync: () => mutateAsync({ send, input }),
+    reset,
+    isPending,
+    error,
+    sent: isPending ? variables?.input : undefined,
+  };
+}
+
 export const reloadWorkspace = (client: QueryClient, workspaceId: string) =>
   client.invalidateQueries({ queryKey: workspaceKey(workspaceId) });

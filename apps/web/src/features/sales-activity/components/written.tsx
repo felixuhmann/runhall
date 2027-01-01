@@ -13,7 +13,8 @@ import { DeletedBoxes } from "@/features/comments/parts/deleted-boxes";
 import { useCommentBoxes } from "@/features/comments/parts/use-comment-boxes";
 import type { Boxes } from "@/features/comments/parts/use-comment-boxes";
 import { SeeNews } from "@/features/inbox/parts/see-news";
-import { LogBox, Logged } from "@/features/sales-activity/components/logged";
+import { LogBox } from "./log-box.tsx";
+import { Logged } from "./logged.tsx";
 
 /** What someone needs to answer, change and delete what is written here. */
 export interface Writing {

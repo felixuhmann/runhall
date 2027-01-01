@@ -194,6 +194,7 @@ test("installs from GitHub what it showed, and updates only when someone applies
   await expect(page.getByLabel("Instructions").getByText("First")).toBeVisible();
   await page.getByRole("button", { name: "See what changes" }).click();
   await changes.getByRole("button", { name: "Apply update" }).click();
+  await expect(page.getByText("Version 2 is in use from the next message on.")).toBeVisible();
   await expect(page.getByLabel("Instructions").getByText("Second")).toBeVisible();
   await expect(page.getByRole("button", { name: "See what changes" })).toHaveCount(0);
 });
@@ -328,6 +329,120 @@ test("keeps what a teammate saved while the answer to an earlier save was on its
   release();
   await expect(mira.getByText("Saved as version 2.")).toBeVisible();
   await expect(mira.getByLabel("Instructions", { exact: true })).toHaveValue("By Ana");
+});
+
+test("knows its own save when the skill loads before the answer", async ({
+  solo: { page, workspace },
+}) => {
+  const { target, path } = await addSkill(page, workspace, "notes", "First");
+  await page.goto(path);
+  await page.getByLabel("Name of a new file").fill("a.txt");
+  await page.getByRole("button", { name: "New file" }).click();
+  await page.getByLabel("Text of a.txt").fill("One");
+  await page.getByRole("button", { name: "Close" }).first().click();
+  const { arrived, release } = await delayAnswer(page, "PATCH", "**/skills/" + target.skillId);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await arrived;
+  await comeBack(page);
+  await expect(page.getByText("Version 2 by")).toBeVisible();
+  await expect(page.getByText("Someone else changed this skill")).toHaveCount(0);
+  release();
+  await expect(page.getByText("Saved as version 2.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit a.txt" })).toBeVisible();
+});
+
+/** Lets no file be read until the returned function runs. */
+async function holdFiles(page: Page) {
+  await page.evaluate(() => {
+    const { arrayBuffer } = Blob.prototype;
+    Blob.prototype.arrayBuffer = async function read() {
+      await new Promise((resolve) => {
+        window.addEventListener("go-on", resolve, { once: true });
+      });
+      return arrayBuffer.call(this);
+    };
+  });
+  return () => page.evaluate(() => window.dispatchEvent(new Event("go-on")));
+}
+
+for (const steps of [
+  ["write", "choose"],
+  ["choose", "write"],
+] as const) {
+  test(`keeps a file that is still being read when the skill is saved: ${steps.join(", ")}`, async ({
+    solo: { page, workspace },
+  }) => {
+    const { target, path } = await addSkill(page, workspace, "notes", "First");
+    await page.goto(path);
+    const goOn = await holdFiles(page);
+    const instructions = page.getByLabel("Instructions", { exact: true });
+    const late = { name: "late.txt", mimeType: "text/plain", buffer: Buffer.from("Late") };
+    const does = {
+      write: () => instructions.fill("Second"),
+      choose: () => page.getByLabel("Upload files").setInputFiles(late),
+    };
+    for (const step of steps) {
+      await does[step]();
+    }
+    const { arrived, release } = await delayAnswer(page, "PATCH", "**/skills/" + target.skillId);
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await arrived;
+    await goOn();
+    await expect(page.getByText("late.txt")).toBeVisible();
+    release();
+    await expect(page.getByText("Saved as version 2.")).toBeVisible();
+    await expect(instructions).toHaveValue("Second");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText("Saved as version 3.")).toBeVisible();
+    await expect(page.getByText("late.txt")).toBeVisible();
+    await expect(instructions).toHaveValue("Second");
+  });
+}
+
+test("keeps the text of someone who may no longer change or see the skill", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const workspaceId = workspaceIn(workspace);
+  const model = await pickModel(mira, workspace, "works");
+  const [agentId, roleId, skillId] = [randomUUID(), randomUUID(), randomUUID()];
+  const { user } = await callApi(ana, api.accounts.me, {}, null);
+  const role = { name: "Finance", unrestricted: false, memberIds: [user.id] };
+  await callApi(mira, api.people.saveReadRole, { workspaceId, roleId }, role);
+  const desk = { name: "Desk", face: "🛎️", instructions: "Help.", model, skillIds: [] };
+  const access = { kind: "public" as const, reads: [], edits: [roleId] };
+  const agent = { workspaceId, agentId };
+  await callApi(mira, api.agents.create, agent, { ...desk, access });
+  const skill = { name: "notes", description: "Writes the notes", body: "First", files: [] };
+  const audience = { kind: "agent" as const, agentId };
+  await callApi(mira, api.skills.create, { workspaceId, skillId }, { ...skill, audience });
+
+  await ana.goto(`${workspace}/connections/skills/${skillId}`);
+  await ana.getByLabel("Instructions", { exact: true }).fill("By Ana");
+  await ana.getByLabel("Name of a new file").fill("letter.md");
+  await ana.getByRole("button", { name: "New file" }).click();
+  await ana.getByLabel("Text of letter.md").fill("Dear team");
+  await ana.getByRole("button", { name: "Close" }).first().click();
+  await ana.getByLabel("What changed").fill("Kinder");
+  await callApi(mira, api.agents.setRoles, agent, {
+    reads: [],
+    edits: [],
+    base: { reads: [], edits: [roleId] },
+  });
+  await comeBack(ana);
+  await expect(ana.getByText("Whoever can edit Desk changes this skill.")).toBeVisible();
+  await expect(ana.getByLabel("Your text")).toHaveValue(
+    /By Ana\n\nletter\.md\nDear team\n\nWhat changed: Kinder/u,
+  );
+
+  await callApi(mira, api.people.saveReadRole, { workspaceId, roleId }, { ...role, memberIds: [] });
+  await callApi(mira, api.agents.setRoles, agent, {
+    reads: [roleId],
+    edits: [],
+    base: { reads: [], edits: [] },
+  });
+  await comeBack(ana);
+  await expect(ana.getByRole("heading", { name: "This item is unavailable" })).toBeVisible();
+  await expect(ana.getByLabel("Your text")).toHaveValue(/By Ana/u);
 });
 
 test("shows what was saved when nothing loads after it", async ({ solo: { page, workspace } }) => {
