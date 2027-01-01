@@ -105,6 +105,8 @@ test("a filter survives the board and a reload", async ({ team: { mira, ana, wor
   await button(mira, "Board").click();
   await expectShown();
   await expect(button(mira, "Board")).toHaveAttribute("aria-pressed", "true");
+  // The address follows a moment after the list.
+  await expect(mira).toHaveURL(/layout=board/u);
   await mira.reload();
   await expectShown();
   await expect(button(mira, "Board")).toHaveAttribute("aria-pressed", "true");
