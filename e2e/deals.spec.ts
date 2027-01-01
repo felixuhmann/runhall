@@ -323,8 +323,11 @@ test("whoever goes on while a deal is saved stays where they are", async ({
 }) => {
   const { id: companyId } = await addCompany(page, workspace);
   const { id: dealId } = await addDeal(page, workspace, { companyId });
-  await page.goto(`${workspace}/settings`);
-  await page.goto(`${workspace}/sales/deals/${dealId}`);
+  const customer = `${workspace}/sales/companies/${companyId}`;
+  await page.goto(customer);
+  // Going back to it later stays in the app, where the deletion goes on.
+  await page.getByRole("region", { name: "Deals" }).getByRole("link").first().click();
+  await expect(heading(page, "Customer portal")).toBeVisible();
 
   const title = page.getByRole("textbox", { name: "What to do next" });
   const added = await delayAnswer(page, "POST", "**/issues");
@@ -341,10 +344,10 @@ test("whoever goes on while a deal is saved stays where they are", async ({
   await confirm(page, "Move to Trash");
   await trashed.arrived;
   await page.goBack();
-  await expect(page).toHaveURL(/settings/u);
+  await expect(page).toHaveURL(customer);
   trashed.release();
   await expect(page.getByText("Customer portal is in Trash.")).toBeVisible();
-  await expect(page).toHaveURL(/settings/u);
+  await expect(page).toHaveURL(customer);
 });
 
 test("removing a link waits for the change before it", async ({ solo: { page, workspace } }) => {
