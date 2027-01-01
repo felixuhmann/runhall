@@ -68,21 +68,11 @@ export function runRecords(
     return workFrom(work);
   };
 
-  /**
-   * Gives a run its job. Work of a routine lets that of people go first, unless `isForPerson` says that a
-   * person waits for it.
-   */
-  const addJob = async (
-    { conversationId, runId, claim }: RunKey & { claim: number },
-    jobId: string,
-    { group, isForPerson }: { group: string | undefined; isForPerson: boolean },
-  ) => {
+  /** Whether a routine caused the work of this run, when the event that begins or wakes it does not say so. */
+  const isOfRoutine = async ({ conversationId, runId }: RunKey) => {
     // Another agent can start it, and does not see whose work it is.
-    const work = isForPerson ? null : await asThreadReader(conversationId, () => workOf(runId));
-    await queue.add(tx, { workspaceId, conversationId, runId, claim }, jobId, {
-      group,
-      isUnwatched: (work?.routineId ?? null) !== null,
-    });
+    const work = await asThreadReader(conversationId, () => workOf(runId));
+    return (work?.routineId ?? null) !== null;
   };
 
   /**
@@ -136,9 +126,13 @@ export function runRecords(
     }
     await events.append({ conversationId, runId }, first);
     if (jobId) {
-      await addJob({ conversationId, runId, claim: 0 }, jobId, {
+      // Work of a routine lets that of people go first, unless a person waits for it.
+      const isUnwatched =
+        !isAwaited(first) &&
+        (goesOnFrom ? await isOfRoutine({ conversationId, runId }) : routineIn(first) !== null);
+      await queue.add(tx, { workspaceId, conversationId, runId, claim: 0 }, jobId, {
         group,
-        isForPerson: isAwaited(first),
+        isUnwatched,
       });
     }
   };
@@ -408,7 +402,7 @@ export function runRecords(
         claim,
       };
       await events.append({ conversationId, runId }, readEvent({ kind: "continued", content }));
-      await addJob({ conversationId, runId, claim }, jobId, { group, isForPerson: true });
+      await queue.add(tx, { workspaceId, conversationId, runId, claim }, jobId, { group });
     },
 
     /**
@@ -433,7 +427,10 @@ export function runRecords(
             AND t."conversation_id" = r."conversation_id" AND t."ended_at" IS NULL
         ) AS "group"`;
       for (const { jobId, group, ...run } of woken) {
-        await addJob(run, jobId, { group: group ?? undefined, isForPerson: false });
+        await queue.add(tx, { workspaceId, ...run }, jobId, {
+          group: group ?? undefined,
+          isUnwatched: await isOfRoutine(run),
+        });
       }
     },
 
