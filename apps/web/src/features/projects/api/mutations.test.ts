@@ -1,12 +1,11 @@
-import { setTimeout as wait } from "node:timers/promises";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+import { countSentBesideAnEdit, drawn } from "@/lib/api/edits.fixtures";
 import { useChange } from "@/lib/api/use-change";
-import { useDeleteMilestone, useRemoveFromObjective } from "./mutations.ts";
+import { useDeleteMilestone, useRemoveFromObjective, useTrashProject } from "./mutations.ts";
 
 const workspaceId = "forma";
 let client: QueryClient;
@@ -32,17 +31,6 @@ afterEach(() => {
   client.clear();
 });
 
-/** What a hook gives when it is drawn once. Its change works without a screen. */
-function drawn<Result>(hook: () => Result): Result {
-  const results: Array<Result> = [];
-  const Probe = () => {
-    results.push(hook());
-    return null;
-  };
-  renderToString(createElement(QueryClientProvider, { client }, createElement(Probe)));
-  return results[0]!;
-}
-
 const nothing = () => undefined;
 
 /** Draws a hook on a screen, again with each call. The screen has only what React asks of one. */
@@ -65,49 +53,33 @@ function screenFor<Result>() {
   };
 }
 
-/** Starts an edit of this project or objective, as its properties do, and then the change. */
-async function countSentDuringAnEdit<Output>(
-  id: string,
-  change: () => { mutateAsync: () => Promise<Output> },
-) {
-  let isDone = false;
-  const edit = drawn(() =>
-    useChange(workspaceId, () => vi.waitUntil(() => isDone), `edits of ${id}`),
-  );
-  const editing = edit.mutateAsync();
-  // The answer here is empty, so the change itself ends with an error.
-  const changing = drawn(change)
-    .mutateAsync()
-    .catch(() => null);
-  await wait(5);
-  const early = sent.length;
-  isDone = true;
-  await editing;
-  await vi.waitUntil(() => sent.length === 1);
-  answers[0]?.();
-  await changing;
-  return early;
-}
-
-it("deletes a milestone after the edits of its project before", async () => {
-  const seen = { name: "Beta", dueOn: "2027-02-01" };
-  const early = await countSentDuringAnEdit("app", () =>
-    useDeleteMilestone(workspaceId, "app", "beta", seen, nothing),
-  );
-  expect(early).toBe(0);
-});
-
-it("removes a project after the edits of its objective before", async () => {
-  const early = await countSentDuringAnEdit("grow", () =>
-    useRemoveFromObjective(workspaceId, "grow", "app"),
-  );
-  expect(early).toBe(0);
+it.each([
+  {
+    what: "deletes a milestone",
+    useChangeOfIt: () =>
+      useDeleteMilestone(workspaceId, "app", "beta", { name: "Beta", dueOn: "2027-02-01" }, nothing)
+        .mutateAsync,
+  },
+  {
+    what: "removes a project from an objective",
+    useChangeOfIt: () => useRemoveFromObjective(workspaceId, "app", "site").mutateAsync,
+  },
+  {
+    what: "moves a project to Trash",
+    useChangeOfIt: () => useTrashProject(workspaceId, "project", "app").mutateAsync,
+  },
+  {
+    what: "moves an objective to Trash",
+    useChangeOfIt: () => useTrashProject(workspaceId, "objective", "app").mutateAsync,
+  },
+])("$what after the edits before", async ({ useChangeOfIt }) => {
+  await expect(countSentBesideAnEdit("app", useChangeOfIt)).resolves.toEqual({ early: 0, late: 1 });
 });
 
 it("deletes the milestone as it was at the press, also when it changes while the deletion waits", async () => {
   const seen = { name: "Beta", dueOn: "2027-02-01" };
   let isDone = false;
-  const edit = drawn(() =>
+  const edit = drawn(client, () =>
     useChange(workspaceId, () => vi.waitUntil(() => isDone), "edits of app"),
   );
   const draw = screenFor<ReturnType<typeof useDeleteMilestone>>();
