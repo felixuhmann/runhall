@@ -11,6 +11,7 @@ import {
   holdAfter,
   jobsOf,
   join,
+  markOf,
   outcome,
   person,
   pickModel,
@@ -228,7 +229,7 @@ describe.concurrent("a public agent", () => {
     await expect(usable(alex, workspaceId)).resolves.toEqual(["Front desk"]);
     await expect(usable(kim, workspaceId)).resolves.toEqual(["Front desk"]);
 
-    const tag = workspaceId.slice(0, 4);
+    const tag = markOf(workspaceId);
     let questions = 0;
     /** Which of the two pages the model was shown, and what it was told first. */
     const asked = async (asker: Person, target: Target, shared: boolean) => {
@@ -305,7 +306,7 @@ describe.concurrent("a public agent", () => {
     const { workspaceId, owner, finance, model } = await team();
     await saveRole(owner, workspaceId, finance, "Finance", [jay, alex]);
     const target = await create(jay, workspaceId, model, { reads: [finance] });
-    const secret = `Okapi ${workspaceId.slice(0, 6)}`;
+    const secret = `Okapi ${markOf(workspaceId)}`;
     const mine = await start(jay, target, `${secret}, only for me?`, false);
     // The list has the latest activity first, so the first run ends before the second begins.
     await untilRun(jay, mine, "complete");
@@ -344,7 +345,7 @@ describe.concurrent("a public agent", () => {
       { shared: true, starter: "Jay", isYours: false },
     ]);
 
-    const question = `What did Jay ask ${workspaceId.slice(0, 6)}?`;
+    const question = `What did Jay ask ${markOf(workspaceId)}?`;
     await say(alex, ours, question);
     await untilRun(alex, ours, "complete");
     expect(sentAbout(question).length).toBeGreaterThan(0);
@@ -386,7 +387,7 @@ describe.concurrent("a public agent", () => {
   it("starts nothing for a message to a teammate, and shows it to the model later", async () => {
     const { workspaceId, owner, finance, model } = await team();
     const target = await create(owner, workspaceId, model, { reads: [finance] });
-    const tag = workspaceId.slice(0, 6);
+    const tag = markOf(workspaceId);
     const thread = await start(jay, target, `First ${tag}`, true);
     await untilRun(jay, thread, "complete");
     const before = sentAbout(tag).length;
@@ -449,7 +450,7 @@ describe.concurrent("a public agent", () => {
   it("opens with words for a teammate, without work, and answers the first question after", async () => {
     const { workspaceId, owner, finance, model } = await team();
     const target = await create(owner, workspaceId, model, { reads: [finance] });
-    const tag = workspaceId.slice(0, 6);
+    const tag = markOf(workspaceId);
     const thread = { workspaceId, conversationId: randomUUID() };
     const note = `@Jay about ${tag}`;
     const input = {
@@ -516,7 +517,7 @@ describe.concurrent("a public agent", () => {
     await join(owner, workspaceId, outside);
     await saveRole(owner, workspaceId, finance, "Finance", [jay, inside]);
     const target = await create(owner, workspaceId, model, { reads: [finance] });
-    const tag = workspaceId.slice(0, 6);
+    const tag = markOf(workspaceId);
     // Alex and Ana Berg are not in Finance. Nothing is stored, and nobody is picked instead.
     const opening = { workspaceId, conversationId: randomUUID() };
     const input = { agentId: target.agentId, shared: true, files: [], skills: [] };
@@ -565,7 +566,7 @@ describe.concurrent("a public agent", () => {
   it("opens with words for a teammate when the budget is used up, and asks for it at the question", async () => {
     const { workspaceId, owner, model } = await team("steps-1");
     const target = await create(owner, workspaceId, model);
-    const tag = workspaceId.slice(0, 6);
+    const tag = markOf(workspaceId);
     await untilRun(owner, await start(owner, target, `Spend ${tag}`, true), "complete");
     await setBudget(owner, workspaceId, { unit: "usd", amount: 0.000001 });
     await expect(
@@ -1071,7 +1072,7 @@ describe.concurrent("the roles of a public agent", () => {
       outcome(jay.call(api.pages.read, { workspaceId, pageId: page.id }, null)),
     ).resolves.toEqual(problem(404, "not_found"));
     const target = await create(alex, workspaceId, model, { reads: [everything] });
-    const thread = await start(alex, target, `Minutes ${workspaceId.slice(0, 4)}?`, true);
+    const thread = await start(alex, target, `Minutes ${markOf(workspaceId)}?`, true);
     expect(JSON.stringify(await untilRun(alex, thread, "complete"))).toContain("Zebra");
     await expect(usable(jay, workspaceId)).resolves.toEqual([]);
 
@@ -1079,7 +1080,7 @@ describe.concurrent("the roles of a public agent", () => {
     await expect(
       outcome(alex.call(api.pages.read, { workspaceId, pageId: page.id }, null)),
     ).resolves.toEqual(problem(404, "not_found"));
-    await say(alex, thread, `Minutes again ${workspaceId.slice(0, 4)}?`);
+    await say(alex, thread, `Minutes again ${markOf(workspaceId)}?`);
     const { events } = await untilRun(alex, thread, "complete");
     expect(events.at(-1)).toMatchObject({ kind: "step", text: "The pages do not say." });
   });
