@@ -468,6 +468,10 @@ describe.concurrent("nothing is lost and nothing comes twice", () => {
   it("looks again after the interval that someone chose while it looked", async () => {
     const at = await postOffice();
     const id = await addFor(at.mira, at, [at.watching(1440)]);
+    // In a minute, so that no worker takes it first.
+    await unrestricted((tx) =>
+      tx.routineWatch.updateMany({ where: { routineId: id }, data: { nextAt: ago(-1) } }),
+    );
     at.mailbox.before = async () => {
       at.mailbox.before = null;
       await tell(at.mira, at, [save({ routineId: id, when: [at.watching(30)] })]);
