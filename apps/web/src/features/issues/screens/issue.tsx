@@ -336,7 +336,7 @@ function Actions({
       {isRepeating ? (
         <NewRoutine
           start={{
-            ...repeatOf(key, issue),
+            ...repeatOf(issue),
             when: [firstOf("week", { day: "", timeZone: localTimeZone })],
           }}
           onClose={() => {

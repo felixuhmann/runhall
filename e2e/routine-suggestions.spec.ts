@@ -235,7 +235,7 @@ test("a thread and an issue become routines from their menus", async ({
   const fresh = form(mira, "New routine");
   await expect(fresh.getByLabel("Name")).toHaveValue("Check the backups");
   await expect(fresh.getByLabel("Instruction")).toHaveValue(
-    /^Create a new issue like \w+-\d+ “Check the backups”/u,
+    /^Create a new issue like #\d+ “Check the backups”/u,
   );
   await expect(fresh.getByRole("status")).toContainText("Mondays at 09:00");
   await fresh.getByRole("button", { name: "Save" }).click();
