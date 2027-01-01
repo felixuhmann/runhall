@@ -15,6 +15,14 @@ import { callAuth } from "./auth.ts";
 import { meQuery } from "./queries.ts";
 import { signInHere, signedOutHere } from "./session.ts";
 
+/**
+ * The cache keeps what a change is called with, also after the screen is gone. So each change here gets
+ * a password in a function.
+ */
+type Hidden<Input extends { password: string }> = Omit<Input, "password"> & {
+  password: () => string;
+};
+
 /** Agents need to know what time it is for this person. */
 export const saveTimeZone = (timeZone: string) =>
   call(api.accounts.setTimeZone, { json: { timeZone } });
@@ -22,7 +30,8 @@ export const saveTimeZone = (timeZone: string) =>
 export function useSignIn() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (input: z.infer<typeof signInInput>) => signInHere(input),
+    mutationFn: ({ email, password }: Hidden<z.infer<typeof signInInput>>) =>
+      signInHere({ email, password: password() }),
     // The router moves on once the account is known.
     onSuccess: () => client.refetchQueries({ queryKey: meQuery.queryKey }),
   });
@@ -32,8 +41,8 @@ export function useSignIn() {
 export const useSignUp = (next: string) =>
   useOneAtATime(
     useMutation({
-      mutationFn: (input: z.infer<typeof signUpInput>) =>
-        callAuth("sign-up/email", { ...input, callbackURL: next }),
+      mutationFn: ({ password, ...input }: Hidden<z.infer<typeof signUpInput>>) =>
+        callAuth("sign-up/email", { ...input, password: password(), callbackURL: next }),
     }),
   );
 
@@ -56,8 +65,8 @@ export const useSendReset = () =>
 export function useResetPassword(onSignedOut: () => void) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (input: { newPassword: string; token: string }) =>
-      callAuth("reset-password", input),
+    mutationFn: (input: () => { newPassword: string; token: string }) =>
+      callAuth("reset-password", input()),
     onSuccess: async () => {
       await client.refetchQueries({ queryKey: meQuery.queryKey });
       if (!client.getQueryData(meQuery.queryKey)) {
@@ -116,17 +125,18 @@ export const useJoin = (link: InvitationLink) =>
 
 /** Creates the invited account, signs in and joins in one step. */
 export const useSignUpInvited = (email: string, link: InvitationLink) =>
-  useJoining(async (input: { name: string; password: string }) => {
+  useJoining(async ({ name, password: hidden }: Hidden<{ name: string; password: string }>) => {
+    const password = hidden();
     // An earlier try may have been cut off after this step. The same password then signs in.
-    const taken = await call(api.accounts.signUpInvited, { json: { ...link, ...input } }).catch(
-      (error: unknown) => {
-        if (codeOf(error) !== "already_registered") {
-          throw error;
-        }
-        return error;
-      },
-    );
-    await signInHere({ email, password: input.password }).catch((error: unknown) => {
+    const taken = await call(api.accounts.signUpInvited, {
+      json: { ...link, name, password },
+    }).catch((error: unknown) => {
+      if (codeOf(error) !== "already_registered") {
+        throw error;
+      }
+      return error;
+    });
+    await signInHere({ email, password }).catch((error: unknown) => {
       throw taken && reasonOf(error) === "INVALID_EMAIL_OR_PASSWORD" ? taken : error;
     });
     return await call(api.accounts.acceptInvitation, { json: link });

@@ -67,7 +67,7 @@ function SignUpForm({ signUps }: { signUps: Exclude<SignUps, "invited"> }) {
         noValidate
         onSubmit={(event) =>
           void form.handleSubmit((input) => {
-            signUp.mutate(input);
+            signUp.mutate({ ...input, password: () => input.password });
           })(event)
         }
       >

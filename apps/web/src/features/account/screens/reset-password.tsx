@@ -46,7 +46,7 @@ export function ResetPassword({ me }: { me: Me | null }) {
         noValidate
         onSubmit={(event) =>
           void form.handleSubmit(({ newPassword }) => {
-            reset.mutate({ newPassword, token });
+            reset.mutate(() => ({ newPassword, token }));
           })(event)
         }
       >
