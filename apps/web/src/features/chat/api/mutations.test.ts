@@ -19,6 +19,7 @@ it("asks for the models again after a refusal, also when nobody looks at them an
   const before = {
     endpoints: [{ id: conversationId, name: "Company", models: ["gone"] }],
     devices: [],
+    isWaiting: false,
     default: null,
   };
   const now = { ...before, endpoints: [] };
