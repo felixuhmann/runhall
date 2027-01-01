@@ -10,7 +10,6 @@ import type {
 } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { call } from "@/lib/api/call";
-import { codeOf } from "@/lib/api/refusal";
 import { sendAndShow } from "@/lib/api/send-and-show";
 import { useChange } from "@/lib/api/use-change";
 import { skillQuery } from "./queries.ts";
@@ -37,7 +36,10 @@ export const useCopySkill = (workspaceId: string, skillId: string) =>
     call(api.skills.copy, { param: { workspaceId, skillId }, json: input }),
   );
 
-/** `onSaved` runs once the answer is in the cache, before everything loads again. */
+/**
+ * `onSaved` runs once the answer is in the cache, before everything loads again. After a refusal it
+ * loads again too, so the next Save goes on top of what somebody else saved.
+ */
 export function useSaveSkill(
   workspaceId: string,
   skillId: string,
@@ -46,19 +48,11 @@ export function useSaveSkill(
   const client = useQueryClient();
   const query = skillQuery(workspaceId, skillId);
   return useChange(workspaceId, async (input: SaveSkillInput) => {
-    try {
-      const saved = await sendAndShow(client, query, () =>
-        call(api.skills.save, { param: { workspaceId, skillId }, json: input }),
-      );
-      onSaved(saved, input);
-      return saved;
-    } catch (error) {
-      if (codeOf(error) === "changed_elsewhere") {
-        // The next Save goes on top of the newer one, so it waits until that is here.
-        await client.refetchQueries(query);
-      }
-      throw error;
-    }
+    const saved = await sendAndShow(client, query, () =>
+      call(api.skills.save, { param: { workspaceId, skillId }, json: input }),
+    );
+    onSaved(saved, input);
+    return saved;
   });
 }
 
@@ -71,11 +65,10 @@ export function useCheckSkill(
   const client = useQueryClient();
   return useMutation({
     mutationFn: () =>
-      call(api.skills.check, { param: { workspaceId, skillId }, json: { isAsked: true } }),
-    onSuccess: (found) => {
-      client.setQueryData(skillQuery(workspaceId, skillId).queryKey, found);
-      onChecked(found);
-    },
+      sendAndShow(client, skillQuery(workspaceId, skillId), () =>
+        call(api.skills.check, { param: { workspaceId, skillId }, json: { isAsked: true } }),
+      ),
+    onSuccess: onChecked,
   });
 }
 
