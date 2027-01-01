@@ -12,11 +12,12 @@ import {
   threadOf,
   messages,
 } from "./conversations.fixtures.ts";
-import { nameFor, latestAnswer, messagesOf, writerIn } from "./messages.ts";
+import { headOf, nameFor, latestAnswer, messagesOf, writerIn } from "./messages.ts";
+import { summaryOf } from "./summary.ts";
 import { interruptionOf } from "./thread-text.ts";
 import { turnsOf } from "./turns.ts";
 import { changeName, commandName, troubleOf } from "./work-text.ts";
-import { attachedIn, summaryOf, withoutOldLooks } from "./work.ts";
+import { attachedIn, withoutOldLooks } from "./work.ts";
 
 const note = (position: number) => ({
   position,
@@ -569,4 +570,37 @@ it("names whom an agent worked for", () => {
   const names = { [mira]: "Mira", [jay]: "Helper" };
   expect(writerIn(names, { by: mira, for: null })).toBe("Mira");
   expect(writerIn(names, { by: jay, for: mira })).toBe("Helper, working for Mira");
+});
+
+describe("what stands above a message", () => {
+  const authors = { me: mira, names: { [mira]: "Mira", [jay]: "Jay" } };
+
+  it("is nothing where one person writes", () => {
+    expect(headOf({ by: mira }, undefined)).toEqual({
+      isMine: true,
+      isNote: false,
+      head: undefined,
+    });
+  });
+
+  it("is the name of its author, also while it is being sent", () => {
+    expect(headOf({}, authors)).toMatchObject({ isMine: true, head: "Mira" });
+    expect(headOf({ by: jay, for: null }, authors)).toMatchObject({ isMine: false, head: "Jay" });
+    expect(headOf({ by: jay, for: mira }, authors).head).toBe("Jay, working for Mira");
+  });
+
+  it("says whom a note is for, and that it starts no work", () => {
+    const note = { by: mira, to: [jay] };
+    expect(headOf(note, authors)).toMatchObject({
+      isNote: true,
+      head: "Mira to Jay · starts no work",
+    });
+    expect(headOf({ by: mira, to: ["left"] }, authors).head).toBe(
+      "Mira to a teammate · starts no work",
+    );
+    expect(headOf(note, undefined).head).toBe("You to a teammate · starts no work");
+    expect(headOf({ by: jay, for: mira, to: [] }, authors).head).toBe(
+      "Jay, working for Mira · starts no work",
+    );
+  });
 });

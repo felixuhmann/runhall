@@ -1,9 +1,11 @@
+import { EventEmitter, once } from "node:events";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { api, isUnderWay } from "../packages/shared/src/index.ts";
 import {
   MODELS,
   addAgent,
+  allowError,
   addPage,
   callApi,
   confirm,
@@ -307,8 +309,10 @@ test("a long question shows every step and where a summary took over", async ({
 }) => {
   const model = await pickModel(page, workspace, "notes-20-within-1700");
   await ask(page, await addAgent(page, workspace, "Helper", model), "What do the notes say?");
+  // The model is asked 26 times, and the worker looks at everything again before each. On a busy
+  // computer that is a second each time.
   await expect(page.getByRole("region", { name: "Answer" })).toHaveText("Done after 20 notes.", {
-    timeout: 20_000,
+    timeout: 60_000,
   });
   await openSteps(page);
   await expect(page.getByText(/^Searched for/u)).toHaveCount(20);
@@ -493,6 +497,191 @@ test("windows that nobody sees take no connection from the others, and catch up 
   // It follows the thread from here on.
   await say("Once more. Continue.", 3);
   await expect(other.getByText("Continued.", { exact: true })).toHaveCount(3);
+});
+
+const isStream = (url: string) => url.endsWith("/stream");
+
+test("a thread is followed again after an error, and each run has a stream of its own", async ({
+  solo: { page, workspace },
+}) => {
+  const model = await pickModel(page, workspace, "teammate");
+  const helper = await addAgent(page, workspace, "Helper", model);
+  await ask(page, helper, "Hello. Continue.");
+  const continued = page.getByText("Continued.", { exact: true });
+  await expect(continued).toHaveCount(1);
+  const { pathname } = new URL(page.url());
+  const conversationId = pathname.split("/").at(-1) ?? "";
+  const target = { workspaceId: workspaceIn(workspace), conversationId };
+  // A browser does not connect again by itself after an error status.
+  const streamPath = `/api/workspaces/${target.workspaceId}/conversations/${conversationId}/stream`;
+  allowError(page, `503 (Service Unavailable) at ${streamPath}`);
+  await page.route("**/stream", (route) => route.fulfill({ status: 503 }), { times: 1 });
+  const isOpen = page.waitForResponse((it) => isStream(it.url()) && it.ok());
+  await page.reload();
+  await isOpen;
+
+  // What is said elsewhere comes only with the stream, and the next run opens one more.
+  const ofNext = page.waitForRequest((it) => isStream(it.url()));
+  const words = { id: crypto.randomUUID(), text: "Again. Continue.", files: [], skills: [] };
+  await callApi(page, api.conversations.say, target, words);
+  await ofNext;
+  await expect(continued).toHaveCount(2);
+});
+
+test("a stream that breaks off in an answer goes on with all of it", async ({
+  solo: { page, workspace },
+}) => {
+  const model = await pickModel(page, workspace, "slow-researcher");
+  const helper = await addAgent(page, workspace, "Helper", model);
+  const question = `What is slow? ${newMark()}`;
+  const held = await holdAnswer(question, { until: "Thought 3." });
+  await ask(page, helper, question);
+  const thought = page.getByText(/Thought 3\./u);
+  await expect(thought).toBeVisible();
+  const conversationId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
+  const target = { workspaceId: workspaceIn(workspace), conversationId };
+  const now = await callApi(page, api.conversations.read, target, null);
+  // It says what there is so far, and then the connection is gone.
+  await page.route(
+    "**/stream",
+    (route) =>
+      route.fulfill({
+        contentType: "text/event-stream",
+        body: `retry: 100\n\ndata: ${JSON.stringify(now)}\n\n`,
+      }),
+    { times: 1 },
+  );
+  let streams = 0;
+  const again = page.waitForResponse((it) => {
+    streams += isStream(it.url()) && it.ok() ? 1 : 0;
+    return streams === 2;
+  });
+  await page.reload();
+  await again;
+  await expect(thought).toHaveCount(1);
+  await held.release();
+  await expect(page.getByText("The pages do not say.")).toHaveCount(1);
+  await expect(page.getByRole("status")).toContainText("The answer is ready.");
+});
+
+/**
+ * As if the workspace offered only these models. The answers to what comes after `hold` wait for
+ * `release` and then name `next`.
+ */
+async function offer(page: Page, workspace: string, ...models: Array<string>) {
+  const workspaceId = workspaceIn(workspace);
+  const choices = await callApi(page, api.models.listChoices, { workspaceId }, null);
+  const signals = new EventEmitter();
+  const released = once(signals, "released");
+  let next: Array<string> | undefined;
+  await page.route("**/model-choices", async (route) => {
+    const offered = next ?? models;
+    if (next) {
+      await released;
+    }
+    const endpoints = choices.endpoints.map((it) => ({ ...it, models: offered }));
+    await route.fulfill({ json: { ...choices, default: null, endpoints } });
+  });
+  return {
+    hold: (...names: Array<string>) => {
+      next = names;
+    },
+    release: () => {
+      signals.emit("released");
+    },
+  };
+}
+
+const refusal = (page: Page) =>
+  page.getByText("This model is not offered now. Pick another one.", { exact: true });
+
+/** The API refuses what this page sends to `url`, because the model is gone. */
+async function refuseModel(page: Page, method: "PUT" | "POST", url: string) {
+  await page.route(url, async (route) => {
+    await (route.request().method() === method
+      ? route.fulfill({ status: 409, json: { error: "model_removed" } })
+      : route.fallback());
+  });
+}
+
+test("the refusal of a model is never said about one that was picked since", async ({
+  solo: { page, workspace },
+}) => {
+  const first = await pickModel(page, workspace, "teammate");
+  const helper = await addAgent(page, workspace, "Helper", first);
+  await ask(page, helper, "Hello. Continue.");
+  await expect(page.getByText("Continued.", { exact: true })).toBeVisible();
+  await pickModel(page, workspace, "steps-0");
+  const { connectionId } = first;
+  const ofFirst = { workspaceId: workspaceIn(workspace), connectionId };
+  await callApi(page, api.models.removeConnection, ofFirst, null);
+  const models = await offer(page, workspace, "first", "second");
+  await page.reload();
+  const gone = page.getByText(/^The model of this thread was removed/u);
+  await expect(gone).toBeVisible();
+  const pickButton = page.getByRole("button", { name: "Pick a model" });
+  await pickButton.click();
+  await page.getByRole("option", { name: "first", exact: true }).click();
+  await refuseModel(page, "POST", "**/conversations/*/messages");
+  models.hold("second");
+  await message(page).fill("Is it there?");
+  await page.keyboard.press("Enter");
+
+  // The words are back at once, and nothing that is added to them is lost when the list has loaded.
+  await expect(gone).toBeVisible();
+  await expect(message(page)).toHaveValue("Is it there?");
+  await message(page).press("End");
+  await page.keyboard.type(" Please.");
+  // Until then it still offers the one that is gone.
+  await pickButton.click();
+  await expect(page.getByRole("option", { name: "first", exact: true })).toBeVisible();
+  await page.getByRole("option", { name: "second", exact: true }).click();
+  const picked = page.getByRole("button", { name: "Model: second" });
+  await expect(picked).toBeVisible();
+  const loaded = page.waitForResponse("**/model-choices");
+  models.release();
+  await loaded;
+  // With only one left there is nothing to choose, so the picker is its name.
+  await expect(picked).toHaveCount(0);
+  await expect(page.getByTitle("second", { exact: true })).toBeVisible();
+  await expect(refusal(page)).toHaveCount(0);
+  await expect(message(page)).toHaveValue("Is it there? Please.");
+});
+
+test("the refusal of a first message is said at once and goes with the next pick", async ({
+  solo: { page, workspace },
+}) => {
+  const helper = await addAgent(
+    page,
+    workspace,
+    "Helper",
+    await pickModel(page, workspace, "teammate"),
+  );
+  const models = await offer(page, workspace, "first", "second", "third");
+  await page.goto(helper);
+  const picker = page.getByRole("button", { name: /^(?:Pick a model$|Model: )/u });
+  await picker.click();
+  await page.getByRole("option", { name: "first", exact: true }).click();
+  await refuseModel(page, "PUT", "**/conversations/*");
+  models.hold("second", "third");
+  await message(page).fill("Is it there?");
+  await page.keyboard.press("Enter");
+  await expect(refusal(page)).toBeVisible();
+  await expect(message(page)).toHaveValue("Is it there?");
+  await expect(message(page)).toBeEnabled();
+  await picker.click();
+  await page.getByRole("option", { name: "second", exact: true }).click();
+  await expect(refusal(page)).toHaveCount(0);
+  const loaded = page.waitForResponse("**/model-choices");
+  models.release();
+  await loaded;
+  await picker.click();
+  await expect(page.getByRole("option", { name: "first", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("option", { name: "third", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Model: second" })).toBeVisible();
+  await expect(refusal(page)).toHaveCount(0);
+  await expect(message(page)).toHaveValue("Is it there?");
 });
 
 test("the old addresses of Ask lead nowhere", async ({ solo: { page, workspace } }) => {

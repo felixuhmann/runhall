@@ -10,6 +10,7 @@ import {
   createWorkspace,
   delayAnswer,
   heading,
+  holdRequest,
   loseAnswer,
   newPerson,
   pickModel,
@@ -775,6 +776,57 @@ test("a page comes back from Trash with its links and the page below it", async 
   await button(mira, "More actions").click();
   await expect(mira.getByRole("menuitem", { name: "History" })).toBeVisible();
   await expect(mira.getByRole("menuitem", { name: "Move to Trash" })).toHaveCount(0);
+});
+
+test("moving a page to Trash saves its text first, or leaves it where it is", async ({
+  solo: { page, workspace },
+}) => {
+  await page.goto(workspace + "/brain");
+  const plan = await seedPage(page, "Plan", "We launch on May 4.");
+  const url = `**/pages/${plan.split("/").at(-1) ?? ""}`;
+  await page.route(url, (route) =>
+    route.request().method() === "PATCH" ? route.abort() : route.fallback(),
+  );
+  await textOf(page).fill("We launch in June.");
+  await more(page, "Move to Trash");
+  await expect(page.getByText("Plan stays here, because its text is not saved.")).toBeVisible();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+
+  await page.unroute(url);
+  const save = await holdRequest(page, "PATCH", url);
+  await textOf(page).fill("We launch in July.");
+  await pressSave(page);
+  await save.sent;
+  await more(page, "Move to Trash");
+  await expect(page.getByRole("menuitem", { name: "Move to Trash" })).toHaveCount(0);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  save.release();
+  await confirm(page, "Move to Trash");
+  await expect(heading(page, "Trash")).toBeVisible();
+  await button(page, "Restore Plan").click();
+  await expect(page.getByText("Plan is back in the page list.")).toBeVisible();
+  await page.goto(plan);
+  await expect(textOf(page)).toHaveText("We launch in July.");
+});
+
+test("a page goes to Trash with the readers that someone just chose", async ({
+  solo: { page, workspace },
+}) => {
+  await page.goto(workspace + "/brain");
+  const plan = await seedPage(page, "Plan", "We launch on May 4.");
+  const choice = await holdRequest(page, "PUT", "**/access");
+  await share(page, "Selected roles and people");
+  await choice.sent;
+  await page.keyboard.press("Escape");
+  await more(page, "Move to Trash");
+  await confirm(page, "Move to Trash");
+  await expect(button(page, "Cancel")).toBeDisabled();
+  choice.release();
+  await expect(heading(page, "Trash")).toBeVisible();
+  await button(page, "Restore Plan").click();
+  await expect(page.getByText("Plan is back in the page list.")).toBeVisible();
+  await page.goto(plan);
+  expect((await stored(page)).access.kind).toBe("selected");
 });
 
 test("search opens a page from the keyboard", async ({ solo: { page: mira, workspace } }) => {

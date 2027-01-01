@@ -349,6 +349,8 @@ test("a list shows, filters and groups by agent, and nobody starts one there by 
   await ana.keyboard.press("Escape");
   await expect(ana.getByText("Agent: Scout")).toBeVisible();
   await expect(ana.getByText("Alone")).toHaveCount(0);
+  // The address follows a moment after the list.
+  await expect(ana).toHaveURL(new RegExp(`agent=${scout}`, "u"));
   await ana.reload();
   await expect(ana.getByText("Agent: Scout")).toBeVisible();
   await expect(ana.getByRole("link", { name: /With Scout/u })).toBeVisible();

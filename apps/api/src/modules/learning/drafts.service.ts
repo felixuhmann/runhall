@@ -1,4 +1,3 @@
-import { setTimeout as sleep } from "node:timers/promises";
 import type { DraftProblem, ThreadModel } from "@company/shared";
 import { tool } from "ai";
 import type { ModelMessage, Tool } from "ai";
@@ -9,7 +8,7 @@ import type { DraftJob } from "../../platform/queue.ts";
 import { ASIDE } from "../devices/turns.rules.ts";
 import { deviceTurns } from "../devices/turns.service.ts";
 import { findPlace } from "../models/open-model.service.ts";
-import { requestModel, TICK_MS } from "../models/request.client.ts";
+import { requestModel, waitWhileWanted } from "../models/request.client.ts";
 import type { ModelInUse } from "../models/request.client.ts";
 import { openCalls } from "../runs/history.rules.ts";
 import { LONGEST_WAIT_MS } from "../runs/limits.rules.ts";
@@ -74,10 +73,14 @@ export async function writeDraft(runtime: Runtime, job: DraftJob, signal: AbortS
       return;
     }
     const model = "model" in found.ask ? found.ask : turns.ask(found.ask, () => ASIDE);
-    const outcome = await askForDraft(writing, model, [
-      { role: "user", content: draftPrompt(row) },
-      ...said,
-    ]);
+    const outcome = await requestModel<ThreadModel>({
+      ask: model,
+      instructions: DRAFT_INSTRUCTIONS,
+      messages: [{ role: "user", content: draftPrompt(row) }, ...said],
+      tools,
+      signal,
+      isWanted: () => isWanted(writing),
+    });
     if (await saveOutcome(writing, thread.agent.id, model, outcome)) {
       return;
     }
@@ -99,7 +102,7 @@ export async function writeDraft(runtime: Runtime, job: DraftJob, signal: AbortS
       return;
     }
     tries += 1;
-    await waitWhileWanted(writing, wait);
+    await waitWhileWanted(wait, signal, () => isWanted(writing));
   }
 }
 
@@ -116,22 +119,6 @@ const findWork = ({ inWorkspace, job: { recordingId, attempt } }: Writing) =>
     const thread = row && (await threads.thread(row.conversationId));
     return thread && row.drafting === attempt ? { row, thread } : null;
   });
-
-function askForDraft(writing: Writing, model: Model, messages: Array<ModelMessage>) {
-  const lost = new AbortController();
-  return requestModel<ThreadModel>({
-    ask: model,
-    instructions: DRAFT_INSTRUCTIONS,
-    messages,
-    tools,
-    signal: AbortSignal.any([writing.signal, lost.signal]),
-    onProgress: async () => {
-      if (!(await isWanted(writing))) {
-        lost.abort();
-      }
-    },
-  });
-}
 
 /** Ends the turn on a device too, if this attempt was still the one that counts. */
 async function save(
@@ -192,13 +179,3 @@ const isAway = ({ inWorkspace }: Writing, { picked }: Model) =>
     async ({ devices }) =>
       "deviceId" in picked && (await devices.lockReady(picked.deviceId)) === false,
   );
-
-async function waitWhileWanted(writing: Writing, wait: number) {
-  const { signal } = writing;
-  const until = Date.now() + wait;
-  while (!signal.aborted && Date.now() < until && (await isWanted(writing))) {
-    await sleep(Math.min(TICK_MS, Math.max(until - Date.now(), 0)), undefined, { signal }).catch(
-      () => undefined,
-    );
-  }
-}

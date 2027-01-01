@@ -1,5 +1,12 @@
-import type { ConversationEvent, PauseReason, Run, ThreadFile } from "@company/shared";
+import type {
+  Conversation,
+  ConversationEvent,
+  PauseReason,
+  Run,
+  ThreadFile,
+} from "@company/shared";
 import type { RunBegan } from "@/features/routines/model/routines";
+import { formatNames } from "@/lib/format/names";
 import type { Entry, Started, Copied, Turn } from "./turns.ts";
 
 export type Work = Extract<Entry, { kind: "step" | "summary" | "result" | "running" }>;
@@ -37,33 +44,27 @@ export type ChatMessage =
       ending?: Turn;
     };
 
+/** The question, or the routine that asked instead. A report begins with neither. */
+function beginningOf(turn: Turn): Array<ChatMessage> {
+  const { run, began, question, by, files, skills } = turn;
+  if (question !== undefined) {
+    const id = `${run.id}-question`;
+    return [{ id, role: "user", text: question, by, for: turn.for, files, skills }];
+  }
+  return began ? [{ id: `${run.id}-routine`, role: "user", text: "", began }] : [];
+}
+
 /** The conversation as people read it. What someone adds during the work splits it in two. */
 export const messagesOf = (turns: Array<Turn>): Array<ChatMessage> =>
   turns.flatMap((turn) => {
-    const { run, history, began, question, by, files, skills, after, entries, answer, partial } =
-      turn;
+    const { run, history, question, after, entries, answer, partial } = turn;
     if (question === undefined && !turn.isReport) {
       const notes = entries.flatMap((entry) => (entry.kind === "note" ? [said(run, entry)] : []));
       return history.length > 0
         ? [{ id: `${run.id}-history`, role: "user", text: "", history }, ...notes]
         : notes;
     }
-    const messages: Array<ChatMessage> =
-      question === undefined
-        ? began
-          ? [{ id: `${run.id}-routine`, role: "user", text: "", began }]
-          : []
-        : [
-            {
-              id: `${run.id}-question`,
-              role: "user",
-              text: question,
-              by,
-              for: turn.for,
-              files,
-              skills,
-            },
-          ];
+    const messages = beginningOf(turn);
     let work: Array<Work> = [];
     for (const entry of entries) {
       if (
@@ -121,6 +122,15 @@ export interface Authors {
   names: Record<string, string>;
 }
 
+/** Absent in a thread of one person, unless an agent wrote there for someone. */
+export const authorsOf = (
+  { shared, events, names }: Conversation,
+  me: { id: string; name: string },
+): Authors | undefined =>
+  shared || events.some((event) => "for" in event && event.for)
+    ? { me: me.id, names: { [me.id]: me.name, ...names } }
+    : undefined;
+
 /** Who wrote a message, also when an agent did for a person. */
 export const writerIn = (
   names: Record<string, string>,
@@ -133,6 +143,24 @@ export const writerIn = (
 /** Who did something, for one reader. Only a shared thread has names. */
 export const nameFor = (by: string, authors: Authors | undefined) =>
   !authors || by === authors.me ? "You" : (authors.names[by] ?? "Someone");
+
+/** Whether the reader wrote a message, and what stands above it. */
+export function headOf(
+  { by, for: person, to }: Pick<Extract<ChatMessage, { role: "user" }>, "by" | "for" | "to">,
+  authors: Authors | undefined,
+): { isMine: boolean; isNote: boolean; head: string | undefined } {
+  const isMine = !authors || by === undefined || by === authors.me;
+  const author = authors?.names[by ?? authors.me];
+  const name = person
+    ? `${author ?? "Someone"}, working for ${authors?.names[person] ?? "someone"}`
+    : author;
+  if (to === undefined) {
+    return { isMine, isNote: false, head: name };
+  }
+  const readers = formatNames(to.flatMap((id) => authors?.names[id] ?? []));
+  const receivers = person ? "" : ` to ${readers || "a teammate"}`;
+  return { isMine, isNote: true, head: `${name ?? "You"}${receivers} · starts no work` };
+}
 
 const said = (
   run: Run,

@@ -3,12 +3,9 @@ import type {
   Conversation,
   Change,
   CommandOutcome,
-  Lookup,
-  ProjectKind,
   ReaderNames,
 } from "@company/shared";
 import { wakeProblems } from "@/features/computers/model/wording";
-import { manyCustomers } from "@/features/customers/model/names";
 import { ownComputer } from "@/features/devices/model/wording";
 import { formatNames } from "@/lib/format/names";
 import { formatAmount } from "@/lib/format/numbers";
@@ -72,70 +69,64 @@ const stops = {
 export const troubleOf = (outcome: CommandOutcome): string | null =>
   "problem" in outcome && outcome.problem ? commandProblems[outcome.problem] : null;
 
+const connectedEnds = {
+  success: "Completed",
+  failed: "Server error",
+  blocked: "Not sent",
+  unknown: "Result unknown",
+};
+const macEnds = {
+  done: "",
+  failed: " · Failed",
+  unknown: " · Result unknown",
+  not_run: " · Not done",
+};
+
 /** `person` is whom a note is about, and null for the one who reads this. */
 export function changeName(change: Change, person: string | null, workspace: string): string {
-  if (change.kind === "picture") {
-    return "Looked at " + change.file.name;
+  switch (change.kind) {
+    case "issue":
+    case "project":
+    case "customer":
+    case "salesSettings":
+    case "salesImport":
+    case "label":
+    case "trash":
+    case "routine":
+    case "suggestion":
+    case "organized":
+      return change.text;
+    case "picture":
+      return `Looked at ${change.file.name}`;
+    case "browser":
+      return change.title;
+    case "connected":
+      return `${change.title} · ${connectedEnds[change.status]}`;
+    case "mac":
+      return `On ${ownComputer[change.platform]}: ${change.title}${macEnds[change.status]}`;
+    case "command":
+      return commandName(change.command, change.outcome);
+    case "note": {
+      const about = `its note about ${person ?? "you"}`;
+      return change.isSaved ? `Updated ${about}` : `Did not change ${about}`;
+    }
+    case "thread": {
+      const { isNew, thread } = change;
+      return thread
+        ? `${isNew ? "Started" : "Wrote to"} “${thread.title}”`
+        : `Could not ${isNew ? "start" : "write to"} a thread`;
+    }
+    case "page": {
+      const { isNew, page } = change;
+      return page
+        ? `${isNew ? "Wrote" : "Changed"} ${page.title} · ${reachOf(page.readers, workspace)}`
+        : `Could not ${isNew ? "write" : "change"} a page`;
+    }
+    case "file":
+      return `Attached ${change.file.name}`;
+    case "file_failed":
+      return `Could not attach ${change.path}`;
   }
-  if (change.kind === "browser") {
-    return change.title;
-  }
-  if (change.kind === "connected") {
-    const label = {
-      success: "Completed",
-      failed: "Server error",
-      blocked: "Not sent",
-      unknown: "Result unknown",
-    };
-    return change.title + " · " + label[change.status];
-  }
-  if (change.kind === "note") {
-    const about = `its note about ${person ?? "you"}`;
-    return change.isSaved ? `Updated ${about}` : `Did not change ${about}`;
-  }
-  if (
-    change.kind === "organized" ||
-    change.kind === "issue" ||
-    change.kind === "project" ||
-    change.kind === "customer" ||
-    change.kind === "salesSettings" ||
-    change.kind === "salesImport" ||
-    change.kind === "label" ||
-    change.kind === "trash" ||
-    change.kind === "routine" ||
-    change.kind === "suggestion"
-  ) {
-    return change.text;
-  }
-  if (change.kind === "thread") {
-    const { isNew, thread } = change;
-    return thread
-      ? `${isNew ? "Started" : "Wrote to"} “${thread.title}”`
-      : `Could not ${isNew ? "start" : "write to"} a thread`;
-  }
-  if (change.kind === "command") {
-    return commandName(change.command, change.outcome);
-  }
-  if (change.kind === "file") {
-    return `Attached ${change.file.name}`;
-  }
-  if (change.kind === "file_failed") {
-    return `Could not attach ${change.path}`;
-  }
-  if (change.kind === "mac") {
-    const { title, platform, status } = change;
-    const end = {
-      done: "",
-      failed: " · Failed",
-      unknown: " · Result unknown",
-      not_run: " · Not done",
-    };
-    return `On ${ownComputer[platform]}: ${title}${end[status]}`;
-  }
-  const { isNew, page } = change;
-  return page
-    ? `${isNew ? "Wrote" : "Changed"} ${page.title} · ${reachOf(page.readers, workspace)}`
-    : `Could not ${isNew ? "write" : "change"} a page`;
 }
 
 /** Who can open a page. */
@@ -147,67 +138,4 @@ export function reachOf(readers: ReaderNames, workspace: string): string {
   return names.length > 0
     ? `Shared with ${formatNames(names)}`
     : "Only the owner and roles that read every page";
-}
-
-/** Such as “Looked through issues · Urgent, No assignee”. */
-export const withFilter = (what: string, filter: Array<string>) =>
-  [what, ...(filter.length > 0 ? [filter.join(", ")] : [])].join(" · ");
-
-export const aKind: Record<ProjectKind, string> = {
-  project: "a project",
-  objective: "an objective",
-};
-
-export function nameOfLookup(lookup: Lookup): string {
-  switch (lookup.kind) {
-    case "search":
-      return `Searching for “${lookup.query}”`;
-    case "read":
-      return lookup.page ? `Opening “${lookup.page.title}”` : "Opening a page";
-    case "step":
-      return "Reading an earlier step again";
-    case "threads":
-      return lookup.query === null
-        ? "Looking through threads"
-        : `Searching threads for “${lookup.query}”`;
-    case "thread":
-      return lookup.thread ? `Opening “${lookup.thread.title}”` : "Opening a thread";
-    case "routines":
-      return "Looking through its routines";
-    case "routine":
-      return lookup.routine ? `Opening “${lookup.routine.name}”` : "Opening a routine";
-    case "issues":
-      return withFilter(
-        lookup.query === null ? "Looking through issues" : `Searching issues for “${lookup.query}”`,
-        lookup.filter,
-      );
-    case "issue":
-      return lookup.issue ? `Opening ${lookup.issue.key}` : "Opening an issue";
-    case "projects":
-      return withFilter(
-        lookup.query === null
-          ? `Looking through ${lookup.of}s`
-          : `Searching ${lookup.of}s for “${lookup.query}”`,
-        lookup.filter,
-      );
-    case "project":
-      return lookup.project ? `Opening “${lookup.project.name}”` : `Opening ${aKind[lookup.of]}`;
-    case "customers":
-      return withFilter(
-        lookup.query === null
-          ? `Looking through ${manyCustomers[lookup.of]}`
-          : `Searching ${manyCustomers[lookup.of]} for “${lookup.query}”`,
-        lookup.filter,
-      );
-    case "customer":
-      return lookup.customer ? `Opening “${lookup.customer.name}”` : `Opening a ${lookup.of}`;
-    case "report":
-      return withFilter("Reading the sales report", lookup.filter);
-    case "skill":
-      return lookup.file
-        ? `Reading ${lookup.file} of the skill “${lookup.name}”`
-        : `Loading the skill “${lookup.name}”`;
-    case "skills":
-      return `Looking for skills about “${lookup.query}”`;
-  }
 }

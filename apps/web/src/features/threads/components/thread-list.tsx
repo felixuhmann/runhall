@@ -1,21 +1,17 @@
-import type { ConversationList, Thread, ThreadPlace } from "@company/shared";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import type { InfiniteData } from "@tanstack/react-query";
+import type { Thread, ThreadPlace } from "@company/shared";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { FocusEvent, SyntheticEvent } from "react";
-import { useParams } from "react-router";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Skeleton } from "@/components/ui/skeleton";
-import { conversationQuery } from "@/features/chat/api/queries";
 import { conversationPath, threadAmongAllPath } from "@/features/chat/model/address";
-import { conversationsQuery, threadQuery } from "@/features/threads/api/queries";
 import { ThreadRow } from "@/features/threads/components/thread-row";
-import { inOrder } from "@/features/threads/model/threads";
-import { ThreadDialog } from "@/features/threads/parts/thread-forms";
-import type { ThreadForm } from "@/features/threads/parts/thread-forms";
+import { useHeldOrder, useInUse } from "@/features/threads/hooks/use-held-order";
+import { useThreads } from "@/features/threads/hooks/use-threads";
+import { ThreadDialog } from "@/features/threads/parts/thread-dialog";
+import type { ThreadForm } from "@/features/threads/parts/thread-dialog";
+import { useNow } from "@/hooks/use-now";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 
@@ -31,7 +27,8 @@ const aside = [
 export function ThreadList({ agentId }: { agentId: string | null }) {
   const { me, workspace } = useShell();
   const active = useThreads(agentId, "active");
-  const now = useNow();
+  // Goes on between two loads of the list, which change nothing while nothing happens.
+  const now = useNow(30_000);
   // Here instead of in the row, which moves to another group while the dialog is still open.
   const [dialog, setDialog] = useState<{ form: ThreadForm; thread: Thread }>();
   const list = useRef<HTMLElement>(null);
@@ -93,36 +90,6 @@ export function ThreadList({ agentId }: { agentId: string | null }) {
       ) : null}
     </>
   );
-}
-
-const threadsIn = (data: InfiniteData<ConversationList> | undefined) =>
-  data?.pages.flatMap((page) => page.conversations) ?? [];
-
-function useThreads(agentId: string | null, place: ThreadPlace) {
-  const { workspace } = useShell();
-  const query = useInfiniteQuery(conversationsQuery(workspace.id, agentId, place));
-  const threads = threadsIn(query.data);
-  const open = useOpenThread();
-  const last = threads.at(-1);
-  // An open thread that is older than what is loaded stands at the end until its own page is there.
-  if (query.hasNextPage && open?.place.kind === place && last && open.at < last.at) {
-    threads.push(open);
-  }
-  // Each answer counts the threads in every place.
-  return { query, threads, counts: query.data?.pages.at(-1)?.counts };
-}
-
-/** Undefined for a task, which stands in no list. The screen of the thread loads the messages. */
-function useOpenThread() {
-  const { workspace } = useShell();
-  const { conversationId = "" } = useParams();
-  const { data: isListed = false } = useQuery({
-    ...conversationQuery(workspace.id, conversationId),
-    enabled: false,
-    select: ({ events }) => events[0]?.kind !== "task",
-  });
-  const { data } = useQuery({ ...threadQuery(workspace.id, conversationId), enabled: isListed });
-  return isListed ? data : undefined;
 }
 
 interface RowsProps {
@@ -223,63 +190,4 @@ function Rows({
       {error ? <ErrorText>{explain(error)}</ErrorText> : null}
     </>
   );
-}
-
-/**
- * Every row stays where it is while someone uses the list. Otherwise something elsewhere would move
- * another thread under the pointer, and a row that moves loses the focus.
- */
-function useHeldOrder(threads: Array<Thread>, isInUse: boolean, isFixed: boolean) {
-  const [held, setHeld] = useState<Array<string> | null>(null);
-  const shown = inOrder(threads, held, isFixed);
-  if (isInUse && held?.length !== shown.length) {
-    setHeld(shown.map(({ id }) => id));
-  } else if (!isInUse && held) {
-    setHeld(null);
-  }
-  return shown;
-}
-
-/** Whether someone points at the list, moves through it by keyboard or has a menu of it open. */
-function useInUse() {
-  const [isInUse, setIsInUse] = useState(false);
-  const look = ({ currentTarget }: SyntheticEvent, isPointedAt: boolean) => {
-    setIsInUse(
-      isPointedAt ||
-        currentTarget.querySelector(":focus-visible, [aria-haspopup][aria-expanded=true]") !== null,
-    );
-  };
-  return {
-    isInUse,
-    onPointerEnter: (event: SyntheticEvent) => {
-      look(event, true);
-    },
-    onPointerLeave: (event: SyntheticEvent) => {
-      look(event, false);
-    },
-    onFocus: (event: FocusEvent) => {
-      look(event, event.currentTarget.matches(":hover"));
-    },
-    onBlur: (event: FocusEvent) => {
-      if (!event.currentTarget.contains(event.relatedTarget)) {
-        look(event, event.currentTarget.matches(":hover"));
-      }
-    },
-  };
-}
-
-const TICK_MS = 30_000;
-
-/** Goes on between two loads of the list, which change nothing while nothing happens. */
-function useNow() {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const tick = setInterval(() => {
-      setNow(Date.now());
-    }, TICK_MS);
-    return () => {
-      clearInterval(tick);
-    };
-  }, []);
-  return now;
 }

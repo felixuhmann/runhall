@@ -3,7 +3,8 @@ import { CircleAlert, Download, File, RotateCcw, X } from "lucide-react";
 import { IconButton } from "@/components/common/icon-button";
 import { Spinner } from "@/components/ui/spinner";
 import { fileAddress } from "@/features/chat/api/queries";
-import type { Upload, Uploads } from "@/features/chat/hooks/use-uploads";
+import type { Uploads } from "@/features/chat/hooks/use-uploads";
+import type { Upload } from "@/features/chat/model/uploads";
 import { useShell } from "@/hooks/use-shell";
 import { formatSize } from "@/lib/format/numbers";
 
@@ -16,13 +17,7 @@ export function ChosenFiles({ uploads: { files, remove, retry } }: { uploads: Up
     <ul aria-label="Files" className="flex max-h-60 flex-wrap gap-1.5 overflow-y-auto px-3 pt-3">
       {files.map((file) => (
         <li key={file.id} className={chip}>
-          {file.state === "uploading" ? (
-            <Spinner aria-hidden className="size-4 shrink-0" />
-          ) : file.state === "failed" ? (
-            <CircleAlert aria-hidden className="size-4 shrink-0 text-destructive" />
-          ) : (
-            <File aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          )}
+          <StateIcon state={file.state} />
           <span className="grid min-w-0">
             <span className="max-w-56 truncate" title={file.name}>
               {file.name}
@@ -60,6 +55,17 @@ export function ChosenFiles({ uploads: { files, remove, retry } }: { uploads: Up
       ))}
     </ul>
   );
+}
+
+function StateIcon({ state }: Pick<Upload, "state">) {
+  switch (state) {
+    case "uploading":
+      return <Spinner aria-hidden className="size-4 shrink-0" />;
+    case "failed":
+      return <CircleAlert aria-hidden className="size-4 shrink-0 text-destructive" />;
+    case "ready":
+      return <File aria-hidden className="size-4 shrink-0 text-muted-foreground" />;
+  }
 }
 
 function stateOf(file: Upload): string {

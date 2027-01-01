@@ -1,10 +1,9 @@
-import type { Agent, Skill } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Blocks, FileDiff, GraduationCap, Undo2 } from "lucide-react";
 import { use, useState } from "react";
 import { Link } from "react-router";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
-import { ErrorText, Loaded } from "@/components/common/feedback";
+import { ErrorText } from "@/components/common/feedback";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,21 +14,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { agentsQuery, agentVersionsQuery } from "@/features/agents/api/queries";
+import { agentsQuery } from "@/features/agents/api/queries";
 import { agentSettingsPath } from "@/features/agents/model/address";
 import { useUndoLesson } from "@/features/chat/api/mutations";
+import { LearnedChange } from "@/features/chat/components/messages/learned-changes";
 import { nameFor } from "@/features/chat/model/messages";
 import type { Authors } from "@/features/chat/model/messages";
 import type { Learned } from "@/features/chat/model/turns";
 import { TaskContext } from "@/features/chat/parts/thread-context";
-import { skillFileQuery, skillsQuery, skillVersionQuery } from "@/features/skills/api/queries";
 import { skillPath } from "@/features/skills/model/address";
-import { ChangedFile } from "@/features/skills/parts/changed-file";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
-
-type Change<Of> = Extract<Learned["change"], { of: Of }>;
 
 /** One thing the agent learned or changed about itself, with why. Anyone here can look at it. */
 export function LearnedLine({
@@ -107,15 +103,7 @@ export function LearnedLine({
             <DialogTitle className="mr-6 wrap-anywhere">{title}</DialogTitle>
             <DialogDescription className="wrap-anywhere">{reason}</DialogDescription>
           </DialogHeader>
-          {isSkill ? (
-            change.from === null ? (
-              <NewSkill change={change} />
-            ) : (
-              <ChangedSkill change={change} from={change.from} name={name} />
-            )
-          ) : (
-            <ChangedSettings agentId={agentId} change={change} name={name} />
-          )}
+          <LearnedChange agentId={agentId} lesson={lesson} />
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>Close</DialogClose>
             {isSkill ? (
@@ -127,137 +115,5 @@ export function LearnedLine({
         </DialogContent>
       </Dialog>
     </section>
-  );
-}
-
-const textOf = (path: string, before: string | null, after: string) => ({
-  path,
-  isScript: false,
-  before: before === null ? null : { text: before, isExecutable: false },
-  after: { text: after, isExecutable: false },
-});
-
-function NewSkill({ change: { skillId, to } }: { change: Change<"skill"> }) {
-  const { workspace } = useShell();
-  return (
-    <Loaded query={useQuery(skillVersionQuery(workspace.id, skillId, to))}>
-      {({ description, body, files }) => (
-        <div className="grid grid-cols-1 gap-4">
-          <ChangedFile file={textOf("Description", null, description)} />
-          <ChangedFile file={textOf("Instructions", null, body)} />
-          {files.length > 0 ? (
-            <p className="text-sm wrap-anywhere text-muted-foreground">
-              It came with {files.map(({ path }) => path).join(", ")}. Open the skill to read more.
-            </p>
-          ) : null}
-        </div>
-      )}
-    </Loaded>
-  );
-}
-
-function ChangedSkill({
-  change: { skillId, file, to, isNew },
-  from,
-  name,
-}: {
-  change: Change<"skill">;
-  from: number;
-  name: string;
-}) {
-  return (
-    <div className="grid grid-cols-1 gap-4">
-      {isNew ? (
-        <p className="text-sm wrap-anywhere text-muted-foreground">
-          This is a copy of the team skill {name}, which stays as it was. The agent uses the copy
-          from now on.
-        </p>
-      ) : null}
-      {file === null ? (
-        <ChangedBody skillId={skillId} from={from} to={to} />
-      ) : (
-        <ChangedText skillId={skillId} from={from} to={to} path={file} />
-      )}
-    </div>
-  );
-}
-
-interface Versions {
-  skillId: string;
-  from: number;
-  to: number;
-}
-
-function ChangedBody({ skillId, from, to }: Versions) {
-  const { workspace } = useShell();
-  const before = useQuery(skillVersionQuery(workspace.id, skillId, from));
-  const after = useQuery(skillVersionQuery(workspace.id, skillId, to));
-  return (
-    <Loaded query={before}>
-      {({ body: old }: Skill["newest"]) => (
-        <Loaded query={after}>
-          {({ body }) => <ChangedFile file={textOf("Instructions", old, body)} />}
-        </Loaded>
-      )}
-    </Loaded>
-  );
-}
-
-function ChangedText({ skillId, from, to, path }: Versions & { path: string }) {
-  const { workspace } = useShell();
-  const before = useQuery(skillFileQuery(workspace.id, skillId, from, path));
-  const after = useQuery(skillFileQuery(workspace.id, skillId, to, path));
-  return (
-    <Loaded query={before}>
-      {({ text: old }) => (
-        <Loaded query={after}>
-          {({ text }) => <ChangedFile file={textOf(path, old, text ?? "")} />}
-        </Loaded>
-      )}
-    </Loaded>
-  );
-}
-
-function ChangedSettings({
-  agentId,
-  change: { nameBefore, from, to },
-  name,
-}: {
-  agentId: string;
-  change: Change<"settings">;
-  name: string;
-}) {
-  const { workspace } = useShell();
-  const { data: skills = [] } = useQuery(skillsQuery(workspace.id));
-  const namesOf = ({ skillIds }: Agent["newest"]) =>
-    skillIds
-      .map((id) => skills.find((skill) => skill.id === id)?.name ?? "A skill only its owner sees")
-      .toSorted()
-      .join("\n");
-  return (
-    <Loaded query={useQuery(agentVersionsQuery(workspace.id, agentId))}>
-      {(versions) => {
-        const [before, after] = [from, to].map((number) =>
-          versions.find((version) => version.number === number),
-        );
-        if (!before || !after) {
-          return null;
-        }
-        const files = [
-          textOf("Name", nameBefore, name),
-          textOf("Instructions", before.instructions, after.instructions),
-          textOf("Skills", namesOf(before), namesOf(after)),
-        ];
-        return (
-          <div className="grid grid-cols-1 gap-4">
-            {files.map((file) =>
-              file.before?.text === file.after.text ? null : (
-                <ChangedFile key={file.path} file={file} />
-              ),
-            )}
-          </div>
-        );
-      }}
-    </Loaded>
   );
 }

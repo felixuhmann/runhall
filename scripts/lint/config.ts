@@ -9,18 +9,7 @@ export const shadcn = [
   "apps/web/src/typeset.css",
 ];
 
-/**
- * Features where something beside api/ still works with the cache, or model/ still holds hooks and
- * components. Each split removes its line.
- */
-const unsplit = ["chat"];
-
 const sources = ["apps/{api,runner,web}/src/**/*.{ts,tsx}", "packages/*/src/**/*.ts"];
-
-/** The limits come here with the last splits of the web app. */
-const unlimited = ["app", "features/{chat,inbox,requests,routines,threads}"].map(
-  (folder) => `apps/web/src/${folder}/**`,
-);
 
 /** What no file of a feature imports. */
 const everywhere = [
@@ -100,8 +89,13 @@ const confusing = [
 
 const tests = ["**/*.{test,spec}.{ts,tsx,mjs}", "**/test/**", "e2e/**", "scripts/**"];
 
-/** What has to hold in the API, the program for devices and the packages. The web app comes later. */
-const limited = ["apps/{api,runner}/src/**", "packages/*/src/**"];
+/** Where functions stay small and simple. The other features of the web app come later. */
+const limited = [
+  "apps/{api,runner}/src/**",
+  "apps/web/src/app/**",
+  "apps/web/src/features/{chat,requests,threads}/**",
+  "packages/*/src/**",
+];
 
 /** Only for what runs at people, not for its tests. */
 const programs: Array<OxlintOverride> = [
@@ -157,7 +151,7 @@ const programs: Array<OxlintOverride> = [
     rules: { "no-restricted-properties": "off" },
   },
   {
-    files: ["apps/{api,runner}/src/**", "packages/*/src/**"],
+    files: limited,
     excludeFiles: tests,
     // A list of cases counts once, because it is one decision however many kinds there are.
     rules: { complexity: ["error", { max: 20, variant: "modified" }] },
@@ -185,7 +179,7 @@ const programs: Array<OxlintOverride> = [
     },
   },
   {
-    files: ["apps/{api,runner}/src/**", "packages/*/src/**"],
+    files: limited,
     // A repository is a list of short queries. Its file has a limit.
     excludeFiles: [...tests, "apps/api/src/modules/**/*.repository.ts"],
     rules: {
@@ -278,7 +272,7 @@ export const lint: OxlintConfig = {
     },
     {
       files: sources,
-      excludeFiles: [...tests, ...unlimited],
+      excludeFiles: tests,
       rules: { "max-lines": ["error", { max: 500 }] },
     },
     {
@@ -311,7 +305,7 @@ export const lint: OxlintConfig = {
         "apps/web/src/features/inbox/components/inbox-panel.tsx",
         "apps/web/src/features/models/parts/model-picker.tsx",
         "apps/web/src/features/pages/components/page-item.tsx",
-        "apps/web/src/features/threads/parts/share-dialog.tsx",
+        "apps/web/src/features/threads/parts/share/**/*.tsx",
         ...editor,
       ],
       rules: { "shadcn/no-arbitrary-values": "off", "shadcn/no-restyle": "off" },
@@ -367,17 +361,6 @@ export const lint: OxlintConfig = {
           calls,
         ),
       },
-    },
-    {
-      files: unsplit.map(
-        (feature) =>
-          `apps/web/src/features/${feature}/{screens,components,hooks,parts,model}/**/*.{ts,tsx}`,
-      ),
-      rules: { "no-restricted-imports": bans([], calls) },
-    },
-    {
-      files: unsplit.map((feature) => `apps/web/src/features/${feature}/hooks/**/*.{ts,tsx}`),
-      rules: { "no-restricted-imports": bans([], [...calls, ...shown]) },
     },
     {
       files: [

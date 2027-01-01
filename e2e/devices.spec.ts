@@ -718,6 +718,45 @@ test("each pause of a plan says what to do, and only a choice lets the workspace
   await expect(page.getByRole("region", { name: "Answer" })).toHaveCount(2);
 });
 
+test("a model that is gone when the workspace should pay is not said about the next pick", async ({
+  browser,
+  connect,
+  baseURL,
+}) => {
+  const { page, workspace, ask } = await withComputer({ browser, connect }, () =>
+    scriptedOn(baseURL, "steps-0"),
+  );
+  await ask("Refuse: limit", "steps-0");
+  await pickModel(page, workspace, "steps-1");
+  await pickModel(page, workspace, "steps-2");
+  await page.reload();
+  const name = "Continue on company server";
+  await page.getByRole("main").getByRole("button", { name }).click();
+  const dialog = page.getByRole("dialog", { name });
+  const pick = async (model: string) => {
+    await dialog.getByRole("button", { name: "Pick a model" }).click();
+    // Each stands in a list of its own, and the search goes over all.
+    await page.getByPlaceholder("Search models").fill(model);
+    await page.getByRole("option", { name: model }).click();
+  };
+  await pick("steps-1");
+  await page.route("**/conversations/*/company", (route) =>
+    route.fulfill({ status: 409, json: { error: "model_removed" } }),
+  );
+  const { arrived, release, delivered } = await delayAnswer(page, "GET", "**/model-choices");
+  await dialog.getByRole("button", { name }).click();
+  const refusal = dialog.getByText("This model is not offered now. Pick another one.");
+  await expect(refusal).toBeVisible();
+  await arrived;
+  await pick("steps-2");
+  await expect(refusal).toHaveCount(0);
+  release();
+  await delivered;
+  await expect(dialog.getByRole("button", { name: "Model: steps-2" })).toBeVisible();
+  await expect(refusal).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name })).toBeEnabled();
+});
+
 test("what someone allows while the computer is away says when it happens", async ({
   browser,
   connect,

@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { conversationQuery } from "@/features/chat/api/queries";
 import { inboxQuery } from "@/features/inbox/api/queries";
+import { isCounted } from "@/features/requests/model/decision";
 import { threadsKey } from "@/features/threads/api/queries";
 import { call } from "@/lib/api/call";
 import { inboxRequestQuery } from "./queries.ts";
@@ -40,21 +41,43 @@ function showCard(
   return client.invalidateQueries({ queryKey: threadsKey(workspaceId) });
 }
 
-/** `onDecided` runs before the card is shown as decided, also when a teammate was faster. */
+/**
+ * Sends what this person decided. The first decision counts, so `isLate` says that a teammate was
+ * faster. `onCounted` runs when theirs counts, before the card is shown as decided.
+ */
 export function useDecide(
   workspaceId: string,
   card: RequestCard,
-  onDecided: (decided: RequestCard, sent: DecideInput) => void,
+  userId: string,
+  onCounted: () => void,
 ) {
   const client = useQueryClient();
-  return useMutation({
+  const { mutate, isPending, error, data, variables, reset } = useMutation({
     mutationFn: (input: DecideInput) =>
       call(api.requests.decide, { param: { workspaceId, requestId: card.id }, json: input }),
     onSuccess: (decided, sent) => {
-      onDecided(decided, sent);
+      if (isCounted(decided, userId, sent)) {
+        onCounted();
+      }
       return showCard(client, workspaceId, card, decided);
     },
   });
+  return {
+    /** `onShown` hears of a decision that counts, once it is shown, and not when they have gone on meanwhile. */
+    send: (input: DecideInput, onShown?: (decided: RequestCard) => void) => {
+      mutate(input, {
+        onSuccess: (decided) => {
+          if (isCounted(decided, userId, input)) {
+            onShown?.(decided);
+          }
+        },
+      });
+    },
+    isPending,
+    error,
+    isLate: data !== undefined && !isCounted(data, userId, variables),
+    reset,
+  };
 }
 
 export function useAskAgain(workspaceId: string, card: RequestCard) {
