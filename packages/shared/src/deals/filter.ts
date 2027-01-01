@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { compare } from "../compare.ts";
 import { fits, isOwned, ownerFilter } from "../customers/filter.ts";
 import { isLate } from "../issues/order.ts";
 import type { Looker } from "../issues/order.ts";
@@ -157,7 +158,6 @@ export const isOnlyOpen = ({
 /** What a deal brings in its first year. */
 export const firstYear = ({ once, monthly }: Pick<DealSummary, "once" | "monthly">) =>
   (once ?? 0) + 12 * (monthly ?? 0);
-const compareTexts = (one: string, other: string) => (one < other ? -1 : one > other ? 1 : 0);
 /** No day sorts after every day, and no follow-up after one without a day. */
 const dayOfNext = (next: IssueSummary | undefined) => (next ? (next.dueOn ?? "~") : "~~");
 const ORDERS: Record<
@@ -167,10 +167,10 @@ const ORDERS: Record<
   // Open ones by the day someone expects, and after them the others, the newest first.
   closes: (one, other) =>
     one.closedOn === null && other.closedOn === null
-      ? compareTexts(one.closesOn ?? "~", other.closesOn ?? "~")
-      : compareTexts(other.closedOn ?? "~", one.closedOn ?? "~"),
+      ? compare(one.closesOn ?? "~", other.closesOn ?? "~")
+      : compare(other.closedOn ?? "~", one.closedOn ?? "~"),
   followUp: (one, other, followUps) =>
-    compareTexts(dayOfNext(followUps.get(one.id)?.[0]), dayOfNext(followUps.get(other.id)?.[0])),
+    compare(dayOfNext(followUps.get(one.id)?.[0]), dayOfNext(followUps.get(other.id)?.[0])),
   value: (one, other) => firstYear(other) - firstYear(one),
   name: () => 0,
 };
@@ -183,14 +183,14 @@ export const dealsInOrder = (
   order: DealOrder | SalesField,
   looker: DealLooker,
 ): Array<DealSummary> => {
-  const compare = typeof order === "string" ? ORDERS[order] : byField(order);
+  const inThisOrder = typeof order === "string" ? ORDERS[order] : byField(order);
   const areOpen = filters.every(isOnlyOpen);
   return deals
     .filter((deal) => !areOpen || deal.state === "open")
     .filter((deal) => filters.every((filter) => matches(deal, filter, looker)))
     .toSorted(
       (one, other) =>
-        compare(one, other, looker.followUps) ||
+        inThisOrder(one, other, looker.followUps) ||
         alphabet.compare(one.name, other.name) ||
         (one.id < other.id ? -1 : 1),
     );

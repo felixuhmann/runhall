@@ -1,7 +1,8 @@
 import type { Me } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, useEffect } from "react";
-import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
+import { Navigate, Outlet, Route, Routes } from "react-router";
+import { Continue, OutsideWorkspaces, SignInFirst } from "@/app/outside-workspaces";
 import { WorkspaceRoute } from "@/app/shell/shell";
 import { Loaded, Unavailable } from "@/components/common/feedback";
 import { LeaveBlocker } from "@/components/common/leave-guard";
@@ -9,9 +10,7 @@ import { UnknownScreen } from "@/components/common/loaded-screen";
 import { localTimeZone } from "@/components/common/time-zone";
 import { saveTimeZone } from "@/features/account/api/mutations";
 import { meQuery } from "@/features/account/api/queries";
-import { dropWorkspaces, followOtherWindows } from "@/features/account/api/session";
-import { useAccountSearch } from "@/features/account/hooks/use-account-search";
-import { accountPath } from "@/features/account/model/next";
+import { followOtherWindows } from "@/features/account/api/session";
 import { AccountFrame } from "@/features/account/parts/account-frame";
 import { ForgotPassword } from "@/features/account/screens/forgot-password";
 import { Join } from "@/features/account/screens/join";
@@ -239,27 +238,4 @@ function Screens({ me }: { me: Me | null }) {
       ) : null}
     </Routes>
   );
-}
-
-/** Nothing of a workspace stays in memory here, so Back cannot show one the person has left. */
-function OutsideWorkspaces({ me }: { me: Me | null }) {
-  const client = useQueryClient();
-  useEffect(() => {
-    dropWorkspaces(client);
-  }, [client]);
-  return (
-    <AccountFrame me={me}>
-      <Outlet />
-    </AccountFrame>
-  );
-}
-
-function Continue() {
-  const { next } = useAccountSearch();
-  return <Navigate to={next} replace />;
-}
-
-function SignInFirst() {
-  const { pathname, search } = useLocation();
-  return <Navigate to={accountPath("/sign-in", pathname + search)} replace />;
 }

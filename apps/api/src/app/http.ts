@@ -90,8 +90,10 @@ export function createApp({ clientIpHeader, runner, ...options }: AppOptions) {
     c.set("emailLimits", emailLimits);
     c.set("closing", streams.signal);
     const { path } = c.req;
-    const limit = FILE_PATH.test(path) ? limitFile : SKILL_PATH.test(path) ? limitSkill : limitBody;
-    return limit(c, next);
+    if (FILE_PATH.test(path)) {
+      return limitFile(c, next);
+    }
+    return SKILL_PATH.test(path) ? limitSkill(c, next) : limitBody(c, next);
   });
 
   const clientAddress = (c: Context<AppEnv, string>) =>

@@ -80,13 +80,12 @@ const formula = /^[=+\-@＝＋－＠\t\r]/u;
  */
 export function writeCsv(table: Array<Array<string | number | null>>, decimalComma: boolean): Blob {
   const cells = table.map((row) =>
-    row.map((cell) =>
-      typeof cell === "number"
-        ? String(cell).replace(".", decimalComma ? "," : ".")
-        : cell !== null && formula.test(cell)
-          ? `\t${cell}`
-          : (cell ?? ""),
-    ),
+    row.map((cell) => {
+      if (typeof cell === "number") {
+        return String(cell).replace(".", decimalComma ? "," : ".");
+      }
+      return cell !== null && formula.test(cell) ? `\t${cell}` : (cell ?? "");
+    }),
   );
   const text = Papa.unparse(cells, { delimiter: decimalComma ? ";" : ",", quotes: true });
   return new Blob([`\u{FEFF}${text}\r\n`], { type: "text/csv;charset=utf-8" });
