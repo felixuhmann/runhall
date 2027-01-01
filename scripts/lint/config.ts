@@ -13,7 +13,7 @@ export const shadcn = [
  * Features where something beside api/ still works with the cache, or model/ still holds hooks and
  * components. Each split removes its line.
  */
-const unsplit = ["agents", "chat", "computers", "inbox", "pages"];
+const unsplit = ["chat", "computers", "inbox"];
 
 /** What no file of a feature imports. */
 const everywhere = [
@@ -270,7 +270,7 @@ export const lint: OxlintConfig = {
         "apps/web/src/components/common/{detail-layout,panel-nav,typed-menu}.tsx",
         "apps/web/src/features/inbox/components/inbox-panel.tsx",
         "apps/web/src/features/models/parts/model-picker.tsx",
-        "apps/web/src/features/pages/components/page-tree.tsx",
+        "apps/web/src/features/pages/components/page-item.tsx",
         "apps/web/src/features/threads/parts/share-dialog.tsx",
         ...editor,
       ],

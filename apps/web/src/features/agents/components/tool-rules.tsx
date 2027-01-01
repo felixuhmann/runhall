@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/item";
 import { useSetAgentTool } from "@/features/agents/api/mutations";
 import { agentToolsQuery } from "@/features/agents/api/queries";
+import { describeGrant } from "@/features/agents/model/tools";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
@@ -25,7 +26,7 @@ import { formatInstant } from "@/lib/format/time";
 const ruleName: Record<ToolRule, string> = { on: "On", ask: "Ask", off: "Off" };
 
 /** Each choice is saved at once and holds from the next step, also in work that is under way. */
-export function AgentTools({ agent }: { agent: Agent }) {
+export function ToolRules({ agent }: { agent: Agent }) {
   const { workspace } = useShell();
   return (
     <div className="grid grid-cols-1 gap-4">
@@ -47,15 +48,6 @@ export function AgentTools({ agent }: { agent: Agent }) {
 }
 
 type Grant = AgentTool["grants"][number];
-const grantText = ({ by, scope }: Grant) =>
-  scope === "everyone"
-    ? `Always allowed by ${by}, for everyone`
-    : scope === "person"
-      ? `Always allowed by ${by}, for their own threads`
-      : scope === "routine"
-        ? `Allowed by ${by} in one routine`
-        : `Allowed by ${by} in one thread`;
-
 /** So many of the newest are listed. The rest are counted. */
 const LISTED = 5;
 
@@ -69,7 +61,7 @@ function Allowed({ grants, children }: { grants: Array<Grant>; children: ReactNo
           .slice(0, LISTED)
           .map((grant, index) => (
             <li key={index}>
-              {grantText(grant)} · {formatInstant(grant.at)}
+              {describeGrant(grant)} · {formatInstant(grant.at)}
             </li>
           ))}
         {rest > 0 ? <li>and {rest} more</li> : null}
