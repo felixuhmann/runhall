@@ -31,5 +31,5 @@ export function useEdits() {
     }
     return refused;
   };
-  return { edit, running };
+  return { edit, running, isPending: sent.isPending };
 }

@@ -1,16 +1,14 @@
 import type { Objective, ProjectSummary } from "@company/shared";
-import { useQuery } from "@tanstack/react-query";
-import { Box, Plus, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { SmallError } from "@/components/common/feedback";
 import { RowMenu } from "@/components/common/row-menu";
-import { SearchBox, SearchDialog, SearchOption } from "@/components/common/search-list";
 import { SideSection } from "@/components/common/side-section";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useRemoveFromObjective } from "@/features/projects/api/mutations";
-import { projectsQuery } from "@/features/projects/api/queries";
+import { AddProject } from "@/features/projects/components/add-project";
 import { ProjectTable } from "@/features/projects/components/project-table";
 import { useProjectEdit } from "@/features/projects/hooks/use-project-edit";
 import { countProjects } from "@/features/projects/model/progress";
@@ -48,7 +46,7 @@ export function ServedBy({ objective }: { objective: Objective }) {
         <PendingButton
           ref={addButton}
           icon={Plus}
-          pending={edit.isPending}
+          pending={false}
           variant="ghost"
           size="sm"
           onClick={() => {
@@ -85,7 +83,7 @@ export function ServedBy({ objective }: { objective: Objective }) {
         <AddProject
           without={new Set(projects.map(({ id }) => id))}
           onPick={(projectId) => {
-            void edit.send({ property: "project", projectId, isServed: true });
+            void edit.sendNext({ property: "project", projectId, isServed: true });
           }}
           onClose={() => {
             setIsPicking(false);
@@ -132,55 +130,5 @@ function RemoveProject({
       mutation={remove}
       onDone={onDone}
     />
-  );
-}
-
-function AddProject({
-  without,
-  onPick,
-  onClose,
-}: {
-  without: ReadonlySet<string>;
-  onPick: (projectId: string) => void;
-  onClose: () => void;
-}) {
-  const { workspace } = useShell();
-  const query = useQuery(projectsQuery(workspace.id));
-  const [text, setText] = useState("");
-  const others = query.data?.filter(({ id }) => !without.has(id)) ?? [];
-  const wanted = text.trim().toLowerCase();
-  const found = others.filter(({ name }) => name.toLowerCase().includes(wanted));
-  return (
-    <SearchDialog
-      title="Add project"
-      description="Choose a project."
-      query={query}
-      failed="The projects did not load."
-      onClose={onClose}
-    >
-      {() => (
-        <SearchBox
-          label="Add project"
-          placeholder="Find a project…"
-          text={text}
-          onText={setText}
-          empty={others.length > 0 ? "No project matches." : "No more projects to add."}
-        >
-          {found.map(({ id, name }) => (
-            <SearchOption
-              key={id}
-              value={id}
-              icon={<Box aria-hidden />}
-              onChoose={() => {
-                onClose();
-                onPick(id);
-              }}
-            >
-              {name}
-            </SearchOption>
-          ))}
-        </SearchBox>
-      )}
-    </SearchDialog>
   );
 }

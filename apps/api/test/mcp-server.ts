@@ -4,13 +4,22 @@ import { json, text } from "node:stream/consumers";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 
+interface Email {
+  id: string;
+  from: string;
+  subject: string;
+}
 /** What one account finds there. Without one, its tools only say that they did it. */
 export interface Mailbox {
-  /** The newest first. */
-  messages: Array<{ id: string; from: string; subject: string }>;
+  /** The newest first, or conversations with those in them. */
+  messages: Array<Email | { id: string; messages: Array<Email> }>;
   /** Whether an email that it sends is there too, and the answer has its ID. */
   keepsSent: boolean;
-  answer: "ok" | "refuse" | "down" | "silent" | "clock";
+  /** What it answers to sending, in place of the ID alone. */
+  afterSending: null | ((id: string, text: string) => object);
+  /** What it answers to reading, in place of its messages. */
+  onReading?: (asked: string) => object;
+  answer: "ok" | "refuse" | "down" | "silent" | "clock" | "limited";
   /** Before it answers, once the call has arrived. */
   before: null | ((subject: string) => Promise<void>);
 }
@@ -162,7 +171,13 @@ export function mailServer() {
       const messages = z
         .array(z.object({ id: z.string(), from: z.string(), subject: z.string() }))
         .parse(await json(request));
-      state.mailboxes.set(box, { messages, keepsSent: true, answer: "ok", before: null });
+      state.mailboxes.set(box, {
+        messages,
+        keepsSent: true,
+        afterSending: null,
+        answer: "ok",
+        before: null,
+      });
       send(200, { messages: messages.length });
       return;
     }
@@ -369,7 +384,13 @@ export function mailServer() {
         return "Delivered";
       }
       if (params?.name === "read") {
+        if (mailbox.onReading) {
+          return JSON.stringify(mailbox.onReading(params.arguments?.subject ?? ""));
+        }
         const { messages } = mailbox;
+        if (mailbox.answer === "limited") {
+          return JSON.stringify({ error: "Rate limited" });
+        }
         return JSON.stringify(
           mailbox.answer === "clock" ? { messages, asked: state.calls.length } : { messages },
         );
@@ -379,7 +400,7 @@ export function mailServer() {
         const subject = params?.arguments?.subject ?? "";
         mailbox.messages.unshift({ id, from: "Cleo", subject });
       }
-      return JSON.stringify({ id });
+      return JSON.stringify(mailbox.afterSending?.(id, params?.arguments?.subject ?? "") ?? { id });
     };
     const result = { content: [{ type: "text", text: inMailbox() }] };
     switch (state.answer) {

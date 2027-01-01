@@ -6,7 +6,7 @@ import { formDraft } from "@/lib/leaving";
  * whether it saves, because it has to stay open then. A form on a screen does not. There it would make
  * a link do nothing until everything is loaded again, also after a refusal.
  */
-export function useFormDraft(isUnsaved: boolean, text: string, isSaving = false) {
+export function useFormDraft(isUnsaved: boolean, text: string | (() => string), isSaving = false) {
   const [draft] = useState(() => formDraft());
   useEffect(() => {
     draft.set(isUnsaved, text);

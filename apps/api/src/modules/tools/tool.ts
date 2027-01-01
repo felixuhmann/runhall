@@ -93,6 +93,8 @@ export interface Approvable extends Card {
 export interface Outcome {
   output: NonNullable<Output>;
   isDone: boolean;
+  /** The IDs of what it made, when the output does not name them. */
+  made?: Array<string>;
 }
 type Does<Result> = (call: Call) => Promise<Result>;
 /** A string instead of a card is an answer for the model, when there is nothing to decide about. */
@@ -293,8 +295,9 @@ export const writes = <Input, Brought = null>({
     };
   });
 
+type Working = Pick<Call, "records" | "job" | "step">;
 /** Whose work a call does, which everything that it hands on does too. */
-export const workOf = async ({ records, job: { conversationId }, step }: Call) => {
+export const workOf = async ({ records, job: { conversationId }, step }: Working) => {
   const [work] = await records.runs.worksOf([{ conversationId, step }]);
   if (!work) {
     throw new Problem("not_found");
@@ -302,7 +305,7 @@ export const workOf = async ({ records, job: { conversationId }, step }: Call) =
   return work;
 };
 /** The routine that a call works for. Null for a person. */
-export const routineOf = async (call: Call) => (await workOf(call)).routineId;
+export const routineOf = async (call: Working) => (await workOf(call)).routineId;
 
 /**
  * The worker releases the thread lock before this runs. A thrown error after dispatch means unknown,

@@ -4,7 +4,7 @@ import type { AppEnv } from "../../app/handler.ts";
 import { defineHandler } from "../../app/handler.ts";
 import { readCommand, stopCommand } from "../computers/watched-commands.service.ts";
 import { readRequest } from "../inbox/inbox.service.ts";
-import { continueTask, stopRun, stopTask } from "../threads/conversations.service.ts";
+import { continueTask, stopRun, stopTask } from "../threads/continue.service.ts";
 import { allowInRoutine, askAgain, decide } from "./decide.service.ts";
 import { readRequestContent } from "./requests.service.ts";
 

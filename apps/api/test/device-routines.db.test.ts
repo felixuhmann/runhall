@@ -15,7 +15,7 @@ import {
   ask,
   bringForward,
   comeDue,
-  FRIDAY,
+  WEEKLY,
   HOUR_MS,
   hoursAgo,
   look,
@@ -58,7 +58,7 @@ async function desk(more: object = {}) {
   const { name: tool, input } = save({
     name: "Weekly",
     instruction: PLAIN,
-    when: [FRIDAY],
+    when: [WEEKLY],
     ...more,
   });
   const { say } = await line.begin();

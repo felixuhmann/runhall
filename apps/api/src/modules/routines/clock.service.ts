@@ -6,13 +6,14 @@ import type { Database } from "../../database/database.ts";
 import { enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { logFailure } from "../../platform/failure-log.ts";
-import { hasPerson, heldBackNow } from "./events.service.ts";
+import { hasPerson } from "../tools/reading.service.ts";
+import { heldBackNow } from "./events.service.ts";
 import { lookAtHappenings } from "./happenings.service.ts";
-import { holdPlace } from "./place.service.ts";
+import { holdPlace, isAtWork } from "./place.service.ts";
 import type { Place } from "./place.service.ts";
 import type { RoutineRow } from "./routines.repository.ts";
 import { isLate, STILL_USEFUL_MS } from "./routines.rules.ts";
-import { beginRun, isAtWork, makeRoom, nextOf } from "./routines.service.ts";
+import { beginRun, makeRoom, nextOf } from "./routines.service.ts";
 
 const LOOK_MS = 10_000;
 const HEALTH_MS = 5000;

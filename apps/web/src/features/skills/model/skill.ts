@@ -1,5 +1,6 @@
-import { createSkillInput, SKILL_MEGABYTES, textOf } from "@company/shared";
+import { createSkillInput } from "@company/shared";
 import type { Audience, SaveSkillInput, Skill } from "@company/shared";
+import { decodeText, encodeText } from "./files.ts";
 
 /** Whom something new is for, also while the agent is not chosen yet. */
 export type AudienceChoice = Audience | { kind: "agent"; agentId: null };
@@ -34,6 +35,33 @@ export const isSameSkill = (one: SkillValues, other: SkillValues) =>
     other.files.some(({ path, content }) => path === file.path && content === file.content),
   );
 
+/** The words in it that are not saved, as text to copy. Files that are not text cannot be in it. */
+export const writtenIn = ({ name, description, body, files }: SkillValues, reason = "") => {
+  const texts = files.flatMap(({ path, content }) => {
+    const text = content === null ? null : decodeText(content);
+    return text === null ? [] : [`${path}\n${text}`];
+  });
+  return [name, description, body, ...texts, ...(reason ? [`What changed: ${reason}`] : [])].join(
+    "\n\n",
+  );
+};
+
+/** Adds files. One that is there already gets the new text and keeps whether it can run. */
+export function withFiles(
+  files: Array<SkillFileInput>,
+  added: Array<{ path: string; content: string }>,
+) {
+  const next = new Map(files.map((file) => [file.path, file]));
+  for (const file of added) {
+    next.set(file.path, { ...file, isExecutable: next.get(file.path)?.isExecutable ?? false });
+  }
+  return [...next.values()].toSorted((one, other) => one.path.localeCompare(other.path));
+}
+
+/** The files of a skill that is new. Each needs its content, also an empty one. */
+export const newFiles = (files: SkillValues["files"]) =>
+  files.map((file) => ({ ...file, content: file.content ?? encodeText("") }));
+
 const written = createSkillInput.pick({ name: true, description: true, body: true });
 
 /** What is wrong, with the name of each field. */
@@ -42,31 +70,3 @@ export const skillProblemsOf = (values: SkillValues) =>
     field: String(path[0]),
     message,
   }));
-
-export function encode(bytes: Uint8Array): string {
-  let binary = "";
-  for (let at = 0; at < bytes.length; at += 32_768) {
-    binary += String.fromCharCode(...bytes.subarray(at, at + 32_768));
-  }
-  return btoa(binary);
-}
-
-export const encodeText = (text: string) => encode(new TextEncoder().encode(text));
-
-/** Null for a file that is not text. */
-export const decodeText = (content: string) =>
-  textOf(Uint8Array.from(atob(content), (character) => character.charCodeAt(0)));
-
-/** The files a person chose, by their place in the folder when they chose one. */
-export async function readFiles(chosen: Iterable<File>) {
-  const files = [...chosen];
-  if (files.reduce((sum, { size }) => sum + size, 0) > SKILL_MEGABYTES * 1_000_000) {
-    throw new Error(`These files are larger than ${SKILL_MEGABYTES} MB together.`);
-  }
-  return Promise.all(
-    files.map(async (file) => ({
-      path: file.webkitRelativePath || file.name,
-      content: encode(new Uint8Array(await file.arrayBuffer())),
-    })),
-  );
-}

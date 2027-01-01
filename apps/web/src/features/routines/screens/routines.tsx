@@ -10,7 +10,7 @@ import { agentsPath } from "@/features/agents/model/address";
 import { routinesQuery, suggestionsQuery } from "@/features/routines/api/queries";
 import { AddSuggested } from "@/features/routines/components/add-suggested";
 import { EditRoutine } from "@/features/routines/components/edit-routine";
-import { NewRoutine } from "@/features/routines/components/new-routine";
+import { NewRoutine } from "@/features/routines/parts/form/new-routine";
 import { RoutineRow } from "@/features/routines/components/routine-row";
 import { SuggestionRow } from "@/features/routines/components/suggestion-row";
 import { groupsOf, routinesPath } from "@/features/routines/model/routines";

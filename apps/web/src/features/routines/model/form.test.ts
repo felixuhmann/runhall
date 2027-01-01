@@ -18,6 +18,7 @@ import {
   daysFrom,
   firstOf,
   kindOf,
+  LOOK_STEPS,
   startOn,
   timesOf,
   unaskedOf,
@@ -215,9 +216,19 @@ describe("the sentence below the starts", () => {
     );
   });
 
+  it("says that two starts look at the same thing", () => {
+    expect(sentence([mail, { ...mail, every: 60 }])).toEqual({
+      problem: { field: "when", text: expect.stringContaining("look at the same thing") },
+    });
+  });
+
   it("says how often Runhall looks", () => {
     expect(kindOf(mail)).toBe("change");
     expect(sentence([mail])).toBe("When Mail · read shows something new, every 30 minutes.");
+    const daily = Math.max(...LOOK_STEPS);
+    expect(sentence([{ ...mail, every: daily }])).toBe(
+      "When Mail · read shows something new, every day.",
+    );
   });
 
   it("says whose time the first run has when a start has another one", () => {

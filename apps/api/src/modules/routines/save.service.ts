@@ -144,7 +144,7 @@ export async function planSave(
       } else if (!(await routines.create({ ...settings, ...routine }))) {
         return false;
       }
-      await records.watches.keep(routine.id, watchesOf(when, looks), now);
+      await records.watches.keep(routine.id, watchesOf(when, before, looks), now);
       if (given.alsoHear) {
         await routines.setAlsoHear(routine.id, alsoHear);
       }

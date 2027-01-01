@@ -1,5 +1,4 @@
 import { createCompanyInput } from "@company/shared";
-import type { Company, CreateCompanyInput } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
@@ -10,7 +9,7 @@ import { TextField } from "@/components/common/text-field";
 import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useCreateCompany } from "@/features/customers/api/mutations";
 import { customerPath } from "@/features/customers/model/address";
-import { newCompany, typedAddress } from "@/features/customers/model/company";
+import { newCompany, typedAddress, isCompanyAsSent } from "@/features/customers/model/company";
 import { RelationshipPicker } from "@/features/customers/parts/relationship-picker";
 import { labelsQuery } from "@/features/labels/api/queries";
 import { LabelPicker } from "@/features/labels/parts/label-picker";
@@ -30,15 +29,6 @@ export const NewCompanyDialog = ({ onClose }: { onClose: () => void }) => (
     <NewCompanyForm onClose={onClose} />
   </FormDialog>
 );
-
-const isAsSent = (made: Company, sent: CreateCompanyInput) =>
-  made.name === sent.name &&
-  made.website === sent.website &&
-  made.about === sent.about &&
-  made.relationship === sent.relationship &&
-  (made.owner?.userId ?? null) === sent.ownerId &&
-  made.labels.length === sent.labelIds.length &&
-  made.labels.every(({ id }) => sent.labelIds.includes(id));
 
 const fields = [
   { field: "name", label: "Name", hint: undefined },
@@ -67,7 +57,7 @@ function NewCompanyForm({ onClose }: { onClose: () => void }) {
     what: "company",
     fieldOf: (key) => fields.find(({ field }) => field === key)?.field,
     nameOf: ({ name }) => name,
-    isAsSent,
+    isAsSent: isCompanyAsSent,
     onMade: (made) => {
       open(made);
       toast.success(`${made.name} created`);

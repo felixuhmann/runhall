@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { api } from "@company/shared";
 import type { ChangeStart, CreateRoutineInput, Routine, When } from "@company/shared";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
@@ -6,8 +7,10 @@ import { closeRuntime, createRuntime } from "../src/app/create-runtime.ts";
 import { aliasOf } from "../src/modules/connections/connected-tools.rules.ts";
 import { lookOnce } from "../src/modules/routines/looks.service.ts";
 import {
+  addComment,
   addIssue,
   holdAnswer,
+  modelServer,
   options,
   outcome,
   person,
@@ -15,12 +18,14 @@ import {
   requestsAbout,
   say,
   unrestricted,
+  untilBlocked,
   untilRun,
   work,
 } from "./harness.ts";
 import type { Person } from "./harness.ts";
 import {
   addFor,
+  ask,
   changeTo,
   comeDue,
   connectMail,
@@ -28,12 +33,14 @@ import {
   FRIDAY,
   loseModel,
   office,
+  on,
   question,
   remove,
   routineOf,
   save,
   saved,
   tell,
+  told,
   troubleOf,
   untilLast,
   untilRuns,
@@ -47,6 +54,7 @@ beforeAll(async () => {
   await work();
 });
 const never = new AbortController().signal;
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000);
 
 const email = (id: string, subject = "Invoice", from = "Ada") => ({ id, from, subject });
 
@@ -108,6 +116,22 @@ const refusal = async (at: PostOffice, when: object, more: object = {}) => {
   ]);
   expect(change).toMatchObject({ routine: null });
   return change?.text ?? "";
+};
+
+/** Takes the agent from Jay when it is called. */
+const withoutJay = async (at: PostOffice) => {
+  const roleId = randomUUID();
+  await at.mira.ask(
+    api.people.saveReadRole,
+    { workspaceId: at.workspaceId, roleId },
+    { name: "Finance", unrestricted: false, memberIds: [] },
+  );
+  return () =>
+    at.mira.ask(api.agents.setRoles, at.agentOf(), {
+      base: { reads: [], edits: [] },
+      reads: [roleId],
+      edits: [],
+    });
 };
 
 describe.concurrent("a routine that waits for something new", () => {
@@ -200,14 +224,50 @@ describe.concurrent("a routine that waits for something new", () => {
     );
     await expect(refusal(at, at.watching(15, {}))).resolves.toMatch(/subject/u);
     at.mailbox.answer = "clock";
-    await expect(refusal(at, at.watching())).resolves.toMatch(/differ.*asked/u);
+    const differs = await refusal(at, at.watching());
+    expect(differs).toMatch(/Two looks in a row differ.*Nothing was saved/u);
+    // Even the name of a field can be that of a customer.
+    expect(differs).not.toContain("asked");
     at.mailbox.answer = "refuse";
-    // Its agent may read what the server says.
-    await expect(refusal(at, at.watching())).resolves.toMatch(/Ada Secret.*Nothing was saved/u);
+    const refused = await refusal(at, at.watching());
+    expect(refused).toMatch(/refused to answer.*Nothing was saved/u);
+    expect(refused).not.toContain("Ada Secret");
+    at.mailbox.answer = "limited";
+    await expect(refusal(at, at.watching())).resolves.toMatch(/refused to answer/u);
     await expect(
       at.mira.ask(api.routines.list, { workspaceId: at.workspaceId }, null),
     ).resolves.toEqual([]);
-    expect(at.sent()).toBe(3);
+    expect(at.sent()).toBe(4);
+  });
+
+  it("tells nobody in a shared thread what came between the two looks", async () => {
+    const at = await postOffice();
+    let reads = 0;
+    at.mailbox.before = async () => {
+      reads += 1;
+      if (reads === 2) {
+        at.comes("mail-2", "Confidential bonus 555");
+      }
+    };
+    const input = { name: "Mailbox", instruction: "Look.", when: [at.watching()] };
+    const thread = await ask(at.mira, at, [save(input)], { shared: true });
+    await untilRun(at.mira, thread, "complete");
+    const [change] = await told(at.jay, thread);
+    expect(change).toMatchObject({ routine: null, text: expect.stringMatching(/save it again/u) });
+    const events = await unrestricted((tx) =>
+      tx.event.findMany({ where: { conversationId: thread.conversationId } }),
+    );
+    expect(JSON.stringify([change, events])).not.toMatch(/Confidential|555|mail-2/u);
+  });
+
+  it("does not look twice for the same thing", async () => {
+    const at = await postOffice();
+    const twice = [at.watching(), at.watching(60)];
+    const [change] = await tell(at.mira, at, [
+      save({ name: "Mail", instruction: "Look.", when: twice }),
+    ]);
+    expect(change).toMatchObject({ routine: null, text: expect.stringMatching(/same/u) });
+    expect(at.sent()).toBe(0);
   });
 
   it("is saved in the form by the same rules, and says there nothing that the server said", async () => {
@@ -229,13 +289,13 @@ describe.concurrent("a routine that waits for something new", () => {
     const refusedWith = async (body: CreateRoutineInput) => {
       const [status, text] = await outcome(at.jay.call(api.routines.create, place, body));
       expect([status, text]).toEqual([422, expect.stringContaining('"field":"when"')]);
-      expect(text).not.toMatch(/Ada|Secret|asked/u);
+      expect(text).not.toMatch(/Ada|Secret|asked\W+\d/u);
       return text;
     };
     at.mailbox.answer = "refuse";
     await expect(refusedWith(wanted)).resolves.toContain("The server refused to answer.");
     at.mailbox.answer = "clock";
-    await expect(refusedWith(wanted)).resolves.toContain("Two looks in a row differ");
+    await expect(refusedWith(wanted)).resolves.toContain("Two looks in a row differ, so");
     at.mailbox.answer = "ok";
     await expect(refusedWith(input(15, {}))).resolves.toContain("subject");
 
@@ -408,6 +468,81 @@ describe.concurrent("nothing is lost and nothing comes twice", () => {
     await settled(at.mira, at, id, 1);
   });
 
+  it("looks again after the interval that someone chose while it looked", async () => {
+    const at = await postOffice();
+    const id = await addFor(at.mira, at, [at.watching(1440)]);
+    // In a minute, so that no worker takes it first.
+    await unrestricted((tx) =>
+      tx.routineWatch.updateMany({ where: { routineId: id }, data: { nextAt: ago(-1) } }),
+    );
+    at.mailbox.before = async () => {
+      at.mailbox.before = null;
+      await tell(at.mira, at, [save({ routineId: id, when: [at.watching(30)] })]);
+    };
+    const [after] = await comeToLook(at, id);
+    expect(after).toMatchObject({ failures: 0 });
+    const minutes = ((after?.nextAt.getTime() ?? 0) - Date.now()) / 60_000;
+    expect(minutes).toBeGreaterThan(25);
+    expect(minutes).toBeLessThan(31);
+  });
+
+  it("does not call a look missed that was not due before someone chose a shorter interval", async () => {
+    const at = await postOffice();
+    const id = await addFor(at.mira, at, [at.watching(1440)]);
+    await unrestricted((tx) =>
+      tx.routineWatch.updateMany({ where: { routineId: id }, data: { seenAt: ago(240) } }),
+    );
+    await unrestricted((tx) =>
+      tx.routine.updateMany({ where: { id }, data: { stateAt: ago(600) } }),
+    );
+    await expect(troubleOf(at.mira, at, id)).resolves.toEqual([]);
+    await tell(at.mira, at, [save({ routineId: id, when: [at.watching(15)] })]);
+    await expect(troubleOf(at.mira, at, id)).resolves.toEqual([]);
+    const [watch] = await watches(id);
+    expect(watch?.nextAt.getTime()).toBeLessThan(Date.now() + 16 * 60_000);
+  });
+
+  it("leaves a look that comes sooner than the shorter interval where it is", async () => {
+    const at = await postOffice();
+    const id = await addFor(at.mira, at, [at.watching(1440)]);
+    const nextAt = ago(-10);
+    await unrestricted(async (tx) => {
+      const data = { seenAt: ago(1430), nextAt };
+      await tx.routineWatch.updateMany({ where: { routineId: id }, data });
+      await tx.routine.updateMany({ where: { id }, data: { stateAt: ago(1500) } });
+    });
+    await tell(at.mira, at, [save({ routineId: id, when: [at.watching(15)] })]);
+    await expect(troubleOf(at.mira, at, id)).resolves.toEqual([]);
+    await expect(watches(id)).resolves.toMatchObject([{ nextAt }]);
+  });
+
+  it("is not late while an older run works behind one that is done", async () => {
+    const at = await postOffice();
+    const words = `Held ${randomUUID()}.`;
+    const instruct = (instruction: string) =>
+      unrestricted((tx) => tx.routine.updateMany({ where: { id }, data: { instruction } }));
+    const id = await addFor(at.mira, at, [at.watching(), on("issue_added")]);
+    await instruct(words);
+    const held = holdAnswer(words);
+    await addIssue(at.jay, at.workspaceId);
+    await untilRuns(at.mira, at, id, ["working"]);
+    await instruct("Look.");
+    await addIssue(at.jay, at.workspaceId);
+    await untilRuns(at.mira, at, id, ["done", "working"]);
+    await unrestricted((tx) =>
+      tx.routineWatch.updateMany({ where: { routineId: id }, data: { seenAt: ago(240) } }),
+    );
+    await unrestricted((tx) =>
+      tx.routine.updateMany({ where: { id }, data: { stateAt: ago(600) } }),
+    );
+    await expect(troubleOf(at.mira, at, id)).resolves.toEqual([]);
+    held.release();
+    await settled(at.mira, at, id, 2);
+    await expect(troubleOf(at.mira, at, id)).resolves.toMatchObject([
+      { kind: "overdue", waitsFor: "worker" },
+    ]);
+  });
+
   it("keeps what it saw when only its instruction changes, and begins anew with another input", async () => {
     const at = await postOffice();
     const id = await addFor(at.mira, at, [at.watching(60)]);
@@ -436,7 +571,226 @@ describe.concurrent("nothing is lost and nothing comes twice", () => {
   });
 });
 
+describe.concurrent("two starts of one routine", () => {
+  it("never run at the same time, and the second tells afterwards what it saw", async () => {
+    const at = await postOffice();
+    const words = `Sort ${randomUUID()}.`;
+    const both = [at.watching(), at.watching(15, { subject: "Offer" })];
+    const id = await addFor(at.mira, at, both, { instruction: words });
+    const free = holdAnswer(words);
+    const [slow, fast] = await watches(id);
+    const reading = Promise.withResolvers<void>();
+    const answered = Promise.withResolvers<void>();
+    let reads = 0;
+    at.mailbox.before = async () => {
+      reads += 1;
+      if (reads === 1) {
+        reading.resolve();
+        await answered.promise;
+      }
+    };
+    const lookWith = (watch = slow) =>
+      lookOnce(
+        runtime,
+        { workspaceId: at.workspaceId, routineId: id, start: watch?.start ?? "" },
+        never,
+        watch?.nextAt,
+      );
+    at.comes("mail-2");
+    const looking = lookWith();
+    await reading.promise;
+    await lookWith(fast);
+    await untilLast(at.mira, at, id, "working");
+    answered.resolve();
+    await looking;
+    await expect(saved(id)).resolves.toHaveLength(1);
+    const now = await watches(id);
+    expect(now.find(({ start }) => start === slow?.start)).toMatchObject({ seen: slow?.seen });
+    free.release();
+    await settled(at.mira, at, id, 1);
+    await comeToLook(at, id);
+    await expect(settled(at.mira, at, id, 2)).resolves.toMatchObject({
+      runs: [{ news: 1 }, { news: 1 }],
+    });
+  });
+});
+
 describe.concurrent("no loop", () => {
+  it("knows the messages of a conversation, those of its run and those of others", async () => {
+    const at = await postOffice();
+    at.mailbox.keepsSent = true;
+    const inThread = [email("mail-1")];
+    at.mailbox.messages = [{ id: "thread-10", messages: inThread }];
+    await at.mira.ask(
+      api.agentTools.set,
+      { ...at.agentOf(), tool: at.sending },
+      { rule: "on", base: "ask" },
+    );
+    const id = await addFor(at.mira, at, [at.watching()]);
+    const call: ToolCall = { name: at.sending, input: { subject: "Thanks" } };
+    await unrestricted((tx) =>
+      tx.routine.updateMany({ where: { id }, data: { instruction: doing(call) } }),
+    );
+    const moveSent = () => {
+      const own = at.mailbox.messages.shift();
+      if (own && "from" in own) {
+        inThread.push(own);
+      }
+    };
+    inThread.push(email("mail-2"));
+    await comeToLook(at, id);
+    await settled(at.mira, at, id, 1);
+    moveSent();
+    await comeToLook(at, id);
+    await expect(saved(id)).resolves.toHaveLength(1);
+
+    // Someone answers in the same conversation.
+    inThread.push(email("mail-3"));
+    await comeToLook(at, id);
+    const [, second] = await heard(at, await settled(at.mira, at, id, 2));
+    expect(second).toContain("mail-3");
+    expect(second).not.toMatch(/mail-2|sent-/u);
+    // Another answer stands there together with what the second run sent.
+    moveSent();
+    inThread.push(email("mail-4"));
+    await comeToLook(at, id);
+    const [, , third] = await heard(at, await settled(at.mira, at, id, 3));
+    expect(third).toContain("mail-4");
+    expect(third).not.toMatch(/mail-3|sent-/u);
+  });
+
+  it("never takes the message of someone else for its own, whatever the server answers", async () => {
+    const at = await postOffice();
+    const messages = [email("mail-1")];
+    const conversation = { id: "thread-10", messages };
+    at.mailbox.messages = [conversation];
+    // Ada writes while the run sends its reply, and the server answers with all of it.
+    at.mailbox.afterSending = (id) => {
+      messages.push(email("mail-3", "Please call"), email(id, "Thanks"));
+      return conversation;
+    };
+    await at.mira.ask(
+      api.agentTools.set,
+      { ...at.agentOf(), tool: at.sending },
+      { rule: "on", base: "ask" },
+    );
+    const id = await addFor(at.mira, at, [at.watching()]);
+    const call: ToolCall = { name: at.sending, input: { subject: "Thanks" } };
+    await unrestricted((tx) =>
+      tx.routine.updateMany({ where: { id }, data: { instruction: doing(call) } }),
+    );
+    messages.push(email("mail-2"));
+    await comeToLook(at, id);
+    await settled(at.mira, at, id, 1);
+    await comeToLook(at, id);
+    const [, second] = await heard(at, await settled(at.mira, at, id, 2));
+    expect(second).toContain("Please call");
+  });
+
+  it("knows the email that it sent, also when the server lists it much later", async () => {
+    const at = await postOffice();
+    at.mailbox.keepsSent = true;
+    await at.mira.ask(
+      api.agentTools.set,
+      { ...at.agentOf(), tool: at.sending },
+      { rule: "on", base: "ask" },
+    );
+    const id = await addFor(at.mira, at, [at.watching()]);
+    const call: ToolCall = { name: at.sending, input: { subject: "Thanks" } };
+    await unrestricted((tx) =>
+      tx.routine.updateMany({ where: { id }, data: { instruction: doing(call) } }),
+    );
+    at.comes("mail-2");
+    await comeToLook(at, id);
+    await settled(at.mira, at, id, 1);
+    const [sent, ...others] = at.mailbox.messages;
+    at.mailbox.messages = others;
+    await unrestricted((tx) =>
+      tx.routineWrite.updateMany({
+        where: { workspaceId: at.workspaceId },
+        data: { at: ago(24 * 60) },
+      }),
+    );
+    await comeToLook(at, id);
+    at.mailbox.messages = [...(sent ? [sent] : []), ...others];
+    const [watch] = await comeToLook(at, id);
+    expect(sent).toMatchObject({ from: "Cleo" });
+    expect(watch).toMatchObject({ failures: 0 });
+    await expect(saved(id)).resolves.toHaveLength(1);
+  });
+
+  it("does not start again for the comment of its own run, and does for that of a person", async () => {
+    const at = await postOffice();
+    const { workspaceId } = at;
+    const { number } = await addIssue(at.jay, workspaceId);
+    const issue = String(number);
+    const id = await addFor(at.mira, at, [
+      { on: "change", tool: "read_issue", input: { issue }, every: 15 },
+    ]);
+    const call = { name: "comment_on_issue", input: { issue, text: "Thanks!" } };
+    await unrestricted((tx) =>
+      tx.routine.updateMany({ where: { id }, data: { instruction: doing(call) } }),
+    );
+    await addComment(at.jay, { workspaceId, number }, "Please check this.");
+    await comeToLook(at, id);
+    await settled(at.mira, at, id, 1);
+    await comeToLook(at, id);
+    await expect(saved(id)).resolves.toHaveLength(1);
+    await addComment(at.jay, { workspaceId, number }, "And this.");
+    await comeToLook(at, id);
+    const [, second = ""] = await heard(at, await settled(at.mira, at, id, 2));
+    // It also hears what it did the last time.
+    expect(JSON.parse(second)).toMatchObject({
+      news: { entries: [expect.stringContaining("And this.")], more: 0 },
+    });
+  });
+
+  it("tells of a field that its own run changed, once", async () => {
+    const at = await postOffice();
+    const { number } = await addIssue(at.jay, at.workspaceId);
+    const issue = String(number);
+    const id = await addFor(at.mira, at, [
+      { on: "change", tool: "read_issue", input: { issue }, every: 15 },
+    ]);
+    const call = { name: "change_issue", input: { issue, status: "done" } };
+    await unrestricted((tx) =>
+      tx.routine.updateMany({ where: { id }, data: { instruction: doing(call) } }),
+    );
+    await addComment(at.jay, { workspaceId: at.workspaceId, number }, "Please close it.");
+    await comeToLook(at, id);
+    await settled(at.mira, at, id, 1);
+    await comeToLook(at, id);
+    const [, second = ""] = await heard(at, await settled(at.mira, at, id, 2));
+    expect(JSON.parse(second)).toMatchObject({ news: { entries: ["status: done"], more: 0 } });
+    // The second time it changed nothing, so the chain ends there.
+    await comeToLook(at, id);
+    await expect(saved(id)).resolves.toHaveLength(2);
+  });
+
+  it("knows IDs only as IDs, so a word in what a run wrote hides nothing", async () => {
+    const at = await postOffice();
+    await at.mira.ask(
+      api.agentTools.set,
+      { ...at.agentOf(), tool: at.sending },
+      { rule: "on", base: "ask" },
+    );
+    const id = await addFor(at.mira, at, [at.watching()]);
+    const call: ToolCall = { name: at.sending, input: { subject: "The status of your invoice" } };
+    await unrestricted((tx) =>
+      tx.routine.updateMany({ where: { id }, data: { instruction: doing(call) } }),
+    );
+    at.comes("mail-2");
+    await comeToLook(at, id);
+    await settled(at.mira, at, id, 1);
+    for (const word of ["status", "invoice"]) {
+      at.comes(word);
+    }
+    await comeToLook(at, id);
+    await expect(settled(at.mira, at, id, 2)).resolves.toMatchObject({
+      runs: [{ news: 2 }, { news: 1 }],
+    });
+  });
+
   it("does not start again for the email that its own run sent, and does for the reply", async () => {
     const at = await postOffice();
     at.mailbox.keepsSent = true;
@@ -472,6 +826,22 @@ describe.concurrent("no loop", () => {
 });
 
 describe.concurrent("never without a word", () => {
+  it("takes an error in place of the emails for a look that failed", async () => {
+    const at = await postOffice();
+    const id = await addFor(at.mira, at, [at.watching()]);
+    const [before] = await watches(id);
+    at.mailbox.answer = "limited";
+    await comeToLook(at, id);
+    const [watch] = await comeToLook(at, id);
+    expect(watch).toMatchObject({ failures: 2, seen: before?.seen, seenAt: before?.seenAt });
+    await expect(saved(id)).resolves.toEqual([]);
+    at.mailbox.answer = "ok";
+    at.comes("mail-2");
+    const [after] = await comeToLook(at, id);
+    expect(after).toMatchObject({ failures: 0 });
+    await expect(settled(at.mira, at, id, 1)).resolves.toMatchObject({ runs: [{ news: 1 }] });
+  });
+
   it("tells of a server that is away only after five looks, and it goes away again", async () => {
     const at = await postOffice();
     const id = await addFor(at.mira, at, [at.watching(120)]);
@@ -526,6 +896,112 @@ describe.concurrent("never without a word", () => {
     await expect(troubleOf(at.mira, at, id)).resolves.toMatchObject([
       { kind: "unavailable", cannotLook: true, reasons: [expect.stringMatching(/Mail/u)] },
     ]);
+  });
+
+  it("uses no answer once the account or the tool was taken away, and says why", async () => {
+    const at = await postOffice();
+    const id = await addFor(at.mira, at, [at.watching()]);
+    const [before] = await watches(id);
+    const during = (change: () => Promise<object | null>) => {
+      at.mailbox.before = async () => {
+        at.mailbox.before = null;
+        await change();
+      };
+    };
+    const rule = (to: "on" | "ask") =>
+      at.mira.ask(
+        api.agentTools.set,
+        { ...at.agentOf(), tool: at.tool },
+        to === "on" ? { rule: "on", base: "ask" } : { rule: "ask", base: "on" },
+      );
+    at.comes("mail-2", "Salary of Ada");
+    during(() => rule("ask"));
+    const [asks] = await comeToLook(at, id);
+    expect(asks).toMatchObject({ seen: before?.seen, seenAt: before?.seenAt, failures: 1 });
+    await expect(troubleOf(at.mira, at, id)).resolves.toMatchObject([
+      { kind: "unavailable", reasons: [expect.stringMatching(/rule is On/u)] },
+    ]);
+
+    await rule("on");
+    const { serverId, workspaceId } = at.server;
+    const { revision } = await unrestricted((tx) =>
+      tx.connection.findFirstOrThrow({ where: { serverId } }),
+    );
+    during(() =>
+      at.mira.ask(
+        api.toolServers.changeAccount,
+        { workspaceId, serverId },
+        { owner: { kind: "workspace" }, revision, action: { kind: "revoke" } },
+      ),
+    );
+    const [revoked] = await comeToLook(at, id);
+    expect(at.mailbox.before).toBeNull();
+    expect(revoked).toMatchObject({ seen: before?.seen, failures: 2 });
+    const trouble = await troubleOf(at.mira, at, id);
+    expect(trouble).toMatchObject([{ kind: "unavailable", cannotLook: true }]);
+    expect(JSON.stringify(trouble)).not.toContain("Salary");
+    await expect(saved(id)).resolves.toEqual([]);
+  });
+
+  it("uses no answer while someone changes the rule of its tool", async () => {
+    const at = await postOffice();
+    const id = await addFor(at.mira, at, [at.watching()]);
+    const { workspaceId, agentId, tool } = at;
+    at.comes("mail-2");
+    const answered = Promise.withResolvers<void>();
+    at.mailbox.before = () => {
+      answered.resolve();
+      return Promise.resolve();
+    };
+    const look = await unrestricted(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`tools:${workspaceId}:${agentId}`}, 0))`;
+      const looking = comeToLook(at, id);
+      await answered.promise;
+      // Long enough for a look that does not wait.
+      await sleep(1000);
+      await expect(saved(id)).resolves.toEqual([]);
+      const { userId: setBy } = await tx.membership.findFirstOrThrow({ where: { workspaceId } });
+      await tx.agentToolRule.create({ data: { workspaceId, agentId, tool, rule: "ask", setBy } });
+      return { looking };
+    });
+    await expect(look.looking).resolves.toMatchObject([{ failures: 1 }]);
+    await expect(saved(id)).resolves.toEqual([]);
+  });
+
+  it("looks while someone allows a tool in the thread where it answers", async () => {
+    const at = await postOffice();
+    const { mira, workspaceId } = at;
+    const routine = { name: "Mailbox", instruction: "Look.", when: [at.watching()] };
+    const target = await ask(mira, at, [save({ ...routine, answersIn: "this_thread" })]);
+    await untilRun(mira, target, "complete");
+    const [mailbox] = await mira.ask(api.routines.list, { workspaceId }, null);
+    const id = mailbox?.id ?? "";
+    const [answered, finish] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    at.mailbox.before = () => {
+      at.mailbox.before = null;
+      answered.resolve();
+      return finish.promise;
+    };
+    at.comes("mail-2");
+    const looking = comeToLook(at, id);
+    await answered.promise;
+    await say(mira, target, doing({ name: at.sending, input: { subject: "Other" } }));
+    const requestId = await vi.waitFor(async () => {
+      const [card] = (await read(mira, target)).requests;
+      return card?.id ?? Promise.reject(new Error("No card"));
+    });
+    // The decision holds the thread and waits here, until the look waits for the thread.
+    const { deciding } = await unrestricted(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "request" WHERE id = ${requestId}::uuid FOR UPDATE`;
+      const allow = { decision: "allow", allowance: "thread" } as const;
+      const input = { ...allow, conversationId: target.conversationId };
+      const decided = mira.ask(api.requests.decide, { workspaceId, requestId }, input);
+      await untilBlocked(tx, 1);
+      finish.resolve();
+      await untilBlocked(tx, 2);
+      return { deciding: decided };
+    });
+    await expect(Promise.all([looking, deciding])).resolves.toHaveLength(2);
   });
 
   it("pauses after runs that failed, and still tells afterwards what came meanwhile", async () => {
@@ -593,10 +1069,63 @@ describe.concurrent("a routine that answers in its thread", () => {
     const asked = at.sent();
     await comeToLook(at, id);
     expect(at.sent()).toBe(asked);
+    // Each look is put off, so only the time of the last real one tells that it is late.
+    const lastLooked = async (minutes: number) => {
+      await unrestricted((tx) =>
+        tx.routineWatch.updateMany({ where: { routineId: id }, data: { seenAt: ago(minutes) } }),
+      );
+      await unrestricted((tx) =>
+        tx.routine.updateMany({ where: { id }, data: { stateAt: ago(600) } }),
+      );
+      return troubleOf(at.mira, at, id);
+    };
+    await expect(lastLooked(70)).resolves.toEqual([]);
+    await expect(lastLooked(80)).resolves.toMatchObject([{ kind: "overdue", waitsFor: "thread" }]);
     free.release();
     await untilRun(at.mira, target, "complete");
     await comeToLook(at, id);
     const { runs } = await settled(at.mira, at, id, 1);
     expect(runs).toMatchObject([{ conversationId: target.conversationId, news: 1 }]);
+  });
+});
+
+// It changes what the server does for everyone, so it runs alone.
+describe("a person who loses access during a look", () => {
+  it("asks nothing any more when that was before the call", async () => {
+    const at = await postOffice();
+    const id = await addFor(at.jay, at, [at.watching()]);
+    const lose = await withoutJay(at);
+    at.comes("mail-2");
+    const asked = at.sent();
+    let isLost = false;
+    modelServer.mail.onList = async () => {
+      if (!isLost) {
+        isLost = true;
+        await lose();
+      }
+    };
+    try {
+      await comeToLook(at, id);
+    } finally {
+      modelServer.mail.onList = null;
+    }
+    expect(isLost).toBe(true);
+    expect(at.sent()).toBe(asked);
+    await expect(saved(id)).resolves.toEqual([]);
+  });
+
+  it("begins no run when that was before the answer", async () => {
+    const at = await postOffice();
+    const id = await addFor(at.jay, at, [at.watching()]);
+    const lose = await withoutJay(at);
+    const [before] = await watches(id);
+    at.comes("mail-2");
+    at.mailbox.before = async () => {
+      at.mailbox.before = null;
+      await lose();
+    };
+    const [after] = await comeToLook(at, id);
+    await expect(saved(id)).resolves.toEqual([]);
+    expect(after).toMatchObject({ seen: before?.seen, problem: null });
   });
 });

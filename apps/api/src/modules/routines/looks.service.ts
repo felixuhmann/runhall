@@ -7,21 +7,17 @@ import type { Reader } from "../../database/actors.ts";
 import { enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { logFailure } from "../../platform/failure-log.ts";
-import {
-  contentsOf,
-  newIn,
-  seen,
-  seenOf,
-  tellingIds,
-  toTell,
-  withoutOwn,
-} from "../tools/changes.rules.ts";
-import type { Answer, News, Seen } from "../tools/changes.rules.ts";
-import { readFor } from "../tools/reading.service.ts";
-import { hasPerson, heldBackNow } from "./events.service.ts";
-import { holdPlace, placeNow } from "./place.service.ts";
-import type { Place } from "./place.service.ts";
-import { beginRun, isAtWork, makeRoom } from "./routines.service.ts";
+import { changesIn, contentsOf, isFailed, seen, seenOf } from "../tools/changes.rules.ts";
+import type { Contents, Seen } from "../tools/changes.rules.ts";
+import { namesIn, newsIn, toTell } from "../tools/news.rules.ts";
+import type { News } from "../tools/news.rules.ts";
+import { hasPerson, readFor } from "../tools/reading.service.ts";
+import type { Answer } from "../tools/reading.service.ts";
+import { identityOf } from "../tools/written.rules.ts";
+import { heldBackNow } from "./events.service.ts";
+import { holdPlace, isAtWork, isTaken, placeNow } from "./place.service.ts";
+import type { RoutineRow } from "./routines.repository.ts";
+import { beginRun, makeRoom } from "./routines.service.ts";
 import {
   afterFailure,
   changeStartsIn,
@@ -33,10 +29,6 @@ import {
 const WAIT_MS = 10_000;
 /** So many servers are asked at once, and each of them one thing at a time. */
 const SERVERS_AT_ONCE = 8;
-/** What a run wrote can be found by a server some time after it was saved. */
-const SHOWS_WITHIN_MINUTES = 5;
-/** Of what is new, so many are compared with what runs wrote. */
-const MOST_IDS = 300;
 
 interface Target {
   workspaceId: string;
@@ -49,13 +41,12 @@ interface Held {
   change: ChangeStart;
   agentId: string;
   seen: Seen;
-  seenAt: Date;
   /** When another worker looks if this one is lost. It also tells the two apart. */
   until: Date;
 }
 
-/** Whether nothing could begin in the thread where the routine answers. What failed there makes room. */
-const isTaken = ({ isBusy, left }: Place) => isBusy || left?.waitsForDevice === true;
+const startIn = ({ when }: Pick<RoutineRow, "when">, start: string) =>
+  changeStartsIn(whens.parse(when)).find((one) => startKey(one) === start);
 
 /**
  * Takes a look that is due. It is put off while a run of the routine works, because that run changes what
@@ -71,8 +62,7 @@ async function take(
   const { routines, watches } = records;
   const routine = await routines.lockFree(routineId);
   const watch = routine && (await watches.lockDue(routineId, start, now));
-  const change =
-    routine && changeStartsIn(whens.parse(routine.when)).find((one) => startKey(one) === start);
+  const change = routine && startIn(routine, start);
   if (!watch || !change || routine.state !== "on") {
     return { isMine: false, held: null };
   }
@@ -101,26 +91,42 @@ async function take(
           change,
           agentId: routine.agentId,
           seen: seen.parse(watch.seen),
-          seenAt: watch.seenAt,
           until,
         },
   };
 }
 
-/** What is new, without what runs of routines wrote since the last look. */
-async function othersIn(
+/** What is new, without the entries that runs of routines made. */
+async function othersNews(
   { watches }: WorkspaceRecords,
-  { tools }: Runtime,
-  news: Array<News>,
-  { seenAt }: Held,
+  contents: Contents,
+  server: string,
+  before: Seen,
 ): Promise<Array<News>> {
-  const ids = tellingIds(news).slice(0, MOST_IDS);
-  if (ids.length === 0) {
-    return news;
+  const changes = changesIn(contents, before);
+  if (changes.length === 0) {
+    return [];
   }
-  const reads = [...tools].flatMap(([name, { spec }]) => (spec.effect === "read" ? [name] : []));
-  const since = minutesAfter(seenAt, -SHOWS_WITHIN_MINUTES);
-  return withoutOwn(news, await watches.written(ids, since, reads));
+  const asked = new Set(namesIn(changes).map((id) => identityOf(server, id)));
+  const written = new Set(await watches.written([...asked]));
+  return newsIn(changes, (id) => written.has(identityOf(server, id)));
+}
+
+/** What the answer shows, or why it says nothing about what is there. */
+function readIn(answer: Answer, before: Seen, now: Date) {
+  if (answer.kind === "not_read") {
+    return answer;
+  }
+  const contents = contentsOf(answer.shown, now);
+  if (!contents) {
+    return {
+      because: "too_much",
+      reason: `${answer.name}. It shows too much to be compared.`,
+    } as const;
+  }
+  return isFailed(contents, before)
+    ? ({ because: "refused", reason: `${answer.name}. The server refused to answer.` } as const)
+    : { contents, serverId: answer.serverId };
 }
 
 /**
@@ -131,40 +137,52 @@ async function othersIn(
 async function keep(
   records: WorkspaceRecords,
   runtime: Runtime,
-  { routineId, start }: Target,
+  { workspaceId, routineId, start }: Target,
   {
     held,
+    reader,
     answer,
     began,
     now,
     isAlone,
-  }: { held: Held; answer: Answer; began: Date; now: Date; isAlone: boolean },
+  }: { held: Held; reader: Reader; answer: Answer; began: Date; now: Date; isAlone: boolean },
 ): Promise<boolean> {
   const { routines, watches } = records;
   const found = await routines.find(routineId);
   const place = found && (await holdPlace(records, found));
+  // So that nobody takes the tool away between the last check and the end of this. Whoever decides about a
+  // request holds its thread first too.
+  await records.toolRules.lockShared(held.agentId);
   const routine = place && (await routines.lock(routineId));
   const watch = routine && (await watches.lockHeld(routineId, start, held.until));
   // Someone paused it or gave it another start meanwhile, or another worker looks.
   if (!watch || routine.state !== "on") {
     return true;
   }
-  const { change } = held;
-  const contents = answer.kind === "read" ? contentsOf(answer.text, now) : null;
-  if (!contents) {
-    const failure =
-      answer.kind === "read"
-        ? ({
-            because: "too_much",
-            reason: `${answer.name}. It shows too much to be compared.`,
-          } as const)
-        : answer;
+  // Another start of it can have begun a run while the server answered, and its person can have lost the
+  // agent. What was seen stays as it was, so the next look finds the same again.
+  if (
+    (await isAtWork(records, routine, await routines.open(routineId), { withAside: true })) ||
+    !(await hasPerson(records, reader))
+  ) {
+    return true;
+  }
+  // Someone can have given it another interval meanwhile.
+  const change = startIn(routine, start);
+  if (!change) {
+    return true;
+  }
+  // What a server sent is nobody's any more once the account or the tool was taken away.
+  const lost = answer.kind === "read" ? await answer.lostNow(records) : null;
+  const read = readIn(lost ?? answer, held.seen, now);
+  if (!("contents" in read)) {
     const known = watchProblem.nullable().parse(watch.problem);
-    const after = afterFailure({ failures: watch.failures, problem: known }, failure, change, now);
+    const after = afterFailure({ failures: watch.failures, problem: known }, read, change, now);
     await watches.change(routineId, start, after);
     return true;
   }
-  const news = await othersIn(records, runtime, newIn(contents, held.seen), held);
+  const { contents, serverId } = read;
+  const news = await othersNews(records, contents, serverId ?? workspaceId, held.seen);
   if (news.length > 0 && isTaken(place)) {
     return true;
   }
@@ -237,7 +255,14 @@ export async function lookOnce(
       workspaceId,
       reader,
       ({ records }) =>
-        keep(records, runtime, target, { held, answer, began, now, isAlone: lock === true }),
+        keep(records, runtime, target, {
+          held,
+          reader,
+          answer,
+          began,
+          now,
+          isAlone: lock === true,
+        }),
       lock,
     );
   if (!(await save("shared"))) {

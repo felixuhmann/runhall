@@ -3,7 +3,7 @@ import { Fragment, Slice } from "@tiptap/pm/model";
 import type { Mark, Node as DocNode, Schema } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
 import { pastedTarget } from "@/features/editor/model/live-links";
-import { readMarkdown } from "./markdown.ts";
+import { readMarkdown } from "./read-markdown.ts";
 import { liveNode } from "./schema.ts";
 import { tableAround } from "./tables.ts";
 

@@ -30,8 +30,8 @@ export type SeenRoutine = RoutineRow & {
   agent: Named & { face: string };
   pauser: Named | null;
   readAt: Date | null;
-  /** When Runhall looks next for something new. Null when it waits for nothing new. */
-  looksAt: Date | null;
+  /** When it last really looked for something new, for each start with which it can look. */
+  looked: unknown;
   /** Why it cannot look, for each start with which it cannot. */
   blind: unknown;
 };
@@ -166,9 +166,11 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
         WHERE r."workspace_id" = "routine"."workspace_id" AND r."routine_id" = "routine"."id"
           AND r."user_id" = ${userId}::uuid
       ) AS "readAt", (
-        SELECT min(w."next_at") FROM "routine_watch" w
-        WHERE w."workspace_id" = "routine"."workspace_id" AND w."routine_id" = "routine"."id"
-      ) AS "looksAt", (
+        SELECT coalesce(jsonb_agg(jsonb_build_object(
+          'start', w."start", 'failures', w."failures", 'at', to_char(w."seen_at" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+        )), '[]') FROM "routine_watch" w
+        WHERE w."workspace_id" = "routine"."workspace_id" AND w."routine_id" = "routine"."id" AND w."problem" IS NULL
+      ) AS "looked", (
         SELECT coalesce(jsonb_agg(w."problem"), '[]') FROM "routine_watch" w
         WHERE w."workspace_id" = "routine"."workspace_id" AND w."routine_id" = "routine"."id" AND w."problem" IS NOT NULL
       ) AS "blind"

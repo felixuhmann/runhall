@@ -2,7 +2,7 @@ import { api } from "@company/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../../app/handler.ts";
 import { defineHandler } from "../../app/handler.ts";
-import { listMentions } from "../threads/conversations.service.ts";
+import { listMentions } from "../threads/mentions.service.ts";
 import {
   deleteAgent,
   listAgents,

@@ -12,7 +12,7 @@ import { OPEN } from "../runs/runs.rules.ts";
 import { stopTree } from "../runs/stop.service.ts";
 import { replyOf } from "../runs/timeline.rules.ts";
 import { describeRoutine } from "./overview.service.ts";
-import { holdPlace, isItsOwn, isKept } from "./place.service.ts";
+import { holdPlace, isAtWork, isKept } from "./place.service.ts";
 import type { Place } from "./place.service.ts";
 import type { RoutineRow } from "./routines.repository.ts";
 import {
@@ -79,24 +79,6 @@ const modelOf = (routine: RoutineRow, agent: UsableAgent) => {
   const computer = computerOf(routine);
   return computer === null ? pickedModel(agent) : computer;
 };
-
-/**
- * Whether one of its open runs works, so that no other begins by time or by hand. Those that stand aside
- * count only with `withAside`.
- */
-export async function isAtWork(
-  records: WorkspaceRecords,
-  routine: RoutineRow,
-  open: Open,
-  { withAside = false } = {},
-) {
-  for (const run of open) {
-    if (run.isWorking && (withAside || !run.isAside) && (await isItsOwn(records, routine, run))) {
-      return true;
-    }
-  }
-  return false;
-}
 
 /**
  * Lets the agent begin, in a new thread or in the one where the routine answers. Needs the lock on the

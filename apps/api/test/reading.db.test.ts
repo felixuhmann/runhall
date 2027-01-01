@@ -43,7 +43,12 @@ const threads = () =>
 
 it("reads once with a connected tool, without a thread or a model", async () => {
   const asked = modelServer.requests.length;
-  expect(await look()).toEqual({ kind: "read", text: "Delivered", name: "Mail · read", serverId });
+  expect(await look()).toMatchObject({
+    kind: "read",
+    shown: { data: null, blocks: ["Delivered"] },
+    name: "Mail · read",
+    serverId,
+  });
   expect(sent()).toBe(1);
   expect(await threads()).toBe(0);
   expect(modelServer.requests).toHaveLength(asked);
@@ -159,7 +164,10 @@ it("reads what Runhall has with the access of whoever reads in the routine", asy
   };
   await mira.ask(api.issues.create, { workspaceId }, { ...issue, id: randomUUID() });
   const found = await look({ tool: "find_issues", input: {} });
-  expect(found).toMatchObject({ kind: "read", text: expect.stringContaining("Call Ada back") });
+  expect(found).toMatchObject({
+    kind: "read",
+    shown: { data: expect.stringContaining("Call Ada back"), blocks: [] },
+  });
 
   const agentId = await at.hire("Finn", "private");
   const own = { agentId, tool: "find_issues", input: {} };

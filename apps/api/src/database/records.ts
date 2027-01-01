@@ -29,6 +29,7 @@ import { projectRecords } from "../modules/projects/projects.repository.ts";
 import { routineRecords } from "../modules/routines/routines.repository.ts";
 import { suggestionRecords } from "../modules/routines/suggestions.repository.ts";
 import { watchRecords } from "../modules/routines/watches.repository.ts";
+import { claimRecords } from "../modules/runs/claims.repository.ts";
 import { eventRecords } from "../modules/runs/events.repository.ts";
 import { requestRecords } from "../modules/runs/requests.repository.ts";
 import { runRecords } from "../modules/runs/runs.repository.ts";
@@ -124,6 +125,7 @@ export function workspaceRecords(
     models: modelRecords(tx, workspaceId),
     usage: usageRecords(tx, workspaceId),
     runs: runRecords(tx, workspaceId, queue, runSkills, asThreadReader),
+    claims: claimRecords(tx, workspaceId),
     events: eventRecords(tx, workspaceId),
     lookBacks: lookBackRecords(tx, workspaceId, queue),
     runSkills,

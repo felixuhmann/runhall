@@ -222,8 +222,16 @@ for (const width of [1280, 390]) {
       .getByRole("radio", { name: "Customer" })
       .click();
     expect(await mira.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    const compared: Array<string> = [];
+    mira.on("request", (request) => {
+      if (request.method() === "GET" && request.url().includes("/merge/")) {
+        compared.push(request.url());
+      }
+    });
     await button(mira, "Merge").click();
     await expect(heading(mira, "Kestrel Health")).toBeVisible();
+    // The two are one now, so nobody asks again how they compare.
+    expect(compared).toEqual([]);
     await expect(mira).toHaveURL(new RegExp(stays.id, "u"));
     await expect(button(mira, "Relationship: Customer")).toBeVisible();
     await expect(mira.getByText("Mira Klein merged Kestrel into it")).toBeVisible();

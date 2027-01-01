@@ -1,4 +1,4 @@
-import { eventStart, isTimed } from "@company/shared";
+import { DAY_MINUTES, eventStart, isTimed } from "@company/shared";
 import type {
   AskedField,
   ChangeStart,
@@ -133,6 +133,8 @@ export const aboutOf = ({ about }: AskedField) =>
 
 /** The steps to choose from, in minutes, for one that comes again and again. */
 export const STEPS = [15, 20, 30, 60, 120, 180, 240, 360, 720];
+/** For looks at a tool, which need no hours from and to. */
+export const LOOK_STEPS = [...STEPS, DAY_MINUTES];
 const EVENING = "18:00";
 
 /** From set times to one that runs all through the day, and back. */

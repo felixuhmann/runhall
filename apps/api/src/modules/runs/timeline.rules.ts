@@ -6,7 +6,7 @@ import { stoppedReceipt } from "../computers/receipts.text.ts";
 import type { StartedSkill } from "../skills/skills.schemas.ts";
 import { changeBy, lookupOf, resultOf } from "../tools/results.text.ts";
 import { partsOf } from "./history.rules.ts";
-import type { RunEvent, OfRun, Saved } from "./runs.schemas.ts";
+import type { ContentOf, OfRun, RunEvent, Saved } from "./runs.schemas.ts";
 
 const named = (skills: Array<StartedSkill>) =>
   skills.map(({ id, name, version }) => ({ id, name, version }));
@@ -22,6 +22,76 @@ function changeOf(event: Extract<RunEvent, { kind: "result" }>, forId: string): 
   return changeBy(event.content);
 }
 
+const stoppedChange = (command: ContentOf<"stopped">["command"]) =>
+  command && stoppedReceipt(command).shown;
+
+function waitsFor({ reason, questions }: ContentOf<"results">["waiting"][number]) {
+  if (questions.length > 0) {
+    return "asks";
+  }
+  return reason === "request" ? "undecided" : "paused";
+}
+
+/** Whether an allowed call did what it was for. The card says what became of any other. */
+function isChanged(change: Change): boolean {
+  switch (change.kind) {
+    case "page":
+      return !!change.page;
+    case "issue":
+      return !!change.issue;
+    case "project":
+      return !!change.project;
+    case "customer":
+      return !!change.customer;
+    case "label":
+    case "salesSettings":
+      return change.isDone;
+    case "trash":
+      return !!change.item;
+    case "routine":
+      return !!change.routine;
+    case "suggestion":
+      return !!change.suggestion;
+    case "thread":
+      return !!change.thread;
+    default:
+      return true;
+  }
+}
+
+/** An allowed call shows like any other once it did something. */
+function madeOnScreen(position: number, made: ContentOf<"made">): ConversationEvent | null {
+  const change = made.tool === MAC ? null : changeBy(made);
+  return change && isChanged(change) ? { position, kind: "result", change } : null;
+}
+
+type WithWords = "question" | "message" | "continued" | "task" | "note";
+/** What people see of an event that holds someone's words. */
+function wordsOnScreen(
+  position: number,
+  { kind, content }: Extract<RunEvent, { kind: WithWords }>,
+): ConversationEvent {
+  const { by, files } = content;
+  switch (kind) {
+    case "question":
+    case "message": {
+      const { text, delegateTo } = content;
+      const skills = named(content.skills);
+      return { position, kind, text, by, for: content.for, delegateTo, skills, files };
+    }
+    case "continued": {
+      const { text, reason, delegateTo } = content;
+      return { position, kind, text, reason, by, delegateTo, skills: named(content.skills), files };
+    }
+    case "task":
+      return { position, kind, text: content.text, by, for: content.for, files };
+    case "note": {
+      const { text, to } = content;
+      return { position, kind, text, by, for: content.for, to, files };
+    }
+  }
+}
+
 /** Null for what only the card shows. */
 export function toScreen({
   position,
@@ -29,121 +99,58 @@ export function toScreen({
   runId,
   forId,
 }: OfRun & { forId: string }): ConversationEvent | null {
-  const { kind, content } = event;
-  switch (kind) {
-    case "question":
-    case "message":
-      return {
-        position,
-        kind,
-        text: content.text,
-        by: content.by,
-        for: content.for,
-        delegateTo: content.delegateTo,
-        skills: named(content.skills),
-        files: content.files,
-      };
-    case "result":
-      return { position, kind, change: changeOf(event, forId) };
-    case "made": {
-      const change = content.tool === MAC ? null : changeBy(content);
-      const isChanged =
-        change &&
-        (change.kind !== "page" || change.page) &&
-        (change.kind !== "issue" || change.issue) &&
-        (change.kind !== "project" || change.project) &&
-        (change.kind !== "customer" || change.customer) &&
-        (change.kind !== "label" || change.isDone) &&
-        (change.kind !== "salesSettings" || change.isDone) &&
-        (change.kind !== "trash" || change.item) &&
-        (change.kind !== "routine" || change.routine) &&
-        (change.kind !== "suggestion" || change.suggestion) &&
-        (change.kind !== "thread" || change.thread);
-      return isChanged ? { position, kind: "result", change } : null;
-    }
+  switch (event.kind) {
     case "sent":
     case "closed":
     case "waited":
     case "spent":
       return null;
-    case "company":
-      return {
-        position,
-        kind,
-        runId,
-        by: content.by,
-        device: content.device,
-        model: content.picked.model,
-      };
+    case "result":
+      return { position, kind: event.kind, change: changeOf(event, forId) };
+    case "made":
+      return madeOnScreen(position, event.content);
+    case "company": {
+      const { by, device, picked } = event.content;
+      return { position, kind: event.kind, runId, by, device, model: picked.model };
+    }
     case "decided":
-      return { position, kind, runId, requestId: content.requestId };
-    case "results":
+      return { position, kind: event.kind, runId, requestId: event.content.requestId };
+    case "results": {
+      const { done, waiting } = event.content;
       return {
         position,
-        kind,
+        kind: event.kind,
         runId,
-        done: content.done.map(({ taskId, state, files }) => ({ taskId, state, files })),
-        waiting: content.waiting.map(({ taskId, reason, questions }) => ({
-          taskId,
-          state: questions.length > 0 ? "asks" : reason === "request" ? "undecided" : "paused",
-        })),
+        done: done.map(({ taskId, state, files }) => ({ taskId, state, files })),
+        waiting: waiting.map((task) => ({ taskId: task.taskId, state: waitsFor(task) })),
       };
-    case "task":
-      return {
-        position,
-        kind,
-        text: content.text,
-        by: content.by,
-        for: content.for,
-        files: content.files,
-      };
+    }
     case "routine": {
-      const { routine, text, at, startedBy, happened, isBack, late } = content;
+      const { routine, text, at, startedBy, happened, news: told, isBack, late } = event.content;
       const lateAt = late?.at ?? null;
       // What they say stays with the agent.
-      const news = content.news && content.news.entries.length + content.news.more;
-      return { position, kind, routine, text, at, startedBy, happened, news, isBack, lateAt };
+      const news = told && told.entries.length + told.more;
+      const shown = { routine, text, at, startedBy, happened, news, isBack, lateAt };
+      return { position, kind: event.kind, ...shown };
     }
     case "step":
-      return { position, kind, ...replyOf(content.messages) };
+      return { position, kind: event.kind, ...replyOf(event.content.messages) };
     case "summary":
-      return { position, kind, text: content.text, upTo: content.upTo };
-    case "continued":
-      return {
-        position,
-        kind,
-        text: content.text,
-        reason: content.reason,
-        by: content.by,
-        delegateTo: content.delegateTo,
-        skills: named(content.skills),
-        files: content.files,
-      };
-    case "stopped":
-      return {
-        position,
-        kind,
-        text: content.text,
-        change: content.command && stoppedReceipt(content.command).shown,
-      };
-    case "note":
-      return {
-        position,
-        kind,
-        text: content.text,
-        by: content.by,
-        for: content.for,
-        to: content.to,
-        files: content.files,
-      };
-    case "learned":
-      return { position, kind, ...content };
-    case "undone":
-      return { position, kind, lesson: content.lesson, by: content.by };
-    case "copied": {
-      const { request: _, ...shown } = content;
-      return { position, kind, ...shown, sharedBy: forId };
+      return { position, kind: event.kind, text: event.content.text, upTo: event.content.upTo };
+    case "stopped": {
+      const { text, command } = event.content;
+      return { position, kind: event.kind, text, change: stoppedChange(command) };
     }
+    case "learned":
+      return { position, kind: event.kind, ...event.content };
+    case "undone":
+      return { position, kind: event.kind, lesson: event.content.lesson, by: event.content.by };
+    case "copied": {
+      const { request: _, ...shown } = event.content;
+      return { position, kind: event.kind, ...shown, sharedBy: forId };
+    }
+    default:
+      return wordsOnScreen(position, event);
   }
 }
 
@@ -179,11 +186,16 @@ export const attachedIn = (saved: Array<Saved>): Array<ThreadFile> =>
   });
 
 /** What the lookups of a step gave the model, or a call that changed something. */
-export const resultsIn = ({ kind, content }: RunEvent): Array<string> =>
-  kind === "step"
-    ? lookupsOf(content.messages).map(({ output }) => resultOf(output))
-    : kind === "result" || kind === "made"
-      ? [resultOf(content.output, content.tool)]
-      : kind === "stopped" && content.command
-        ? [resultOf(stoppedReceipt(content.command))]
-        : [];
+export function resultsIn({ kind, content }: RunEvent): Array<string> {
+  switch (kind) {
+    case "step":
+      return lookupsOf(content.messages).map(({ output }) => resultOf(output));
+    case "result":
+    case "made":
+      return [resultOf(content.output, content.tool)];
+    case "stopped":
+      return content.command ? [resultOf(stoppedReceipt(content.command))] : [];
+    default:
+      return [];
+  }
+}

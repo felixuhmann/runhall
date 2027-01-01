@@ -22,6 +22,21 @@ CREATE INDEX "routine_watch_next_at_idx" ON "routine_watch"("next_at");
 -- AddForeignKey
 ALTER TABLE "routine_watch" ADD CONSTRAINT "routine_watch_workspace_id_routine_id_fkey" FOREIGN KEY ("workspace_id", "routine_id") REFERENCES "routine"("workspace_id", "id") ON DELETE CASCADE ON UPDATE NO ACTION;
 
+-- CreateTable
+CREATE TABLE "routine_write" (
+    "workspace_id" UUID NOT NULL,
+    "identity" TEXT NOT NULL,
+    "at" TIMESTAMPTZ(3) NOT NULL,
+
+    CONSTRAINT "routine_write_pkey" PRIMARY KEY ("workspace_id","identity")
+);
+
+-- CreateIndex
+CREATE INDEX "routine_write_at_idx" ON "routine_write"("at");
+
+-- AddForeignKey
+ALTER TABLE "routine_write" ADD CONSTRAINT "routine_write_workspace_id_fkey" FOREIGN KEY ("workspace_id") REFERENCES "workspace"("id") ON DELETE CASCADE ON UPDATE NO ACTION;
+
 -- Everything below is maintained by hand. Prisma does not model it.
 
 ALTER TABLE "routine"
@@ -42,6 +57,12 @@ CREATE POLICY visible ON "routine_watch" USING (
   )
 );
 
+-- A run in a private thread writes what a routine for everyone sees too, so all here know of each other's
+-- writes. That is only a hash and when it was.
+GRANT SELECT, INSERT ON "routine_write" TO company_app;
+ALTER TABLE "routine_write" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY everyone ON "routine_write" USING (workspace_id = scope_workspace());
+
 -- The worker looks for all workspaces, and gets only where to look: for each server that it does not ask
 -- already, the look that waits longest.
 CREATE FUNCTION due_looks(at timestamptz, busy uuid[])
@@ -56,39 +77,10 @@ CREATE FUNCTION due_looks(at timestamptz, busy uuid[])
     ) due ORDER BY due.next_at;
   END;
 
--- Which of these IDs runs of routines wrote since then, in threads that whoever asks may not open. It says
--- nothing else about them. An ID that only the answer has is that of something new, because whoever
--- changes something names it. `reads` are the tools of Runhall that only read.
-CREATE FUNCTION written_by_routines(ids text[], since timestamptz, reads text[])
-  RETURNS TABLE ("id" text, "isMade" boolean)
-  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+-- What nobody looks for any more. A routine that is paused for longer hears of its own work again.
+CREATE FUNCTION purge_routine_writes() RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = ''
   BEGIN ATOMIC
-    WITH wrote AS MATERIALIZED (
-      SELECT (e.content->'output')::text AS answer, coalesce(jsonb_path_query_first(
-        step.content, '$.messages[*].content[*] ? (@.type == "tool-call" && @.toolCallId == $call).input',
-        jsonb_build_object('call', e.content->'toolCallId')
-      )::text, '') AS asked
-      FROM public."run" r
-      JOIN public."event" e ON e.workspace_id = r.workspace_id AND e.conversation_id = r.conversation_id AND e.run_id = r.id
-      LEFT JOIN public."event" step ON step.workspace_id = e.workspace_id
-        AND step.conversation_id = e.conversation_id AND step.position = (e.content->>'step')::int
-      -- A run is short, and one that waited for a person goes on as another one.
-      WHERE r.workspace_id = public.scope_workspace() AND r.created_at > since - interval '1 day'
-        AND e.created_at > since AND e.kind IN ('result', 'made') AND e.content->>'tool' <> ALL (reads)
-        AND (r.routine_run_id IS NOT NULL OR EXISTS (
-          SELECT 1 FROM public."event" given WHERE given.workspace_id = r.workspace_id
-            AND given.conversation_id = r.conversation_id AND given.run_id = r.id
-            AND given.content->>'routineId' IS NOT NULL
-        ))
-        AND NOT coalesce(r.connected->'tools', '[]') @>
-          jsonb_build_array(jsonb_build_object('alias', e.content->'tool', 'readOnly', true))
-    )
-    SELECT word.id, bool_or(wrote.asked !~ word.whole) FROM (
-      SELECT one, '(?<![[:alnum:]_-])' || regexp_replace(one, '([^[:alnum:]])', '\\\1', 'g') || '(?![[:alnum:]_-])'
-      FROM unnest(ids) one
-    ) word(id, whole)
-    JOIN wrote ON wrote.asked ~ word.whole OR wrote.answer ~ word.whole
-    GROUP BY word.id;
+    DELETE FROM public."routine_write" WHERE "at" < now() - interval '30 days';
   END;
-REVOKE ALL ON FUNCTION due_looks(timestamptz, uuid[]), written_by_routines(text[], timestamptz, text[]) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION due_looks(timestamptz, uuid[]), written_by_routines(text[], timestamptz, text[]) TO company_app;
+REVOKE ALL ON FUNCTION due_looks(timestamptz, uuid[]), purge_routine_writes() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION due_looks(timestamptz, uuid[]), purge_routine_writes() TO company_app;

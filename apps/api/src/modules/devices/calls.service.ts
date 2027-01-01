@@ -6,8 +6,8 @@ import type { Reader } from "../../database/actors.ts";
 import { enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import type { Job } from "../../platform/queue.ts";
+import type { Claim } from "../runs/claims.repository.ts";
 import type { RunKey } from "../runs/events.repository.ts";
-import type { Claim } from "../runs/runs.repository.ts";
 import { looksSame, macCard, macResultOf } from "./call-card.rules.ts";
 import type { MacAsk, MacResult } from "./calls.schemas.ts";
 import {
@@ -19,7 +19,8 @@ import {
   macWaiting,
   NOT_REPEATED,
 } from "./calls.text.ts";
-import type { deviceTurns, Word } from "./turns.service.ts";
+import type { Word } from "./turns.rules.ts";
+import type { deviceTurns } from "./turns.service.ts";
 
 type Pending = Awaited<ReturnType<WorkspaceRecords["events"]["pending"]>>[number];
 type MacCard = Awaited<ReturnType<WorkspaceRecords["requests"]["onMac"]>>[number];

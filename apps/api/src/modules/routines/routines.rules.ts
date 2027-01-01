@@ -23,8 +23,8 @@ import type {
 } from "@company/shared";
 import { z } from "zod";
 import { deviceModelOf } from "../devices/devices.rules.ts";
-import { told } from "../tools/changes.rules.ts";
 import { changesMessage } from "../tools/changes.text.ts";
+import { told } from "../tools/news.rules.ts";
 import { watchProblem } from "./watches.rules.ts";
 
 export type RunState = RoutineRunState;
@@ -146,6 +146,8 @@ export function troubleOf(
     nextAt,
     looksAt,
     isHeldUp,
+    isTaken,
+    isAtWork,
     readAt,
   }: {
     state: RoutineState;
@@ -155,9 +157,14 @@ export function troubleOf(
     /** Why Runhall cannot look for what is new. */
     blind: unknown;
     nextAt: Date | null;
+    /** When it should have looked for something new. */
     looksAt: Date | null;
     /** Whether its time waits for other work in the thread where it answers. */
     isHeldUp: boolean;
+    /** The same for something new, which also leaves a run alone that waits there for its computer. */
+    isTaken: boolean;
+    /** Whether one of its runs works, in any thread. It looks at nothing meanwhile. */
+    isAtWork: boolean;
     readAt: Date | null;
   },
   runs: ReadonlyArray<Went>,
@@ -200,13 +207,17 @@ export function troubleOf(
       at: newestAt,
     });
   }
-  if (looksAt && state === "on" && now.getTime() - looksAt.getTime() > LOOKED_WITHIN_MS) {
+  // What holds all runs back has its line already.
+  const canLook = !isAtWork && !heldBack(failures, now);
+  const isOverdue = looksAt && now.getTime() - looksAt.getTime() > LOOKED_WITHIN_MS;
+  if (isOverdue && state === "on" && canLook) {
     const at = new Date(looksAt.getTime() + LOOKED_WITHIN_MS).toISOString();
-    found.push({ kind: "overdue", dueAt: looksAt.toISOString(), at });
+    const waitsFor = isTaken ? "thread" : "worker";
+    found.push({ kind: "overdue", waitsFor, dueAt: looksAt.toISOString(), at });
   }
   if (nextAt && !isHeldUp && isLate(nextAt, now) && !found.some(({ kind }) => kind === "overdue")) {
     const at = new Date(nextAt.getTime() + ON_TIME_MS).toISOString();
-    found.push({ kind: "overdue", dueAt: nextAt.toISOString(), at });
+    found.push({ kind: "overdue", waitsFor: "worker", dueAt: nextAt.toISOString(), at });
   }
   return found
     .filter(({ at }) => readAt === null || new Date(at) > readAt)

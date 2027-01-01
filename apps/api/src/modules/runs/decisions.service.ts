@@ -1,38 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { isPlanPause, requestContent } from "@company/shared";
 import type { z } from "zod";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
-import { HAND_OFFS } from "./limits.rules.ts";
+import { isPlanOut, isTooFar } from "./decisions.rules.ts";
 import type { decided } from "./requests.schemas.ts";
 import type { RunEvent } from "./runs.schemas.ts";
 import { transition } from "./tasks.service.ts";
 
 type Latest = NonNullable<Awaited<ReturnType<WorkspaceRecords["runs"]["hold"]>>>;
 type Found = NonNullable<Awaited<ReturnType<WorkspaceRecords["requests"]["find"]>>>;
-
-/** Its plan or key must not get another request before a person says so. */
-const isPlanOut = ({ status, reason }: Latest) => status === "paused" && isPlanPause(reason);
-
-const isTooFar = (handOffs: number | null) => handOffs !== null && handOffs > HAND_OFFS;
-
-/** One answer for each question, or nothing when they do not fit the card. */
-export function answersTo({ content }: Pick<Found, "content">, answers: Array<string>) {
-  const shown = requestContent.parse(content);
-  if (shown.kind !== "questions" || shown.questions.length !== answers.length) {
-    return null;
-  }
-  return {
-    saved: { state: "answered" as const, answers },
-    told: {
-      kind: "answer" as const,
-      answers: shown.questions.map(({ question }, index) => ({
-        question,
-        text: answers[index] ?? "",
-      })),
-    },
-  };
-}
 
 interface Resumed {
   conversationId: string;

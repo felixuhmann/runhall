@@ -3,6 +3,7 @@ import { deviceModel } from "../devices/harness.ts";
 import { shownIn } from "../local-time.ts";
 import { id } from "../primitives.ts";
 import { LEAST_MINUTES } from "./change-start.ts";
+import type { ChangeStart } from "./change-start.ts";
 import { isGone } from "./event-start.ts";
 import { routineSettings } from "./routine.ts";
 import type { RoutinePause, RoutineState, When } from "./routine.ts";
@@ -50,6 +51,7 @@ export interface SaveProblem {
 }
 
 export const GONE_START = "Something that its start names was deleted.";
+export const SAME_LOOK = "Two of its starts look at the same thing. Take one out.";
 export const NO_RUN_LEFT = "It has no run left.";
 
 /** Whether one of its starts names something that was deleted. Then nothing may switch it on. */
@@ -83,6 +85,14 @@ const keyOf = (value: unknown, isInput = false): string => {
 };
 export const areSameStarts = (one: Array<When>, other: Array<When>) => keyOf(one) === keyOf(other);
 
+/** Whether two starts ask the same tool the same. Another interval makes no difference. */
+export function looksTwice(when: ReadonlyArray<Pick<ChangeStart, "tool" | "input"> | When>) {
+  const looks = when.flatMap((one) =>
+    "tool" in one ? `${one.tool} ${keyOf(one.input, true)}` : [],
+  );
+  return new Set(looks).size < looks.length;
+}
+
 /** How a routine stands before someone saves it. */
 export interface Standing extends LastTimes {
   state: RoutineState;
@@ -106,6 +116,9 @@ export function planStarts(
 ):
   | { problem: SaveProblem }
   | { state: RoutineState; nextAt: Date | null; isAgain: boolean; listensAnew: boolean } {
+  if (looksTwice(when)) {
+    return { problem: { field: "when", text: SAME_LOOK } };
+  }
   const gone = isStuck(when);
   // New times for one whose work was over are new work. One that Runhall paused because a start waited
   // for something that is gone goes on once it has other starts. Any other paused one stays paused.

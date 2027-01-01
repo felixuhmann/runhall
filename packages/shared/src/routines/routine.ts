@@ -237,8 +237,16 @@ const routineTrouble = z.discriminatedUnion("kind", [
     cannotLook: z.boolean(),
     at: instant,
   }),
-  /** Its time passed and no run began, or nobody looked for what is new, because no worker does it. */
-  z.object({ kind: z.literal("overdue"), dueAt: instant, at: instant }),
+  /**
+   * Its time passed and no run began, or nobody looked for what is new. That is because no worker does it, or
+   * because other work in the thread where it answers does not end.
+   */
+  z.object({
+    kind: z.literal("overdue"),
+    waitsFor: z.enum(["worker", "thread"]),
+    dueAt: instant,
+    at: instant,
+  }),
 ]);
 export type RoutineTrouble = z.infer<typeof routineTrouble>;
 /** What the caller has not seen yet, the newest first. Each trouble is one item, however long it lasts. */

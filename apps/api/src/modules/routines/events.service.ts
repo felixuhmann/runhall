@@ -10,12 +10,6 @@ import { failuresIn, heldBack } from "./routines.rules.ts";
 /** Runs that events started work side by side, so many can be newer than those that failed. */
 const LOOKED_AT = 10 * MOST_FAILURES;
 
-/** Nobody works for a person who can no longer use the agent. */
-export const hasPerson = async ({ threads }: WorkspaceRecords, reader: Reader) =>
-  !("agentId" in reader) ||
-  !reader.privateTo ||
-  (await threads.people(reader.agentId)).some(({ userId }) => userId === reader.privateTo);
-
 /**
  * The starts with their time zones and with what they name, or why one cannot be that. A tool that
  * Runhall looks with gets the name that people know once it is saved.

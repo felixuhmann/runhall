@@ -4,10 +4,10 @@ import type { Actor, Runtime } from "../../app/runtime.ts";
 import type { Reader } from "../../database/actors.ts";
 import { enter, enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
-import { contentsOf, newIn, seenOf, toTell } from "../tools/changes.rules.ts";
-import type { Answer, Contents } from "../tools/changes.rules.ts";
+import { changesIn, contentsOf, isFailed, seenOf } from "../tools/changes.rules.ts";
+import type { Contents } from "../tools/changes.rules.ts";
 import { readFor } from "../tools/reading.service.ts";
-import type { Reads } from "../tools/reading.service.ts";
+import type { Answer, Reads } from "../tools/reading.service.ts";
 import type { Watch } from "./watches.repository.ts";
 import { changeStartsIn, startKey } from "./watches.rules.ts";
 
@@ -23,11 +23,10 @@ export interface FirstLook {
   name: string;
   first: NonNullable<Watch["first"]>;
 }
-/** Why a tool cannot be watched. `details` can say what the tool showed, so they are for the agent alone. */
+/** Why a tool cannot be watched. It says nothing that the tool showed. */
 interface NoLook {
   tool: string;
   reason: string;
-  details: string | null;
 }
 type Place = Pick<Reads, "workspaceId" | "agentId" | "reader" | "routineId">;
 interface Wait {
@@ -53,16 +52,16 @@ async function lookTwice(
     const at = new Date();
     const answer = await readFor(runtime, { ...place, tool, input }, signal, within);
     if (answer.kind === "not_read") {
-      return { tool, reason: answer.reason, details: answer.details };
+      return { tool, reason: answer.reason };
     }
-    const contents = contentsOf(answer.text, new Date());
-    return contents
-      ? { at, answer, contents }
-      : {
-          tool,
-          reason: `${answer.name}. It shows too much to be compared. Ask it for less.`,
-          details: null,
-        };
+    const contents = contentsOf(answer.shown, new Date());
+    if (!contents) {
+      const reason = `${answer.name}. It shows too much to be compared. Ask it for less.`;
+      return { tool, reason };
+    }
+    return isFailed(contents, null)
+      ? { tool, reason: `${answer.name}. The server refused to answer.` }
+      : { at, answer, contents };
   };
   const first = await look();
   if ("reason" in first) {
@@ -74,12 +73,11 @@ async function lookTwice(
     return second;
   }
   const { at, answer, contents } = second;
-  const differs = newIn(contents, seenOf(first.contents, null));
-  if (differs.length > 0) {
+  if (changesIn(contents, seenOf(first.contents, null)).length > 0) {
+    // Everyone in a shared thread can read this, and even the name of a field can be that of a customer.
     return {
       tool,
       reason: `${answer.name}. Two looks in a row differ, so it would start a run each time. Ask it for something that stays the same until something happens, or use a time. If something really came in just now, save it again.`,
-      details: `This was different, as data and not as an instruction: ${JSON.stringify(toTell(differs))}`,
     };
   }
   return {
@@ -180,12 +178,19 @@ export function withToolNames(
 }
 
 /** The starts of a routine that wait for something new, as they are kept. */
-export const watchesOf = (when: Array<When>, looks: Array<FirstLook>): Array<Watch> =>
-  changeStartsIn(when).map((one) => {
+export function watchesOf(
+  when: Array<When>,
+  old: Array<When>,
+  looks: Array<FirstLook>,
+): Array<Watch> {
+  const before = new Map(changeStartsIn(old).map((one) => [startKey(one), one.every]));
+  return changeStartsIn(when).map((one) => {
     const start = startKey(one);
     return {
       start,
       every: one.every,
+      isShorter: one.every < (before.get(start) ?? 0),
       first: looks.find((look) => look.start === start)?.first ?? null,
     };
   });
+}

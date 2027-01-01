@@ -1,5 +1,16 @@
 import { z } from "zod";
 
+/** The input of a call as it is kept, for comparing it with another one. */
+export const exactInput = (input: unknown) => z.json().parse(input) ?? {};
+
+/** What a card keeps about whom or what its call reaches. */
+export const approvedPlan = z.union([
+  z.object({
+    readers: z.object({ readerIds: z.array(z.uuid()), roleIds: z.array(z.uuid()) }).nullable(),
+  }),
+  z.object({ ids: z.array(z.uuid()) }),
+]);
+
 /** The call of a card. `call` counts the calls of its step from 1. */
 export const cardOf = z.object({
   requestId: z.uuid(),

@@ -5,8 +5,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuShortcut,
 } from "@/components/ui/dropdown-menu";
+import type { Controls } from "@/features/editor/parts/command";
 import { COMMANDS } from "@/features/editor/parts/commands";
-import type { Controls } from "@/features/editor/parts/commands";
 import { keyText } from "@/lib/keys";
 
 const panels = [COMMANDS.find, COMMANDS.outline, COMMANDS.shortcuts];

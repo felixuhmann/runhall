@@ -11,6 +11,7 @@ import {
   callApi,
   choose,
   confirm,
+  delayAnswer,
   heading,
   loseAnswer,
   test,
@@ -78,6 +79,21 @@ for (const width of [1280, 390]) {
     await expect(mira.getByRole("row")).toHaveCount(2);
   });
 }
+
+test("a company is not said to be new before the known ones are here", async ({
+  solo: { page, workspace },
+}) => {
+  const { id } = await addCompany(page, workspace, { website: "https://northstar.example" });
+  await addContact(page, workspace, { company: { kind: "known", id } });
+  await page.goto(`${workspace}/settings`);
+  const lists = await delayAnswer(page, "GET", "**/companies");
+  await page.goto(`${workspace}/sales/contacts`);
+  await button(page, "New contact").click();
+  await dialog(page).getByLabel("Email address").fill("lea@northstar.example");
+  await expect(button(page, "Company: Loading companies…")).toBeVisible();
+  lists.release();
+  await expect(button(page, "Company: Northstar")).toBeVisible();
+});
 
 test("a customer is changed with the keyboard, and nobody saves over what they have not seen", async ({
   team: { mira, ana, workspace },

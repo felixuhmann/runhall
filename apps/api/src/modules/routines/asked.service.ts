@@ -2,9 +2,11 @@ import {
   chosenTools,
   GONE_START,
   inputInWords,
+  looksTwice,
   NO_RUN_LEFT,
   routineChoices,
   runsInWords,
+  SAME_LOOK,
   whensInZones,
 } from "@company/shared";
 import type { RequestContent, RoutineChoices, SaveProblem, When } from "@company/shared";
@@ -318,15 +320,13 @@ export async function looksFor(
     when = [],
   }: Pick<z.output<typeof askedInput>, "when"> & { routineId?: string | undefined },
 ): Promise<Array<FirstLook> | string> {
-  const looks = await firstLooks(
-    runtime,
-    { workspaceId, agentId, reader, routineId: routineId ?? null },
-    when.filter((start) => start.on === "change"),
-    { signal },
-  );
+  const starts = when.filter((start) => start.on === "change");
+  if (looksTwice(starts)) {
+    return refused(SAME_LOOK);
+  }
+  const place = { workspaceId, agentId, reader, routineId: routineId ?? null };
+  const looks = await firstLooks(runtime, place, starts, { signal });
   return "reason" in looks
-    ? refused(
-        `Runhall cannot look with ${looks.tool}: ${[looks.reason, looks.details].filter(Boolean).join(" ")}`,
-      )
+    ? refused(`Runhall cannot look with ${looks.tool}: ${looks.reason}`)
     : looks;
 }

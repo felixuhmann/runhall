@@ -12,9 +12,10 @@ import type { Actor, Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
-import { isHeldUp, isKept } from "./place.service.ts";
+import { isAtWork, isKept, isTaken, placeNow } from "./place.service.ts";
 import type { RoutineRow, RunRow, SeenRoutine } from "./routines.repository.ts";
 import { areFailures, computerOf, isLate, troubleOf } from "./routines.rules.ts";
+import { looksDue } from "./watches.rules.ts";
 
 /** How many of its runs a routine shows without its history. */
 export const RUNS_SHOWN = 5;
@@ -88,16 +89,27 @@ export async function standingOf<Seen extends SeenRoutine>(
     rows.map(({ id }) => id),
   );
   const now = new Date();
-  const heldUp = new Set<string>();
-  for (const row of rows) {
-    if (row.nextAt && isLate(row.nextAt, now) && (await isHeldUp(records, row))) {
-      heldUp.add(row.id);
+  const standing = rows.map((row) => ({
+    row,
+    looksAt: looksDue(whens.parse(row.when), row.looked, row.stateAt),
+  }));
+  const waiting = new Map<string, { isHeldUp: boolean; isTaken: boolean; isAtWork: boolean }>();
+  for (const { row, looksAt } of standing) {
+    if ([row.nextAt, looksAt].some((at) => at && isLate(at, now))) {
+      const place = await placeNow(records, row);
+      const open = await records.routines.open(row.id);
+      waiting.set(row.id, {
+        isHeldUp: place.isBusy,
+        isTaken: isTaken(place),
+        isAtWork: await isAtWork(records, row, open, { withAside: true }),
+      });
     }
   }
-  return rows.map((row) => {
+  return standing.map(({ row, looksAt }) => {
     const recent = runs.get(row.id) ?? [];
     const [last] = recent;
-    const trouble = troubleOf({ ...row, isHeldUp: heldUp.has(row.id) }, recent, now);
+    const waits = waiting.get(row.id) ?? { isHeldUp: false, isTaken: false, isAtWork: false };
+    const trouble = troubleOf({ ...row, ...waits, looksAt }, recent, now);
     return { row, trouble, last: last ? toRun(last) : null };
   });
 }

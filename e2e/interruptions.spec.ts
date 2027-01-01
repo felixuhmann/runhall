@@ -3,6 +3,7 @@ import { linkFor } from "./mail.ts";
 import {
   confirm,
   createWorkspace,
+  delayAnswer,
   heading,
   invite,
   joinAsNewAccount,
@@ -75,6 +76,22 @@ test("Back after leaving shows nothing of the workspace", async ({
   await page.goBack();
   await expect(heading(page, "This did not load")).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText("Mira Klein")).toHaveCount(0);
+});
+
+test("a question stays open until what someone confirmed is done", async ({
+  team: { ana: page, workspace },
+}) => {
+  await page.goto(workspace + "/settings");
+  const leaving = await delayAnswer(page, "DELETE", "**/api/workspaces/*/members/*");
+  await page.getByRole("button", { name: "Leave workspace" }).click();
+  const question = page.getByRole("alertdialog");
+  await confirm(page, "Leave workspace");
+  await leaving.arrived;
+  await expect(question.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(question).toHaveAttribute("data-open", "");
+  leaving.release();
+  await expect(heading(page, "Your workspaces")).toBeVisible();
 });
 
 test("the owner deletes a workspace after typing its name", async ({ browser }) => {
