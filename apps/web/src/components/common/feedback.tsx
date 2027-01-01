@@ -32,7 +32,8 @@ export const NotLoaded = ({
   query,
   children,
 }: {
-  query: Pick<UseQueryResult, "isFetching" | "refetch">;
+  /** One query, or several together. */
+  query: { isFetching: boolean; refetch: () => void };
   children: ReactNode;
 }) => (
   <div className="grid justify-items-start gap-2">
@@ -43,7 +44,7 @@ export const NotLoaded = ({
       variant="outline"
       icon={RotateCcw}
       pending={query.isFetching}
-      onClick={() => void query.refetch()}
+      onClick={() => query.refetch()}
     >
       Try again
     </PendingButton>
