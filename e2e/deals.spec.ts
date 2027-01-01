@@ -304,6 +304,35 @@ test("an amount that someone types stays when somebody else moves the deal to Tr
   await expect(heading(ana, "Customer portal is in Trash")).toBeVisible();
 });
 
+test("whoever goes on while a deal is saved stays where they are", async ({
+  solo: { page, workspace },
+}) => {
+  const { id: companyId } = await addCompany(page, workspace);
+  const { id: dealId } = await addDeal(page, workspace, { companyId });
+  await page.goto(`${workspace}/settings`);
+  await page.goto(`${workspace}/sales/deals/${dealId}`);
+
+  const title = page.getByRole("textbox", { name: "What to do next" });
+  const added = await delayAnswer(page, "POST", "**/issues");
+  await title.fill("Ask Ren about the board");
+  await page.keyboard.press("Enter");
+  await added.arrived;
+  await button(page, "Add description").focus();
+  added.release();
+  await expect(title).toHaveValue("");
+  await expect(button(page, "Add description")).toBeFocused();
+
+  const trashed = await delayAnswer(page, "DELETE", `**/deals/${dealId}`);
+  await choose(page, "More actions", "Move to Trash");
+  await confirm(page, "Move to Trash");
+  await trashed.arrived;
+  await page.goBack();
+  await expect(page).toHaveURL(/settings/u);
+  trashed.release();
+  await expect(page.getByText("Customer portal is in Trash.")).toBeVisible();
+  await expect(page).toHaveURL(/settings/u);
+});
+
 test("removing a link waits for the change before it", async ({ solo: { page, workspace } }) => {
   const { id: companyId } = await addCompany(page, workspace);
   const { id: dealId } = await addDeal(page, workspace, { companyId });

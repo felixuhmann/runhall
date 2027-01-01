@@ -159,7 +159,10 @@ function NewFollowUp({ dealId }: { dealId: string }) {
     onCreated: () => {
       setTitle("");
       setDueOn("");
-      titleBox.current?.focus();
+      // For the next one, unless they do something else on this page by now.
+      if (titleBox.current?.form?.contains(document.activeElement)) {
+        titleBox.current.focus();
+      }
     },
   });
   const wrong = problem.title ?? problem.form;

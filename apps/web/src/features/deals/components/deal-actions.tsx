@@ -1,7 +1,7 @@
 import type { Deal } from "@company/shared";
 import { MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { CopyLink } from "@/components/common/copy-link";
 import { IconButton } from "@/components/common/icon-button";
 import { Neighbours } from "@/components/common/neighbours";
@@ -33,6 +33,7 @@ export function DealActions({
 }) {
   const { me, workspace } = useShell();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [open, setOpen] = useState<"new" | "trash" | null>(null);
   const add = () => {
     setOpen("new");
@@ -83,7 +84,12 @@ export function DealActions({
         deal={deal}
         isOpen={open === "trash"}
         onOpenChange={close}
-        onDone={() => void navigate(dealsPath(workspace.id, address), { replace: true })}
+        onDone={() => {
+          // Whoever went somewhere else meanwhile stays there.
+          if (globalThis.location.pathname === pathname) {
+            void navigate(dealsPath(workspace.id, address), { replace: true });
+          }
+        }}
       />
       {open === "new" ? (
         <NewDealDialog
