@@ -278,6 +278,12 @@ export function describeTrouble(trouble: RoutineTrouble): { line: string; why: s
         why: trouble.reasons.join("\n"),
       };
     case "overdue":
+      if (trouble.waitsFor === "thread") {
+        return {
+          line: "Waits for its thread",
+          why: `It should have looked for what is new ${formatDayWithin(trouble.dueAt)}. It looks again once the work in the thread where it answers is done.`,
+        };
+      }
       return {
         line: "Did not start",
         why: `It was due ${formatDayWithin(trouble.dueAt)}. Whoever runs this server can check that its worker runs.`,

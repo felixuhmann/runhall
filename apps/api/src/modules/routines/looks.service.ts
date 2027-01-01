@@ -8,15 +8,16 @@ import { enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { logFailure } from "../../platform/failure-log.ts";
 import { changesIn, contentsOf, isFailed, seen, seenOf } from "../tools/changes.rules.ts";
-import type { Answer, Contents, Seen } from "../tools/changes.rules.ts";
+import type { Contents, Seen } from "../tools/changes.rules.ts";
 import { newsIn, proofsIn, toTell } from "../tools/news.rules.ts";
 import type { News } from "../tools/news.rules.ts";
 import { hasPerson, readFor } from "../tools/reading.service.ts";
+import type { Answer } from "../tools/reading.service.ts";
 import { identityOf } from "../tools/written.rules.ts";
 import type { Proof } from "../tools/written.rules.ts";
 import { heldBackNow } from "./events.service.ts";
-import { holdPlace, placeNow } from "./place.service.ts";
-import type { Place } from "./place.service.ts";
+import { holdPlace, isTaken, placeNow } from "./place.service.ts";
+import type { RoutineRow } from "./routines.repository.ts";
 import { beginRun, isAtWork, makeRoom } from "./routines.service.ts";
 import {
   afterFailure,
@@ -48,8 +49,8 @@ interface Held {
   until: Date;
 }
 
-/** Whether nothing could begin in the thread where the routine answers. What failed there makes room. */
-const isTaken = ({ isBusy, left }: Place) => isBusy || left?.waitsForDevice === true;
+const startIn = ({ when }: Pick<RoutineRow, "when">, start: string) =>
+  changeStartsIn(whens.parse(when)).find((one) => startKey(one) === start);
 
 /**
  * Takes a look that is due. It is put off while a run of the routine works, because that run changes what
@@ -65,8 +66,7 @@ async function take(
   const { routines, watches } = records;
   const routine = await routines.lockFree(routineId);
   const watch = routine && (await watches.lockDue(routineId, start, now));
-  const change =
-    routine && changeStartsIn(whens.parse(routine.when)).find((one) => startKey(one) === start);
+  const change = routine && startIn(routine, start);
   if (!watch || !change || routine.state !== "on") {
     return { isMine: false, held: null };
   }
@@ -171,8 +171,14 @@ async function keep(
   ) {
     return true;
   }
-  const { change } = held;
-  const read = readIn(answer, held.seen, now);
+  // Someone can have given it another interval meanwhile.
+  const change = startIn(routine, start);
+  if (!change) {
+    return true;
+  }
+  // What a server sent is nobody's any more once the account or the tool was taken away.
+  const lost = answer.kind === "read" ? await answer.lostNow(records) : null;
+  const read = readIn(lost ?? answer, held.seen, now);
   if (!("contents" in read)) {
     const known = watchProblem.nullable().parse(watch.problem);
     const after = afterFailure({ failures: watch.failures, problem: known }, read, change, now);

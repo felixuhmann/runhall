@@ -51,6 +51,7 @@ beforeAll(async () => {
   await work();
 });
 const never = new AbortController().signal;
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000);
 
 const email = (id: string, subject = "Invoice", from = "Ada") => ({ id, from, subject });
 
@@ -291,7 +292,7 @@ describe.concurrent("a routine that waits for something new", () => {
     at.mailbox.answer = "refuse";
     await expect(refusedWith(wanted)).resolves.toContain("The server refused to answer.");
     at.mailbox.answer = "clock";
-    await expect(refusedWith(wanted)).resolves.toContain("Two looks in a row differ in “asked”");
+    await expect(refusedWith(wanted)).resolves.toContain("Two looks in a row differ, so");
     at.mailbox.answer = "ok";
     await expect(refusedWith(input(15, {}))).resolves.toContain("subject");
 
@@ -464,6 +465,20 @@ describe.concurrent("nothing is lost and nothing comes twice", () => {
     await settled(at.mira, at, id, 1);
   });
 
+  it("looks again after the interval that someone chose while it looked", async () => {
+    const at = await postOffice();
+    const id = await addFor(at.mira, at, [at.watching(1440)]);
+    at.mailbox.before = async () => {
+      at.mailbox.before = null;
+      await tell(at.mira, at, [save({ routineId: id, when: [at.watching(30)] })]);
+    };
+    const [after] = await comeToLook(at, id);
+    expect(after).toMatchObject({ failures: 0 });
+    const minutes = ((after?.nextAt.getTime() ?? 0) - Date.now()) / 60_000;
+    expect(minutes).toBeGreaterThan(25);
+    expect(minutes).toBeLessThan(31);
+  });
+
   it("keeps what it saw when only its instruction changes, and begins anew with another input", async () => {
     const at = await postOffice();
     const id = await addFor(at.mira, at, [at.watching(60)]);
@@ -606,6 +621,38 @@ describe.concurrent("no loop", () => {
     await comeToLook(at, id);
     const [, second] = await heard(at, await settled(at.mira, at, id, 2));
     expect(second).toContain("Please call");
+  });
+
+  it("knows the email that it sent, also when the server lists it much later", async () => {
+    const at = await postOffice();
+    at.mailbox.keepsSent = true;
+    await at.mira.ask(
+      api.agentTools.set,
+      { ...at.agentOf(), tool: at.sending },
+      { rule: "on", base: "ask" },
+    );
+    const id = await addFor(at.mira, at, [at.watching()]);
+    const call: ToolCall = { name: at.sending, input: { subject: "Thanks" } };
+    await unrestricted((tx) =>
+      tx.routine.updateMany({ where: { id }, data: { instruction: doing(call) } }),
+    );
+    at.comes("mail-2");
+    await comeToLook(at, id);
+    await settled(at.mira, at, id, 1);
+    const [sent, ...others] = at.mailbox.messages;
+    at.mailbox.messages = others;
+    await unrestricted((tx) =>
+      tx.routineWrite.updateMany({
+        where: { workspaceId: at.workspaceId },
+        data: { at: new Date(Date.now() - 24 * 60 * 60_000) },
+      }),
+    );
+    await comeToLook(at, id);
+    at.mailbox.messages = [...(sent ? [sent] : []), ...others];
+    const [watch] = await comeToLook(at, id);
+    expect(sent).toMatchObject({ from: "Cleo" });
+    expect(watch).toMatchObject({ failures: 0 });
+    await expect(saved(id)).resolves.toHaveLength(1);
   });
 
   it("does not start again for the comment of its own run, and does for that of a person", async () => {
@@ -768,6 +815,51 @@ describe.concurrent("never without a word", () => {
     ]);
   });
 
+  it("uses no answer once the account or the tool was taken away, and says why", async () => {
+    const at = await postOffice();
+    const id = await addFor(at.mira, at, [at.watching()]);
+    const [before] = await watches(id);
+    const during = (change: () => Promise<object | null>) => {
+      at.mailbox.before = async () => {
+        at.mailbox.before = null;
+        await change();
+      };
+    };
+    const rule = (to: "on" | "ask") =>
+      at.mira.ask(
+        api.agentTools.set,
+        { ...at.agentOf(), tool: at.tool },
+        to === "on" ? { rule: "on", base: "ask" } : { rule: "ask", base: "on" },
+      );
+    at.comes("mail-2", "Salary of Ada");
+    during(() => rule("ask"));
+    const [asks] = await comeToLook(at, id);
+    expect(asks).toMatchObject({ seen: before?.seen, seenAt: before?.seenAt, failures: 1 });
+    await expect(troubleOf(at.mira, at, id)).resolves.toMatchObject([
+      { kind: "unavailable", reasons: [expect.stringMatching(/rule is On/u)] },
+    ]);
+
+    await rule("on");
+    const { serverId, workspaceId } = at.server;
+    const { revision } = await unrestricted((tx) =>
+      tx.connection.findFirstOrThrow({ where: { serverId } }),
+    );
+    during(() =>
+      at.mira.ask(
+        api.toolServers.changeAccount,
+        { workspaceId, serverId },
+        { owner: { kind: "workspace" }, revision, action: { kind: "revoke" } },
+      ),
+    );
+    const [revoked] = await comeToLook(at, id);
+    expect(at.mailbox.before).toBeNull();
+    expect(revoked).toMatchObject({ seen: before?.seen, failures: 2 });
+    const trouble = await troubleOf(at.mira, at, id);
+    expect(trouble).toMatchObject([{ kind: "unavailable", cannotLook: true }]);
+    expect(JSON.stringify(trouble)).not.toContain("Salary");
+    await expect(saved(id)).resolves.toEqual([]);
+  });
+
   it("pauses after runs that failed, and still tells afterwards what came meanwhile", async () => {
     const at = await postOffice();
     const id = await addFor(at.mira, at, [at.watching()]);
@@ -833,6 +925,18 @@ describe.concurrent("a routine that answers in its thread", () => {
     const asked = at.sent();
     await comeToLook(at, id);
     expect(at.sent()).toBe(asked);
+    // Each look is put off, so only the time of the last real one tells that it is late.
+    const lastLooked = async (minutes: number) => {
+      await unrestricted((tx) =>
+        tx.routineWatch.updateMany({ where: { routineId: id }, data: { seenAt: ago(minutes) } }),
+      );
+      await unrestricted((tx) =>
+        tx.routine.updateMany({ where: { id }, data: { stateAt: ago(600) } }),
+      );
+      return troubleOf(at.mira, at, id);
+    };
+    await expect(lastLooked(70)).resolves.toEqual([]);
+    await expect(lastLooked(80)).resolves.toMatchObject([{ kind: "overdue", waitsFor: "thread" }]);
     free.release();
     await untilRun(at.mira, target, "complete");
     await comeToLook(at, id);

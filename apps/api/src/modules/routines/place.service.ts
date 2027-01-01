@@ -66,11 +66,11 @@ export const placeNow = async (
     routine.answersIn ? await records.runs.newest(routine.answersIn) : undefined,
   );
 
-/** Whether other work keeps its time due now, as the clock would find it. */
-export const isHeldUp = async (
-  records: WorkspaceRecords,
-  routine: Pick<RoutineRow, "id" | "answersIn">,
-) => (await placeNow(records, routine)).isBusy;
+/**
+ * Whether nothing new could begin a run in the thread where the routine answers. What failed there makes
+ * room.
+ */
+export const isTaken = ({ isBusy, left }: Place) => isBusy || left?.waitsForDevice === true;
 
 /** Whether a person wrote, answered a question or continued work in this thread or in one of the tasks below it. */
 async function hasPerson(records: WorkspaceRecords, conversationId: string): Promise<boolean> {

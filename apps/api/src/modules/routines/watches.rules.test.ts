@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { afterFailure, minutesAfter, startKey } from "./watches.rules.ts";
+import { afterFailure, looksDue, minutesAfter, startKey } from "./watches.rules.ts";
 
 const now = new Date("2027-01-11T09:00:00.000Z");
 const hourly = { every: 60 };
@@ -35,4 +35,22 @@ it("tells at once what lasts until someone acts, and the same is no news again",
     reason: away.reason,
     at: later.toISOString(),
   });
+});
+
+it("should have looked again after the interval, however often the look was put off", () => {
+  const start = (tool: string, every: number) =>
+    ({ on: "change", tool, input: {}, every, name: tool }) as const;
+  const when = [start("find_mail", 60), start("find_notes", 1440)];
+  const looked = (tool: string, minutes: number, failures = 0) => ({
+    start: startKey({ tool, input: {} }),
+    at: minutesAfter(now, -minutes).toISOString(),
+    failures,
+  });
+  const long = minutesAfter(now, -10_000);
+  const both = [looked("find_mail", 100), looked("find_notes", 200)];
+  expect(looksDue(when, both, long)).toEqual(minutesAfter(now, -40));
+  expect(looksDue(when, [looked("find_mail", 100, 2)], long)).toEqual(minutesAfter(now, -25));
+  // While it was paused nobody had to look.
+  expect(looksDue(when, both, now)).toEqual(now);
+  expect(looksDue([], both, long)).toBeNull();
 });

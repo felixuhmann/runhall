@@ -103,9 +103,14 @@ describe("a routine in the inbox", () => {
       line: "Cannot look for what is new",
       why,
     });
-    expect(describeTrouble({ kind: "overdue", dueAt: at, at })).toMatchObject({
+    const overdue = { kind: "overdue", dueAt: at, at } as const;
+    expect(describeTrouble({ ...overdue, waitsFor: "worker" })).toMatchObject({
       line: "Did not start",
       why: expect.stringContaining(`It was due ${formatDayWithin(at)}.`),
+    });
+    expect(describeTrouble({ ...overdue, waitsFor: "thread" })).toMatchObject({
+      line: "Waits for its thread",
+      why: expect.stringContaining("once the work in the thread where it answers is done"),
     });
   });
 });

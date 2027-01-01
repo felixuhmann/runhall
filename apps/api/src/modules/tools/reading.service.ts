@@ -11,7 +11,7 @@ import { chosenWith } from "../connections/access.service.ts";
 import { callTool } from "../connections/accounts.service.ts";
 import { aliasOf, invalidInput } from "../connections/connected-tools.rules.ts";
 import { schema } from "../connections/connections.schemas.ts";
-import type { Answer, NotRead } from "./changes.rules.ts";
+import type { NoAnswer, NotRead } from "./changes.rules.ts";
 import { ruleOf } from "./registry.ts";
 import type { AgentTools } from "./registry.ts";
 import type { RunContext, ToolSpec } from "./tool.ts";
@@ -36,9 +36,25 @@ export interface Reads {
   input: z.core.util.JSONType;
 }
 
+export type Answer =
+  | {
+      kind: "read";
+      text: string;
+      /** Of the tool, as people know it. */
+      name: string;
+      /** Null for a tool of Runhall. */
+      serverId: string | null;
+      /** Why the same call could not be made any more, now that its answer is about to be used. */
+      lostNow: (records: WorkspaceRecords) => Promise<NoAnswer | null>;
+    }
+  | NoAnswer;
+
 /** What a server or a tool said about it stays out, because people and agents of a shared thread read it. */
-const notRead = (because: NotRead, reason: string) =>
-  ({ kind: "not_read", because, reason }) as const;
+const notRead = (because: NotRead, reason: string): NoAnswer => ({
+  kind: "not_read",
+  because,
+  reason,
+});
 
 const NO_AGENT = "Whoever the routine is for can no longer use its agent.";
 const NOT_ON = "A routine can only look with a tool whose rule is On.";
@@ -136,7 +152,22 @@ async function readConnected(runtime: Runtime, reads: Reads, signal: AbortSignal
   if (outcome.kind === "success") {
     return outcome.truncated
       ? notRead("too_much", `${title}. Its answer is too long to be compared.`)
-      : { kind: "read", text: outcome.text, name: title, serverId };
+      : {
+          kind: "read",
+          text: outcome.text,
+          name: title,
+          serverId,
+          lostNow: async (records) => {
+            const now = await connectedFor(records, tools, reads);
+            if (now.kind === "not_read") {
+              return now;
+            }
+            // Of another account or another tool, which the next look asks.
+            return isDeepStrictEqual(now.proposal, proposal)
+              ? null
+              : notRead("away", `${title}. Its account or the tool changed while it answered.`);
+          },
+        };
   }
   if (signal.aborted) {
     return notRead("too_long", `${title}. The server took too long to answer.`);
@@ -167,13 +198,19 @@ async function readOwn(
 ): Promise<Answer> {
   const { workspaceId, agentId, reader, input } = reads;
   const title = spec.setting?.title ?? reads.tool;
-  const isAllowed = await enterAs(runtime.database, workspaceId, reader, async ({ records }) =>
-    (await records.agents.canUse(agentId)) && (await hasPerson(records, reader))
-      ? isOn(records, runtime.tools, reads)
-      : null,
+  const lostNow = async (records: WorkspaceRecords) => {
+    if (!(await records.agents.canUse(agentId)) || !(await hasPerson(records, reader))) {
+      return notRead("not_allowed", NO_AGENT);
+    }
+    return (await isOn(records, runtime.tools, reads))
+      ? null
+      : notRead("not_allowed", `${title}. ${NOT_ON}`);
+  };
+  const lost = await enterAs(runtime.database, workspaceId, reader, ({ records }) =>
+    lostNow(records),
   );
-  if (!isAllowed) {
-    return notRead("not_allowed", isAllowed === null ? NO_AGENT : `${title}. ${NOT_ON}`);
+  if (lost) {
+    return lost;
   }
   const context: RunContext = {
     runtime,
@@ -205,7 +242,7 @@ async function readOwn(
   // A sentence in place of an answer says why there is none.
   return typeof output === "string"
     ? notRead("refused", `${title}. It found nothing to look at.`)
-    : { kind: "read", text: JSON.stringify(output), name: title, serverId: null };
+    : { kind: "read", text: JSON.stringify(output), name: title, serverId: null, lostNow };
 }
 
 /**

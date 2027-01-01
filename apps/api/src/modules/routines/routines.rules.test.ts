@@ -179,6 +179,7 @@ it("tells each trouble once, from when it began until a person has seen it", () 
     nextAt: hour(1),
     looksAt: null,
     isHeldUp: false,
+    isTaken: false,
   };
   const now = hour(0);
   expect(troubleOf(on, went("done", "missed"), now)).toMatchObject([{ kind: "missed" }]);
@@ -242,6 +243,7 @@ it("says once that it cannot look, with its other tools that do not work, and wh
     nextAt: null,
     looksAt: hour(0),
     isHeldUp: false,
+    isTaken: false,
   };
   const now = hour(0);
   const both = {
@@ -258,10 +260,12 @@ it("says once that it cannot look, with its other tools that do not work, and wh
   const waits = { ...on, unavailable: null, blind: [] };
   expect(troubleOf({ ...waits, looksAt: hour(-0.9) }, [], now)).toEqual([]);
   const late = { ...waits, looksAt: hour(-2) };
-  expect(troubleOf(late, [], now)).toMatchObject([
-    { kind: "overdue", dueAt: hour(-2).toISOString() },
-  ]);
+  const dueAt = hour(-2).toISOString();
+  expect(troubleOf(late, [], now)).toMatchObject([{ kind: "overdue", waitsFor: "worker", dueAt }]);
   expect(troubleOf({ ...late, nextAt: hour(-1) }, [], now)).toHaveLength(1);
+  const busy = { ...late, nextAt: hour(-1), isHeldUp: true, isTaken: true };
+  expect(troubleOf(busy, [], now)).toMatchObject([{ kind: "overdue", waitsFor: "thread", dueAt }]);
+  expect(troubleOf(late, went("working"), now)).toEqual([]);
 });
 
 it("tells what is new as data, with the tool that showed it, and what the last run was", () => {

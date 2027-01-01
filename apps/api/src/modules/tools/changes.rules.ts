@@ -36,11 +36,12 @@ export type NotRead =
   | "too_long"
   | "too_much"
   | "away";
-export type Answer =
-  /** `serverId` is null for a tool of Runhall. `name` is that of the tool, as people know it. */
-  | { kind: "read"; text: string; name: string; serverId: string | null }
-  /** People and agents of a shared thread read `reason`, so it says nothing that a tool answered. */
-  | { kind: "not_read"; because: NotRead; reason: string };
+/** People and agents of a shared thread read `reason`, so it says nothing that a tool answered. */
+export interface NoAnswer {
+  kind: "not_read";
+  because: NotRead;
+  reason: string;
+}
 
 /**
  * What the last look saw. It has only hashes, because the answer can be the content of a mailbox.

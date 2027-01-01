@@ -5,9 +5,9 @@ import type { Reader } from "../../database/actors.ts";
 import { enter, enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { changesIn, contentsOf, isFailed, seenOf } from "../tools/changes.rules.ts";
-import type { Answer, Contents } from "../tools/changes.rules.ts";
+import type { Contents } from "../tools/changes.rules.ts";
 import { readFor } from "../tools/reading.service.ts";
-import type { Reads } from "../tools/reading.service.ts";
+import type { Answer, Reads } from "../tools/reading.service.ts";
 import type { Watch } from "./watches.repository.ts";
 import { changeStartsIn, startKey } from "./watches.rules.ts";
 
