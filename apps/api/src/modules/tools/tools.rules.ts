@@ -30,13 +30,15 @@ export function effectiveRule(
   grants: ReadonlyArray<Omit<Grant, "tool">>,
   { userId, threads, routineId }: Place,
 ): ToolRule {
-  const isAllowedHere = grants.some((it) =>
-    it.conversationId !== null
-      ? threads.includes(it.conversationId)
-      : it.routineId !== null
-        ? it.routineId === routineId
-        : it.userId === null || it.userId === userId,
-  );
+  const isAllowedHere = grants.some((it) => {
+    if (it.conversationId !== null) {
+      return threads.includes(it.conversationId);
+    }
+    if (it.routineId !== null) {
+      return it.routineId === routineId;
+    }
+    return it.userId === null || it.userId === userId;
+  });
   return rule === "ask" && isAllowedHere ? "on" : rule;
 }
 

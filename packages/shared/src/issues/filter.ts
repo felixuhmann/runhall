@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { compare } from "../compare.ts";
 import { dayAfter } from "../days.ts";
 import { namedAgent, customerName, label as issueLabel } from "../names.ts";
 import type { NamedAgent } from "../names.ts";
@@ -7,7 +8,7 @@ import { isOpenProject, projectChoice } from "../projects/project.ts";
 import { savedViewOf } from "../views/saved-view.ts";
 import { customerOf } from "./customer.ts";
 import { dealChoice } from "./issue.ts";
-import { NONE, weekOf, manualKey, passes, isDue, PRIORITIES, inOrder, compare } from "./order.ts";
+import { NONE, weekOf, manualKey, passes, isDue, PRIORITIES, inOrder } from "./order.ts";
 import type { Due, Looker } from "./order.ts";
 import { isOpen, issuePriority, issueStatus, issueSummary } from "./status.ts";
 import type { IssueStatus, IssueSummary } from "./status.ts";
@@ -135,9 +136,11 @@ function dueGroupOf({ dueOn, status }: Due, today: string): DueGroup {
   if (dueOn === null) {
     return NONE;
   }
-  const tomorrow = dayAfter(today, 1);
-  if (dueOn <= tomorrow) {
-    return dueOn < today ? "overdue" : dueOn === today ? "today" : "tomorrow";
+  if (dueOn <= today) {
+    return dueOn === today ? "today" : "overdue";
+  }
+  if (dueOn === dayAfter(today, 1)) {
+    return "tomorrow";
   }
   return dueOn <= weekOf(today)[1] ? "week" : "later";
 }
@@ -251,6 +254,20 @@ function isAllowed(filter: IssueFilter, group: IssueGroup, key: string, today: s
 
 const alphabet = new Intl.Collator("en");
 
+/** The groups that are always the same, in their order. Null when they come from the issues. */
+function fixedKeys(
+  group: IssueArrangement["group"],
+  layout: IssueArrangement["layout"],
+): ReadonlyArray<string> | null {
+  if (group === "status") {
+    return STATUSES[layout];
+  }
+  if (group === "priority") {
+    return PRIORITIES;
+  }
+  return group === "due" ? dueGroup.options : null;
+}
+
 /**
  * What a list or a board shows, in its order. An issue with two labels stands in both of their groups.
  * Empty groups are left out, except for the columns of a board that a card could move to.
@@ -262,14 +279,7 @@ export function arrange(
   names: ReadonlyMap<string, string>,
 ): Array<ArrangedGroup> {
   const groups = new Map<string, Array<IssueSummary>>();
-  const fixed: ReadonlyArray<string> | null =
-    group === "status"
-      ? STATUSES[layout]
-      : group === "priority"
-        ? PRIORITIES
-        : group === "due"
-          ? dueGroup.options
-          : null;
+  const fixed = fixedKeys(group, layout);
   if (layout === "board") {
     for (const key of fixed ?? columnsOf(group, looker.projects)) {
       if (filters.every((filter) => isAllowed(filter, group, key, looker.today))) {

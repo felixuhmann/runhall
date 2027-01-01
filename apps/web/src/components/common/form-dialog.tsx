@@ -21,13 +21,13 @@ export function FormDialog({
   onClose: () => void;
   children: ReactNode;
 }) {
-  const place = useDialogPlace();
-  const isSaving = useSyncExternalStore(subscribe, () => isSavingIn(place.dialog));
+  const { id, place } = useDialogPlace();
+  const isSaving = useSyncExternalStore(subscribe, () => isSavingIn(id));
   return (
     <Dialog
       open={isOpen}
       onOpenChange={() => {
-        askToClose(place.dialog, onClose);
+        askToClose(id, onClose);
       }}
     >
       <DialogContent

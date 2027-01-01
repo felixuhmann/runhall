@@ -7,6 +7,13 @@ import { alone } from "../customers/customers.service.ts";
 import { reachAgents } from "../threads/work.service.ts";
 import { addActivity, liveTarget } from "./sales-activity.service.ts";
 
+function nameOf(input: LogActivityInput) {
+  if (input.kind === "comment") {
+    return input.parentId === null ? "Comment" : "Reply";
+  }
+  return loggedKindName[input.kind];
+}
+
 /** Each agent that something new names gets its words once. */
 export async function logActivity(
   runtime: Runtime,
@@ -15,7 +22,7 @@ export async function logActivity(
   input: LogActivityInput,
 ): Promise<LoggedActivity> {
   const { database } = runtime;
-  const { kind, about, body } = input;
+  const { about, body } = input;
   const named = mentionedIn(body);
   const agentIds = named.flatMap((it) => (it.kind === "agent" ? [it.id] : []));
   await database.queue.ready();
@@ -30,8 +37,7 @@ export async function logActivity(
     const { activity, told } = await addActivity(records, byPerson(actor), input);
     const names = await records.actors.names(named.map((it) => it.id));
     const words = withNames(body, (each) => names.get(each));
-    const what =
-      kind === "comment" ? (input.parentId === null ? "Comment" : "Reply") : loggedKindName[kind];
+    const what = nameOf(input);
     for (const agentId of told) {
       await send(agentId, `${what} on the ${about.kind} “${name}”:\n\n${words}`);
     }

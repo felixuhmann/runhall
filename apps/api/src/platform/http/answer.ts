@@ -38,7 +38,10 @@ function placesOf(schema: z.ZodType, { issues }: z.ZodError) {
       const ofRecord = parts.map((it) => it.additionalProperties).filter(isPart);
       const isField = fields.length > 0 && ofRecord.length === 0;
       parts = [...fields, ...items.filter(isPart), ...ofRecord].flatMap((it) => formsOf(it, whole));
-      return typeof step === "number" ? "[]" : isField ? "." + String(step) : ".*";
+      if (typeof step === "number") {
+        return "[]";
+      }
+      return isField ? "." + String(step) : ".*";
     });
     return `${steps.join("").replace(/^\./u, "") || "the top"} ${code}`;
   });

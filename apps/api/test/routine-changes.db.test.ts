@@ -257,7 +257,7 @@ describe.concurrent("a routine that waits for something new", () => {
     const events = await unrestricted((tx) =>
       tx.event.findMany({ where: { conversationId: thread.conversationId } }),
     );
-    expect(JSON.stringify([change, events])).not.toMatch(/Confidential|555|mail-2/u);
+    expect(JSON.stringify([change, events])).not.toMatch(/Confidential|bonus|mail-2/u);
   });
 
   it("does not look twice for the same thing", async () => {
