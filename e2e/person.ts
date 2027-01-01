@@ -305,16 +305,22 @@ export async function holdAnswer(words: string, which: { to?: "task"; until?: st
   return { release: () => send("DELETE", {}) };
 }
 
-/** Lets the next request to this address reach the server and drops the answer. */
-export const loseAnswer = (page: Page, url: string) =>
-  page.route(
-    url,
-    async (route) => {
-      await route.fetch();
-      await route.abort();
-    },
-    { times: 1 },
-  );
+/**
+ * Lets the next request to this address reach the server and drops the answer. The route stays,
+ * because Playwright can fail to report a request that is sent while its last route goes away.
+ */
+export async function loseAnswer(page: Page, url: string) {
+  let isLost = false;
+  await page.route(url, async (route) => {
+    if (isLost) {
+      await route.fallback();
+      return;
+    }
+    isLost = true;
+    await route.fetch();
+    await route.abort();
+  });
+}
 
 /**
  * Lets requests of this kind reach the server and keeps their answers until `release`.
