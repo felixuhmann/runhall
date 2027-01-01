@@ -27,7 +27,7 @@ import {
   refusedIn,
 } from "@/features/routines/model/form";
 import type { RoutineValues } from "@/features/routines/model/form";
-import { routinePath } from "@/features/routines/model/routines";
+import { routinePath, routinesPath } from "@/features/routines/model/routines";
 import { isAsSent, valuesIn } from "@/features/routines/model/suggestions";
 import { useCreate } from "@/hooks/use-create";
 import { useShell } from "@/hooks/use-shell";
@@ -37,6 +37,12 @@ import { codeOf } from "@/lib/api/refusal";
 const FOREVER = "Each run opens a new thread for the same people. Neither can change later.";
 
 const BLANK = "";
+
+const BECAME = {
+  yours: "You added this routine already",
+  others: "Someone else added this routine already",
+  trashed: "This routine was added already and is in Trash now",
+};
 
 /** A new routine: an empty form, an example, or what an agent proposed. */
 export function NewRoutine({
@@ -73,8 +79,8 @@ export function NewRoutine({
   const isShared = isPublic && isForAll;
   const fits = fitting(values, isShared);
   const answersHere = suggestion?.content.answersHere === true;
-  // Who added the suggestion while this form was open, with other settings than here.
-  const [adder, setAdder] = useState<"You" | "Someone else" | null>(null);
+  // What became of the suggestion while this form was open, when that is not what stands here.
+  const [became, setBecame] = useState<keyof typeof BECAME | null>(null);
   const mutation = useCreateRoutine(suggestion?.id);
   const hasAll = (made: Routine) =>
     isAsSent(made, { agentId, isShared, values: fits }, { userId: me.user.id, answersHere });
@@ -89,7 +95,7 @@ export function NewRoutine({
     isAsSent: (made) => suggestion !== undefined || hasAll(made),
     onMade: (made) => {
       if (suggestion && !hasAll(made)) {
-        setAdder("You");
+        setBecame("yours");
         return;
       }
       onClose();
@@ -98,10 +104,15 @@ export function NewRoutine({
       }
       toast.success("Routine created");
     },
+    ...(suggestion && {
+      onTrashed: () => {
+        setBecame("trashed");
+      },
+    }),
     // The form says it at the field.
     onRefused: (error) => {
       if (suggestion && codeOf(error) === "changed_elsewhere") {
-        setAdder("Someone else");
+        setBecame("others");
         return undefined;
       }
       return refusedIn(error) ? undefined : explain(error);
@@ -136,12 +147,16 @@ export function NewRoutine({
         written={changedIn(empty, fits)}
         isUnsaved={isUnsaved}
         notice={
-          suggestion && adder
+          suggestion && became
             ? () => (
                 <NotSaved
-                  title={`${adder} added this routine already`}
-                  path={routinePath(workspace.id, suggestion.id)}
-                  link="Open the routine"
+                  title={BECAME[became]}
+                  path={
+                    became === "trashed"
+                      ? `${routinesPath(workspace.id)}/trash`
+                      : routinePath(workspace.id, suggestion.id)
+                  }
+                  link={became === "trashed" ? "Open Trash" : "Open the routine"}
                 />
               )
             : null

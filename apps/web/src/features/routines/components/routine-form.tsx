@@ -28,6 +28,9 @@ import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
 import { formatNames } from "@/lib/format/names";
 
+/** What the notice says already. */
+const SAID_ABOVE: ReadonlySet<unknown> = new Set(["changed_elsewhere", "already_created"]);
+
 /** All that someone can choose about a routine. New and Edit put around it what differs. */
 export function RoutineForm({
   routine,
@@ -87,7 +90,7 @@ export function RoutineForm({
   const choices = useChoices(agentId);
   const { isPending, error } = save;
   const refused = refusedIn(error);
-  const isKnown = refused ?? (notice && codeOf(error) === "changed_elsewhere");
+  const isKnown = refused ?? (notice && SAID_ABOVE.has(codeOf(error)));
   const failure = save.problem ?? (error && !isKnown ? explain(error) : undefined);
   const own = wordsAbout(routine ? written : values);
   const then = thenOf(routine, values, localTimeZone);

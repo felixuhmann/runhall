@@ -206,6 +206,30 @@ test("what someone wrote stays when the suggestion was added meanwhile", async (
   }
 });
 
+test("what someone wrote stays when the routine of the suggestion is in Trash", async ({
+  team: { mira, workspace },
+}) => {
+  const agentId = await newAgent(mira, workspace, "Cleo", "public", "teammate");
+  await propose(mira, `${workspace}/agents/${agentId}`, ["Deals of the week"]);
+  const other = await mira.context().newPage();
+  await other.goto(`${workspace}/agents/routines`);
+  await other.getByRole("link", { name: "Deals of the week", exact: true }).click();
+  await form(other).getByLabel("Instruction").fill("List only what we won.");
+  const routineId = new URL(other.url()).searchParams.get("suggestion") ?? "";
+  await card(mira, "Deals of the week").getByRole("button", { name: "Add", exact: true }).click();
+  await expect(card(mira, "Deals of the week")).toContainText("Added by you");
+  await callApi(mira, api.routines.trash, { workspaceId: workspaceIn(workspace), routineId }, null);
+  await form(other).getByRole("button", { name: "Add", exact: true }).click();
+  await expect(form(other)).toContainText("is in Trash now");
+  await expect(form(other)).not.toContainText("adds it again");
+  await expect(form(other).getByLabel("Instruction")).toHaveValue("List only what we won.");
+  await expect(form(other).getByRole("button", { name: "Add", exact: true })).toHaveCount(0);
+  await expect(form(other).getByRole("link", { name: "Open Trash" })).toHaveAttribute(
+    "href",
+    /\/agents\/routines\/trash$/u,
+  );
+});
+
 test("a suggestion whose time has passed says so and leads to the form", async ({
   team: { mira, workspace },
 }) => {
