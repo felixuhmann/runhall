@@ -86,43 +86,12 @@ function SavedViewActions({
   list: Listed;
   onSave: () => void;
 }) {
-  const { path, stay } = viewKinds[view.kind];
   const { workspace } = useShell();
-  const navigate = useNavigate();
-  const [open, setOpen] = useState<"rename" | "delete" | null>(null);
   const update = useUpdateView(workspace.id, view.id);
-  const remove = useDeleteView(workspace.id, view.id);
   const { edit } = address;
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger render={<IconButton label="View actions" />}>
-          <MoreHorizontal aria-hidden />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent className="min-w-48">
-          <DropdownMenuItem onClick={onSave}>
-            <BookmarkPlus />
-            Save as new view
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onClick={() => {
-              setOpen("rename");
-            }}
-          >
-            <Pencil />
-            Rename view
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            variant="destructive"
-            onClick={() => {
-              setOpen("delete");
-            }}
-          >
-            <Trash2 />
-            Delete view
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <ViewMenu view={view} onSave={onSave} />
       {edit === null ? null : (
         <>
           <PendingButton
@@ -159,6 +128,47 @@ function SavedViewActions({
           </ErrorText>
         </div>
       ) : null}
+    </>
+  );
+}
+
+/** Saves a copy of the view, renames it or deletes it. */
+function ViewMenu({ view, onSave }: { view: SavedView; onSave: () => void }) {
+  const { path, stay } = viewKinds[view.kind];
+  const { workspace } = useShell();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState<"rename" | "delete" | null>(null);
+  const remove = useDeleteView(workspace.id, view.id);
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<IconButton label="View actions" />}>
+          <MoreHorizontal aria-hidden />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className="min-w-48">
+          <DropdownMenuItem onClick={onSave}>
+            <BookmarkPlus />
+            Save as new view
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={() => {
+              setOpen("rename");
+            }}
+          >
+            <Pencil />
+            Rename view
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            variant="destructive"
+            onClick={() => {
+              setOpen("delete");
+            }}
+          >
+            <Trash2 />
+            Delete view
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
       {open === "rename" ? (
         <RenameDialog
           view={view}

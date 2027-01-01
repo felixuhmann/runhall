@@ -15,6 +15,35 @@ import { assigneeOptions } from "@/features/people/parts/person-picker";
 import { projectOptions } from "@/features/projects/parts/place-pickers";
 import { useShell } from "@/hooks/use-shell";
 
+/** The labels that these issues can get. One is on when all of them have it. */
+const LabelChanges = ({
+  labels,
+  placeholder,
+  current,
+  onEdit,
+}: {
+  labels: Array<Label>;
+  placeholder: string;
+  current: Array<IssueSummary>;
+  onEdit: (edits: Array<IssueEdit>) => void;
+}) => (
+  <LabelOptions
+    labels={labels}
+    placeholder={placeholder}
+    isOn={(id) => current.every(({ labelIds }) => labelIds.includes(id))}
+    onToggle={(id, added) => {
+      onEdit(
+        current
+          .filter(({ labelIds }) => labelIds.includes(id) !== added)
+          .map((issue) => ({
+            issue,
+            input: { property: "label", from: added ? null : id, to: added ? id : null },
+          })),
+      );
+    }}
+  />
+);
+
 /** Chooses one value for one issue or for many. Labels apply one by one while it stays open. */
 export function ChangeDialog({
   what,
@@ -99,21 +128,7 @@ export function ChangeDialog({
     deal: () => <DealChanges {...list} />,
     customer: () => <CustomerChanges {...list} places={places} names={names} onClose={onClose} />,
     label: () => (
-      <LabelOptions
-        labels={labels}
-        placeholder={`${title}…`}
-        isOn={(id) => current.every(({ labelIds }) => labelIds.includes(id))}
-        onToggle={(id, added) => {
-          onEdit(
-            current
-              .filter(({ labelIds }) => labelIds.includes(id) !== added)
-              .map((issue) => ({
-                issue,
-                input: { property: "label", from: added ? null : id, to: added ? id : null },
-              })),
-          );
-        }}
-      />
+      <LabelChanges labels={labels} placeholder={`${title}…`} current={current} onEdit={onEdit} />
     ),
   };
   return (

@@ -86,13 +86,7 @@ function PageView({ page }: { page: Page }) {
   const reading = (note?: ReactNode) => (
     <>
       {bar ? createPortal(actions(), bar) : null}
-      <div className="grid min-w-0 gap-1">
-        <p className="text-3xl font-semibold tracking-tight wrap-anywhere">{page.title}</p>
-        <p className="text-sm wrap-anywhere text-muted-foreground">{description}</p>
-      </div>
-      {note}
-      <PageBody text={page.body} />
-      <PageRelations workspaceId={workspace.id} pageId={page.id} />
+      <PageText page={page} description={description} note={note} />
     </>
   );
   return (
@@ -147,6 +141,30 @@ function PageView({ page }: { page: Page }) {
           goOn(`/w/${workspace.id}/brain/trash`, { replace: true });
         }}
       />
+    </>
+  );
+}
+
+/** The page to read, while nobody can write in it. */
+function PageText({
+  page,
+  description,
+  note,
+}: {
+  page: Page;
+  description: ReactNode;
+  note: ReactNode;
+}) {
+  const { workspace } = useShell();
+  return (
+    <>
+      <div className="grid min-w-0 gap-1">
+        <p className="text-3xl font-semibold tracking-tight wrap-anywhere">{page.title}</p>
+        <p className="text-sm wrap-anywhere text-muted-foreground">{description}</p>
+      </div>
+      {note}
+      <PageBody text={page.body} />
+      <PageRelations workspaceId={workspace.id} pageId={page.id} />
     </>
   );
 }

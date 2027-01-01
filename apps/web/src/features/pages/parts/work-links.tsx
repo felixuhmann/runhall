@@ -21,6 +21,7 @@ interface AddLink {
   property: "link";
   to: LinkTarget;
 }
+type TitleEdit = EditState & { send: (input: AddLink) => Promise<Answer<unknown>> };
 const linkClass =
   "flex min-w-0 flex-1 items-center gap-2 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground";
 
@@ -44,7 +45,7 @@ export function WorkLinks({
     sendNext: (input: AddLink) => Promise<Answer<unknown>>;
   };
   /** For the dialog of a web address, which waits for its own link and shows only its refusal. */
-  titleEdit: EditState & { send: (input: AddLink) => Promise<Answer<unknown>> };
+  titleEdit: TitleEdit;
   unlink: (linkId: string) => Promise<{ id: string }>;
 }) {
   const [isPicking, setIsPicking] = useState(false);
@@ -101,19 +102,9 @@ export function WorkLinks({
         />
       ) : null}
       {url === null ? null : (
-        <TextDialog
-          title="Title of the link"
-          description={url}
-          label="Title"
-          start={new URL(url).hostname.replace(/^www\./u, "")}
-          icon={Plus}
-          action="Add link"
-          read={(title) => webTarget.safeParse({ kind: "web", url, title })}
+        <AddressDialog
+          url={url}
           edit={titleEdit}
-          save={async (to) => {
-            const answer = await titleEdit.send({ property: "link", to });
-            return answer.isSaved ? answer : { ...answer, now: null };
-          }}
           onClose={() => {
             setUrl(null);
           }}
@@ -136,6 +127,33 @@ export function WorkLinks({
     </SideSection>
   );
 }
+
+/** Asks what an address in the web is called, and adds the link. */
+const AddressDialog = ({
+  url,
+  edit,
+  onClose,
+}: {
+  url: string;
+  edit: TitleEdit;
+  onClose: () => void;
+}) => (
+  <TextDialog
+    title="Title of the link"
+    description={url}
+    label="Title"
+    start={new URL(url).hostname.replace(/^www\./u, "")}
+    icon={Plus}
+    action="Add link"
+    read={(title) => webTarget.safeParse({ kind: "web", url, title })}
+    edit={edit}
+    save={async (to) => {
+      const answer = await edit.send({ property: "link", to });
+      return answer.isSaved ? answer : { ...answer, now: null };
+    }}
+    onClose={onClose}
+  />
+);
 
 function RemoveLink({
   name,

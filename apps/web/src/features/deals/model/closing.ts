@@ -1,3 +1,4 @@
+import { closeDealInput } from "@company/shared";
 import type { Deal, Winning } from "@company/shared";
 import { rebase } from "@/lib/rebase";
 import { NO_AMOUNT, readAmount, writeAmount } from "./amount.ts";
@@ -137,4 +138,38 @@ export function wonFieldOf([first, second]: Array<PropertyKey>): keyof WonProble
     return first;
   }
   return second === "name" ? "name" : "form";
+}
+
+/** What the form asks for, or what somebody has to look at before they send it. */
+export function winningOf(
+  form: WonForm,
+  today: string,
+  {
+    ids,
+    leadId,
+    ...rest
+  }: Pick<Winning, "followUps" | "customerFrom" | "saw"> & {
+    ids: { request: string; project: string };
+    leadId: string | null;
+  },
+): { winning: Winning } | { problems: WonProblems } {
+  const read = readWon(form, today);
+  if ("problems" in read) {
+    return read;
+  }
+  const { data, error } = closeDealInput.safeParse({
+    to: "won",
+    id: ids.request,
+    on: form.on,
+    ...read.amounts,
+    startsOn: form.startsOn || null,
+    endsOn: form.endsOn || null,
+    project: projectToSend(form, { id: ids.project, leadId }),
+    ...rest,
+  });
+  if (error || data.to !== "won") {
+    const issue = error?.issues[0];
+    return { problems: { [wonFieldOf(issue?.path ?? [])]: issue?.message } };
+  }
+  return { winning: data };
 }
