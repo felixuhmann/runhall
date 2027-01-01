@@ -66,7 +66,7 @@ export async function lookBack(runtime: Runtime, job: LookBack, signal: AbortSig
     lookBacks.isLookingBack(job, upTo, runtime.limits.lookBackSteps);
   const { workspaceId, conversationId, runId, attempt } = job;
   const turns = deviceTurns({
-    runtime,
+    database,
     workspaceId,
     reader,
     claim: { conversationId, runId, claim: -attempt },

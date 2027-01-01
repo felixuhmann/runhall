@@ -47,7 +47,7 @@ export async function writeDraft(runtime: Runtime, job: DraftJob, signal: AbortS
     return;
   }
   const turns = deviceTurns({
-    runtime,
+    database: runtime.database,
     workspaceId,
     reader: { userId },
     claim: { conversationId: begun.conversationId, recordingId },

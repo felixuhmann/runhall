@@ -1,5 +1,4 @@
 import type { LanguageModelV4Prompt } from "@ai-sdk/provider";
-import type { Runtime } from "../../app/runtime.ts";
 import type { Reader } from "../../database/actors.ts";
 import type { Database } from "../../database/database.ts";
 import { enterAs } from "../../database/gate.ts";
@@ -34,7 +33,7 @@ export interface Turn {
 
 /** What the turns are for, and whose they are. */
 export interface TurnWork {
-  runtime: Runtime;
+  database: Database;
   workspaceId: string;
   reader: Reader;
   claim: TurnOf;
@@ -43,8 +42,7 @@ export interface TurnWork {
 }
 
 /** What one worker knows about the turns of its work. The functions beside this change it in place. */
-export interface TurnState extends Omit<TurnWork, "runtime"> {
-  database: Database;
+export interface TurnState extends TurnWork {
   personId: string | null;
   run: Claim | null;
   turn: Turn | null;
@@ -68,20 +66,10 @@ export interface TurnState extends Omit<TurnWork, "runtime"> {
   cost: Cost | null;
 }
 
-export const newState = ({
-  runtime: { database },
-  workspaceId,
-  reader,
-  claim,
-  isHeld,
-}: TurnWork): TurnState => ({
-  database,
-  workspaceId,
-  reader,
-  claim,
-  isHeld,
-  personId: "userId" in reader ? reader.userId : reader.privateTo,
-  run: "runId" in claim ? claim : null,
+export const newState = (work: TurnWork): TurnState => ({
+  ...work,
+  personId: "userId" in work.reader ? work.reader.userId : work.reader.privateTo,
+  run: "runId" in work.claim ? work.claim : null,
   turn: null,
   left: [],
   isRefused: false,
