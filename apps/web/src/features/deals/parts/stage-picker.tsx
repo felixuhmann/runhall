@@ -12,6 +12,6 @@ export const stageOptions = (stages: Array<DealStage>) =>
 export const StagePicker = ({
   stages,
   ...props
-}: PickerProps<string> & { stages: Array<DealStage> }) => (
+}: PickerProps<string> & { stages: Array<DealStage>; isLocked?: boolean }) => (
   <Picker label="Stage" options={stageOptions(stages)} {...props} />
 );

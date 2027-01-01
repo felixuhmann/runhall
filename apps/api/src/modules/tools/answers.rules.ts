@@ -59,7 +59,7 @@ export const said = (value: Json): Array<string> => {
   const text = typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
   return text ? [text] : [];
 };
-export interface Name {
+interface Name {
   key: string;
   id: string;
 }

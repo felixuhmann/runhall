@@ -49,6 +49,9 @@ import {
 import type { Office, ToolCall } from "./routines.ts";
 import { threadOf } from "./threads.ts";
 
+/** The day in the workspaces of this file. The server takes no day after it for a closing. */
+const today = () => todayIn("UTC", new Date());
+
 beforeAll(async () => {
   await work();
   await work();
@@ -105,7 +108,7 @@ async function sales() {
       {
         to: "won",
         id: randomUUID(),
-        on: todayIn("UTC", new Date()),
+        on: today(),
         once: null,
         monthly: null,
         startsOn: null,
@@ -391,7 +394,7 @@ describe.concurrent("what starts a routine", () => {
       {
         to: "lost",
         id: randomUUID(),
-        on: todayIn("UTC", new Date()),
+        on: today(),
         reason: "price",
         note: null,
         followUps: [],

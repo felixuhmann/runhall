@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
-import { resultsMessage, stateOf, taskMessage } from "./tasks.text.ts";
+import { stateOf } from "./tasks.rules.ts";
+import { resultsMessage, taskMessage } from "./tasks.text.ts";
 
 it("keeps a task open until it has used every report, even one this instant committed", () => {
   const run = { status: "complete", reason: null } as const;

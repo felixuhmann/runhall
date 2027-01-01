@@ -14,8 +14,6 @@ export default defineConfig({
       "docs/CATALOG.md",
       "docs/PRODUCT.md",
       "design/Runhall.html",
-      // Written by fallow.
-      ".fallow-baseline.json",
       // Compared word for word with what the code gives.
       "apps/api/test/pins/**",
       ...shadcn,

@@ -80,12 +80,6 @@ const unused = {
 };
 
 /** Imports that a file which is there already may not get. */
-const db = "export type { Transaction as Probe } from '@company/db'";
-const { dead_code: known } = z
-  .object({ dead_code: z.object({ boundary_violations: z.array(z.string()).default([]) }) })
-  .parse(JSON.parse(readFileSync(".fallow-baseline.json", "utf8")));
-// One that breaks a layer in a known way may not break it in another.
-const [, listed] = known.boundary_violations[0]?.split(":") ?? [];
 const added = [
   {
     file: "apps/api/src/index.ts",
@@ -99,7 +93,6 @@ const added = [
     file: "apps/api/src/app/http.ts",
     code: "export { issueRecords as Probe } from '../modules/issues/issues.repository.ts'",
   },
-  ...(listed ? [{ file: listed, code: db }] : []),
 ];
 const changed = [...added, unused].map((it) => ({ ...it, before: readFileSync(it.file, "utf8") }));
 
@@ -167,8 +160,6 @@ try {
   const { stdout, stderr } = run(
     "fallow",
     "--only-analyses=dead-code,architecture",
-    "--baseline",
-    ".fallow-baseline.json",
     "--format",
     "json",
   );

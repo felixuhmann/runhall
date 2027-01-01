@@ -192,6 +192,9 @@ catalogs:
 
 overrides:
   vite@*: npm:@voidzero-dev/vite-plus-core@8.4.5000
+  html-to-text@10>htmlparser2: 12.0.0
+  prisma@7>mysql2: 3.27.0
+  '@prisma/config@7>effect': 3.22.6
 
 importers:
 
@@ -222,8 +225,8 @@ importers:
         specifier: 3.3.3
         version: 3.3.3(eslint@10.17.0(jiti@2.7.0))
       fallow:
-        specifier: 4.1.0
-        version: 4.1.0
+        specifier: 4.2.0
+        version: 4.2.0
       oxlint-plugin-react-doctor:
         specifier: 0.9.23
         version: 0.9.23
@@ -274,7 +277,7 @@ importers:
         version: 7.1.20(zod@4.6.7)
       better-auth:
         specifier: 1.7.31
-        version: 1.7.31(@opentelemetry/api@1.9.1)(@prisma/client@7.10.1(prisma@7.10.1(@types/node@22.20.8)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(typescript@7.0.2))(mysql2@3.24.4(@types/node@22.20.8))(pg@8.23.1)(prisma@7.10.1(@types/node@22.20.8)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2)
+        version: 1.7.31(@opentelemetry/api@1.9.1)(@prisma/client@7.10.1(prisma@7.10.1(@types/node@22.20.8)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(typescript@7.0.2))(mysql2@3.27.0(@types/node@22.20.8))(pg@8.23.1)(prisma@7.10.1(@types/node@22.20.8)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2)
       fflate:
         specifier: 0.8.4
         version: 0.8.4
@@ -1236,47 +1239,47 @@ packages:
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
-  '@fallow-cli/darwin-arm64@4.1.0':
-    resolution: {integrity: sha512-25F7pk3sz8J2w6CLmikfCCp7wbNqmW5Q+wIWUqMcZKj9b7B0mb1dNHA4ZRnQG1e42/ZfwafAnq0oa608fvicSw==}
+  '@fallow-cli/darwin-arm64@4.2.0':
+    resolution: {integrity: sha512-cdS4qa2o/4LkQjSU+1iDO6J6spTKneR2LKJbZKJQ5oDuxKJ+ZALv4JsZbipAFrAZQtXj3A4WgaVL4tk4wZbDBw==}
     cpu: [arm64]
     os: [darwin]
 
-  '@fallow-cli/darwin-x64@4.1.0':
-    resolution: {integrity: sha512-97xqEnqzpb73sxzL84hSW40qh2oDnRYQyfO0MUSe9R16nw5w+HVeAtJiu2wzeDmfP+JowDm6UpKPow6FMyJ1wQ==}
+  '@fallow-cli/darwin-x64@4.2.0':
+    resolution: {integrity: sha512-u2jXcs5qCzJrEu5Lg9S1YgHTjKxR4dP9QPlg3/OmbgWRQ+ixMg/9RaSx3lG3ETYFbJPvzpogGuoVZq+FSuA4Ng==}
     cpu: [x64]
     os: [darwin]
 
-  '@fallow-cli/linux-arm64-gnu@4.1.0':
-    resolution: {integrity: sha512-R8kWzvILF+9gR27TlA29FW5wDBj9ow0YpoPLURNx2H5gGV1z2zbmCV81J+QihwH+/rTS/UqUZg+qeJ2jz/SRsg==}
+  '@fallow-cli/linux-arm64-gnu@4.2.0':
+    resolution: {integrity: sha512-lFuoJc5PzPJS6Lyi6q0Y4bUKCSQUsx7+v8dsnHS4XMVDTnKhWL9KnXdpfLqCQQnpbCsAsbztzE6l3vBfPHlP7A==}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@fallow-cli/linux-arm64-musl@4.1.0':
-    resolution: {integrity: sha512-dm0qTGqKdWZKgm5UkwKCWZ7G4S6U9DJ5PYKeXTrWosoM/AhgTsawZF8a5whvqPXpOZ+jctS46o78fGWeLldLCw==}
+  '@fallow-cli/linux-arm64-musl@4.2.0':
+    resolution: {integrity: sha512-s/I86R+OieRg9bZgTN9HxCzIfsSUYC3d+8Lev8DQ5aR4dDwNjEFyCUTuLqR2wKf2dJCW1Tp1yk8WsLpqCgTkWA==}
     cpu: [arm64]
     os: [linux]
     libc: [musl]
 
-  '@fallow-cli/linux-x64-gnu@4.1.0':
-    resolution: {integrity: sha512-+DfrmxbND/EeqAvdMteZS/gSd15xRNqnhmKK/4cZ0sdI9clmdU8hX6AJjREp1kuR6MZlzRDRHJ2Q3rwwto3IvA==}
+  '@fallow-cli/linux-x64-gnu@4.2.0':
+    resolution: {integrity: sha512-ia9h9oKfRWKDWHoEJG3nBrscc5AhXHl15Cbb3wibkxV1XNg3Qvqzv+11iaqfgcohzPqfOrLWPSMazSmv4MA3RQ==}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@fallow-cli/linux-x64-musl@4.1.0':
-    resolution: {integrity: sha512-4PWA5fRXvx1uB1kP6qtMPoMrBr/tj9N8SZ9xBARWRwZRj+tgUc9H6J/myR9kfzbVP8WNrYBrrypI7ncL5vrq/A==}
+  '@fallow-cli/linux-x64-musl@4.2.0':
+    resolution: {integrity: sha512-KXR0CRWtqR+hoZ9xDAVzNLvCg/yaDZyqKXIF3/S/jTwlAenWnw57ytr+JhQ5Ti0v6BchtkkzNyP7YRxYJgqmUA==}
     cpu: [x64]
     os: [linux]
     libc: [musl]
 
-  '@fallow-cli/win32-arm64-msvc@4.1.0':
-    resolution: {integrity: sha512-iyOJi51YB/whKUnGvh7/nCnE6a+egNhieH37i68UvrGKcRms5xuG+unMNggDb+7CMw/CBoo2knrYC6h9MVHcBQ==}
+  '@fallow-cli/win32-arm64-msvc@4.2.0':
+    resolution: {integrity: sha512-HpARBtoECv4dh+4ESe7iPLdMTrs1CCLaAcCCIbhzNqzmpzpAE90RmC+PvHTQQ5BQ6RMbmM0eJeU/T3f/DqlFvg==}
     cpu: [arm64]
     os: [win32]
 
-  '@fallow-cli/win32-x64-msvc@4.1.0':
-    resolution: {integrity: sha512-CL4nppmpWo1svGPodwBuNSHEWWU2WTV01LIlJD8RBkNy8uekFYU4HpaYHqC1t/4dkV3kYIhJUzC3lB6EYp13Jg==}
+  '@fallow-cli/win32-x64-msvc@4.2.0':
+    resolution: {integrity: sha512-Fvvc/r6l6bMGHs+7kdi2lQ0/oOBsmY6Ge7goP3hMZeOUypca8dz0B/iu01sTIKqOefRa4mjt2c4dnz6AjUipQA==}
     cpu: [x64]
     os: [win32]
 
@@ -1405,8 +1408,8 @@ packages:
     resolution: {integrity: sha512-bV0Tgo9K4hfPCek+aMAn81RppFKv2ySDQeMoSZuvTASywNTnVJCArCZE2FWqpvIatKu7VMRLWlR1EazvVhDyhQ==}
     engines: {node: '>=18.18'}
 
-  '@isaacs/nonrecursive-glob-match@1.1.10':
-    resolution: {integrity: sha512-pQMvZGBgtTvvolXXMI9LP5wlvBWgSXYV9tsjn46E7oh6+LSm+xKCLwBEGblk6XUlyjcbKd1m4khoIwaiMCXs+w==}
+  '@isaacs/nonrecursive-glob-match@1.1.14':
+    resolution: {integrity: sha512-eqjzNmPw1AyLqUOgS+CPLPCYk05vmZ1yXZeUg+Mv0Fg2YTCtPWVT87/Mf9Ybmhdvp4MSpUQofsme45w6pj+p9Q==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -4358,15 +4361,28 @@ packages:
   dom-serializer@2.0.0:
     resolution: {integrity: sha512-wIkAryiqt/nV5EQKqQpo3SToSOV9J0DnbJqwK7Wv/Trc92zIAYZ4FlMu+JPFW1DfGFt81ZTCGgDEabffXeLyJg==}
 
+  dom-serializer@3.2.0:
+    resolution: {integrity: sha512-qSwy2wBIDAEcElArdIvo2TIarfWJuyKrtmNFPQ43l3ADeEdvXxTcmjFKb+Xw+1ryolATMQLCsecVnypTnFeHKg==}
+    engines: {node: '>=20.19.0'}
+
   domelementtype@2.3.0:
     resolution: {integrity: sha512-OLETBj6w0OsagBwdXnPdN0cnMfF9opN69co+7ZrbfPGrdpPVNBUj02spi6B1N7wChLQiPn4CSH/zJvXw56gmHw==}
+
+  domelementtype@3.0.0:
+    resolution: {integrity: sha512-umCQid3jKbDmVjx8jGaW7uUykm4DEUeyV21hPxNMo2nV955DhUThwqyOIDtreepP31hl84X7G5U9ZfsWvIB3Pg==}
+    engines: {node: '>=20.19.0'}
 
   domhandler@5.0.3:
     resolution: {integrity: sha512-cgwlv/1iFQiFnU96XXgROh8xTeetsnJiDsTc7TYCLFd9+/WNkIqPTxiM/8pSd8VIrhXGTf1Ny1q1hquVqDJB5w==}
     engines: {node: '>= 4'}
 
-  domutils@3.2.2:
-    resolution: {integrity: sha512-6kZKyUajlDuqlHKVX1w7gyslj9MPIXzIFiz/rGu35uC1wMi+kMhQwGhl4lt9unC9Vb9INnY9Z3/ZA3+FhASLaw==}
+  domhandler@6.0.1:
+    resolution: {integrity: sha512-gYzvtM72ZtxQO0T048kd6HWSbbGCNOUwcnfQ01cqIJ4X2IYKFFHZ5mKvrQETcFXxsRObZulDaKmy//R7TPtsBg==}
+    engines: {node: '>=20.19.0'}
+
+  domutils@4.1.2:
+    resolution: {integrity: sha512-oSgrKh9KaGyxAsJSThQksmgAExC1H+pns6jiR63KYshmOIO96L5mt77RwcjsVT9SyRH/AyjLOVqORK49HQ+XAg==}
+    engines: {node: '>=20.19.0'}
 
   dot-prop@10.2.0:
     resolution: {integrity: sha512-BTJ9aZYL3vCfZlZOBLy9v8TUqWGQ0pzFnygKwFZt5udj6viBoFIBviKPUoZLDCPn1FoXffv6McQFDenrm5Krfw==}
@@ -4387,8 +4403,8 @@ packages:
   ee-first@1.1.1:
     resolution: {integrity: sha512-WMwm9LhRUo+WUaRN+vRuETqG89IgZphVSNkdFgeb6sS/E4OrDIN7t48CAewSHXc6C8lefD8KKfr5vY61brQlow==}
 
-  effect@3.20.0:
-    resolution: {integrity: sha512-qMLfDJscrNG8p/aw+IkT9W7fgj50Z4wG5bLBy0Txsxz8iUHjDIkOgO3SV0WZfnQbNG2VJYb0b+rDLMrhM4+Krw==}
+  effect@3.22.6:
+    resolution: {integrity: sha512-9BPRUonaI5QXfm7Ce64XuNtLGuCnOnc/1WtNohCArIPm2MWI9B4X7H4rbcF1hGxRb7pC0l9+7qoftkOfW0zfeg==}
 
   electron-to-chromium@1.5.514:
     resolution: {integrity: sha512-RXFaN3odEsS5dAlmZ2k3HJ506RnVpTNBDobgViNgEQ5oz2OFAgOvB1DNgbdz/uff65MD5ngGKF8s3m3anj9uSw==}
@@ -4427,9 +4443,13 @@ packages:
     resolution: {integrity: sha512-V0hjH4dGPh9Ao5p0MoRY6BVqtwCjhz6vI5LT8AJ55H+4g9/4vbHx1I54fS0XuclLhDHArPQCiMjDxjaL8fPxhw==}
     engines: {node: '>=0.12'}
 
-  entities@7.0.1:
-    resolution: {integrity: sha512-TWrgLOFUQTH994YUyl1yT4uyavY5nNB5muff+RtWaqNVCAK408b5ZnnbNAUEWLTCpum9w6arT70i1XdQ4UeOPA==}
-    engines: {node: '>=0.12'}
+  entities@8.1.0:
+    resolution: {integrity: sha512-kxL7msIffSuh9aaFAMD7rxAIuTRMAHMeBtgHW2yUdWw732ZNh4MehkF2gdjvtdmikkaIP9bFDDJOPlsvm7avrA==}
+    engines: {node: '>=20.19.0'}
+
+  entities@9.0.0:
+    resolution: {integrity: sha512-oJFNDJg3kTPwAD1cNn2+WmUq4wFoo09npc3Ydf1D7ED4smRiWrsKnaLxykrTWgyGEcusc87P5dxlAleol9kpkg==}
+    engines: {node: '>=20.19.0'}
 
   env-paths@2.2.1:
     resolution: {integrity: sha512-+h1lkLKhZMTYjog1VEpJNG7NZJWcuc2DDk/qsqSTRRCOXiLjeQ1d1/udrUGhqMxUgAlwKNZ0cf2uqan5GLuS2A==}
@@ -4585,8 +4605,8 @@ packages:
   extend@3.0.2:
     resolution: {integrity: sha512-fjquC59cD7CyW6urNXK0FBufkZcoiGG80wTuPujX590cB5Ttln20E2UB4S/WARVqhXffZl2LNgS+gQdPIIim/g==}
 
-  fallow@4.1.0:
-    resolution: {integrity: sha512-1mN7NulAr/FisEt5hfS1oMqEWKGQpGAq3sN+jUztiogiXI9hhE9+EIbJ3GEXI2IzZp8+2EhPAerUFodh/Bt0GA==}
+  fallow@4.2.0:
+    resolution: {integrity: sha512-TJMC4tds56yXHQkwqijPau9AC0W5RIZbh9OTrUR9Exj9FMXKBdxuCY1I9OLmEb327eGpD7EfQRAK1DXyTBW3AQ==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -4840,8 +4860,9 @@ packages:
   html5parser@3.0.1:
     resolution: {integrity: sha512-gAJoP7SAQ+xPITgjLCb0hLB+1A7y1i3Hil8bETj0ojNUwRPIOuLlv3biVsN0AERYdYnZtf96T+z2ylx963vmaQ==}
 
-  htmlparser2@10.1.0:
-    resolution: {integrity: sha512-VTZkM9GWRAtEpveh7MSF6SjjrpNVNNVJfFup7xTY3UpFtm67foy9HDVXneLtFVt4pMz5kZtgNcvCniNFb1hlEQ==}
+  htmlparser2@12.0.0:
+    resolution: {integrity: sha512-Tz7u1i95/g2x2jz81+x0FBVhBhY5aRTvD3tXXdFaljuNdzDLJ8UGNRrTcj2cgQvAg3iW/h77Fz15nLW0L0CrZw==}
+    engines: {node: '>=20.19.0'}
 
   http-errors@2.0.1:
     resolution: {integrity: sha512-4FbRdAX+bSdmo4AUFuS0WNiPz8NgFt+r8ThgNWmlrjQjt1Q7ZR9+zTlce2859x4KSXrwIsaeTqDoKQmtP8pLmQ==}
@@ -5411,8 +5432,8 @@ packages:
     resolution: {integrity: sha512-VP79XUPxV2CigYP3jWwAUFSku2aKqBH7uTAapFWCBqutsbmDo96KY5o8uh6U+/YSIn5OxJnXp73beVkpqMIGhA==}
     engines: {node: '>=18'}
 
-  minimatch@11.0.22:
-    resolution: {integrity: sha512-1/hfIjxy9W/DwrhEJSixQiEok82IMlLFK8Wsov3AkQrDz4nYD2jkRhSApxw0enJAodDGUf6Z14aS0IFj5f9SxA==}
+  minimatch@11.0.31:
+    resolution: {integrity: sha512-0VVQGntbs5RFfnaw6ANgBB/l2Vxwxah4TK+yhXnTkpSpnQiBksd+msHqiZj3qhn3iTwZpFWTXZPfnOQCMTtcfA==}
     engines: {node: 20 || >=22}
 
   minimist@1.2.8:
@@ -5425,15 +5446,11 @@ packages:
   ms@2.1.3:
     resolution: {integrity: sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==}
 
-  mysql2@3.24.4:
-    resolution: {integrity: sha512-A2olluVlj0mvgyIRRISMEzXc51m+21mRtcMVjJyIpt2GG98+XrC9m9HzsqcMsX2LcnfccJvY5NB22g8fENBnOA==}
+  mysql2@3.27.0:
+    resolution: {integrity: sha512-KpQtTHxL5zxnAgkxeTGxqD7IJozLIXleWLXw814ic07jY/+1N6r2CFjdvzdwGmN8hmKRbkFzWSPigEhpubliLw==}
     engines: {node: '>= 8.0'}
     peerDependencies:
       '@types/node': '>= 8'
-
-  named-placeholders@1.1.6:
-    resolution: {integrity: sha512-Tz09sEL2EEuv5fFowm419c1+a/jSMiBjI9gHxVLrVdbUkkNUUfjsVYs9pVZu5oCon/kmRh9TfLEObFtkVxmY0w==}
-    engines: {node: '>=8.0.0'}
 
   nanoid@3.3.20:
     resolution: {integrity: sha512-uKdg2G3GNCKQn9byYOpxbGqrT2fGO5KRt5J/8b3pok8rT6qxGWF6hxMyJiEYtAf+FVyYuD9hRaDqX5uPFYJ4ZQ==}
@@ -7324,7 +7341,7 @@ snapshots:
     dependencies:
       '@eslint/object-schema': 3.0.5
       debug: 4.4.3
-      minimatch: 11.0.22
+      minimatch: 11.0.31
     transitivePeerDependencies:
       - supports-color
 
@@ -7347,28 +7364,28 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@fallow-cli/darwin-arm64@4.1.0':
+  '@fallow-cli/darwin-arm64@4.2.0':
     optional: true
 
-  '@fallow-cli/darwin-x64@4.1.0':
+  '@fallow-cli/darwin-x64@4.2.0':
     optional: true
 
-  '@fallow-cli/linux-arm64-gnu@4.1.0':
+  '@fallow-cli/linux-arm64-gnu@4.2.0':
     optional: true
 
-  '@fallow-cli/linux-arm64-musl@4.1.0':
+  '@fallow-cli/linux-arm64-musl@4.2.0':
     optional: true
 
-  '@fallow-cli/linux-x64-gnu@4.1.0':
+  '@fallow-cli/linux-x64-gnu@4.2.0':
     optional: true
 
-  '@fallow-cli/linux-x64-musl@4.1.0':
+  '@fallow-cli/linux-x64-musl@4.2.0':
     optional: true
 
-  '@fallow-cli/win32-arm64-msvc@4.1.0':
+  '@fallow-cli/win32-arm64-msvc@4.2.0':
     optional: true
 
-  '@fallow-cli/win32-x64-msvc@4.1.0':
+  '@fallow-cli/win32-x64-msvc@4.2.0':
     optional: true
 
   '@floating-ui/core@1.8.1':
@@ -7429,7 +7446,7 @@ snapshots:
 
   '@humanwhocodes/retry@0.4.3': {}
 
-  '@isaacs/nonrecursive-glob-match@1.1.10': {}
+  '@isaacs/nonrecursive-glob-match@1.1.14': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
@@ -7772,7 +7789,7 @@ snapshots:
     dependencies:
       c12: 3.3.4(magicast@0.5.5)
       deepmerge-ts: 8.0.2
-      effect: 3.20.0
+      effect: 3.22.6
       empathic: 2.0.0
     transitivePeerDependencies:
       - magicast
@@ -9080,7 +9097,7 @@ snapshots:
 
   '@ts-morph/common@0.29.1':
     dependencies:
-      minimatch: 11.0.22
+      minimatch: 11.0.31
       path-browserify: 1.0.1
       tinyglobby: 0.2.17
 
@@ -9262,7 +9279,7 @@ snapshots:
       '@typescript-eslint/types': 8.79.0
       '@typescript-eslint/visitor-keys': 8.79.0
       debug: 4.4.3
-      minimatch: 11.0.22
+      minimatch: 11.0.31
       semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.1(typescript@7.0.2)
@@ -9685,7 +9702,7 @@ snapshots:
 
   baseline-browser-mapping@2.11.46: {}
 
-  better-auth@1.7.31(@opentelemetry/api@1.9.1)(@prisma/client@7.10.1(prisma@7.10.1(@types/node@22.20.8)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(typescript@7.0.2))(mysql2@3.24.4(@types/node@22.20.8))(pg@8.23.1)(prisma@7.10.1(@types/node@22.20.8)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2):
+  better-auth@1.7.31(@opentelemetry/api@1.9.1)(@prisma/client@7.10.1(prisma@7.10.1(@types/node@22.20.8)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(typescript@7.0.2))(mysql2@3.27.0(@types/node@22.20.8))(pg@8.23.1)(prisma@7.10.1(@types/node@22.20.8)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2):
     dependencies:
       '@better-auth/core': 1.7.31(@better-auth/utils@0.5.3)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.9.1)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.29.10)(nanostores@1.5.5)
       '@better-auth/drizzle-adapter': 1.7.31(@better-auth/core@1.7.31(@better-auth/utils@0.5.3)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.9.1)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.29.10)(nanostores@1.5.5))(@better-auth/utils@0.5.3)
@@ -9706,7 +9723,7 @@ snapshots:
       zod: 4.6.7
     optionalDependencies:
       '@prisma/client': 7.10.1(prisma@7.10.1(@types/node@22.20.8)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(typescript@7.0.2)
-      mysql2: 3.24.4(@types/node@22.20.8)
+      mysql2: 3.27.0(@types/node@22.20.8)
       pg: 8.23.1
       prisma: 7.10.1(@types/node@22.20.8)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2)
       react: 19.3.1
@@ -10059,17 +10076,29 @@ snapshots:
       domhandler: 5.0.3
       entities: 4.5.0
 
+  dom-serializer@3.2.0:
+    dependencies:
+      domelementtype: 3.0.0
+      domhandler: 6.0.1
+      entities: 9.0.0
+
   domelementtype@2.3.0: {}
+
+  domelementtype@3.0.0: {}
 
   domhandler@5.0.3:
     dependencies:
       domelementtype: 2.3.0
 
-  domutils@3.2.2:
+  domhandler@6.0.1:
     dependencies:
-      dom-serializer: 2.0.0
-      domelementtype: 2.3.0
-      domhandler: 5.0.3
+      domelementtype: 3.0.0
+
+  domutils@4.1.2:
+    dependencies:
+      dom-serializer: 3.2.0
+      domelementtype: 3.0.0
+      domhandler: 6.0.1
 
   dot-prop@10.2.0:
     dependencies:
@@ -10089,7 +10118,7 @@ snapshots:
 
   ee-first@1.1.1: {}
 
-  effect@3.20.0:
+  effect@3.22.6:
     dependencies:
       '@standard-schema/spec': 1.1.0
       fast-check: 3.23.2
@@ -10134,7 +10163,9 @@ snapshots:
 
   entities@4.5.0: {}
 
-  entities@7.0.1: {}
+  entities@8.1.0: {}
+
+  entities@9.0.0: {}
 
   env-paths@2.2.1: {}
 
@@ -10245,7 +10276,7 @@ snapshots:
       imurmurhash: 0.1.4
       is-glob: 4.0.3
       json-stable-stringify-without-jsonify: 1.0.1
-      minimatch: 11.0.22
+      minimatch: 11.0.31
       natural-compare: 1.4.0
       optionator: 0.9.4
     optionalDependencies:
@@ -10359,18 +10390,18 @@ snapshots:
 
   extend@3.0.2: {}
 
-  fallow@4.1.0:
+  fallow@4.2.0:
     dependencies:
       detect-libc: 2.1.2
     optionalDependencies:
-      '@fallow-cli/darwin-arm64': 4.1.0
-      '@fallow-cli/darwin-x64': 4.1.0
-      '@fallow-cli/linux-arm64-gnu': 4.1.0
-      '@fallow-cli/linux-arm64-musl': 4.1.0
-      '@fallow-cli/linux-x64-gnu': 4.1.0
-      '@fallow-cli/linux-x64-musl': 4.1.0
-      '@fallow-cli/win32-arm64-msvc': 4.1.0
-      '@fallow-cli/win32-x64-msvc': 4.1.0
+      '@fallow-cli/darwin-arm64': 4.2.0
+      '@fallow-cli/darwin-x64': 4.2.0
+      '@fallow-cli/linux-arm64-gnu': 4.2.0
+      '@fallow-cli/linux-arm64-musl': 4.2.0
+      '@fallow-cli/linux-x64-gnu': 4.2.0
+      '@fallow-cli/linux-x64-musl': 4.2.0
+      '@fallow-cli/win32-arm64-msvc': 4.2.0
+      '@fallow-cli/win32-x64-msvc': 4.2.0
 
   fast-check@3.23.2:
     dependencies:
@@ -10617,19 +10648,19 @@ snapshots:
       '@selderee/plugin-htmlparser2': 0.12.0(selderee@0.12.0)
       deepmerge-ts: 8.0.2
       dom-serializer: 2.0.0
-      htmlparser2: 10.1.0
+      htmlparser2: 12.0.0
       selderee: 0.12.0
 
   html-url-attributes@3.0.1: {}
 
   html5parser@3.0.1: {}
 
-  htmlparser2@10.1.0:
+  htmlparser2@12.0.0:
     dependencies:
-      domelementtype: 2.3.0
-      domhandler: 5.0.3
-      domutils: 3.2.2
-      entities: 7.0.1
+      domelementtype: 3.0.0
+      domhandler: 6.0.1
+      domutils: 4.1.2
+      entities: 8.1.0
 
   http-errors@2.0.1:
     dependencies:
@@ -11298,9 +11329,9 @@ snapshots:
 
   mimic-function@5.0.1: {}
 
-  minimatch@11.0.22:
+  minimatch@11.0.31:
     dependencies:
-      '@isaacs/nonrecursive-glob-match': 1.1.10
+      '@isaacs/nonrecursive-glob-match': 1.1.14
       brace-expansion: 5.1.6
 
   minimist@1.2.8: {}
@@ -11309,7 +11340,7 @@ snapshots:
 
   ms@2.1.3: {}
 
-  mysql2@3.24.4(@types/node@22.20.8):
+  mysql2@3.27.0(@types/node@22.20.8):
     dependencies:
       '@types/node': 22.20.8
       aws-ssl-profiles: 1.1.2
@@ -11317,12 +11348,7 @@ snapshots:
       iconv-lite: 0.7.3
       long: 5.3.2
       lru.min: 1.1.5
-      named-placeholders: 1.1.6
       sql-escaper: 1.10.5
-
-  named-placeholders@1.1.6:
-    dependencies:
-      lru.min: 1.1.5
 
   nanoid@3.3.20: {}
 
@@ -11702,7 +11728,7 @@ snapshots:
       '@prisma/dev': 0.24.17(typescript@7.0.2)
       '@prisma/engines': 7.10.1
       '@prisma/studio-core': 0.33.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      mysql2: 3.24.4(@types/node@22.20.8)
+      mysql2: 3.27.0(@types/node@22.20.8)
       postgres: 3.4.7
     optionalDependencies:
       typescript: 7.0.2

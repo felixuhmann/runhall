@@ -37,9 +37,10 @@ it("tells at once what lasts until someone acts, and the same is no news again",
   });
 });
 
+const start = (tool: string, every: number) =>
+  ({ on: "change", tool, input: {}, every, name: tool }) as const;
+
 it("should have looked again after the interval, however often the look was put off", () => {
-  const start = (tool: string, every: number) =>
-    ({ on: "change", tool, input: {}, every, name: tool }) as const;
   const when = [start("find_mail", 60), start("find_notes", 1440)];
   const looked = (tool: string, minutes: number, failures = 0) => ({
     start: startKey({ tool, input: {} }),

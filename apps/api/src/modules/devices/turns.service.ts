@@ -16,8 +16,9 @@ import type { WorkspaceRecords } from "../../database/records.ts";
 import type { DeviceInUse } from "../models/open-model.service.ts";
 import { REPLY_LIMIT } from "../models/request.client.ts";
 import { answersIn } from "../runs/history.rules.ts";
-import { howToShow, picturesOf } from "../runs/pictures.service.ts";
-import type { Seen } from "../runs/pictures.service.ts";
+import { picturesOf } from "../runs/pictures.rules.ts";
+import type { Seen } from "../runs/pictures.schemas.ts";
+import { howToShow } from "../runs/pictures.text.ts";
 import type { ContentOf } from "../runs/runs.schemas.ts";
 import type { TurnOf } from "./turns.repository.ts";
 import { savedBegin, savedResult } from "./turns.schemas.ts";
@@ -205,13 +206,13 @@ export function deviceTurns({
       if (personId === null) {
         throw new Error("A shared thread has no device");
       }
-      const { runs, turns, devices } = records;
+      const { runs, claims, turns, devices } = records;
       const isReady = await records.actingAs(personId, () => devices.lockReady(deviceId));
       if (isReady !== false) {
         return "back";
       }
       const latest = await runs.hold(claim.conversationId);
-      if (!run || latest?.id !== run.runId || !(await runs.holds(run))) {
+      if (!run || latest?.id !== run.runId || !(await claims.holds(run))) {
         return "lost";
       }
       const open = turn;
@@ -226,7 +227,7 @@ export function deviceTurns({
       }
       await finish(records);
       await records.actingAs(personId, () => turns.end(claim));
-      await runs.waitForDevice(run, { deviceId, hasStarted });
+      await claims.waitForDevice(run, { deviceId, hasStarted });
       return "waits";
     }).then((outcome) => {
       if (outcome === "waits") {
@@ -642,7 +643,9 @@ export function deviceTurns({
         if (
           signal.aborted ||
           !run ||
-          !(await enterAs(database, workspaceId, reader, ({ records }) => records.runs.holds(run)))
+          !(await enterAs(database, workspaceId, reader, ({ records }) =>
+            records.claims.holds(run),
+          ))
         ) {
           return "lost";
         }

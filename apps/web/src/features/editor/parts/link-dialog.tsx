@@ -14,7 +14,7 @@ import { setLink } from "@/features/editor/model/links";
 import { pagesQuery } from "@/features/pages/api/queries";
 import { addressFrom, isOutside } from "@/features/pages/model/address";
 import { useShell } from "@/hooks/use-shell";
-import type { TextSession } from "./commands.ts";
+import type { TextSession } from "./command.ts";
 
 export function LinkDialog({
   session: { editor },

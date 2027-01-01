@@ -23,7 +23,7 @@ import type { readPage } from "../src/modules/pages/pages.service.ts";
 import { complete, rewrite } from "../src/modules/pages/writing.service.ts";
 import { routineMessage } from "../src/modules/routines/routines.rules.ts";
 import { SUMMARY_INSTRUCTIONS, summaryPrompt } from "../src/modules/runs/compaction.text.ts";
-import { LAST_STEP } from "../src/modules/runs/history.rules.ts";
+import { LAST_STEP } from "../src/modules/runs/history.text.ts";
 import { instructionsFor } from "../src/modules/runs/instructions.text.ts";
 import { resultsMessage, taskMessage } from "../src/modules/runs/tasks.text.ts";
 import { changeableTools, settingOf, toolsFor, toolsIn } from "../src/modules/tools/registry.ts";

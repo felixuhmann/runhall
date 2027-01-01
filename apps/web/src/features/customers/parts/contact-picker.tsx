@@ -29,17 +29,22 @@ export function ContactOptions({
   children?: ReactNode;
 }) {
   const { workspace } = useShell();
-  const { data: contacts = [] } = useQuery(contactsQuery(workspace.id));
+  const { data: contacts } = useQuery(contactsQuery(workspace.id));
   const isInside = ({ company }: ContactSummary) => companyId !== null && company?.id === companyId;
   return (
     <SearchList
       label="Contacts"
       placeholder="Find a contact…"
-      empty={(typed) => (typed ? "No contact matches." : "No more contacts.")}
+      empty={(typed) => {
+        if (!contacts) {
+          return "Loading contacts…";
+        }
+        return typed ? "No contact matches." : "No more contacts.";
+      }}
     >
       {(typed) => {
         const wanted = typed.toLowerCase();
-        const fitting = contacts.filter(
+        const fitting = (contacts ?? []).filter(
           ({ id, name, company }) =>
             !without.includes(id) &&
             `${name} ${company?.name ?? ""}`.toLowerCase().includes(wanted),

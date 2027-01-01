@@ -100,6 +100,28 @@ export function whyGiven(
   );
 }
 
+/** The same for several issues, or null when somebody can set the customer of all of them. */
+export function describeGiven(
+  issues: Array<Pick<IssueSummary, "assignment" | "dealId">>,
+  places: Places,
+  names: ReadonlyMap<string, string>,
+): string | null {
+  const [first] = issues;
+  if (first && issues.length === 1) {
+    return whyGiven(first, places, names);
+  }
+  const given = issues.filter((issue) => givenCustomerOf(issue, places) !== null).length;
+  if (given === 0) {
+    return null;
+  }
+  if (given === issues.length) {
+    return "These issues have the customer of their project or deal. You can change it there.";
+  }
+  return given === 1
+    ? "1 of these issues keeps the customer of its project or deal. You can change it there."
+    : `${given} of these issues keep the customer of their project or deal. You can change it there.`;
+}
+
 /** Everything in the activity except comments, which stand there with their own words. */
 export type IssueEvent = Exclude<IssueActivity, { kind: "comment" }>;
 

@@ -1,10 +1,5 @@
 /** What an agent can do while it looks back. */
 export const LEARNS_WITH = ["create_skill", "change_skill"];
-/**
- * What these save can be read by everyone who can use a public agent. So in an Only me thread of one
- * they ask each time, whatever its settings say.
- */
-export const asksEachTime: ReadonlySet<string> = new Set([...LEARNS_WITH, "change_own_settings"]);
 export const LOOK_BACK_TOOLS = new Set(["load_skill", ...LEARNS_WITH]);
 
 /** The last message of a look-back, behind the thread as the agent knows it. */

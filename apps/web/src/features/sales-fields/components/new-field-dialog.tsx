@@ -92,29 +92,7 @@ export function NewFieldDialog({ kind, onClose }: { kind: SalesKind; onClose: ()
           readOnly={isPending}
           onText={setName}
         />
-        <FormField label="Type" hint="It stays. Everything else can change later.">
-          {(control) => (
-            <Select
-              items={types}
-              value={type}
-              disabled={isPending}
-              onValueChange={(next) => {
-                setType(fieldType.catch(type).parse(next));
-              }}
-            >
-              <SelectTrigger {...control} className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {types.map(({ value, label }) => (
-                  <SelectItem key={value} value={value}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-        </FormField>
+        <TypeSelect type={type} isDisabled={isPending} onChange={setType} />
         {type === "choice" ? (
           <FormField label="Choices" hint="One on each line." error={problem.choices}>
             {(control) => (
@@ -141,3 +119,37 @@ export function NewFieldDialog({ kind, onClose }: { kind: SalesKind; onClose: ()
     </FormDialog>
   );
 }
+
+const TypeSelect = ({
+  type,
+  isDisabled,
+  onChange,
+}: {
+  type: FieldType;
+  isDisabled: boolean;
+  onChange: (type: FieldType) => void;
+}) => (
+  <FormField label="Type" hint="It stays. Everything else can change later.">
+    {(control) => (
+      <Select
+        items={types}
+        value={type}
+        disabled={isDisabled}
+        onValueChange={(next) => {
+          onChange(fieldType.catch(type).parse(next));
+        }}
+      >
+        <SelectTrigger {...control} className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {types.map(({ value, label }) => (
+            <SelectItem key={value} value={value}>
+              {label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    )}
+  </FormField>
+);

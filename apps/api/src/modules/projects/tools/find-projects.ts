@@ -1,7 +1,7 @@
 import { SEARCH_LIMIT } from "@company/shared";
 import type { z } from "zod";
 import { filterOfCustomers } from "../../customers/by-name.rules.ts";
-import { wantedBy } from "../../search/passages.service.ts";
+import { wantedBy } from "../../models/wanted.service.ts";
 import { reads } from "../../tools/tool.ts";
 import { findProjectsTool } from "../projects.schemas.ts";
 import type { FoundProject, ProjectRow } from "../projects.schemas.ts";

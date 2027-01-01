@@ -72,7 +72,7 @@ export interface Part {
   isQuiet: boolean;
 }
 /** One line, one value or one entry of a list. */
-export interface Item {
+interface Item {
   /** Null for what only its content tells apart. */
   entry: (Inner & { ids: Array<string>; list: string; rank: number | null }) | null;
   /** The names of what it stands in, such as an issue that is read alone with its comments. */
