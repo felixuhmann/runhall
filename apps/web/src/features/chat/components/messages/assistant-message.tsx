@@ -26,6 +26,7 @@ import { describeUsed } from "@/features/chat/model/work-text";
 import { Markdown } from "@/features/editor/parts/markdown";
 import { Requests } from "@/features/requests/parts/request-card";
 import { RoutineLines } from "@/features/routines/parts/routine-lines";
+import { SuggestionCards } from "@/features/routines/parts/suggestion-card";
 import { ManageUsage } from "@/features/usage/parts/chat-gpt";
 import { useShell } from "@/hooks/use-shell";
 
@@ -75,6 +76,7 @@ export function AssistantMessage({
           <MessagePrimitive.Parts components={{ Text }} />
         </section>
       ) : null}
+      {message ? <SuggestionCards work={message.work} /> : null}
       {message ? <SentFiles files={attachedIn(message.work)} isMine={false} /> : null}
       {message?.continued ? (
         <Interruption title="Paused">

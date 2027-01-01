@@ -1,5 +1,5 @@
 import type { Routine } from "@company/shared";
-import { Lock, MessageSquare, Users } from "lucide-react";
+import { Check, Lock, MessageSquare, Users } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Conflict } from "@/components/common/conflict";
@@ -9,12 +9,12 @@ import { KeptRecord } from "@/components/common/shown";
 import { AgentFace } from "@/features/people/parts/names";
 import { useEditRoutine } from "@/features/routines/api/mutations";
 import { routineQuery } from "@/features/routines/api/queries";
-import { FixedField } from "@/features/routines/components/fixed-field";
-import { RoutineForm } from "@/features/routines/components/routine-form";
-import { useInChat } from "@/features/routines/hooks/use-in-chat";
 import { noDraft, shownWith, withChange, writtenIn } from "@/features/routines/model/draft";
 import { sentOf, valuesOf } from "@/features/routines/model/form";
 import { routinePath } from "@/features/routines/model/routines";
+import { FixedField } from "@/features/routines/parts/form/fixed-field";
+import { RoutineForm } from "@/features/routines/parts/form/routine-form";
+import { useInChat } from "@/features/routines/parts/form/use-in-chat";
 import { useShell } from "@/hooks/use-shell";
 
 interface Props {
@@ -118,9 +118,12 @@ function EditForm({
     <RoutineForm
       routine={routine}
       agentId={agent.id}
+      isInThread={answersIn !== null}
       isShared={isShared}
       values={shownWith(now, draft)}
+      hearers={routine.alsoHear}
       written={written}
+      isUnsaved={isUnsaved}
       notice={isGone || isBehind ? notice : null}
       agent={() => (
         <FixedField label="Agent" icon={null}>
@@ -144,7 +147,7 @@ function EditForm({
           </FixedField>
         </>
       }
-      save={edit}
+      save={{ ...edit, action: { icon: Check, label: "Save" } }}
       chat={{
         label: "Change in chat",
         begin: `Change your routine “${routine.name}”:`,

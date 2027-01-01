@@ -25,7 +25,10 @@ export const routineChoices = routineSettings
   });
 export type RoutineChoices = z.infer<typeof routineChoices>;
 
-/** Its runs answer in new threads. The client picks the ID, so that repeating the request adds one. */
+/**
+ * The client picks the ID, so that repeating the request adds one. With that of a suggestion it adds what
+ * the agent proposed, which answers where that says. Any other answers in new threads.
+ */
 export const createRoutineInput = routineChoices.extend({
   id,
   agentId: id,

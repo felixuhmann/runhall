@@ -38,6 +38,25 @@ export const trashedRoutinesQuery = (workspaceId: string) =>
     refetchInterval: 5000,
   });
 
+/** What agents proposed and nobody decided about yet. */
+export const suggestionsQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: [...threadsKey(workspaceId), "routine-suggestions"],
+    queryFn: ({ signal }) =>
+      call(api.routines.listSuggestions, { param: { workspaceId } }, { signal }),
+    refetchInterval: 5000,
+  });
+
+/** One of them, also after someone added or dismissed it. */
+export const suggestionQuery = (workspaceId: string, suggestionId: string) =>
+  queryOptions({
+    queryKey: [...threadsKey(workspaceId), "routine-suggestion", suggestionId],
+    queryFn: ({ signal }) =>
+      call(api.routines.readSuggestion, { param: { workspaceId, suggestionId } }, { signal }),
+    // Someone can still dismiss it elsewhere. After that it stays as it is.
+    refetchInterval: ({ state }) => (state.data?.state === "open" ? 5000 : false),
+  });
+
 /** All routines that this person sees. */
 export const routinesQuery = (workspaceId: string) =>
   queryOptions({

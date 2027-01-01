@@ -246,6 +246,13 @@
       "about": "Pauses, resumes, starts, ends, deletes and restores its routines."
     },
     {
+      "key": "suggest_routine",
+      "rule": "on",
+      "isRead": false,
+      "title": "Suggest routines",
+      "about": "Proposes work that it could do by itself. Nothing runs until a person adds it."
+    },
+    {
       "key": "create_skill",
       "rule": "on",
       "isRead": false,
@@ -610,6 +617,13 @@
       "isRead": false,
       "title": "Control routines",
       "about": "Pauses, resumes, starts, ends, deletes and restores its routines."
+    },
+    {
+      "key": "suggest_routine",
+      "rule": "on",
+      "isRead": false,
+      "title": "Suggest routines",
+      "about": "Proposes work that it could do by itself. Nothing runs until a person adds it."
     },
     {
       "key": "create_skill",
