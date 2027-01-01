@@ -1,7 +1,6 @@
 import type { Agent } from "@company/shared";
 import { Copy, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { ActionItem } from "@/components/common/action-item";
 import { Confirm } from "@/components/common/confirm";
@@ -12,6 +11,7 @@ import { useDeleteAgent, useSetLearns } from "@/features/agents/api/mutations";
 import { CopyAgentDialog } from "@/features/agents/components/copy-agent-dialog";
 import { agentsPath } from "@/features/agents/model/address";
 import { describeDeletion } from "@/features/agents/model/agent";
+import { useGoOn } from "@/hooks/use-go-on";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 
@@ -74,7 +74,7 @@ export function CopyAsPublic({ agent }: { agent: Agent }) {
 
 export function DeleteAgent({ agent, onDeleted }: { agent: Agent; onDeleted: () => void }) {
   const { workspace } = useShell();
-  const navigate = useNavigate();
+  const goOn = useGoOn();
   const [isAsking, setIsAsking] = useState(false);
   const remove = useDeleteAgent(workspace.id, agent.id);
   return (
@@ -103,7 +103,7 @@ export function DeleteAgent({ agent, onDeleted }: { agent: Agent; onDeleted: () 
         onDone={() => {
           onDeleted();
           toast.success(`${agent.name} was deleted.`);
-          void navigate(agentsPath(workspace.id), { replace: true });
+          goOn(agentsPath(workspace.id), { replace: true });
         }}
       />
     </ActionItem>

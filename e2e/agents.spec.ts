@@ -3,6 +3,7 @@ import type { Page, Route } from "@playwright/test";
 import { api } from "../packages/shared/src/index.ts";
 import {
   actOn,
+  addAgent,
   callApi,
   confirm,
   delayAnswer,
@@ -633,4 +634,28 @@ test("whoever leaves while their roles are saved stays where they went", async (
   await reloaded;
   await expect(inbox).toBeVisible();
   await expect(ana).toHaveURL(workspace + "/inbox");
+});
+
+test("whoever leaves while their agent is deleted stays where they went", async ({
+  solo: { page, workspace },
+}) => {
+  await addAgent(page, workspace, "Helper", null);
+  await page.goto(workspace + "/inbox");
+  await page.getByRole("link", { name: "Agents", exact: true }).click();
+  await page.getByRole("link", { name: "Helper" }).first().click();
+  await page.getByRole("main").getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Delete agent" }).click();
+  const { arrived, release } = await delayAnswer(page, "DELETE", "**/agents/*");
+  await confirm(page, "Delete agent");
+  await arrived;
+  for (const left of ["/settings", "/agents/", "/agents"]) {
+    await expect(page).toHaveURL(new RegExp(left, "u"));
+    await page.goBack();
+  }
+  const inbox = page.getByRole("heading", { name: "Inbox", level: 1 });
+  await expect(inbox).toBeVisible();
+  release();
+  await expect(page.getByText("Helper was deleted.")).toBeVisible();
+  await expect(inbox).toBeVisible();
+  await expect(page).toHaveURL(workspace + "/inbox");
 });
