@@ -2,7 +2,15 @@ import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { api } from "../packages/shared/src/index.ts";
 import { databaseUrl, runSql } from "../scripts/fresh-database.mts";
-import { callApi, confirm, delayAnswer, pickModel, test, workspaceIn } from "./person.ts";
+import {
+  allowError,
+  callApi,
+  confirm,
+  delayAnswer,
+  pickModel,
+  test,
+  workspaceIn,
+} from "./person.ts";
 
 const written = {
   name: "send-order",
@@ -175,3 +183,18 @@ for (const [ending, { method, end, says }] of Object.entries(endings)) {
     await expect(mira).toHaveURL(agent);
   });
 }
+
+test("drafts that did not load are not taken for none", async ({ team: { mira, workspace } }) => {
+  const { thread, draft } = await taught(mira, workspace);
+  await draft();
+  const conversation = `/conversations/${thread.split("/").at(-1)}`;
+  const list = `/api/workspaces/${workspaceIn(workspace)}${conversation}/recordings`;
+  allowError(mira, `500 (Internal Server Error) at ${list}`);
+  await mira.route("**" + list, (route) => route.fulfill({ status: 500, json: {} }));
+  await mira.goto(thread);
+  await expect(mira.getByText("The draft skills of this thread did not load.")).toBeVisible();
+  await mira.unroute("**" + list);
+  await mira.getByRole("button", { name: "Try again" }).click();
+  await expect(mira.getByRole("button", { name: "Drafts (1)" })).toBeVisible();
+  await expect(mira.getByText("The draft skills of this thread did not load.")).toHaveCount(0);
+});

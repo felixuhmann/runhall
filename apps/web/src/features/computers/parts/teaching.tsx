@@ -3,7 +3,7 @@ import { Check, Circle, FilePen, X } from "lucide-react";
 import type { Ref } from "react";
 import { Link } from "react-router";
 import { PendingButton } from "@/components/common/buttons";
-import { ErrorText } from "@/components/common/feedback";
+import { ErrorText, NotLoaded } from "@/components/common/feedback";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -131,7 +131,11 @@ export function OpenDrafts({
   conversationId: string;
 }) {
   const { workspace } = useShell();
-  const { data = [] } = useQuery(recordingsQuery(workspace.id, conversationId));
+  const query = useQuery(recordingsQuery(workspace.id, conversationId));
+  const { data = [], isLoadingError } = query;
+  if (isLoadingError) {
+    return <NotLoaded query={query}>The draft skills of this thread did not load.</NotLoaded>;
+  }
   return data.length > 0 ? (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button size="sm" variant="outline" />}>
