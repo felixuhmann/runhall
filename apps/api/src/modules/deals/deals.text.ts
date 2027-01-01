@@ -219,6 +219,9 @@ const line = (name: string, from: string | null, to: string | null): Field => ({
   name,
   value: `${from ?? NONE} → ${to ?? NONE}`,
 });
+const GONE = "Someone deleted";
+/** The name of someone or something of a deal. What was deleted since has none. */
+const nameIn = (it: { name: string | null } | null) => it && (it.name ?? GONE);
 /** What happened to a deal, as a card and its activity say it. */
 export function inWords(change: DealChange, currency: Currency): Field {
   const NAMES = {
@@ -233,7 +236,6 @@ export function inWords(change: DealChange, currency: Currency): Field {
     once: "Once",
     monthly: "Monthly",
   };
-  const gone = "Someone deleted";
   switch (change.kind) {
     case "name":
     case "stage":
@@ -270,11 +272,7 @@ export function inWords(change: DealChange, currency: Currency): Field {
     case "company":
     case "sentBy":
     case "mainContact":
-      return line(
-        NAMES[change.kind],
-        change.from && (change.from.name ?? gone),
-        change.to && (change.to.name ?? gone),
-      );
+      return line(NAMES[change.kind], nameIn(change.from), nameIn(change.to));
     case "owner":
       return line("Owner", change.from?.name ?? null, change.to?.name ?? null);
     case "once":
@@ -289,7 +287,7 @@ export function inWords(change: DealChange, currency: Currency): Field {
     case "contact":
       return {
         name: change.added ? "Adds the contact" : "Removes the contact",
-        value: change.contact.name ?? gone,
+        value: change.contact.name ?? GONE,
       };
     case "label":
       return {

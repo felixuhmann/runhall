@@ -68,6 +68,20 @@ function computerProblem({ privateTo, answersIn }: NewRoutine, computer: Given["
     : refusal("computer", "A routine that answers in a thread runs where that thread does.");
 }
 
+/** All settings but its starts: what someone chose, and else what it had. */
+function chosenOr(old: RoutineRow | null, given: Given) {
+  const { deviceId, harness, model } =
+    given.computer === undefined && old ? old : (given.computer ?? NO_COMPUTER);
+  return {
+    name: given.name ?? old?.name ?? "",
+    instruction: given.instruction ?? old?.instruction ?? "",
+    runsLeft: given.runsLeft === undefined ? (old?.runsLeft ?? null) : given.runsLeft,
+    deviceId,
+    harness,
+    model,
+  };
+}
+
 /**
  * What a routine will be when these settings are saved, or why they cannot be. The form and
  * `save_routine` both save it with this, so the same rules hold for them. Needs the lock on the routine.
@@ -99,7 +113,7 @@ export async function planSave(
   if (!when) {
     return refusal("when", "Someone changed this routine just now. Read it and try again.");
   }
-  const runsLeft = given.runsLeft === undefined ? (old?.runsLeft ?? null) : given.runsLeft;
+  const chosen = chosenOr(old, given);
   const now = new Date();
   const plan = planStarts(
     old && {
@@ -108,26 +122,18 @@ export async function planSave(
       when: before,
       pausedBecause: routinePause.nullable().parse(old.pausedBecause),
     },
-    { when, runsLeft, isGiven: given.when !== undefined || given.runsLeft !== undefined },
+    {
+      when,
+      runsLeft: chosen.runsLeft,
+      isGiven: given.when !== undefined || given.runsLeft !== undefined,
+    },
     { now, timeZone },
   );
   if ("problem" in plan) {
     return plan;
   }
   const { state, nextAt, isAgain, listensAnew } = plan;
-  const { deviceId, harness, model } =
-    given.computer === undefined && old ? old : (given.computer ?? NO_COMPUTER);
-  const settings = {
-    name: given.name ?? old?.name ?? "",
-    instruction: given.instruction ?? old?.instruction ?? "",
-    when,
-    runsLeft,
-    state,
-    nextAt,
-    deviceId,
-    harness,
-    model,
-  };
+  const settings = { ...chosen, when, state, nextAt };
   const alsoHear = told.all.map(({ id }) => id);
   return {
     settings,

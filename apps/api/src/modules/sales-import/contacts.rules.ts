@@ -48,18 +48,11 @@ function placeAt(contact: Subject, company: Subject) {
   fill(contact, { values: { companyId: company.id } });
 }
 
-/** Which contact each row is, or why it is none. One is known by an address, or by name at its company. */
-export function matchContacts(
-  usable: Array<Draft>,
-  contacts: Array<Subject>,
-  book: CompanyBook,
-  newId: () => string,
-): Outcomes {
-  const { addressed = [], alone = [] } = Object.groupBy(usable, ({ adds }) =>
-    adds.emails.size > 0 ? "addressed" : "alone",
-  );
-  const { outcomes, toPlace } = matchByAddress(addressed, contacts, newId);
-  const companies = companiesOf([...toPlace.values(), ...alone], book);
+/** Gives each contact its company. A new one whose company is in Trash is not made. */
+function placeAll(
+  { outcomes, toPlace }: ReturnType<typeof matchByAddress>,
+  companies: ReturnType<typeof companiesOf>,
+) {
   for (const [contact, draft] of toPlace) {
     const company = companies.get(draft);
     if (company && !company.isTrashed) {
@@ -73,13 +66,35 @@ export function matchContacts(
       }
     }
   }
+}
+
+/** The first contact of each name at each company, without those in Trash. */
+function byNameAndPlace(contacts: Array<Subject>) {
   const named = new Map<string, Subject>();
-  for (const contact of [...contacts, ...toPlace.keys()]) {
+  for (const contact of contacts) {
     const key = placeKey(contact.name, contact.companyId);
     if (!contact.isTrashed && !named.has(key)) {
       named.set(key, contact);
     }
   }
+  return named;
+}
+
+/** Which contact each row is, or why it is none. One is known by an address, or by name at its company. */
+export function matchContacts(
+  usable: Array<Draft>,
+  contacts: Array<Subject>,
+  book: CompanyBook,
+  newId: () => string,
+): Outcomes {
+  const { addressed = [], alone = [] } = Object.groupBy(usable, ({ adds }) =>
+    adds.emails.size > 0 ? "addressed" : "alone",
+  );
+  const matched = matchByAddress(addressed, contacts, newId);
+  const { outcomes, toPlace } = matched;
+  const companies = companiesOf([...toPlace.values(), ...alone], book);
+  placeAll(matched, companies);
+  const named = byNameAndPlace([...contacts, ...toPlace.keys()]);
   for (const draft of alone) {
     const company = companies.get(draft);
     if (company?.isTrashed) {

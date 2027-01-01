@@ -130,6 +130,12 @@ function readIn(answer: Answer, before: Seen | null, now: Date) {
     : { contents, serverId: answer.serverId };
 }
 
+/** What a server sent is nobody's any more once the account or the tool was taken away. */
+async function readNow(records: WorkspaceRecords, answer: Answer, before: Seen | null, now: Date) {
+  const lost = answer.kind === "read" ? await answer.lostNow(records) : null;
+  return readIn(lost ?? answer, before, now);
+}
+
 /**
  * Keeps what a look saw. The run that hears what is new and its job commit together with that, so a worker
  * that dies loses nothing, and nothing comes twice. Ending what failed in the thread where the routine
@@ -173,9 +179,7 @@ async function keep(
   if (!change) {
     return true;
   }
-  // What a server sent is nobody's any more once the account or the tool was taken away.
-  const lost = answer.kind === "read" ? await answer.lostNow(records) : null;
-  const read = readIn(lost ?? answer, held.seen, now);
+  const read = await readNow(records, answer, held.seen, now);
   if (!("contents" in read)) {
     const known = watchProblem.nullable().parse(watch.problem);
     const after = afterFailure({ failures: watch.failures, problem: known }, read, change, now);
