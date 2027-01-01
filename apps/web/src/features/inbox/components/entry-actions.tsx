@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { inboxPath } from "@/features/inbox/model/inbox";
 import { threadQuery } from "@/features/threads/api/queries";
-import { ThreadDialog } from "@/features/threads/parts/thread-forms";
+import { ThreadDialog } from "@/features/threads/parts/thread-dialog";
 import { SnoozeItems } from "@/features/threads/parts/thread-menu";
 import { useOrganize } from "@/features/threads/parts/use-organize";
 import { useShell } from "@/hooks/use-shell";
