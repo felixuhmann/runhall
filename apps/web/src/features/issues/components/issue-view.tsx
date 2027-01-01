@@ -32,11 +32,11 @@ export function IssueView({
   };
 }) {
   const { workspace } = useShell();
-  const { address, isThere, savedView, change: changeAddress, query } = list;
+  const { address, isThere, savedView, change } = list;
   const [asked, setAsked] = useState<Asked | null>(null);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const shown = useIssueItems(list, asked, setAsked);
-  const { items, groups, selection, isClosed } = shown;
+  const { items, selection } = shown;
   const isBoard = address.layout === "board";
   const add = () => {
     setAsked({ kind: "add" });
@@ -47,7 +47,7 @@ export function IssueView({
       setIsFilterOpen(true);
     },
     onSwitchLayout: () => {
-      changeAddress({ layout: isBoard ? "list" : "board" });
+      change({ layout: isBoard ? "list" : "board" });
     },
   });
   const end = hasFilter(address)
@@ -56,7 +56,6 @@ export function IssueView({
         setAsked({ kind: "add", dealId });
       });
   const create = address.fromSales ? "New follow-up" : "New issue";
-  const Groups = isBoard ? IssueBoard : IssueList;
   return (
     <>
       <Screen
@@ -85,31 +84,7 @@ export function IssueView({
       >
         <div className="flex h-full flex-col">
           <div className="min-h-0 flex-1" {...shown.keyboard.main}>
-            <Loaded query={query}>
-              {() => {
-                if (!isThere) {
-                  return <MissingView />;
-                }
-                return shown.isEmpty && !end ? (
-                  <NoIssues
-                    address={address}
-                    onClearFilters={() => {
-                      changeAddress(withoutFilters(address));
-                    }}
-                  />
-                ) : (
-                  <Groups
-                    groups={groups}
-                    items={items}
-                    isClosed={isClosed}
-                    onAdd={(key) => {
-                      setAsked({ kind: "add", within: { group: address.group, key } });
-                    }}
-                    end={end}
-                  />
-                );
-              }}
-            </Loaded>
+            <ShownGroups list={list} shown={shown} end={end} onAsk={setAsked} />
           </div>
           {selection.issues.length > 0 ? (
             <SelectionBar issues={selection.issues} items={items} onClear={selection.clear} />
@@ -128,5 +103,48 @@ export function IssueView({
         />
       ) : null}
     </>
+  );
+}
+
+/** The issues on a board or in a list, or why there are none. */
+function ShownGroups({
+  list,
+  shown,
+  end,
+  onAsk,
+}: {
+  list: ShownIssues;
+  shown: ReturnType<typeof useIssueItems>;
+  end: ReactNode;
+  onAsk: (asked: Asked) => void;
+}) {
+  const { address } = list;
+  const Groups = address.layout === "board" ? IssueBoard : IssueList;
+  return (
+    <Loaded query={list.query}>
+      {() => {
+        if (!list.isThere) {
+          return <MissingView />;
+        }
+        return shown.isEmpty && !end ? (
+          <NoIssues
+            address={address}
+            onClearFilters={() => {
+              list.change(withoutFilters(address));
+            }}
+          />
+        ) : (
+          <Groups
+            groups={shown.groups}
+            items={shown.items}
+            isClosed={shown.isClosed}
+            onAdd={(key) => {
+              onAsk({ kind: "add", within: { group: address.group, key } });
+            }}
+            end={end}
+          />
+        );
+      }}
+    </Loaded>
   );
 }

@@ -10,15 +10,15 @@ import { AmountPicker } from "./amount-picker.tsx";
 
 /** What someone chooses for a new deal, in one row. */
 export function NewDealProperties({ form }: { form: NewDealForm }) {
-  const { chosen, choose, stage, stages, company, contact } = form;
+  const { chosen, choose, stage, stages, customer } = form;
   return (
     <fieldset disabled={form.isPending} className="flex min-w-0 flex-wrap gap-2">
       <CompanyPicker
         label="Customer"
         isRequired
-        current={company}
-        onChoose={form.chooseCompany}
-        onCreate={form.addCompany}
+        current={customer.company}
+        onChoose={customer.choose}
+        onCreate={customer.add}
       />
       {stage ? <StagePicker stages={stages} value={stage.id} onChange={form.setStageId} /> : null}
       <AmountPicker
@@ -51,9 +51,9 @@ export function NewDealProperties({ form }: { form: NewDealForm }) {
       <ContactPicker
         label="Main contact"
         none="No main contact"
-        current={contact}
-        companyId={form.companyId}
-        onChange={form.setContactId}
+        current={customer.contact}
+        companyId={customer.companyId}
+        onChange={customer.setContactId}
       />
       <SourcePicker
         value={chosen.source}

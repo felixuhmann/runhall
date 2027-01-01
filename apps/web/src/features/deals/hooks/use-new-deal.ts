@@ -4,11 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
-import { useCreateCompany } from "@/features/customers/api/mutations";
-import { companiesQuery, contactsQuery } from "@/features/customers/api/queries";
-import { newCompany } from "@/features/customers/model/company";
 import { useCreateDeal } from "@/features/deals/api/mutations";
 import { dealsQuery } from "@/features/deals/api/queries";
+import { useDealCustomer } from "@/features/deals/hooks/use-deal-customer";
 import { isDealAsSent, newDeal } from "@/features/deals/model/start";
 import { labelsQuery } from "@/features/labels/api/queries";
 import { useCreateForm } from "@/hooks/use-create";
@@ -28,25 +26,16 @@ export interface NewDeal {
   onClose: () => void;
 }
 
-/** What is chosen, while the list with its name is not here. */
-const unnamed = (id: string | null | undefined, list: string, error: Error | null) =>
-  id ? { id, name: error ? `The ${list} did not load` : `Loading ${list}…` } : null;
-
 /** The form of a new deal: what it holds, what it offers, and what sends it. */
 export function useNewDeal({ start, pathOf, onClose }: NewDeal) {
   const { workspace } = useShell();
   const navigate = useNavigate();
   const { data: { stages } = { stages: [] } } = useQuery(dealsQuery(workspace.id));
   const { data: labels } = useQuery(labelsQuery(workspace.id));
-  const { data: companies, error: noCompanies } = useQuery(companiesQuery(workspace.id));
-  const { data: contacts, error: noContacts } = useQuery(contactsQuery(workspace.id));
   const [text, setText] = useState({ name: "", description: "" });
   const [chosen, setChosen] = useState(() => newDeal({ ...start, stageId: "", companyId: "" }));
   const [stageId, setStageId] = useState(start.stageId);
-  const [companyId, setCompanyId] = useState(start.companyId);
-  /** Undefined until someone chooses. Then it is whoever is the main contact of the customer. */
-  const [contactId, setContactId] = useState<string | null>();
-  const createCompany = useCreateCompany(workspace.id);
+  const customer = useDealCustomer(start.companyId);
   const create = useCreateForm({
     text,
     mutation: useCreateDeal(workspace.id),
@@ -67,18 +56,9 @@ export function useNewDeal({ start, pathOf, onClose }: NewDeal) {
         ? "The customer, the stage, the owner, the contact or a label is no longer there. Look at them and try again."
         : explain(error),
   });
-  // Only the companies have to be here, because they say who the main contact is. The other lists
-  // give names, and the server refuses whatever is gone.
-  const company = companies?.find(({ id }) => id === companyId) ?? null;
+  // Of these lists only the companies have to be here. The others give names, and the server refuses
+  // whatever is gone.
   const stage = stages.find(({ id }) => id === stageId) ?? stages[0];
-  const mainId = contactId === undefined ? company?.mainContact?.id : contactId;
-  const contact = contacts
-    ? contacts.find(({ id }) => id === mainId)
-    : unnamed(mainId, "contacts", noContacts);
-  const chooseCompany = (id: string | null) => {
-    setCompanyId(id);
-    setContactId(undefined);
-  };
   return {
     create,
     text,
@@ -93,41 +73,26 @@ export function useNewDeal({ start, pathOf, onClose }: NewDeal) {
     stages,
     stage,
     setStageId,
-    company: companies ? company : unnamed(companyId, "companies", noCompanies),
-    companyId,
-    chooseCompany,
-    addCompany: (name: string) => {
-      createCompany.mutate(
-        { id: crypto.randomUUID(), ...newCompany({ name }) },
-        {
-          onSuccess: ({ id }) => {
-            chooseCompany(id);
-          },
-        },
-      );
-    },
-    companyError: createCompany.error,
-    contact: contact ?? null,
-    setContactId,
+    customer,
     labels: labels ?? [],
-    isPending: create.isPending || createCompany.isPending,
+    isPending: create.isPending || customer.isAdding,
     submit: () => {
-      if (createCompany.isPending) {
+      if (customer.isAdding) {
         return;
       }
-      if (!companies && noCompanies) {
+      if (customer.isFailed) {
         create.setProblem({
           form: "The companies did not load, and a deal needs its customer. Try again in a moment.",
         });
         return;
       }
-      if (companyId !== null && (!companies || !stage)) {
+      if (customer.companyId !== null && (customer.isLoading || !stage)) {
         create.setProblem({
           form: "What you can choose from is still loading. Try again in a moment.",
         });
         return;
       }
-      if (!company || !stage) {
+      if (!customer.known || !stage) {
         create.setProblem({
           ...(text.name.trim() ? null : { name: "Enter a name." }),
           form: "Choose the customer. A deal always has one.",
@@ -138,8 +103,8 @@ export function useNewDeal({ start, pathOf, onClose }: NewDeal) {
         ...chosen,
         ...text,
         stageId: stage.id,
-        companyId: company.id,
-        contactIds: contact ? [contact.id] : [],
+        companyId: customer.known.id,
+        contactIds: customer.contact ? [customer.contact.id] : [],
         // Someone can delete a label while this is open.
         labelIds: labels
           ? chosen.labelIds.filter((id) => labels.some((label) => label.id === id))

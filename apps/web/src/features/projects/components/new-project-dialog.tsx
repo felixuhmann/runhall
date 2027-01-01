@@ -35,6 +35,8 @@ export function NewProjectDialog({ kind, companyId, onClose }: New) {
   );
 }
 
+type Choices = Omit<CreateProjectInput, "id" | "name" | "summary">;
+
 const isAsSent = (made: Project | Objective, sent: CreateProjectInput) =>
   made.name === sent.name &&
   made.summary === sent.summary &&
@@ -48,7 +50,7 @@ function NewProjectForm({ kind, companyId, onClose }: New) {
   const { me, workspace } = useShell();
   const navigate = useNavigate();
   const [text, setText] = useState({ name: "", summary: "" });
-  const [chosen, setChosen] = useState<Omit<CreateProjectInput, "id" | "name" | "summary">>({
+  const [chosen, setChosen] = useState<Choices>({
     leadId: me.user.id,
     status: kind === "project" ? "backlog" : "in_progress",
     startOn: null,
@@ -102,44 +104,14 @@ function NewProjectForm({ kind, companyId, onClose }: New) {
           setText({ ...text, summary: typed });
         }}
       />
-      <fieldset disabled={create.isPending} className="flex min-w-0 flex-wrap gap-2">
-        <ProjectStatusPicker
-          kind={kind}
-          value={chosen.status}
-          onChange={(status) => {
-            setChosen({ ...chosen, status });
-          }}
-        />
-        <LeadPicker
-          kind={kind}
-          value={chosen.leadId}
-          onChange={(leadId) => {
-            setChosen({ ...chosen, leadId });
-          }}
-        />
-        {kind === "project" ? (
-          <CustomerPicker
-            value={customer.isGone ? null : chosen.companyId}
-            onChange={(next) => {
-              setChosen({ ...chosen, companyId: next });
-            }}
-          />
-        ) : null}
-        <DayPicker
-          label="Start"
-          value={chosen.startOn}
-          onChange={(startOn) => {
-            setChosen({ ...chosen, startOn });
-          }}
-        />
-        <DayPicker
-          label="Target"
-          value={chosen.targetOn}
-          onChange={(targetOn) => {
-            setChosen({ ...chosen, targetOn });
-          }}
-        />
-      </fieldset>
+      <ProjectChoices
+        kind={kind}
+        chosen={{ ...chosen, companyId: customer.isGone ? null : chosen.companyId }}
+        isLocked={create.isPending}
+        onChoose={(next) => {
+          setChosen({ ...chosen, ...next });
+        }}
+      />
       {customer.isGone ? (
         <ErrorText>
           Someone moved the customer to Trash. Choose another one, or create the project without a
@@ -149,3 +121,54 @@ function NewProjectForm({ kind, companyId, onClose }: New) {
     </CreateForm>
   );
 }
+
+const ProjectChoices = ({
+  kind,
+  chosen,
+  isLocked,
+  onChoose,
+}: {
+  kind: ProjectKind;
+  chosen: Choices;
+  isLocked: boolean;
+  onChoose: (next: Partial<Choices>) => void;
+}) => (
+  <fieldset disabled={isLocked} className="flex min-w-0 flex-wrap gap-2">
+    <ProjectStatusPicker
+      kind={kind}
+      value={chosen.status}
+      onChange={(status) => {
+        onChoose({ status });
+      }}
+    />
+    <LeadPicker
+      kind={kind}
+      value={chosen.leadId}
+      onChange={(leadId) => {
+        onChoose({ leadId });
+      }}
+    />
+    {kind === "project" ? (
+      <CustomerPicker
+        value={chosen.companyId}
+        onChange={(companyId) => {
+          onChoose({ companyId });
+        }}
+      />
+    ) : null}
+    <DayPicker
+      label="Start"
+      value={chosen.startOn}
+      onChange={(startOn) => {
+        onChoose({ startOn });
+      }}
+    />
+    <DayPicker
+      label="Target"
+      value={chosen.targetOn}
+      onChange={(targetOn) => {
+        onChoose({ targetOn });
+      }}
+    />
+  </fieldset>
+);

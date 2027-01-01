@@ -24,7 +24,7 @@ export const NewDealDialog = (props: NewDeal) => (
 
 function NewDealFields(props: NewDeal) {
   const form = useNewDeal(props);
-  const { create, text, write, companyError } = form;
+  const { create, text, write, customer } = form;
   return (
     <CreateForm create={create} onSubmit={form.submit}>
       <TextField
@@ -51,7 +51,7 @@ function NewDealFields(props: NewDeal) {
         )}
       </FormField>
       <NewDealProperties form={form} />
-      {companyError ? <ErrorText>{explain(companyError)}</ErrorText> : null}
+      {customer.error ? <ErrorText>{explain(customer.error)}</ErrorText> : null}
     </CreateForm>
   );
 }

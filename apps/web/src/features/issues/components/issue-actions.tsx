@@ -79,30 +79,13 @@ export function IssueActions({
       <IconButton label="Copy link" onClick={() => void copyLink(workspace.id, number)}>
         <Link2 aria-hidden />
       </IconButton>
-      <DropdownMenu>
-        <DropdownMenuTrigger render={<IconButton label="More actions" />}>
-          <MoreHorizontal aria-hidden />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-56">
-          <DropdownMenuItem onClick={add}>
-            <Plus />
-            New issue
-            <DropdownMenuShortcut aria-hidden>C</DropdownMenuShortcut>
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onClick={() => {
-              setIsRepeating(true);
-            }}
-          >
-            <Repeat />
-            Repeat…
-          </DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" onClick={() => void askToTrash()}>
-            <Trash2 />
-            Move to Trash
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <IssueMenu
+        onAdd={add}
+        onRepeat={() => {
+          setIsRepeating(true);
+        }}
+        onTrash={() => void askToTrash()}
+      />
       <TrashIssue
         number={number}
         address={address}
@@ -151,6 +134,33 @@ export function IssueActions({
     </>
   );
 }
+
+const IssueMenu = ({
+  onAdd,
+  onRepeat,
+  onTrash,
+}: Record<"onAdd" | "onRepeat" | "onTrash", () => void>) => (
+  <DropdownMenu>
+    <DropdownMenuTrigger render={<IconButton label="More actions" />}>
+      <MoreHorizontal aria-hidden />
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="end" className="min-w-56">
+      <DropdownMenuItem onClick={onAdd}>
+        <Plus />
+        New issue
+        <DropdownMenuShortcut aria-hidden>C</DropdownMenuShortcut>
+      </DropdownMenuItem>
+      <DropdownMenuItem onClick={onRepeat}>
+        <Repeat />
+        Repeat…
+      </DropdownMenuItem>
+      <DropdownMenuItem variant="destructive" onClick={onTrash}>
+        <Trash2 />
+        Move to Trash
+      </DropdownMenuItem>
+    </DropdownMenuContent>
+  </DropdownMenu>
+);
 
 function IssueNeighbours({
   number,

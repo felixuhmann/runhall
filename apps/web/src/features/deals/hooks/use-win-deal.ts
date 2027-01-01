@@ -1,4 +1,4 @@
-import { closeDealInput, sawOf } from "@company/shared";
+import { sawOf } from "@company/shared";
 import type { Deal, DealSummary } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -10,11 +10,9 @@ import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
 import {
   followDeal,
   isWonAsSent,
-  projectToSend,
-  readWon,
   startOfWon,
   thenOf,
-  wonFieldOf,
+  winningOf,
 } from "@/features/deals/model/closing";
 import type { Then, WonForm, WonProblems } from "@/features/deals/model/closing";
 import { projectPath } from "@/features/projects/model/address";
@@ -65,19 +63,9 @@ export function useWinDeal(deal: DealSummary, onClose: () => void) {
     });
   };
   const submit = async () => {
-    const read = readWon(form, today);
-    if ("problems" in read) {
-      setWrong(read.problems);
-      return;
-    }
-    const { data, error } = closeDealInput.safeParse({
-      to: "won",
-      id: ids.request,
-      on: form.on,
-      ...read.amounts,
-      startsOn: form.startsOn || null,
-      endsOn: form.endsOn || null,
-      project: projectToSend(form, { id: ids.project, leadId }),
+    const checked = winningOf(form, today, {
+      ids,
+      leadId,
       followUps: followUps.flatMap(({ number }) => {
         const chosen = thenOf(form.kind, then[number]);
         return chosen === "leave" ? [] : { number, then: chosen };
@@ -85,19 +73,19 @@ export function useWinDeal(deal: DealSummary, onClose: () => void) {
       customerFrom: isNew && makeCustomer ? company.relationship : null,
       saw,
     });
-    if (error || data.to !== "won") {
-      const issue = error?.issues[0];
-      setWrong({ [wonFieldOf(issue?.path ?? [])]: issue?.message });
+    if ("problems" in checked) {
+      setWrong(checked.problems);
       return;
     }
+    const { winning } = checked;
     setWrong({});
-    const made = await close(data);
+    const made = await close(winning);
     if (!made) {
       return;
     }
     draft.set(false);
     onClose();
-    if (isWonAsSent(made, data)) {
+    if (isWonAsSent(made, winning)) {
       say(made);
     } else {
       toast.info(`An earlier try already won ${made.name}, before you changed this. Look at it.`);
