@@ -80,7 +80,7 @@ function JoinAsNewAccount({ email, link }: { email: string; link: InvitationLink
       noValidate
       onSubmit={(event) =>
         void form.handleSubmit((input) => {
-          join.mutate({ ...input, password: () => input.password });
+          join.mutate(input);
         })(event)
       }
     >

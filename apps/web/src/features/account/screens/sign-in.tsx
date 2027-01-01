@@ -52,7 +52,7 @@ export function SignIn() {
         noValidate
         onSubmit={(event) =>
           void form.handleSubmit((input) => {
-            signIn.mutate({ ...input, password: () => input.password });
+            signIn.mutate(input);
           })(event)
         }
       >

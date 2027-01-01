@@ -1,12 +1,12 @@
+import { setTimeout as wait } from "node:timers/promises";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { useResetPassword, useSignIn, useSignUp, useSignUpInvited } from "./mutations.ts";
 
-const PASSWORD = "a-password-of-someone";
+const password = "a-password-of-someone";
 const email = "ana@forma.example";
-const password = () => PASSWORD;
 const link = { workspaceId: "0b8f7c1e-6d3f-4a55-9a53-0f6f3d1c2b4a", token: "a-token" };
 
 const useAll = () => ({
@@ -31,7 +31,7 @@ function drawn() {
   }
   return { client, ...result };
 }
-type Drawn = ReturnType<typeof drawn>;
+type Drawn = ReturnType<typeof useAll>;
 
 const sent: Array<unknown> = [];
 beforeEach(() => {
@@ -50,18 +50,23 @@ it.each([
   },
   {
     what: "choosing a new password",
-    send: ({ reset }: Drawn) => reset.mutate(() => ({ newPassword: PASSWORD, token: "a-token" })),
+    send: ({ reset }: Drawn) => reset.mutate({ newPassword: password, token: "a-token" }),
   },
   { what: "joining", send: ({ join }: Drawn) => join.mutate({ name: "Ana", password }) },
-])("keeps the password out of the cache after $what was refused", async ({ send }) => {
+])("forgets the password once the form for $what is gone", async ({ send }) => {
   vi.stubGlobal("fetch", (_url: unknown, init?: RequestInit) => {
     sent.push(init?.body);
     return Promise.resolve(Response.json({ error: "forbidden" }, { status: 403 }));
   });
-  const screen = drawn();
-  send(screen);
-  const kept = screen.client.getMutationCache().getAll();
-  await vi.waitUntil(() => kept[0]?.state.status === "error");
-  expect(sent[0]).toContain(PASSWORD);
-  expect(JSON.stringify(kept.map(({ state }) => state))).not.toContain(PASSWORD);
+  const { client, ...changes } = drawn();
+  send(changes);
+  const cache = client.getMutationCache();
+  await vi.waitUntil(() => cache.getAll()[0]?.state.status === "error");
+  expect(sent[0]).toContain(password);
+  // As it happens when the form closes.
+  for (const change of Object.values(changes)) {
+    change.reset();
+  }
+  await wait(20);
+  expect(cache.getAll()).toEqual([]);
 });
