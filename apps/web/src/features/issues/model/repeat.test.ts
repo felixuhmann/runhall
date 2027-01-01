@@ -13,3 +13,10 @@ it("shortens a title that is longer than a routine can be called", () => {
   expect(name).toBe(`${"Check ".repeat(13)}C…`);
   expect(instruction).toContain("Check ".repeat(20).trim());
 });
+
+it("leaves out an emoji that does not fit as a whole", () => {
+  for (const emoji of ["🦊", "👩‍💻"]) {
+    const { name } = repeatOf({ number: 12, title: `${"a".repeat(78)}${emoji} and more` });
+    expect(name).toBe(`${"a".repeat(78)}…`);
+  }
+});
