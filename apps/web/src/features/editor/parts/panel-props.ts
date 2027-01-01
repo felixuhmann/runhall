@@ -1,4 +1,4 @@
-import type { TextSession } from "./commands.ts";
+import type { TextSession } from "./command.ts";
 
 export interface PanelProps<On = TextSession> {
   session: On;

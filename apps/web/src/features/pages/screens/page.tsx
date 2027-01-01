@@ -2,7 +2,7 @@ import type { Page } from "@company/shared";
 import { Eye, FolderInput, History, MoreHorizontal, Trash2 } from "lucide-react";
 import { Suspense, lazy, useState } from "react";
 import type { ReactNode } from "react";
-import { Link, Navigate, useNavigate, useParams } from "react-router";
+import { Link, Navigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { Boundary } from "@/components/common/boundary";
 import { Confirm } from "@/components/common/confirm";
@@ -27,6 +27,7 @@ import { describeReaders } from "@/features/pages/model/wording";
 import { PageBody } from "@/features/pages/parts/page-body";
 import { PageRelations } from "@/features/pages/parts/page-relations";
 import { Edit } from "@/features/people/parts/author";
+import { useGoOn } from "@/hooks/use-go-on";
 import { useShell } from "@/hooks/use-shell";
 
 export function Home() {
@@ -54,7 +55,7 @@ function PageView({ page }: { page: Page }) {
   const { workspace } = useShell();
   // Kept here, because the editor replaces what stands around the text when it has loaded.
   const [open, setOpen] = useState<Open>(null);
-  const navigate = useNavigate();
+  const goOn = useGoOn();
   const trash = useTrashPage(workspace.id, page.id);
   const trail = useTrail(page.parentId);
   const description = (
@@ -130,7 +131,7 @@ function PageView({ page }: { page: Page }) {
         mutation={trash}
         onDone={() => {
           toast.success(`${page.title} is in Trash.`);
-          void navigate(`/w/${workspace.id}/brain/trash`, { replace: true });
+          goOn(`/w/${workspace.id}/brain/trash`, { replace: true });
         }}
       />
     </>

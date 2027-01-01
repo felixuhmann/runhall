@@ -1,8 +1,8 @@
 import { searchInput } from "@company/shared";
 import type { z } from "zod";
 import { searchSales } from "../../customers/search.service.ts";
+import { wantedBy } from "../../models/wanted.service.ts";
 import { searchRoutines } from "../../routines/search.service.ts";
-import { wantedBy } from "../../search/passages.service.ts";
 import { PASSAGE_LENGTH } from "../../search/snippet.rules.ts";
 import type { Snippet } from "../../search/snippet.rules.ts";
 import { reads } from "../../tools/tool.ts";

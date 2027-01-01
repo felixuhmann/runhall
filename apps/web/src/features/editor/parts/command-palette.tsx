@@ -9,8 +9,8 @@ import {
   CommandShortcut,
 } from "@/components/ui/command";
 import { keyText } from "@/lib/keys";
+import type { EditorCommand, Session } from "./command.ts";
 import { allCommands, fitOf } from "./commands.ts";
-import type { EditorCommand, Session } from "./commands.ts";
 import type { PanelProps } from "./panel-props.ts";
 
 export const order: Array<EditorCommand["group"]> = [

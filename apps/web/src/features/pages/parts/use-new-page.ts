@@ -1,12 +1,12 @@
-import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { useCreatePage } from "@/features/pages/api/mutations";
 import { pagePath } from "@/features/pages/model/address";
+import { useGoOn } from "@/hooks/use-go-on";
 import { explain } from "@/lib/api/explain";
 
 /** Creates an empty page and opens it. It starts with the readers of the page above it, if any. */
 export function useNewPage(workspaceId: string) {
-  const navigate = useNavigate();
+  const goOn = useGoOn();
   const { mutate, isPending } = useCreatePage(workspaceId);
   return {
     isPending,
@@ -15,7 +15,7 @@ export function useNewPage(workspaceId: string) {
       mutate(parentId, {
         onSuccess: (id) => {
           onCreated?.(id);
-          void navigate(pagePath(workspaceId, id));
+          goOn(pagePath(workspaceId, id));
         },
         onError: (error) => toast.error(explain(error)),
       });

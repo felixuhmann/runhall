@@ -14,8 +14,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { elementAt } from "@/features/editor/model/dom";
+import type { TextCommand, TextSession } from "./command.ts";
 import { COMMANDS } from "./commands.ts";
-import type { TextCommand, TextSession } from "./commands.ts";
 import { Bar, BarSeparator, CommandButton } from "./toolbar.tsx";
 
 const look =

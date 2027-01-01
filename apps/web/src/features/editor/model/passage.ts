@@ -1,9 +1,10 @@
 import { Fragment, Slice } from "@tiptap/pm/model";
 import type { Node as DocNode, ResolvedPos } from "@tiptap/pm/model";
 import type { EditorState, Transaction } from "@tiptap/pm/state";
-import { readMarkdown, toMarkdown } from "./markdown.ts";
 import { oneLine } from "./paste.ts";
+import { readMarkdown } from "./read-markdown.ts";
 import { tableAround } from "./tables.ts";
+import { toMarkdown } from "./write-markdown.ts";
 
 interface Passage {
   from: number;

@@ -2,7 +2,6 @@ import { issueKey } from "@company/shared";
 import type { Issue } from "@company/shared";
 import { Link2, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Confirm } from "@/components/common/confirm";
 import { IconButton } from "@/components/common/icon-button";
@@ -27,6 +26,7 @@ import type { Changed } from "@/features/issues/model/changes";
 import { placeIn } from "@/features/issues/model/move";
 import { startIn } from "@/features/issues/model/start";
 import { useEdits } from "@/features/issues/parts/use-edits";
+import { useGoOn } from "@/hooks/use-go-on";
 import { useKeys } from "@/hooks/use-keys";
 import { useShell } from "@/hooks/use-shell";
 
@@ -164,7 +164,7 @@ function TrashIssue({
   onOpenChange: (isOpen: boolean) => void;
 }) {
   const { workspace } = useShell();
-  const navigate = useNavigate();
+  const goOn = useGoOn();
   const key = issueKey(workspace.issuePrefix, number);
   return (
     <Confirm
@@ -177,7 +177,7 @@ function TrashIssue({
       mutation={useTrashIssue(workspace.id, number)}
       onDone={() => {
         toast.success(`${key} is in Trash.`);
-        void navigate(issuesPath(workspace.id, address), { replace: true });
+        goOn(issuesPath(workspace.id, address), { replace: true });
       }}
     />
   );
