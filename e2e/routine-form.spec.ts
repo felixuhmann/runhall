@@ -495,3 +495,23 @@ test("a form that cannot say on which computers a routine can run asks for them 
   await pick(page, "Where it runs", /^Studio/u);
   await expect(form.getByRole("combobox", { name: "Model" })).toContainText("Steps 2");
 });
+
+test("a form that cannot say who could hear of a routine asks for them again", async ({
+  team: { mira, workspace },
+}) => {
+  const agentId = await newAgent(mira, workspace, "Cleo", "public", "teammate");
+  const list = `/api/workspaces/${workspaceIn(workspace)}/agents/${agentId}/mentions`;
+  allowError(mira, `500 (Internal Server Error) at ${list}`);
+  await mira.route("**" + list, (route) => route.fulfill({ status: 500, json: {} }));
+  const form = await openNew(mira, workspace);
+  await pick(mira, "Who can use it", /^Everyone/u);
+  await form.getByRole("button", { name: /^More/u }).click();
+  const note = form.getByText("The people who can use this agent did not load.");
+  await expect(note).toBeVisible();
+  // An empty list would say that there is nobody.
+  await expect(form.getByText("Nothing matches.")).toHaveCount(0);
+  await mira.unroute("**" + list);
+  await form.getByRole("button", { name: "Try again" }).click();
+  await expect(note).toHaveCount(0);
+  await expect(form.getByRole("option", { name: /Ana Rivera/u })).toBeVisible();
+});

@@ -364,6 +364,15 @@ export const loseReloads = (page: Page, url: string) =>
 export const messageBox = (within: Page | Locator) =>
   within.getByRole("textbox", { name: "Message", exact: true });
 
+/** Chooses a teammate from the list that typing @ opens, and writes to them. */
+export async function writeTo(page: Page, name: string, words: string) {
+  const box = messageBox(page);
+  await box.fill("@" + name.slice(0, 3));
+  await page.getByRole("option", { name: new RegExp(name, "u") }).click();
+  await expect(box).toHaveValue(`@${name} `);
+  await page.keyboard.insertText(words);
+}
+
 /** Adds a page at the top level, or below another one, and returns its address. */
 export async function addPage(page: Page, title: string, text: string, parent?: string) {
   await page

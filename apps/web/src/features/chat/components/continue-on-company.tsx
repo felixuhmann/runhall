@@ -96,7 +96,13 @@ export function ContinueOnCompany({
             value={model}
             isField
             onOpen={() => void choices.refetch()}
-            onChange={setModel}
+            onChange={(next) => {
+              setModel(next);
+              // It was about the one before.
+              if (go.isError) {
+                go.reset();
+              }
+            }}
           />
         ) : (
           <p className="text-sm">
