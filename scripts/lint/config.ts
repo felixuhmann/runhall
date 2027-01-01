@@ -140,11 +140,11 @@ const programs: Array<OxlintOverride> = [
     files: limited,
     excludeFiles: [
       ...tests,
-      // Open pull requests change these. Each goes with the next change of its file.
+      // #154 changes these. The next change of each repairs it and removes its line.
       "apps/api/src/database/records.ts",
-      "apps/api/src/modules/routines/**",
+      "apps/api/src/modules/routines/{found-routines.service,routines.rules}.ts",
+      "apps/api/src/modules/routines/tools/save-routine.ts",
       "apps/api/src/modules/tools/tool.ts",
-      "packages/shared/src/routines/time.ts",
     ],
     rules: { "no-nested-ternary": "error" },
   },
