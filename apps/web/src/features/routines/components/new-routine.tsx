@@ -230,12 +230,12 @@ export function NewRoutine({
           problem: create.problem.form,
         }}
         chat={
-          // A new thread would not be the one in which it has to answer.
-          answersHere
+          // The chat would add a second one, because only this form knows the ID of the suggestion.
+          suggestion
             ? null
             : {
                 label: "Create in chat",
-                begin: suggestion ? "Create the routine that you suggested." : "Create a routine.",
+                begin: "Create a routine.",
                 open: (text) => {
                   if (agentId !== null) {
                     onClose();

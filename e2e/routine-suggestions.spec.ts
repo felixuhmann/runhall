@@ -149,7 +149,8 @@ test("a suggestion for one person is theirs, and Edit in the chat keeps what the
   await ana.getByRole("button", { name: "Keep editing" }).click();
   await form(ana).getByRole("combobox", { name: "Who can use it" }).click();
   await ana.getByRole("option", { name: "Everyone with access to Cleo" }).click();
-  await expect(form(ana).getByRole("button", { name: "Create in chat" })).toBeVisible();
+  // The chat would add it a second time, beside the suggestion.
+  await expect(form(ana).getByRole("button", { name: "Create in chat" })).toHaveCount(0);
   await form(ana).getByRole("button", { name: "Add", exact: true }).click();
   await expect(deals).toContainText("Added by you");
   await expect(group(mira, "Scheduled")).toContainText("Deals");
@@ -200,11 +201,10 @@ test("a suggestion whose time has passed says so and leads to the form", async (
   ).toHaveCount(0);
   await card(mira, "Look again").getByRole("link", { name: "Edit" }).click();
   await expect(form(mira).getByText("The thread where Cleo suggested it")).toBeVisible();
-  // That thread says where it runs, and a new one in the chat would not be that thread.
+  // That thread says where it runs.
   await form(mira).getByRole("button", { name: /^More/u }).click();
   await expect(form(mira).getByText("Where the thread runs in which it answers")).toBeVisible();
   await expect(form(mira).getByRole("combobox", { name: "Where it runs" })).toHaveCount(0);
-  await expect(form(mira).getByRole("button", { name: "Create in chat" })).toHaveCount(0);
 
   // Without the agents it cannot say whether the agent of the suggestion is still there.
   await mira.route("**/api/workspaces/*/agents", (route) => route.abort());
