@@ -1,4 +1,4 @@
-import type { DecideInput, RequestCard } from "@company/shared";
+import type { RequestCard } from "@company/shared";
 
 /** A decision is final, so news from before it never opens a card again. */
 export function mergeRequests(known: Array<RequestCard>, news: Array<RequestCard>) {
@@ -21,41 +21,6 @@ export function showCard(place: string) {
   return card !== null;
 }
 
-/** Whether the card was decided the way this person sent it. */
-export function isCounted(
-  { by, state, reason, answers }: RequestCard,
-  me: string,
-  sent: DecideInput,
-) {
-  if (by?.id !== me) {
-    return false;
-  }
-  switch (sent.decision) {
-    case "allow":
-      return state === "allowed";
-    case "decline":
-      return state === "declined" && reason === sent.reason;
-    case "answer":
-      return JSON.stringify(answers) === JSON.stringify(sent.answers);
-  }
-}
-
 /** The device that work waits for. Null while it goes on. */
 export const deviceAwaited = (waitsForDevice: boolean, device: string | null) =>
   waitsForDevice ? device : null;
-
-/** The choice a key picks, or undefined. Keys never allow anything. */
-export function choiceOf(
-  {
-    key,
-    repeat,
-    ctrlKey,
-    metaKey,
-    altKey,
-  }: Pick<KeyboardEvent, "key" | "repeat" | "ctrlKey" | "metaKey" | "altKey">,
-  choices: Array<string>,
-): string | undefined {
-  return repeat || ctrlKey || metaKey || altKey || !/^[1-4]$/u.test(key)
-    ? undefined
-    : choices[Number(key) - 1];
-}

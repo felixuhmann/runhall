@@ -1,21 +1,35 @@
+import type { RequestCard as Card } from "@company/shared";
 import { ChevronRight } from "lucide-react";
-import type { ReactNode } from "react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { LoadedContent } from "@/features/requests/parts/loaded-content";
+import type { ContentQuery } from "@/features/requests/parts/loaded-content";
 
-/** A decided card keeps what it was about, behind a line that opens. */
-export function Shown({
-  isOpen,
+/** What a decided card was about: questions with their answers, or a call behind a line that opens. */
+export function CardDetails({
+  card: { kind, answers },
+  content,
   isExpanded,
   setIsExpanded,
-  children,
 }: {
-  isOpen: boolean;
+  card: Card;
+  content: ContentQuery;
   isExpanded: boolean;
   setIsExpanded: (isExpanded: boolean) => void;
-  children: ReactNode;
 }) {
-  if (isOpen) {
-    return <div>{children}</div>;
+  if (kind === "takeover") {
+    return null;
+  }
+  if (content.data?.kind === "questions") {
+    return (
+      <dl className="grid gap-2">
+        {content.data.questions.map(({ question }, index) => (
+          <div key={index} className="wrap-anywhere whitespace-pre-wrap">
+            <dt className="text-muted-foreground">{question}</dt>
+            <dd className="font-medium empty:hidden">{answers?.[index]}</dd>
+          </div>
+        ))}
+      </dl>
+    );
   }
   return (
     <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
@@ -26,7 +40,9 @@ export function Shown({
           className="size-3.5 transition-transform group-data-panel-open/line:rotate-90"
         />
       </CollapsibleTrigger>
-      <CollapsibleContent className="mt-3">{children}</CollapsibleContent>
+      <CollapsibleContent className="mt-3">
+        <LoadedContent query={content} />
+      </CollapsibleContent>
     </Collapsible>
   );
 }

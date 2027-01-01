@@ -3,12 +3,12 @@ import { ArrowLeft, ArrowRight, Send } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 import { PendingButton } from "@/components/common/buttons";
 import { Button } from "@/components/ui/button";
-import { Kbd } from "@/components/ui/kbd";
-import { Textarea } from "@/components/ui/textarea";
+import { choiceOf, currentAnswer, isComplete, withAnswer } from "@/features/requests/model/answers";
 import type { AnswerDraft } from "@/features/requests/model/answers";
-import { choiceOf } from "@/features/requests/model/requests";
+import { Choices, OwnAnswer } from "@/features/requests/parts/answer-fields";
 
 type Asked = Extract<RequestContent, { kind: "questions" }>["questions"];
+
 /** One question at a time. A single one is sent with the choice, several with Send. */
 export function Questions({
   questions,
@@ -24,55 +24,41 @@ export function Questions({
   send: (answers: Array<string>) => void;
 }) {
   const { at, answers } = draft;
+  const count = questions.length;
   const name = useId();
-  const asked = useRef<HTMLDivElement>(null);
-  const shown = useRef(at);
-  useEffect(() => {
-    // The next question is read out, and its keys work at once.
-    if (shown.current !== at) {
-      shown.current = at;
-      asked.current?.focus();
-    }
-  }, [at]);
+  const box = useFocusOnNext(at);
   const current = questions[at];
   if (!current) {
     return null;
   }
   const { question, choices } = current;
-  const answer = answers[at] ?? { text: "", isOwn: true };
-  const isLast = at === questions.length - 1;
-  const isMissing = questions.some((_, index) => !answers[index]?.text.trim());
-  const withAnswer = (next: typeof answer) =>
-    questions.map((_, index) =>
-      index === at ? next : (answers[index] ?? { text: "", isOwn: true }),
-    );
-  const go = (to: number, next = answers) => {
-    setDraft({ at: to, answers: next });
-  };
+  const answer = currentAnswer(draft);
+  const isLast = at === count - 1;
+  const isMissing = !isComplete(draft, count);
   const choose = (choice: string) => {
     if (isSending) {
       return;
     }
-    const next = withAnswer({ text: choice, isOwn: false });
-    if (questions.length === 1) {
+    if (count === 1) {
       send([choice]);
-    } else {
-      go(isLast ? at : at + 1, next);
+      return;
     }
+    const next = withAnswer(draft, { text: choice, isOwn: false }, count);
+    setDraft({ ...next, at: isLast ? at : at + 1 });
   };
   const goOn = () => {
     if (isSending || !answer.text.trim()) {
       return;
     }
     if (!isLast) {
-      go(at + 1);
+      setDraft({ at: at + 1, answers });
     } else if (!isMissing) {
       send(answers.map(({ text }) => text.trim()));
     }
   };
   return (
     <div
-      ref={asked}
+      ref={box}
       role="group"
       aria-labelledby={name}
       tabIndex={-1}
@@ -86,96 +72,97 @@ export function Questions({
       }}
     >
       <p id={name} className="font-medium wrap-anywhere whitespace-pre-wrap">
-        {questions.length > 1 ? (
-          <span className="block text-xs font-normal text-muted-foreground">
-            Question {at + 1} of {questions.length}
-          </span>
-        ) : null}
+        {count > 1 ? <Place at={at} count={count} /> : null}
         {question}
       </p>
       {choices.length > 0 ? (
-        <ul className="grid gap-1.5">
-          {choices.map((choice, index) => (
-            <li key={index}>
-              <Button
-                variant="outline"
-                aria-pressed={
-                  questions.length > 1 ? !answer.isOwn && answer.text === choice : undefined
-                }
-                className="h-auto w-full justify-start gap-3 py-2 text-left wrap-anywhere whitespace-normal aria-pressed:border-foreground/40 aria-pressed:bg-muted"
-                disabled={isSending}
-                focusableWhenDisabled
-                onClick={() => {
-                  choose(choice);
-                }}
-              >
-                <Kbd aria-hidden className="pointer-coarse:hidden">
-                  {index + 1}
-                </Kbd>
-                <span className="min-w-0">{choice}</span>
-                {/* Agents are told to put the choice they recommend first. */}
-                {index === 0 ? (
-                  <span className="ml-auto shrink-0 text-xs font-normal text-muted-foreground">
-                    Recommended
-                  </span>
-                ) : null}
-              </Button>
-            </li>
-          ))}
-        </ul>
+        <Choices
+          choices={choices}
+          chosen={answer.isOwn ? null : answer.text}
+          canStay={count > 1}
+          isSending={isSending}
+          choose={choose}
+        />
       ) : null}
-      <Textarea
-        aria-label={choices.length > 0 ? "Your own answer" : "Your answer"}
-        placeholder={choices.length > 0 ? "Or write your own answer" : "Write your answer"}
-        rows={1}
-        className="max-h-60 min-h-9 resize-none"
-        value={answer.isOwn ? answer.text : ""}
-        readOnly={isSending}
-        onChange={({ target }) => {
-          go(at, withAnswer({ text: target.value, isOwn: true }));
+      <OwnAnswer
+        hasChoices={choices.length > 0}
+        text={answer.isOwn ? answer.text : ""}
+        setText={(text) => {
+          setDraft(withAnswer(draft, { text, isOwn: true }, count));
         }}
-        onKeyDown={(event) => {
-          // A digit in here is text, not a choice.
-          event.stopPropagation();
-          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-            event.preventDefault();
-            if (!event.repeat) {
-              goOn();
-            }
-          }
-        }}
+        isSending={isSending}
+        onEnter={goOn}
       />
-      <div className="flex flex-wrap justify-end gap-2">
-        {at > 0 ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={isSending}
-            onClick={() => {
-              go(at - 1);
-            }}
-          >
-            <ArrowLeft aria-hidden data-icon="inline-start" />
-            Back
-          </Button>
-        ) : null}
-        {isLast ? (
-          <PendingButton
-            icon={Send}
-            size="sm"
-            pending={isSending}
-            disabled={isMissing}
-            onClick={goOn}
-          >
-            {questions.length > 1 ? "Send answers" : "Send answer"}
-          </PendingButton>
-        ) : (
-          <Button size="sm" disabled={!answer.text.trim()} onClick={goOn}>
-            <ArrowRight aria-hidden data-icon="inline-start" />
-            Next
-          </Button>
-        )}
-      </div>
+      <Steps
+        at={at}
+        count={count}
+        isSending={isSending}
+        isAnswered={answer.text.trim() !== ""}
+        isMissing={isMissing}
+        goBack={() => {
+          setDraft({ at: at - 1, answers });
+        }}
+        goOn={goOn}
+      />
     </div>
   );
 }
+
+/** For the box of the questions. The next one is read out, and its keys work at once. */
+function useFocusOnNext(at: number) {
+  const box = useRef<HTMLDivElement>(null);
+  const shown = useRef(at);
+  useEffect(() => {
+    if (shown.current !== at) {
+      shown.current = at;
+      box.current?.focus();
+    }
+  }, [at]);
+  return box;
+}
+
+const Place = ({ at, count }: { at: number; count: number }) => (
+  <span className="block text-xs font-normal text-muted-foreground">
+    Question {at + 1} of {count}
+  </span>
+);
+
+/** Back, and Next or Send. */
+const Steps = ({
+  at,
+  count,
+  isSending,
+  isAnswered,
+  isMissing,
+  goBack,
+  goOn,
+}: {
+  at: number;
+  count: number;
+  isSending: boolean;
+  /** Whether this question has an answer. */
+  isAnswered: boolean;
+  /** Whether any question has none yet. */
+  isMissing: boolean;
+  goBack: () => void;
+  goOn: () => void;
+}) => (
+  <div className="flex flex-wrap justify-end gap-2">
+    {at > 0 ? (
+      <Button variant="ghost" size="sm" disabled={isSending} onClick={goBack}>
+        <ArrowLeft aria-hidden data-icon="inline-start" />
+        Back
+      </Button>
+    ) : null}
+    {at === count - 1 ? (
+      <PendingButton icon={Send} size="sm" pending={isSending} disabled={isMissing} onClick={goOn}>
+        {count > 1 ? "Send answers" : "Send answer"}
+      </PendingButton>
+    ) : (
+      <Button size="sm" disabled={!isAnswered} onClick={goOn}>
+        <ArrowRight aria-hidden data-icon="inline-start" />
+        Next
+      </Button>
+    )}
+  </div>
+);

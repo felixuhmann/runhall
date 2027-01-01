@@ -1,5 +1,22 @@
 import type { RequestCard } from "@company/shared";
 
+function describeAllowed(
+  allowance: RequestCard["allowance"],
+  name: string,
+  routine: RequestCard["routine"],
+) {
+  switch (allowance) {
+    case "thread":
+      return `Allowed${name} for one thread and its tasks`;
+    case "routine":
+      return `Allowed${name} in the routine${routine ? ` “${routine.name}”` : ""}`;
+    case "always":
+      return `Always allowed${name}`;
+    default:
+      return `Allowed once${name}`;
+  }
+}
+
 /** How a card ended, before the name of who decided. Null while it is open. */
 export function outcomeOf({ state, allowance, by, kind, routine }: RequestCard): string | null {
   const name = by ? ` by ${by.name}` : "";
@@ -16,13 +33,7 @@ export function outcomeOf({ state, allowance, by, kind, routine }: RequestCard):
     case "expired":
       return "Expired";
     case "allowed":
-      return allowance === "thread"
-        ? `Allowed${name} for one thread and its tasks`
-        : allowance === "routine"
-          ? `Allowed${name} in the routine${routine ? ` “${routine.name}”` : ""}`
-          : allowance === "always"
-            ? `Always allowed${name}`
-            : `Allowed once${name}`;
+      return describeAllowed(allowance, name, routine);
   }
 }
 

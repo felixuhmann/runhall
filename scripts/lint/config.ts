@@ -18,7 +18,7 @@ const unsplit = ["chat"];
 const sources = ["apps/{api,runner,web}/src/**/*.{ts,tsx}", "packages/*/src/**/*.ts"];
 
 /** The limits come here with the last splits of the web app. */
-const unlimited = ["features/{chat,inbox,requests,routines,threads}"].map(
+const unlimited = ["features/{chat,inbox,routines,threads}"].map(
   (folder) => `apps/web/src/${folder}/**`,
 );
 
@@ -100,8 +100,13 @@ const confusing = [
 
 const tests = ["**/*.{test,spec}.{ts,tsx,mjs}", "**/test/**", "e2e/**", "scripts/**"];
 
-/** Where functions stay small and simple. The features of the web app come later. */
-const limited = ["apps/{api,runner}/src/**", "apps/web/src/app/**", "packages/*/src/**"];
+/** Where functions stay small and simple. The other features of the web app come later. */
+const limited = [
+  "apps/{api,runner}/src/**",
+  "apps/web/src/app/**",
+  "apps/web/src/features/requests/**",
+  "packages/*/src/**",
+];
 
 /** Only for what runs at people, not for its tests. */
 const programs: Array<OxlintOverride> = [
