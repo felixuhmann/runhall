@@ -143,7 +143,7 @@ A rule that a tool can check is not left to a review. On 31 December we tried ne
 
 **After the move, before files are split**
 
-All of these are on. The lint rules are in [scripts/lint](../../scripts/lint/config.ts), with a test for each of our own. `runhall/no-app-clock` is written and still off.
+All of these are on. The lint rules are in [scripts/lint](../../scripts/lint/config.ts), with a test for each of our own.
 
 | Check                                                                                                  | Findings | Catches                                                                                                       |
 | ------------------------------------------------------------------------------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------- |
@@ -162,16 +162,14 @@ All of these are on. The lint rules are in [scripts/lint](../../scripts/lint/con
 
 **With the new folders**
 
-| Check                                                                                | Findings                 | Catches                                                       |
-| ------------------------------------------------------------------------------------ | ------------------------ | ------------------------------------------------------------- |
-| The zones of fallow                                                                  | with the move            | An import that goes up or into the private part of a feature  |
-| Requests only in `api`, `fetch` only in `lib/api` and in clients                     | 100 files                | A component that talks to the server                          |
-| Dates and numbers only in `lib/format`, a new ID for a retry only in the shared hook | 26 for dates             | The same date written in two ways, a retry that creates twice |
-| `process.env` only where a program starts                                            | 0                        | A setting that is read in the middle of the code              |
-| `runhall/no-app-clock` in repositories                                               | 18                       | Times from two clocks                                         |
-| No notice in a callback that is lost with its component                              | 50                       | A message that nobody sees                                    |
-| `hold` and `lock` return a token, and what needs one takes it as a parameter         | 73 comments say it today | A change without its lock. The compiler checks it             |
-| Copied code from 80 tokens                                                           | 4                        | The same component twice                                      |
+| Check                                                                                | Findings      | Catches                                                       |
+| ------------------------------------------------------------------------------------ | ------------- | ------------------------------------------------------------- |
+| The zones of fallow                                                                  | with the move | An import that goes up or into the private part of a feature  |
+| Requests only in `api`, `fetch` only in `lib/api` and in clients                     | 100 files     | A component that talks to the server                          |
+| Dates and numbers only in `lib/format`, a new ID for a retry only in the shared hook | 26 for dates  | The same date written in two ways, a retry that creates twice |
+| `process.env` only where a program starts                                            | 0             | A setting that is read in the middle of the code              |
+| No notice in a callback that is lost with its component                              | 50            | A message that nobody sees                                    |
+| Copied code from 80 tokens                                                           | 4             | The same component twice                                      |
 
 **At the end, when the large files are split**
 
@@ -187,6 +185,11 @@ All of these are on. The lint rules are in [scripts/lint](../../scripts/lint/con
 In the API, the runner, the packages and the `app/` of the web app all of them are on. A `switch` counts once for the complexity, and blank lines and comments do not count for the length of a function. Repositories have no limit for a function, because one is a list of short queries. In the features of the web app two are on: no imports in a circle, and 500 lines for a file. Chat, inbox, requests, routines and threads may still have longer files, because they are not split yet.
 
 The last commit of the move sorts all imports and Tailwind classes. Only the formatter writes it.
+
+**Two that we looked at and left out.**
+
+- **A token from `hold` and `lock`**, which whoever needs the lock takes as a parameter. 73 comments say today which lock a function needs. A token would add a parameter that nobody reads to these functions and to those that call them, and it would not say which row is locked or in which transaction. Where the locked row itself is used, it is the parameter, such as `HeldRun`.
+- **No time of the app in repositories.** In nearly all of the 18 places nothing compares that time with one of the database: it is shown, marks that something happened, or meets only other times of the app. Taking it from the database would turn plain updates into SQL or add a query. What counts is the pair: a time that is compared with one of the database has to come from there, such as when a run paused, which the inbox compares with when someone read the thread.
 
 **Left out on purpose.** Rules whose findings were mostly fine code: conditions that need a real boolean, `await` in a loop, the index as a key in lists that nobody sorts, the number of parameters, and lists of rules about style. Tools that repeat others: squawk, splinter, sonarjs, `eslint-plugin-security`, `eslint-plugin-zod`, hadolint. A check at each commit: it would have stopped none of the last 25 failed runs. Coverage: tests that such a number does not count cover most of the behaviour.
 

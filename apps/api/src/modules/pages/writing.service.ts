@@ -72,7 +72,7 @@ async function write(
     instructions,
     messages: [{ role: "user", content: prompt }],
     signal,
-    onProgress: () => Promise.resolve(),
+    isWanted: () => Promise.resolve(true),
   });
   if ("spent" in outcome && outcome.spent) {
     const { spent } = outcome;

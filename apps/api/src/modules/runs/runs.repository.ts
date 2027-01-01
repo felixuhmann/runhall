@@ -116,7 +116,7 @@ export function runRecords(
         "request_id", "routine_run_id", "work_position", "hand_offs", "status", "reason", "paused_at", "job_id")
       VALUES (${workspaceId}::uuid, ${runId}::uuid, ${conversationId}::uuid, ${userId}::uuid, ${version}::int, clock_timestamp(),
         ${requestId}::uuid, ${routineRunId}, ${workPosition}, ${handOffs}::int, ${status}::run_status, ${reason ? JSON.stringify(reason) : null}::jsonb,
-        ${status === "paused" ? new Date() : null}, ${jobId}::uuid)`;
+        ${status === "paused" ? Prisma.sql`clock_timestamp()` : Prisma.sql`NULL`}, ${jobId}::uuid)`;
     // Another agent can start it, and sees none of the skills that only this one has.
     await asThreadReader(conversationId, () =>
       goesOnFrom ? skills.goOn(runId, goesOnFrom) : skills.begin(runId),
