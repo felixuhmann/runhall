@@ -16,6 +16,7 @@ import {
   problemOf,
   settledText,
 } from "@/features/routines/model/suggestions";
+import { SuggestionFailed } from "@/features/routines/parts/suggestion-failed";
 import { useRoutineLink, useSuggestionLink } from "@/features/routines/parts/use-routine-at";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
@@ -32,8 +33,12 @@ export const SuggestionCards = ({ work }: { work: Array<Work> }) =>
 
 function Suggested({ id }: { id: string }) {
   const { workspace } = useShell();
-  const { data } = useQuery(suggestionQuery(workspace.id, id));
-  return data ? <SuggestionCard suggestion={data} /> : null;
+  const query = useQuery(suggestionQuery(workspace.id, id));
+  return query.data ? (
+    <SuggestionCard suggestion={query.data} />
+  ) : (
+    <SuggestionFailed what="The routine that it suggests" query={query} />
+  );
 }
 
 function SuggestionCard({ suggestion }: { suggestion: RoutineSuggestion }) {

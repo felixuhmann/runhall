@@ -270,6 +270,29 @@ test("a suggestion whose time has passed says so and leads to the form", async (
   await expect(form(mira).getByText("The thread where Cleo suggested it")).toBeVisible();
 });
 
+test("a suggestion that does not load says so and loads again", async ({
+  team: { mira, workspace },
+}) => {
+  const agentId = await newAgent(mira, workspace, "Cleo", "public", "teammate");
+  await propose(mira, `${workspace}/agents/${agentId}`, ["Deals of the week"]);
+  await expect(mira).toHaveURL(/threads/u);
+  const thread = mira.url();
+  const all = "**/routine-suggestions**";
+  for (const { at, back } of [
+    { at: thread, back: card(mira, "Deals of the week") },
+    { at: `${workspace}/agents/routines`, back: row(mira, "Deals of the week") },
+  ]) {
+    await mira.route(all, (route) => route.abort());
+    await mira.goto(at);
+    await expect(mira.getByRole("alert").filter({ hasText: "did not load" })).toBeVisible();
+    await expect(mira.getByText("No routines yet")).toHaveCount(0);
+    await mira.unroute(all);
+    await mira.getByRole("button", { name: "Try again" }).click();
+    await expect(back).toBeVisible();
+    await expect(mira.getByRole("alert").filter({ hasText: "did not load" })).toHaveCount(0);
+  }
+});
+
 test("a thread and an issue become routines from their menus", async ({
   team: { mira, workspace },
 }) => {

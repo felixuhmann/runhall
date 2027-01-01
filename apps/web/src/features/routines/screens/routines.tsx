@@ -14,6 +14,7 @@ import { NewRoutine } from "@/features/routines/components/new-routine";
 import { RoutineRow } from "@/features/routines/components/routine-row";
 import { SuggestionRow } from "@/features/routines/components/suggestion-row";
 import { groupsOf, routinesPath } from "@/features/routines/model/routines";
+import { SuggestionFailed } from "@/features/routines/parts/suggestion-failed";
 import { useOpenSuggestion, useSuggestionAt } from "@/features/routines/parts/use-routine-at";
 import { useShell } from "@/hooks/use-shell";
 
@@ -55,13 +56,14 @@ export function RoutinesScreen() {
           >
             <span className="max-sm:sr-only">Trash</span>
           </LinkButton>
-          {query.data?.length || suggested.data?.length ? add : null}
+          {query.data?.length || suggested.data?.length || suggested.isLoadingError ? add : null}
         </>
       }
     >
+      <SuggestionFailed what="What agents suggest" query={suggested} />
       <Loaded query={query}>
         {(routines) =>
-          routines.length === 0 && !suggested.data?.length ? (
+          routines.length === 0 && suggested.data?.length === 0 ? (
             <EmptyState
               icon={Clock}
               title="No routines yet"
