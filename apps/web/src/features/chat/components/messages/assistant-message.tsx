@@ -24,7 +24,7 @@ import type { Turn } from "@/features/chat/model/turns";
 import { attachedIn } from "@/features/chat/model/work";
 import { describeUsed } from "@/features/chat/model/work-text";
 import { Markdown } from "@/features/editor/parts/markdown";
-import { Requests } from "@/features/requests/parts/request-card";
+import { Requests } from "@/features/requests/parts/requests";
 import { RoutineLines } from "@/features/routines/parts/routine-lines";
 import { SuggestionCards } from "@/features/routines/parts/suggestion-card";
 import { ManageUsage } from "@/features/usage/parts/chat-gpt";
