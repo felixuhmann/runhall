@@ -12,6 +12,15 @@ export function clockRecords(db: Database) {
         Array<{ workspaceId: string; id: string }>
       >`SELECT * FROM due_routines(${at}::timestamptz)`,
 
+    /**
+     * What to look at for routines that wait for something new, the one that waits longest first. At most one
+     * for each server, and none for those that are `busy`.
+     */
+    dueLooks: (at: Date, busy: Array<string>, limit: number) =>
+      db.$queryRaw<
+        Array<{ workspaceId: string; routineId: string; start: string; server: string }>
+      >`SELECT * FROM due_looks(${at}::timestamptz, ${busy}::uuid[]) LIMIT ${limit}`,
+
     /** Where something happened that no worker has looked at yet, the one that waits longest first. */
     workspacesWithHappenings: () =>
       db.$queryRaw<Array<{ workspaceId: string }>>`SELECT * FROM workspaces_with_happenings()`,

@@ -4,7 +4,8 @@ import type { Happened, RoutineEvent } from "@company/shared";
 import type { Database } from "../../database/database.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { logFailure } from "../../platform/failure-log.ts";
-import { hasPerson, heldBackNow } from "./events.service.ts";
+import { hasPerson } from "../tools/reading.service.ts";
+import { heldBackNow } from "./events.service.ts";
 import { eventOf, isAwaited, startFor } from "./happenings.rules.ts";
 import type { Next, Noted, Standing } from "./happenings.rules.ts";
 import { holdPlace } from "./place.service.ts";
@@ -135,7 +136,7 @@ async function carryOut(
   const runsLeft = routine.runsLeft && routine.runsLeft - 1;
   const isLast = runsLeft === 0;
   const late = isLate(dueAt, now) ? { since: dueAt.toISOString(), at: now.toISOString() } : null;
-  await beginRun(records, routine, { ...its, happened, isLast, late });
+  await beginRun(records, routine, { ...its, happened, news: null, isLast, late });
   await routines.change(routine.id, {
     runsLeft,
     ...(isLast && { state: "finished", nextAt: null }),

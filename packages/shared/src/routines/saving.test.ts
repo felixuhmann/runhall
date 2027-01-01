@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { When } from "./routine.ts";
-import { areSameStarts, GONE_START, NO_RUN_LEFT, planStarts } from "./saving.ts";
+import { areSameStarts, GONE_START, NO_RUN_LEFT, planStarts, SAME_LOOK } from "./saving.ts";
 import type { Standing } from "./saving.ts";
 
 const clock = { now: new Date("2027-01-06T10:00Z"), timeZone: "Europe/Vienna" };
@@ -17,6 +17,13 @@ const bug = (name: string | null): When => ({
   on: "event",
   event: "issue_labeled",
   only: { label: { id: "0b9f8d5e-9c7f-4b0e-8d3b-0a4a3c1f7e11", name } },
+});
+const mail = (input: Record<string, string>, name = "Mail", every = 30): When => ({
+  on: "change",
+  tool: "read_mail",
+  name,
+  input,
+  every,
 });
 const old: Standing = {
   state: "on",
@@ -111,6 +118,29 @@ describe("one that exists", () => {
     });
   });
 
+  it("goes on without a next time when a tool can show something new, until its runs are over", () => {
+    expect(plan(null, { when: [mail({})] })).toMatchObject({ state: "on", nextAt: null });
+    expect(plan({}, { when: [mail({})] })).toMatchObject({ nextAt: null, listensAnew: false });
+    expect(plan({ state: "finished", runsLeft: 0 }, { when: [mail({})] })).toEqual({
+      problem: { field: "runsLeft", text: NO_RUN_LEFT },
+    });
+    const due = { when: [daily("12:00"), mail({})], nextAt: old.nextAt };
+    expect(nextOf(plan(due, { when: [daily("12:00"), mail({ from: "Ada" })] }))).toBe(
+      "2027-01-06T12:00",
+    );
+  });
+
+  it("does not look at the same thing twice, whatever the interval and the order of the input", () => {
+    const one = mail({ from: "Ada", name: "Bo" });
+    const same = mail({ name: "Bo", from: "Ada" }, "Mail", 60);
+    expect(plan(null, { when: [one, same] })).toEqual({
+      problem: { field: "when", text: SAME_LOOK },
+    });
+    expect(plan(null, { when: [one, mail({ from: "Ada", name: "Cleo" })] })).toMatchObject({
+      state: "on",
+    });
+  });
+
   it("listens anew only when what starts it by an event changes", () => {
     const listening = { when: [bug("Bug")], nextAt: null };
     expect(plan(listening, { when: [bug("Error")] })).toMatchObject({ listensAnew: false });
@@ -124,4 +154,7 @@ describe("one that exists", () => {
 it("knows the same starts whatever the names in them are now", () => {
   expect(areSameStarts([bug("Bug")], [bug("Error")])).toBe(true);
   expect(areSameStarts([daily("09:00")], [daily("09:15")])).toBe(false);
+  expect(areSameStarts([mail({ name: "Ada" })], [mail({ name: "Ada" }, "Post")])).toBe(true);
+  // In what a tool is asked, a name is no label.
+  expect(areSameStarts([mail({ name: "Ada" })], [mail({ name: "Bo" })])).toBe(false);
 });

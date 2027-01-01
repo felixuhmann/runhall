@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vite-plus/test";
+import { aliasOf } from "../src/modules/connections/connected-tools.rules.ts";
 import { addIssue, db, modelServer, stored, unrestricted } from "./harness.ts";
 import {
   addRoutine,
   askToComeBack,
   bringForward,
+  connectMail,
   makeDue,
   office,
   routineOf,
@@ -169,6 +171,61 @@ it(
       startedBy: "event",
       happened: { event: "issue_added", by: "Jay" },
     });
+    await expect(count(at.workspaceId, id)).resolves.toEqual({ runs: 1, threads: 1, answers: 1 });
+  },
+);
+
+it(
+  "starts a routine once for something new when a worker dies between looking and starting",
+  { timeout: 120_000 },
+  async () => {
+    const at = await office();
+    const { server, fill, sent } = await connectMail(at.mira, at);
+    const mailbox = fill({ id: "mail-1", from: "Ada", subject: "Invoice" });
+    const words = `Crash ${randomUUID()}.`;
+    const setup = await startWorkerProcess();
+    const tool = aliasOf(server.serverId, "read");
+    const id = await addRoutine(at.mira, at, {
+      instruction: words,
+      when: [{ on: "change", tool, input: { subject: "Invoice" }, every: 15 }],
+    });
+    await setup.end("SIGTERM");
+    await noticeLostWorkersAfter(3);
+    mailbox.messages.unshift({ id: "mail-2", from: "Ada", subject: "Reminder" });
+    const watch = () =>
+      unrestricted((tx) => tx.routineWatch.findFirstOrThrow({ where: { routineId: id } }));
+    const comesToLook = () =>
+      unrestricted((tx) =>
+        tx.routineWatch.updateMany({ where: { routineId: id }, data: { nextAt: new Date(0) } }),
+      );
+    const { seen } = await watch();
+    await comesToLook();
+
+    const free = await stopAtStarts();
+    const asked = holdForGood(words);
+    const second = await killAtCommit(
+      async (since) => (await lastLook()) > since,
+      () => expect(count(at.workspaceId, id)).resolves.toEqual({ runs: 0, threads: 0, answers: 0 }),
+    );
+    await free();
+    // The first one had looked, and that is as if it never had. The other waits 15 minutes for it.
+    const left = await watch();
+    expect(left.seen).toEqual(seen);
+    expect(left.nextAt.getTime()).toBeGreaterThan(Date.now());
+    expect(sent()).toBe(3);
+    await comesToLook();
+    await asked;
+    await second.end("SIGKILL");
+    await expect(count(at.workspaceId, id)).resolves.toEqual({ runs: 1, threads: 1, answers: 0 });
+
+    await Promise.all([startWorkerProcess(), startWorkerProcess()]);
+    await expect(untilLast(at.mira, at, id, "done")).resolves.toMatchObject({
+      startedBy: "change",
+      news: 1,
+    });
+    await comesToLook();
+    await vi.waitFor(async () => expect((await watch()).seen).not.toEqual(seen));
+    await vi.waitFor(() => expect(sent()).toBe(5), { timeout: 20_000 });
     await expect(count(at.workspaceId, id)).resolves.toEqual({ runs: 1, threads: 1, answers: 1 });
   },
 );

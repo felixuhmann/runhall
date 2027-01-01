@@ -754,6 +754,10 @@ beforeAll(async () => {
     await tx.threadOwner.createMany({ data: opened });
     await tx.threadRead.createMany({ data: { ...opened, readAt: new Date() } });
     await tx.routineRead.createMany({ data: readNews(juniper, routineId, jay) });
+    await tx.routineWatch.createMany({ data: watch(juniper, routineId) });
+    await tx.routineWrite.createMany({
+      data: { workspaceId: juniper, identity: randomUUID(), at: new Date() },
+    });
     await tx.routineOwner.createMany({ data: { workspaceId: juniper, routineId, userId: jay } });
   });
   // Only the trigger adds one, and only while a routine waits for events.
@@ -859,6 +863,7 @@ describe("a function that reads past the policies", () => {
       { name: "count_sales", callers: ["company_app"] },
       { name: "device_of_key", callers: ["company_app"] },
       { name: "draft_turn", callers: ["company_app"] },
+      { name: "due_looks", callers: ["company_app"] },
       { name: "due_routines", callers: ["company_app"] },
       { name: "end_draft_attempt", callers: ["company_app"] },
       { name: "existing_computers", callers: ["company_app"] },
@@ -901,6 +906,7 @@ describe("a function that reads past the policies", () => {
       { name: "purge_expired_routines", callers: ["company_app"] },
       { name: "purge_plan_usage", callers: ["company_app"] },
       { name: "purge_recordings", callers: ["company_app"] },
+      { name: "purge_routine_writes", callers: ["company_app"] },
       { name: "purge_sales_imports", callers: ["company_app"] },
       { name: "purge_turns", callers: ["company_app"] },
       { name: "purge_unsent_files", callers: ["company_app"] },
@@ -5263,6 +5269,16 @@ const readNews = (workspaceId: string, routineId: string, userId: string) => ({
   readAt: new Date(),
 });
 
+const watch = (workspaceId: string, routineId: string) => ({
+  workspaceId,
+  routineId,
+  start: "start",
+  server: randomUUID(),
+  seen: { kind: "list", entries: [] },
+  seenAt: new Date(),
+  nextAt: new Date("2100-01-01T09:00:00Z"),
+});
+
 const routineCounts = (scope: Parameters<typeof inScope>[1], id: string) =>
   inScope(db, scope, async (tx) => [
     await tx.routine.count({ where: { id } }),
@@ -5458,6 +5474,62 @@ describe("a routine", () => {
     await add(inForma(mira), ended);
     await expect(routineCounts(inForma(mira), id)).resolves.toEqual([1, 2]);
     await expect(routineCounts(inForma(kim), id)).resolves.toEqual([0, 0]);
+  });
+
+  it("shows what it watches only to whoever sees it, and that goes with it for good", async () => {
+    const agentId = await publicAgent(inForma(mira));
+    const { id } = await routine(inForma(mira), agentId, mira);
+    const data = watch(forma, id);
+    const add = (scope: Parameters<typeof inScope>[1]) =>
+      inScope(db, scope, (tx) => tx.routineWatch.createMany({ data }));
+    await expect(add(inForma(kim))).rejects.toThrow(/row-level security/u);
+    await add(inForma(mira));
+    const seen = (scope: Parameters<typeof inScope>[1]) =>
+      inScope(db, scope, (tx) => tx.routineWatch.count({ where: { routineId: id } }));
+    await expect(seen(inForma(mira))).resolves.toBe(1);
+    await expect(seen({ workspaceId: forma, agentId, privateTo: mira })).resolves.toBe(1);
+    for (const scope of [
+      inForma(kim),
+      { workspaceId: forma, agentId, privateTo: null },
+      inJuniper(),
+    ]) {
+      await expect(seen(scope)).resolves.toBe(0);
+    }
+    await unrestricted((tx) => tx.routine.deleteMany({ where: { id } }));
+    await expect(
+      unrestricted((tx) => tx.routineWatch.count({ where: { routineId: id } })),
+    ).resolves.toBe(0);
+  });
+
+  it("knows in its whole workspace what routines wrote, and forgets it after 30 days", async () => {
+    const agentId = await publicAgent(inForma(mira));
+    const [identity, old] = [randomUUID(), randomUUID()];
+    const at = new Date();
+    const note = (scope: Parameters<typeof inScope>[1], data: object = {}) =>
+      inScope(db, scope, (tx) =>
+        tx.routineWrite.createMany({
+          data: { workspaceId: forma, identity, at, ...data },
+        }),
+      );
+    await expect(note(inJuniper())).rejects.toThrow(/row-level security/u);
+    await note(inForma(mira));
+    await note(inForma(mira), {
+      identity: old,
+      at: new Date(at.getTime() - 31 * 24 * 60 * 60_000),
+    });
+    const known = (scope: Parameters<typeof inScope>[1], ...identities: Array<string>) =>
+      inScope(db, scope, (tx) =>
+        tx.routineWrite.count({ where: { identity: { in: identities } } }),
+      );
+    // A run for one person wrote it, and a routine for everyone must know it too.
+    await expect(known({ workspaceId: forma, agentId, privateTo: null }, identity)).resolves.toBe(
+      1,
+    );
+    await expect(known(inForma(kim), identity)).resolves.toBe(1);
+    await expect(known(inJuniper(), identity)).resolves.toBe(0);
+    await expect(known({}, identity)).resolves.toBe(0);
+    await db.$executeRaw`SELECT purge_routine_writes()`;
+    await expect(known(inForma(mira), identity, old)).resolves.toBe(1);
   });
 
   it("tells the others whom someone chose, while they can use its agent", async () => {

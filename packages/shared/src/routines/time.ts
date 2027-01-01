@@ -1,8 +1,9 @@
 import { dayAfter, todayIn } from "../days.ts";
 import { instantOf } from "../local-time.ts";
+import { changeInWords, everyInWords, LEAST_MINUTES } from "./change-start.ts";
 import { eventInWords } from "./event-start.ts";
-import { clockTimes, LEAST_MINUTES, weekday } from "./routine.ts";
-import type { Repeated, StartDays, Times, Weekday, When } from "./routine.ts";
+import { clockTimes, weekday } from "./routine.ts";
+import type { Repeated, StartDays, Timed, Times, Weekday, When } from "./routine.ts";
 
 /** The longest wait is from one 31st to the next, such as from March to May. */
 const FARTHEST_DAYS = 62;
@@ -46,11 +47,14 @@ function nextRepeated({ days, times, timeZone }: Repeated, after: Date): Date {
   return next;
 }
 
+/** Whether it comes at a time, and not when something happens or is new. */
+export const isTimed = (when: When): when is Timed => when.on === "time" || when.on === "once";
+
 function nextOf(when: When, after: Date): Date | null {
   if (when.on === "time") {
     return nextRepeated(when, after);
   }
-  if (when.on === "event") {
+  if (!isTimed(when)) {
     return null;
   }
   const once = instantOf(when.at, when.timeZone);
@@ -146,12 +150,6 @@ function daysInWords(days: StartDays): string {
     : listed.format(chosen.map(nameOf));
 }
 
-/** Such as every hour or every 15 minutes. */
-export function everyInWords(minutes: number): string {
-  const hours = minutes / 60;
-  return `every ${hours === 1 ? "hour" : Number.isInteger(hours) ? `${hours} hours` : `${minutes} minutes`}`;
-}
-
 const timesInWords = (times: Times) =>
   "at" in times
     ? `at ${listed.format(clockTimes(times))}`
@@ -175,8 +173,8 @@ function onceInWords(at: string): string {
 }
 
 /**
- * Such as Weekdays at 08:30, Every hour, 08:00 to 18:00, Once, on Thu 7 Jan at 09:00, or When a deal is
- * added.
+ * Such as Weekdays at 08:30, Every hour, 08:00 to 18:00, Once, on Thu 7 Jan at 09:00, When a deal is
+ * added, or When Mail · search_emails shows something new, every 15 minutes.
  */
 export function whenInWords(when: When): string {
   if (when.on === "once") {
@@ -184,6 +182,9 @@ export function whenInWords(when: When): string {
   }
   if (when.on === "event") {
     return eventInWords(when);
+  }
+  if (when.on === "change") {
+    return changeInWords(when);
   }
   const { days, times } = when;
   const [on, at] = [daysInWords(days), timesInWords(times)];
@@ -198,7 +199,7 @@ export const whensInWords = (whens: Array<When>) => whens.map(whenInWords).join(
 
 /** The time zones of those that are times. */
 export const zonesOf = (whens: Array<When>) => [
-  ...new Set(whens.flatMap((when) => (when.on === "event" ? [] : [when.timeZone]))),
+  ...new Set(whens.flatMap((when) => (isTimed(when) ? [when.timeZone] : []))),
 ];
 /** With their time zone at the end, or at each time when they differ. `nameOf` is what a zone is called. */
 export function whensInZones(whens: Array<When>, nameOf = (timeZone: string) => timeZone): string {
@@ -212,8 +213,8 @@ export function whensInZones(whens: Array<When>, nameOf = (timeZone: string) => 
     : [whensInWords(whens), ...zones.map((zone) => nameOf(zone))].join(", ");
 }
 
-/** Whether something that happens can start it. */
-export const hasEvents = (whens: Array<When>) => whens.some(({ on }) => on === "event");
+/** Whether something that happens or is new can start it, at any time. */
+export const canStartAnytime = (whens: Array<When>) => whens.some((when) => !isTimed(when));
 
 /** Such as Vienna time. */
 export const zoneInWords = (timeZone: string) =>

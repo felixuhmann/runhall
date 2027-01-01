@@ -15,12 +15,30 @@ export interface Place {
  * Whether this start of the routine is still its own. Once a person continued it in the thread where the
  * routine answers, it is other work there, whether it is paused, waits for a computer or works.
  */
-export const isItsOwn = async (
+const isItsOwn = async (
   { events }: WorkspaceRecords,
   { answersIn }: Pick<RoutineRow, "answersIn">,
   start: { id: string; conversationId: string },
 ) =>
   start.conversationId !== answersIn || !(await events.isContinued(start.conversationId, start.id));
+
+/**
+ * Whether one of its open runs works, so that no other begins by time or by hand. Those that stand aside
+ * count only with `withAside`.
+ */
+export async function isAtWork(
+  records: WorkspaceRecords,
+  routine: RoutineRow,
+  open: Awaited<ReturnType<WorkspaceRecords["routines"]["open"]>>,
+  { withAside = false } = {},
+) {
+  for (const run of open) {
+    if (run.isWorking && (withAside || !run.isAside) && (await isItsOwn(records, routine, run))) {
+      return true;
+    }
+  }
+  return false;
+}
 
 /** How a routine stands in the thread where it answers, if it has one, by the latest run there. */
 async function placeOf(
@@ -55,13 +73,22 @@ export async function holdPlace(records: WorkspaceRecords, routine: RoutineRow):
   return placeOf(records, routine, await records.runs.hold(answersIn));
 }
 
-/** Whether other work keeps its time due now, as the clock would find it. */
-export const isHeldUp = async (
+/** The same without taking the thread, so it can be otherwise a moment later. */
+export const placeNow = async (
   records: WorkspaceRecords,
   routine: Pick<RoutineRow, "id" | "answersIn">,
 ) =>
-  routine.answersIn !== null &&
-  (await placeOf(records, routine, await records.runs.newest(routine.answersIn))).isBusy;
+  placeOf(
+    records,
+    routine,
+    routine.answersIn ? await records.runs.newest(routine.answersIn) : undefined,
+  );
+
+/**
+ * Whether nothing new could begin a run in the thread where the routine answers. What failed there makes
+ * room.
+ */
+export const isTaken = ({ isBusy, left }: Place) => isBusy || left?.waitsForDevice === true;
 
 /** Whether a person wrote, answered a question or continued work in this thread or in one of the tasks below it. */
 async function hasPerson(records: WorkspaceRecords, conversationId: string): Promise<boolean> {

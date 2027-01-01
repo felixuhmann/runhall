@@ -92,10 +92,13 @@ function output(result: CallToolResult, redact: (text: string) => string): Outco
       ? "[Image omitted: " + block.mimeType + "]"
       : "[Binary data omitted]";
   });
-  if (result.structuredContent !== undefined) {
-    parts.unshift(JSON.stringify(result.structuredContent));
-  }
-  const text = redact(parts.join("\n")).replaceAll("\0", "").toWellFormed();
+  const clean = (text: string) => redact(text).replaceAll("\0", "").toWellFormed();
+  const { structuredContent } = result;
+  const shown = {
+    data: structuredContent === undefined ? null : clean(JSON.stringify(structuredContent)),
+    blocks: parts.map(clean),
+  };
+  const text = [...(shown.data === null ? [] : [shown.data]), ...shown.blocks].join("\n");
   const truncated = Buffer.byteLength(text) > 1024 * 1024;
   const body = truncated
     ? Buffer.from(text)
@@ -104,7 +107,7 @@ function output(result: CallToolResult, redact: (text: string) => string): Outco
     : text;
   return result.isError
     ? { kind: "failed", text: body }
-    : { kind: "success", text: body, truncated };
+    : { kind: "success", text: body, truncated, shown };
 }
 
 interface Call {

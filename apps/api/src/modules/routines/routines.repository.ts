@@ -30,6 +30,10 @@ export type SeenRoutine = RoutineRow & {
   agent: Named & { face: string };
   pauser: Named | null;
   readAt: Date | null;
+  /** When it last really looked for something new, for each start with which it can look. */
+  looked: unknown;
+  /** Why it cannot look, for each start with which it cannot. */
+  blind: unknown;
 };
 
 export interface RunRow {
@@ -38,9 +42,11 @@ export interface RunRow {
   /** Null for a time that brought no run. */
   conversationId: string | null;
   dueAt: Date;
-  startedBy: "time" | "hand" | "event";
+  startedBy: "time" | "hand" | "event" | "change";
   /** As `happened` in the contract. Null for a time or a person, and without a run. */
   happened: unknown;
+  /** How many things were new. Null unless that started it. */
+  news: number | null;
   state: RunState;
   /** Why it failed, as `pauseReason` in the contract. */
   reason: unknown;
@@ -82,11 +88,7 @@ const personNamed = (id: Prisma.Sql) => Prisma.sql`(
  */
 export const described = (rows: Prisma.Sql) => Prisma.sql`
   SELECT s."id", s."routine_id" AS "routineId", s."conversation_id" AS "conversationId", s."due_at" AS "dueAt",
-    s."started_by"::text AS "startedBy", latest."id" AS "latestId", (
-      SELECT e."content"->'happened' FROM "event" e
-      WHERE e."workspace_id" = s."workspace_id" AND e."conversation_id" = s."conversation_id"
-        AND e."run_id" = s."id" AND e."kind" = 'routine' LIMIT 1
-    ) AS "happened",
+    s."started_by"::text AS "startedBy", latest."id" AS "latestId", began."happened", began."news",
     CASE
       WHEN s."outcome" IS NOT NULL THEN s."outcome"->>'kind'
       WHEN latest."isAway" THEN 'waits'
@@ -114,6 +116,13 @@ export const described = (rows: Prisma.Sql) => Prisma.sql`
     ) AS "computer",
     coalesce(s."ended_at", latest."paused_at", below."paused_at", s."created_at") AS "at"
   FROM (${rows}) s
+  LEFT JOIN LATERAL (
+    SELECT e."content"->'happened' AS "happened",
+      jsonb_array_length(e."content"->'news'->'entries') + (e."content"->'news'->>'more')::int AS "news"
+    FROM "event" e
+    WHERE e."workspace_id" = s."workspace_id" AND e."conversation_id" = s."conversation_id"
+      AND e."run_id" = s."id" AND e."kind" = 'routine' LIMIT 1
+  ) began ON true
   LEFT JOIN LATERAL (
     SELECT r."id", r."status", r."reason", r."paused_at", ${WAITS_FOR_DEVICE} AS "isAway" FROM "run" r
     WHERE r."workspace_id" = s."workspace_id" AND r."conversation_id" = s."conversation_id"
@@ -156,7 +165,15 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
         SELECT r."read_at" FROM "routine_read" r
         WHERE r."workspace_id" = "routine"."workspace_id" AND r."routine_id" = "routine"."id"
           AND r."user_id" = ${userId}::uuid
-      ) AS "readAt"
+      ) AS "readAt", (
+        SELECT coalesce(jsonb_agg(jsonb_build_object(
+          'start', w."start", 'failures', w."failures", 'at', to_char(w."seen_at" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+        )), '[]') FROM "routine_watch" w
+        WHERE w."workspace_id" = "routine"."workspace_id" AND w."routine_id" = "routine"."id" AND w."problem" IS NULL
+      ) AS "looked", (
+        SELECT coalesce(jsonb_agg(w."problem"), '[]') FROM "routine_watch" w
+        WHERE w."workspace_id" = "routine"."workspace_id" AND w."routine_id" = "routine"."id" AND w."problem" IS NOT NULL
+      ) AS "blind"
       FROM "routine" WHERE "workspace_id" = ${workspaceId}::uuid AND ${LIVE} AND ${which}
       ORDER BY lower("name"), "id"`;
 
@@ -437,13 +454,13 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
     /**
      * Its runs that are not over: they work, or they wait for a person, a budget or a computer. It also
      * knows how a task stands that whoever acts cannot open. Make sure first that they see the routine.
-     * One that an event started stands beside all others.
+     * One that an event or something new started stands aside, and no other run waits for it or ends it.
      */
     open: (routineId: string) =>
       tx.$queryRaw<
-        Array<{ id: string; conversationId: string; isWorking: boolean; isByEvent: boolean }>
+        Array<{ id: string; conversationId: string; isWorking: boolean; isAside: boolean }>
       >`
-        SELECT o.*, s."event_id" IS NOT NULL AS "isByEvent" FROM routine_open(${routineId}::uuid) o
+        SELECT o.*, s."started_by" IN ('event', 'change') AS "isAside" FROM routine_open(${routineId}::uuid) o
         JOIN "routine_run" s ON s."workspace_id" = ${workspaceId}::uuid AND s."id" = o."id"`,
   };
 }

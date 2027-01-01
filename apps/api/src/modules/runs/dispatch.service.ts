@@ -11,6 +11,7 @@ import type { Dispatch, Outside, RunContext, Sent, Write } from "../tools/tool.t
 import { refuse, runDue, settle } from "./calls.service.ts";
 import type { Answer, Due, Pending, Settled } from "./calls.service.ts";
 import type { Claim } from "./claims.repository.ts";
+import { noteWritten } from "./own-work.service.ts";
 import { DIFFERS, UNKNOWN } from "./requests.text.ts";
 
 type Settling = RunContext &
@@ -80,13 +81,17 @@ const stateOf = ({ context: { job }, item }: Dispatched, { events }: WorkspaceRe
 
 /** The receipt of the call. Needs `hold`. */
 async function save(
-  { context: { job, claim }, item, isLast }: Dispatched,
+  { context: { job, claim }, item, isLast, connected, write }: Dispatched,
   records: WorkspaceRecords,
   answer: Settled | Answer,
   afterStop = false,
 ) {
   const { requests, events } = records;
-  const { step, call, toolCallId } = item;
+  const { step, call, toolCallId, input } = item;
+  // What a command or the browser did names nothing by its ID.
+  if (answer.isDone && (connected || write?.kind === "write")) {
+    await noteWritten({ records, job, step }, { connected, input, answer });
+  }
   if (item.kind === "approved") {
     const { id: requestId, decidedBy: by, tool } = item;
     if (!by || answer.kind !== "made") {

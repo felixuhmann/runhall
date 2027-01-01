@@ -27,6 +27,7 @@ import { usageRecords } from "../modules/models/usage.repository.ts";
 import { pageRecords } from "../modules/pages/pages.repository.ts";
 import { projectRecords } from "../modules/projects/projects.repository.ts";
 import { routineRecords } from "../modules/routines/routines.repository.ts";
+import { watchRecords } from "../modules/routines/watches.repository.ts";
 import { claimRecords } from "../modules/runs/claims.repository.ts";
 import { eventRecords } from "../modules/runs/events.repository.ts";
 import { requestRecords } from "../modules/runs/requests.repository.ts";
@@ -160,6 +161,7 @@ export function workspaceRecords(
     },
     threads: threadRecords(tx, workspaceId),
     routines: routineRecords(tx, workspaceId),
+    watches: watchRecords(tx, workspaceId),
     inbox: inboxRecords(tx, workspaceId),
     agents: agentRecords(tx, workspaceId),
     notes: noteRecords(tx, workspaceId),
