@@ -207,7 +207,7 @@ A move never changes one of these snapshots. When a change is meant, `pnpm run p
 
 A contract is pinned as a hash of its JSON schema. That schema leaves out what only code does, such as `.trim()`, `.toLowerCase()` and `.refine()`. A change of these does not show there, so a review has to look for it when schemas move.
 
-For the looks, run `pnpm run screens:record before`, make the change, run `pnpm run screens:record after` and then `pnpm run screens:compare before after`. It lists every screen that differs with the number of pixels.
+For the looks, run `pnpm run screens:record before`, make the change, run `pnpm run screens:record after` and then `pnpm run screens:compare before after`. It lists every screen that differs with the number of pixels. Of a chat it has finished work, open requests, an answer on its way and a message that did not arrive.
 
 ## Faults found on the way
 
