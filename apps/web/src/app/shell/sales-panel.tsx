@@ -1,5 +1,5 @@
-import { customerKind, dealsInOrder, toRenew } from "@company/shared";
-import type { DealSummary, Me, SalesKind, Workspace } from "@company/shared";
+import { customerKind } from "@company/shared";
+import type { SalesKind, Workspace } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import {
   Building2,
@@ -13,162 +13,170 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useLocation } from "react-router";
+import { useSalesCounts } from "@/app/shell/use-sales-counts";
 import { NavItem, PanelGroup } from "@/components/common/panel-nav";
 import { SidebarContent, SidebarFooter, SidebarMenu } from "@/components/ui/sidebar";
-import { companiesQuery, contactsQuery } from "@/features/customers/api/queries";
 import { useCustomerView } from "@/features/customers/hooks/use-customer-address";
 import {
   customerViewName,
-  customersIn,
   customersPath,
   renewalsPath,
   reportsPath,
   salesTrashPath,
+  views as lists,
 } from "@/features/customers/model/address";
-import type { View } from "@/features/customers/model/address";
 import { dealsQuery } from "@/features/deals/api/queries";
 import { useDealAddress } from "@/features/deals/hooks/use-deal-address";
-import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
-import { dealFiltersOf, dealListName, dealsPath, endedView } from "@/features/deals/model/address";
+import { dealListName, dealsPath, endedView, noViews } from "@/features/deals/model/address";
 import { stateIcon } from "@/features/deals/parts/icons";
 import { useIssueAddress } from "@/features/issues/hooks/use-issue-address";
 import { followUpsPath } from "@/features/issues/model/address";
 import { ViewsGroup } from "@/features/views/parts/views-group";
-import { useToday } from "@/hooks/use-shell";
 
-const icons: Record<SalesKind, Record<View, LucideIcon>> = {
-  deal: { all: Handshake, mine: CircleUserRound },
-  company: { all: Building2, mine: CircleUserRound },
-  contact: { all: Users, mine: CircleUserRound },
+const iconOfAll: Record<SalesKind, LucideIcon> = {
+  deal: Handshake,
+  company: Building2,
+  contact: Users,
 };
+const followUpLook = {
+  all: { label: "Follow-ups", icon: ListTodo },
+  mine: { label: "My follow-ups", icon: CircleUserRound },
+};
+type Counts = ReturnType<typeof useSalesCounts>;
 
-export function SalesPanel({ me, workspace }: { me: Me; workspace: Workspace }) {
-  const { data: company } = useQuery(companiesQuery(workspace.id));
-  const { data: contact } = useQuery(contactsQuery(workspace.id));
-  const { data: { deals: deal, views } = {} } = useQuery(dealsQuery(workspace.id));
-  const shown = useCustomerView();
+/** A screen with an address of its own and nothing below it. */
+function ScreenItem({
+  label,
+  to,
+  icon: Icon,
+  count,
+}: {
+  label: string;
+  to: string;
+  icon: LucideIcon;
+  count?: number | undefined;
+}) {
   const { pathname } = useLocation();
-  const { address: dealAddress, isThere, keep } = useDealAddress(views);
-  const today = useToday();
-  const inDeals = pathname.startsWith(customersPath(workspace.id, "deal"));
-  const saved = inDeals ? dealAddress.saved : null;
-  const ended = inDeals && saved === null ? endedView(dealAddress) : null;
-  const rows = { company, contact, deal: deal?.filter(({ state }) => state === "open") };
-  const count = (kind: SalesKind, view: View) => {
-    const all: Array<Pick<DealSummary, "owner">> | undefined = rows[kind];
-    return all && customersIn(view, all, me.user.id).length;
-  };
-  const { followUps } = useFollowUps();
-  const open = [...followUps.values()].flat();
-  const followUpViews = [
-    { view: "all", label: "Follow-ups", icon: ListTodo, issues: open },
-    {
-      view: "mine",
-      label: "My follow-ups",
-      icon: CircleUserRound,
-      issues: open.filter(({ assignee }) => assignee?.userId === me.user.id),
-    },
-  ] as const;
-  const countIn = (id: string) => {
-    const view = views?.find((each) => each.id === id);
-    return (
-      deal &&
-      view &&
-      dealsInOrder(deal, dealFiltersOf(view.settings), "name", {
-        me: me.user.id,
-        today,
-        followUps,
-      }).length
-    );
-  };
-  const { address } = useIssueAddress();
-  const endedItems = (["won", "lost"] as const).map((state) => {
-    const Icon = stateIcon[state];
+  return (
+    <NavItem
+      label={label}
+      to={to}
+      icon={<Icon aria-hidden />}
+      isActive={pathname === to}
+      count={count}
+    />
+  );
+}
+
+/** Everything of one kind, and what the person is responsible for. */
+function Lists({
+  workspaceId,
+  kind,
+  isOther = false,
+  counts,
+}: {
+  workspaceId: string;
+  kind: SalesKind;
+  /** Another list of this kind is open, such as a saved view. */
+  isOther?: boolean;
+  counts: Counts;
+}) {
+  const { pathname } = useLocation();
+  const shown = useCustomerView();
+  const isHere = pathname.startsWith(customersPath(workspaceId, kind)) && !isOther;
+  return lists.map((view) => {
+    const Icon = view === "all" ? iconOfAll[kind] : CircleUserRound;
     return (
       <NavItem
-        key={state}
-        label={dealListName({ view: "all", state: [state], saved: null })}
-        to={dealsPath(workspace.id, { state: [state] })}
+        key={view}
+        label={customerViewName[kind][view]}
+        to={customersPath(workspaceId, kind, view)}
         icon={<Icon aria-hidden />}
-        isActive={ended === state}
-        count={deal?.filter((each) => each.state === state).length}
+        isActive={isHere && shown === view}
+        count={counts.inList(kind, view)}
       />
     );
   });
-  const renewals = (
-    <NavItem
-      label="Renewals"
-      to={renewalsPath(workspace.id)}
-      icon={<Repeat aria-hidden />}
-      isActive={pathname === renewalsPath(workspace.id)}
-      count={deal && toRenew(deal, "due", today).length}
-    />
-  );
+}
+
+function FollowUps({ workspaceId, counts }: { workspaceId: string; counts: Counts }) {
+  const { address } = useIssueAddress();
+  return lists.map((view) => {
+    const { label, icon: Icon } = followUpLook[view];
+    return (
+      <NavItem
+        key={view}
+        label={label}
+        to={followUpsPath(workspaceId, view)}
+        icon={<Icon aria-hidden />}
+        isActive={address.fromSales && address.view === view}
+        count={counts.followUps(view)}
+      />
+    );
+  });
+}
+
+export function SalesPanel({ workspace: { id: workspaceId } }: { workspace: Workspace }) {
+  const { data: { views = noViews } = {} } = useQuery(dealsQuery(workspaceId));
+  const { pathname } = useLocation();
+  const { address, isThere, keep } = useDealAddress(views);
+  const counts = useSalesCounts();
+  const isInDeals = pathname.startsWith(customersPath(workspaceId, "deal"));
+  const saved = isInDeals ? address.saved : null;
+  const ended = isInDeals && saved === null ? endedView(address) : null;
   return (
     <>
       <SidebarContent>
-        {(["deal", ...customerKind.options] as const).map((kind) => (
+        <PanelGroup>
+          <Lists
+            workspaceId={workspaceId}
+            kind="deal"
+            isOther={ended !== null || saved !== null}
+            counts={counts}
+          />
+          <FollowUps workspaceId={workspaceId} counts={counts} />
+          <ScreenItem
+            label="Renewals"
+            to={renewalsPath(workspaceId)}
+            icon={Repeat}
+            count={counts.renewals}
+          />
+          {(["won", "lost"] as const).map((state) => {
+            const Icon = stateIcon[state];
+            return (
+              <NavItem
+                key={state}
+                label={dealListName({ view: "all", state: [state], saved: null })}
+                to={dealsPath(workspaceId, { state: [state] })}
+                icon={<Icon aria-hidden />}
+                isActive={ended === state}
+                count={counts.withState(state)}
+              />
+            );
+          })}
+        </PanelGroup>
+        {customerKind.options.map((kind) => (
           <PanelGroup key={kind}>
-            {(["all", "mine"] as const).map((view) => {
-              const Icon = icons[kind][view];
-              return (
-                <NavItem
-                  key={view}
-                  label={customerViewName[kind][view]}
-                  to={customersPath(workspace.id, kind, view)}
-                  icon={<Icon aria-hidden />}
-                  isActive={
-                    pathname.startsWith(customersPath(workspace.id, kind)) &&
-                    shown === view &&
-                    (kind !== "deal" || (ended === null && saved === null))
-                  }
-                  count={count(kind, view)}
-                />
-              );
-            })}
-            {kind === "deal"
-              ? followUpViews.map(({ view, label, icon: Icon, issues }) => (
-                  <NavItem
-                    key={label}
-                    label={label}
-                    to={followUpsPath(workspace.id, view)}
-                    icon={<Icon aria-hidden />}
-                    isActive={address.fromSales && address.view === view}
-                    count={issues.length}
-                  />
-                ))
-              : null}
-            {kind === "deal" ? renewals : null}
-            {kind === "deal" ? endedItems : null}
+            <Lists workspaceId={workspaceId} kind={kind} counts={counts} />
           </PanelGroup>
         ))}
         <PanelGroup>
-          <NavItem
-            label="Reports"
-            to={reportsPath(workspace.id)}
-            icon={<ChartColumn aria-hidden />}
-            isActive={pathname === reportsPath(workspace.id)}
-          />
+          <ScreenItem label="Reports" to={reportsPath(workspaceId)} icon={ChartColumn} />
         </PanelGroup>
-        {inDeals || (views && views.length > 0) ? (
+        {isInDeals || views.length > 0 ? (
           <ViewsGroup
             title="Views of deals"
-            views={views ?? []}
+            views={views}
             open={saved}
-            pathOf={(id) => dealsPath(workspace.id, { saved: id })}
-            countOf={countIn}
-            keep={inDeals && isThere ? keep : null}
+            pathOf={(id) => dealsPath(workspaceId, { saved: id })}
+            countOf={counts.inView}
+            keep={isInDeals && isThere ? keep : null}
           />
         ) : null}
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
-          <NavItem
-            label="Trash"
-            to={salesTrashPath(workspace.id)}
-            icon={<Trash2 aria-hidden />}
-            isActive={pathname === salesTrashPath(workspace.id)}
-          />
+          <ScreenItem label="Trash" to={salesTrashPath(workspaceId)} icon={Trash2} />
         </SidebarMenu>
       </SidebarFooter>
     </>
