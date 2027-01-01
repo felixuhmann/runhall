@@ -250,6 +250,20 @@ test("a new deal says that its customer still loads, and does not ask for anothe
   ).toHaveCount(1);
 });
 
+test("a new deal without a customer asks for it, also while the companies load", async ({
+  solo: { page, workspace },
+}) => {
+  const companies = await delayAnswer(page, "GET", "**/companies");
+  await page.goto(`${workspace}/sales/deals`);
+  await companies.arrived;
+  await button(page, "New deal").first().click();
+  await dialog(page).getByLabel("Name").fill("Customer portal");
+  await button(page, "Create deal").click();
+  await expect(dialog(page).getByRole("alert")).toHaveText(
+    "Choose the customer. A deal always has one.",
+  );
+});
+
 test("a new deal needs no list that only gives names", async ({ solo: { page, workspace } }) => {
   const workspaceId = workspaceIn(workspace);
   const { id } = await addCompany(page, workspace);

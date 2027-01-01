@@ -119,16 +119,19 @@ export function useNewDeal({ start, pathOf, onClose }: NewDeal) {
       if (createCompany.isPending) {
         return;
       }
-      if (!stage || !companies) {
+      if (!companies && noCompanies) {
         create.setProblem({
-          form:
-            !companies && noCompanies
-              ? "The companies did not load, and a deal needs its customer. Try again in a moment."
-              : "What you can choose from is still loading. Try again in a moment.",
+          form: "The companies did not load, and a deal needs its customer. Try again in a moment.",
         });
         return;
       }
-      if (!company) {
+      if (companyId !== null && (!companies || !stage)) {
+        create.setProblem({
+          form: "What you can choose from is still loading. Try again in a moment.",
+        });
+        return;
+      }
+      if (!company || !stage) {
         create.setProblem({
           ...(text.name.trim() ? null : { name: "Enter a name." }),
           form: "Choose the customer. A deal always has one.",
