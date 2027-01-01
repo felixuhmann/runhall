@@ -120,7 +120,7 @@ async function tell({ database }: Runtime, held: AllHeld) {
   );
   for (const { connection, message: saved } of news) {
     const device = held.get(connection)?.device;
-    const message = device && (await withPictures({ database }, device, saved));
+    const message = device && (await withPictures(database, device, saved));
     // It can have gone while the pictures were read.
     const one = held.get(connection);
     if (one?.turns && message) {

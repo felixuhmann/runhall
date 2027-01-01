@@ -31,7 +31,8 @@ export function useEdit<It extends { id: string; name: string }, Input>({
   const client = useQueryClient();
   const isShown = useIsShown();
   const [refusal, setRefusal] = useState<string | null>(null);
-  const { mutateAsync, isPending } = useChange(workspace.id, save, editsOf(shown.id));
+  const queue = editsOf(shown.id);
+  const { mutateAsync, isPending } = useChange(workspace.id, save, queue);
   const sendNext = (input: Input): Promise<Answer<It>> =>
     mutateAsync(input).then(
       () => ({ isSaved: true }),
@@ -47,6 +48,8 @@ export function useEdit<It extends { id: string; name: string }, Input>({
       },
     );
   return {
+    /** Where the changes wait for each other. */
+    queue,
     send: (input: Input) => {
       setRefusal(null);
       return sendNext(input);

@@ -5,7 +5,9 @@ import { TextField } from "@/components/common/text-field";
 import { Button } from "@/components/ui/button";
 import type { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useFormDraft } from "@/hooks/use-form-draft";
 import { usePick } from "@/hooks/use-pick";
+import { LeaveGuard } from "./leave-guard.tsx";
 import { pickerTrigger } from "./picker.tsx";
 import type { PickerProps } from "./picker.tsx";
 
@@ -46,6 +48,8 @@ export function TypedPicker<Value>({
     setProblem(undefined);
     onOpen?.();
   });
+  // Closed it holds nothing, so that a click on a link beside it asks no question.
+  const draft = useFormDraft(isOpen && text !== (seen === null ? "" : start(seen)), text);
   return (
     <Popover open={isOpen} onOpenChange={onOpenChange}>
       <PopoverTrigger render={<Button {...pickerTrigger(label, name, isPlain)} />}>
@@ -79,6 +83,7 @@ export function TypedPicker<Value>({
             }
           }}
         >
+          <LeaveGuard draft={draft} />
           <TextField label={question} error={problem} {...input} value={text} onText={setText} />
           <div className="flex justify-end gap-2">
             {seen === null ? null : (

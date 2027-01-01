@@ -1140,7 +1140,7 @@ sequenceDiagram
     W->>D: Save the answer, delete the turn
 ```
 
-**A device takes the place of a provider and of nothing else.** `modules/devices/turns.service.ts` is one more model below `requestModel`. Tools, approvals, receipts, summaries, Stop and the limits on steps are those of every run. `conversation` names either a connection and a model or a device, a harness and a model, and each step keeps which it was. A device costs the workspace nothing, so its steps count toward no budget and are not in **Spending**.
+**A device takes the place of a provider and of nothing else.** `modules/devices/turns.service.ts` is one more model below `requestModel`. The `turn-*.service.ts` files beside it begin a turn, send results down and read what comes up, and `turn-state.service.ts` has what the worker knows of it. Tools, approvals, receipts, summaries, Stop and the limits on steps are those of every run. `conversation` names either a connection and a model or a device, a harness and a model, and each step keeps which it was. A device costs the workspace nothing, so its steps count toward no budget and are not in **Spending**.
 
 **A turn is one session of the coding tool and can have many steps.** Each step says whether it is the last, also one that only has text. The turn goes on as long as the next request adds only the results of its last step. Anything else begins another turn with the whole history. While some calls of a step have no result yet, the others get theirs as soon as they are saved, because a tool can ask for its calls one after the other. The last results wait for the next request. Only that knows whether something new ends the turn, and with the results alone the tool would ask its model without it.
 

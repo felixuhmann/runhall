@@ -30,7 +30,7 @@ export async function workOnRun(runtime: Runtime, job: Delivery, signal: AbortSi
         withoutPicture: false,
         mouse: { computer: null },
         turns: deviceTurns({
-          runtime,
+          database: runtime.database,
           workspaceId: job.workspaceId,
           reader,
           claim,
