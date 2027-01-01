@@ -184,6 +184,55 @@ for (const [ending, { method, end, says }] of Object.entries(endings)) {
   });
 }
 
+test("whoever leaves while Done makes a draft stays where they went", async ({
+  team: { mira, workspace },
+}) => {
+  const { thread, draft } = await taught(mira, workspace);
+  const { target } = await draft();
+  const desktop = "**/conversations/*/computer";
+  const recording = { id: target.recordingId, milliseconds: 5000, actions: 1, isOver: true };
+  // Nobody sees the picture while someone else has control, so it needs no computer.
+  const driver = { name: "Ana Rivera", isYou: false, remainingMs: 60_000 };
+  await mira.route(desktop, (route) =>
+    route.fulfill({
+      json: { state: "awake", isPublic: false, canDrive: true, driver, recording },
+    }),
+  );
+  const saved = await callApi(mira, api.recordings.read, target, null);
+  const finish = desktop + "/recordings/*";
+  await mira.route(finish, (route) => route.fulfill({ json: saved }));
+  const agent = thread.slice(0, thread.indexOf("/threads/"));
+  const openThread = async () => {
+    await mira.goto(agent);
+    await mira.getByRole("link", { name: "Begin", exact: true }).click();
+    await mira.waitForURL(thread);
+    await mira.getByRole("button", { name: "Computer", exact: true }).click();
+  };
+  const done = mira.getByRole("button", { name: "Done" });
+  await openThread();
+  await done.click();
+  await mira.waitForURL(`${thread}/drafts/${target.recordingId}`);
+
+  await openThread();
+  const held: Array<() => void> = [];
+  await mira.route(finish, async (route) => {
+    await new Promise<void>((resolve) => {
+      held.push(resolve);
+    });
+    await route.fulfill({ json: saved });
+  });
+  const delivered = mira.waitForResponse(finish);
+  await done.click();
+  await expect.poll(() => held.length).toBe(1);
+  await mira.goBack();
+  await mira.waitForURL(agent);
+  held.forEach((release) => {
+    release();
+  });
+  await delivered;
+  await expect(mira.waitForURL(/\/drafts\//u, { timeout: 1000 })).rejects.toThrow("Timeout");
+});
+
 test("drafts that did not load are not taken for none", async ({ team: { mira, workspace } }) => {
   const { thread, draft } = await taught(mira, workspace);
   await draft();
