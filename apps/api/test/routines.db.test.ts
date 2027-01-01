@@ -21,7 +21,7 @@ import {
   comeDue,
   daily,
   doing,
-  FRIDAY,
+  WEEKLY,
   look,
   makeDue,
   office,
@@ -68,7 +68,7 @@ describe.concurrent("the clock", () => {
 
     const { nextAt, state } = await routineOf(at.mira, at, id);
     expect(state).toBe("on");
-    expect(nextAt).toBe(nextTime([FRIDAY], new Date())?.toISOString());
+    expect(nextAt).toBe(nextTime([WEEKLY], new Date())?.toISOString());
     const { events } = await read(at.mira, run);
     await expect(threadOf(at.mira, run)).resolves.toMatchObject({
       title: "Weekly summary",
@@ -185,11 +185,11 @@ describe.concurrent("the clock", () => {
     await comeDue(id);
     await untilLast(at.jay, at, id, "done");
     // The clock was days ahead when it ran.
-    const friday = nextTime([FRIDAY], new Date()) ?? new Date(0);
+    const first = nextTime([WEEKLY], new Date()) ?? new Date(0);
     await unrestricted((tx) =>
-      tx.routineRun.updateMany({ where: { routineId: id }, data: { dueAt: friday } }),
+      tx.routineRun.updateMany({ where: { routineId: id }, data: { dueAt: first } }),
     );
-    const following = nextTime([FRIDAY], friday)?.toISOString();
+    const following = nextTime([WEEKLY], first)?.toISOString();
     await changeTo(at.jay, at, id, "pause");
     await expect(changeTo(at.jay, at, id, "resume")).resolves.toMatchObject({ nextAt: following });
   });
@@ -248,7 +248,7 @@ describe.concurrent("a person", () => {
     const resumed = await changeTo(at.mira, at, id, "resume");
     expect(resumed).toMatchObject({
       state: "on",
-      nextAt: nextTime([FRIDAY], new Date())?.toISOString(),
+      nextAt: nextTime([WEEKLY], new Date())?.toISOString(),
       runs: [],
     });
     await look();

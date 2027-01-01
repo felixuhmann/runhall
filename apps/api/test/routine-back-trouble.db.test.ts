@@ -24,6 +24,7 @@ import {
   daily,
   doing,
   FRIDAY,
+  WEEKLY,
   hoursAgo,
   look,
   loseModel,
@@ -55,7 +56,7 @@ beforeAll(async () => {
   await work();
 });
 
-const weekly = { when: [FRIDAY], answersIn: "this_thread" };
+const weekly = { when: [WEEKLY], answersIn: "this_thread" };
 const cardsIn = async (at: Office, target: Parameters<typeof read>[1]) =>
   (await read(at.jay, target)).requests.map(({ state }) => state);
 /** A person asks for something that lasts until `release`. */
