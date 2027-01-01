@@ -246,9 +246,14 @@ test("a computer becomes a device of the person who allowed it, until they disco
 });
 
 test("whoever leaves while a computer is allowed stays where they went", async ({
-  solo: { page, workspace },
+  browser,
   connect,
 }) => {
+  // With one workspace, which the page then does not ask about.
+  const mira = await newPerson(browser, "Mira Klein");
+  const { page } = mira;
+  await signUp(mira);
+  const workspace = await createWorkspace(page, "Forma Studio");
   const computer = await connect(await commandIn(page, workspace), "Studio");
   await page.goto(computer.link);
   const { arrived, release } = await delayAnswer(page, "POST", "**/api/workspaces/*/devices");
