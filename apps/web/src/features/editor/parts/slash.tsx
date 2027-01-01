@@ -11,6 +11,7 @@ const key = new PluginKey("slash");
 const [WIDTH, HEIGHT, GAP] = [288, 320, 6];
 
 /** The blocks someone can add, listed while they type `/` and part of a name. */
+// oxlint-disable-next-line max-lines-per-function -- the keys reach the menu through the editor.
 export function SlashMenu<On extends TextSession>({
   session,
   commands,

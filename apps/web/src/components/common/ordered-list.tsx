@@ -11,6 +11,7 @@ interface Named {
 }
 
 /** What a team names and orders. Everyone sees it, and `canEdit` says who changes it. */
+// oxlint-disable-next-line max-lines-per-function -- the menu of a row would take eight things from this list alone.
 export function OrderedList<Item extends Named>({
   label,
   items,

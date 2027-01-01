@@ -89,14 +89,6 @@ const confusing = [
 
 const tests = ["**/*.{test,spec}.{ts,tsx,mjs}", "**/test/**", "e2e/**", "scripts/**"];
 
-/** Where functions stay small and simple. The other features of the web app come later. */
-const limited = [
-  "apps/{api,runner}/src/**",
-  "apps/web/src/app/**",
-  "apps/web/src/features/{chat,requests,threads}/**",
-  "packages/*/src/**",
-];
-
 /** Only for what runs at people, not for its tests. */
 const programs: Array<OxlintOverride> = [
   {
@@ -177,7 +169,7 @@ const programs: Array<OxlintOverride> = [
     },
   },
   {
-    files: limited,
+    files: sources,
     // A repository is a list of short queries. Its file has a limit.
     excludeFiles: [...tests, "apps/api/src/modules/**/*.repository.ts"],
     rules: {

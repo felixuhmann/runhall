@@ -13,6 +13,7 @@ import { useIsSeen } from "@/hooks/use-is-seen";
 import { useShell } from "@/hooks/use-shell";
 
 /** Discard the canvas as soon as the connection ends, including when somebody takes over. */
+// oxlint-disable-next-line max-lines-per-function -- the connection, the pointer and the keys share their refs.
 export default function Picture({
   conversationId,
   control,
