@@ -31,3 +31,23 @@ it("asks for the models again only until a computer that is online has said what
   expect(fetch).toHaveBeenCalledTimes(4);
   stop();
 });
+
+it("stops asking once an answer failed, until someone asks anew", async () => {
+  const waiting = { ...nothing, isWaiting: true };
+  const fetch = vi.fn(() => Promise.resolve(Response.json(waiting)));
+  vi.stubGlobal("fetch", fetch);
+  const observer = new QueryObserver(new QueryClient(), {
+    ...modelChoicesQuery(workspaceId),
+    retry: false,
+  });
+  const stop = observer.subscribe(() => undefined);
+  await vi.advanceTimersByTimeAsync(1000);
+  fetch.mockImplementation(() => Promise.resolve(new Response("", { status: 500 })));
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  fetch.mockImplementation(() => Promise.resolve(Response.json(waiting)));
+  await observer.refetch();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(fetch).toHaveBeenCalledTimes(5);
+  stop();
+});

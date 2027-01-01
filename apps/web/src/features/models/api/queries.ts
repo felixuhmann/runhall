@@ -5,13 +5,14 @@ import { workspaceKey } from "@/lib/api/keys";
 
 /**
  * What anyone may start a thread on. A computer is online a moment before it says what it runs, so
- * this asks again until it has.
+ * this asks again until it has, or until an answer fails.
  */
 export const modelChoicesQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "model-choices"],
     queryFn: ({ signal }) => call(api.models.listChoices, { param: { workspaceId } }, { signal }),
-    refetchInterval: ({ state: { data } }) => (data?.isWaiting ? 2000 : false),
+    refetchInterval: ({ state: { data, status } }) =>
+      status === "success" && data?.isWaiting ? 2000 : false,
   });
 
 export const modelsQuery = (workspaceId: string) =>
