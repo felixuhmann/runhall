@@ -10,6 +10,7 @@
  * The rules for naming elements and for leaving out secrets follow TeamBot's recorder
  * (Apache-2.0, https://github.com/NastyRunner13/teambot).
  */
+// oxlint-disable-next-line max-lines-per-function -- Its source text goes to the page, so it is one function.
 export function pageScript({ id, pattern }: { id: string; pattern: string }) {
   const send = window[`_${id}`] ?? (() => Promise.resolve());
 
