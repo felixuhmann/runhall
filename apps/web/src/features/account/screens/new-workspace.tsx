@@ -8,9 +8,9 @@ import type { z } from "zod";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
+import { TextField } from "@/components/common/text-field";
 import { TimeZonePicker, localTimeZone } from "@/components/common/time-zone";
 import { FieldGroup } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { useCreateWorkspace } from "@/features/account/api/mutations";
 import { AccountCard } from "@/features/account/parts/account-frame";
 import { useRetryId } from "@/hooks/use-retry-id";
@@ -43,9 +43,7 @@ export function NewWorkspace({ me }: { me: Me }) {
         }
       >
         <FieldGroup>
-          <FormField label="Name" error={errors.name?.message}>
-            {(control) => <Input {...control} {...form.register("name")} autoComplete="off" />}
-          </FormField>
+          <TextField label="Name" error={errors.name?.message} {...form.register("name")} />
           <FormField label="Time zone" error={errors.timeZone?.message}>
             {(control) => (
               <Controller

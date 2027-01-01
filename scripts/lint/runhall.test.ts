@@ -126,3 +126,21 @@ tester.run("check-aborted", rules["check-aborted"], {
     },
   ],
 });
+
+tester.run("register-in-order", rules["register-in-order"], {
+  valid: [
+    '<TextField label="Name" {...form.register("name")} />;',
+    "<FieldGroup>{names.map((name) => <TextField key={name} {...register(name)} />)}</FieldGroup>;",
+    "<FormField>{(control) => <Input {...control} />}</FormField>;",
+  ],
+  invalid: [
+    {
+      code: '<FormField>{(control) => <Input {...control} {...form.register("name")} />}</FormField>;',
+      errors: errors("late"),
+    },
+    {
+      code: '<FormField>{(control) => <Input {...control} {...register("name")} />}</FormField>;',
+      errors: errors("late"),
+    },
+  ],
+});
