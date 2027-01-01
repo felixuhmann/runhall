@@ -2,7 +2,6 @@ import { TRASH_DAYS } from "@company/shared";
 import type { Objective, Project, ProjectKind } from "@company/shared";
 import { MoreHorizontal, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Confirm } from "@/components/common/confirm";
 import { CopyLink } from "@/components/common/copy-link";
@@ -15,6 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useTrashProject } from "@/features/projects/api/mutations";
 import { areaOf, projectPath } from "@/features/projects/model/address";
+import { useGoOn } from "@/hooks/use-go-on";
 import { useShell } from "@/hooks/use-shell";
 
 const stays: Record<ProjectKind, string> = {
@@ -24,7 +24,7 @@ const stays: Record<ProjectKind, string> = {
 
 export function ProjectActions({ project: { kind, id, name } }: { project: Project | Objective }) {
   const { workspace } = useShell();
-  const navigate = useNavigate();
+  const goOn = useGoOn();
   const [isTrashing, setIsTrashing] = useState(false);
   const trash = useTrashProject(workspace.id, kind, id);
   return (
@@ -56,7 +56,7 @@ export function ProjectActions({ project: { kind, id, name } }: { project: Proje
         mutation={trash}
         onDone={() => {
           toast.success(`${name} is in Trash.`);
-          void navigate(areaOf(workspace.id, kind).to, { replace: true });
+          goOn(areaOf(workspace.id, kind).to, { replace: true });
         }}
       />
     </>
