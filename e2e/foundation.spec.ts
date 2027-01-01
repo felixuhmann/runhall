@@ -108,6 +108,45 @@ test("settings keep what someone writes while a save is on its way", async ({
   await expect(page.getByRole("button", { name: "Forma Studio, menu" })).toBeVisible();
 });
 
+test("settings keep a field that is put back while a save is on its way", async ({
+  solo: { page, workspace },
+}) => {
+  await page.goto(workspace + "/settings");
+  const name = page.getByRole("textbox", { name: "Name" });
+  await name.fill("First name");
+  const url = "**/workspaces/" + workspaceIn(workspace);
+  const { arrived, release } = await delayAnswer(page, "PATCH", url);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await arrived;
+  await name.fill("Forma Studio");
+  // The window loads what is saved by now, before the answer to the save.
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByRole("button", { name: "First name, menu" })).toBeVisible();
+  await expect(name).toHaveValue("Forma Studio");
+  release();
+  await expect(page.getByText("Changes saved.")).toBeVisible();
+  await expect(name).toHaveValue("Forma Studio");
+});
+
+test("settings show a name that someone else saved again while an earlier save was on its way", async ({
+  solo: { page, workspace },
+}) => {
+  await page.goto(workspace + "/settings");
+  const name = page.getByRole("textbox", { name: "Name" });
+  await name.fill("First name");
+  const workspaceId = workspaceIn(workspace);
+  const { arrived, release } = await delayAnswer(page, "PATCH", "**/workspaces/" + workspaceId);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await arrived;
+  // So the window never loads the name that it saved.
+  const other = { name: "Forma Studio", timeZone: "UTC", issuePrefix: "FOR" };
+  await callApi(page, api.workspaces.edit, { workspaceId }, other);
+  release();
+  await expect(page.getByText("Changes saved.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Forma Studio, menu" })).toBeVisible();
+  await expect(name).toHaveValue("Forma Studio");
+});
+
 test("settings show what was saved when nothing loads after it", async ({
   solo: { page, workspace },
 }) => {
