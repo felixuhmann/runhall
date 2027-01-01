@@ -1,20 +1,13 @@
 import type { Skill, SkillVersionSummary } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, History } from "lucide-react";
-import { toast } from "sonner";
-import { PendingButton } from "@/components/common/buttons";
 import { Loaded } from "@/components/common/feedback";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from "@/components/ui/item";
+import { VersionItem } from "@/components/common/version-item";
+import { ItemGroup } from "@/components/ui/item";
 import { useRestoreSkill } from "@/features/skills/api/mutations";
 import { skillVersionQuery, skillVersionsQuery } from "@/features/skills/api/queries";
 import { ReadVersion } from "@/features/skills/components/read-version";
 import { shortCommit } from "@/features/skills/model/source";
 import { useShell } from "@/hooks/use-shell";
-import { explain } from "@/lib/api/explain";
-import { codeOf } from "@/lib/api/refusal";
 import { formatInstant } from "@/lib/format/time";
 
 export function SkillVersions({ skill }: { skill: Skill }) {
@@ -29,7 +22,7 @@ export function SkillVersions({ skill }: { skill: Skill }) {
         {(versions) => (
           <ItemGroup>
             {versions.map((version) => (
-              <VersionItem key={version.number} skill={skill} version={version} />
+              <SkillVersionItem key={version.number} skill={skill} version={version} />
             ))}
           </ItemGroup>
         )}
@@ -38,7 +31,7 @@ export function SkillVersions({ skill }: { skill: Skill }) {
   );
 }
 
-function VersionItem({
+function SkillVersionItem({
   skill,
   version: { number, name, reason, commit, by, at },
 }: {
@@ -54,64 +47,21 @@ function VersionItem({
     commit && `Commit ${shortCommit(commit)}`,
   ].filter(Boolean);
   return (
-    <Collapsible render={<Item variant="outline" role="listitem" />}>
-      <ItemContent className="min-w-0 basis-full sm:basis-0">
-        <ItemTitle>
-          Version {number}
-          {isCurrent ? <Badge variant="secondary">Current</Badge> : null}
-        </ItemTitle>
+    <VersionItem
+      number={number}
+      isCurrent={isCurrent}
+      about={
         <p className="text-sm wrap-anywhere text-muted-foreground">
           {[`${by}, ${formatInstant(at)}`, ...notes].join(" · ")}
         </p>
-      </ItemContent>
-      <ItemActions>
-        <CollapsibleTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label={`Read version ${number}`}
-              className="group/show"
-            />
-          }
-        >
-          <ChevronRight
-            aria-hidden
-            data-icon="inline-start"
-            className="transition-transform group-data-panel-open/show:rotate-90"
-          />
-          Read
-        </CollapsibleTrigger>
-        {isCurrent || skill.isArchived || !skill.canEdit ? null : (
-          <PendingButton
-            icon={History}
-            variant="outline"
-            size="sm"
-            aria-label={`Restore version ${number}`}
-            pending={restore.isPending}
-            onClick={() => {
-              restore.mutate(undefined, {
-                onSuccess: ({ newest }) =>
-                  toast.success(`Version ${number} is back as version ${newest.number}.`),
-                onError: (error) =>
-                  toast.error(
-                    codeOf(error) === "changed_elsewhere"
-                      ? "Someone else just saved a newer version. Look at it before you restore."
-                      : explain(error),
-                  ),
-              });
-            }}
-          >
-            Restore
-          </PendingButton>
-        )}
-      </ItemActions>
-      <CollapsibleContent className="basis-full">
-        <div className="border-t pt-3">
-          <OldVersion skillId={skill.id} number={number} />
-        </div>
-      </CollapsibleContent>
-    </Collapsible>
+      }
+      show={{ text: "Read", label: `Read version ${number}` }}
+      restore={isCurrent || skill.isArchived || !skill.canEdit ? null : restore}
+    >
+      <div className="border-t pt-3">
+        <OldVersion skillId={skill.id} number={number} />
+      </div>
+    </VersionItem>
   );
 }
 
