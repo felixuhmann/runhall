@@ -95,15 +95,17 @@ const WAYS: Record<FieldType, string> = {
   date: "from and to",
   choice: "choices",
 };
+const waysIn = ({ choices, words, from, to }: GivenFilter) => [
+  ...(choices ? [WAYS.choice] : []),
+  ...(words === undefined ? [] : [WAYS.text]),
+  ...(from === undefined && to === undefined ? [] : [WAYS.number]),
+];
+
 /** The same filter by IDs, or why it does not fit the type of the field. */
 function filterCalled(field: SalesField, given: GivenFilter): FieldFilter | string {
   const { id: fieldId, name, type } = field;
   const { choices, words, from, to, none = false } = given;
-  const ways = [
-    ...(choices ? [WAYS.choice] : []),
-    ...(words === undefined ? [] : [WAYS.text]),
-    ...(from === undefined && to === undefined ? [] : [WAYS.number]),
-  ];
+  const ways = waysIn(given);
   const hasOwn = ways.length === 1 && ways[0] === WAYS[type];
   if (!hasOwn && !(none && ways.length === 0)) {
     return `${name} is a ${type}. Filter it with ${WAYS[type]}, or with none for those without a value.`;

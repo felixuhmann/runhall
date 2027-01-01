@@ -142,6 +142,18 @@ const programs: Array<OxlintOverride> = [
     rules: { "no-restricted-properties": "off" },
   },
   {
+    files: ["apps/{api,runner}/src/**", "packages/*/src/**"],
+    excludeFiles: [
+      ...tests,
+      // Open pull requests change these. Each goes with the next change of its file.
+      "apps/api/src/modules/routines/**",
+      "apps/api/src/modules/tools/results.text.ts",
+      "packages/shared/src/routines/saving.ts",
+    ],
+    // A list of cases counts once, because it is one decision however many kinds there are.
+    rules: { complexity: ["error", { max: 20, variant: "modified" }] },
+  },
+  {
     // An error can hold private text. Only this file knows what may be printed.
     files: ["apps/api/src/**"],
     excludeFiles: ["apps/api/src/{index,worker}.ts", "apps/api/src/platform/failure-log.ts"],
