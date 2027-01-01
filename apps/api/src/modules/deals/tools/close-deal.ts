@@ -333,6 +333,24 @@ async function whyNotClosed(
   }
 }
 
+/** What a won deal brings and when. What the call leaves out stays as the deal has it. */
+async function winningOf(
+  records: WorkspaceRecords,
+  row: DealRow,
+  given: Given,
+  { on, project }: { on: string; project: object },
+) {
+  return {
+    once: given.once === undefined ? row.once : hundredths(given.once),
+    monthly: given.monthly === undefined ? row.monthly : hundredths(given.monthly),
+    startsOn: given.startsOn === undefined ? (row.startsOn ?? on) : given.startsOn,
+    endsOn: given.endsOn === undefined ? row.endsOn : given.endsOn,
+    project,
+    customerFrom: await relationshipBefore(records, row, given),
+    saw: sawOf(row),
+  };
+}
+
 async function planClosing(call: Call, given: Given): Promise<Approvable | string> {
   const { records } = call;
   const row = await dealWith(records, given.id);
@@ -368,15 +386,7 @@ async function planClosing(call: Call, given: Given): Promise<Approvable | strin
     on,
     followUps,
     ...(given.to === "won"
-      ? {
-          once: given.once === undefined ? row.once : hundredths(given.once),
-          monthly: given.monthly === undefined ? row.monthly : hundredths(given.monthly),
-          startsOn: given.startsOn === undefined ? (row.startsOn ?? on) : given.startsOn,
-          endsOn: given.endsOn === undefined ? row.endsOn : given.endsOn,
-          project: project.wanted,
-          customerFrom: await relationshipBefore(records, row, given),
-          saw: sawOf(row),
-        }
+      ? await winningOf(records, row, given, { on, project: project.wanted })
       : { reason: given.reason, note: given.note ?? null }),
   });
   if (error || data.to === "open") {

@@ -25,19 +25,54 @@ import type { FirstLook } from "../watches.service.ts";
 
 const saveInput = askedInput.extend({ routineId: z.uuid().toLowerCase().optional() });
 
+/** The routine to change, or undefined for a new one. Null when it is not one of its own. */
+async function ownRoutine({ records, agentId }: Call, routineId: string | undefined) {
+  if (routineId === undefined) {
+    return undefined;
+  }
+  const row = await records.routines.lock(routineId);
+  return row?.agentId === agentId ? row : null;
+}
+
+/** The suggestion that the person agrees to with this, or why there is nothing left to add. */
+async function suggestionNamed(call: Call, name: string) {
+  const suggested = await agreedTo(call.records, call.agentId, {
+    name,
+    privateTo: onlyReaderOf(call),
+    threadId: call.job.conversationId,
+  });
+  if (suggested?.routine === "elsewhere") {
+    return "Someone added this suggestion of yours already. Tell the person that. Nothing was saved.";
+  }
+  if (suggested?.routine === "here") {
+    return `Someone added this suggestion of yours already, so the routine is there: <routine:${suggested.id}>. Tell the person, with this link. To change it, give its routineId. Nothing was saved.`;
+  }
+  return suggested;
+}
+
+/** What a new one is. Null when something that it needs is missing. */
+function freshOne(
+  { agentId, reader }: Call,
+  { given, privateTo, answersIn }: Exclude<Awaited<ReturnType<typeof chosenIn>>, string>,
+  ids: { id: string; ownerId: string },
+) {
+  const all = complete(given);
+  const agentKind = "userId" in reader ? ("private" as const) : ("public" as const);
+  return all && { fresh: { ...ids, agentId, agentKind, privateTo, answersIn }, given: all };
+}
+
 async function prepareSave(
   call: Call,
   input: z.output<typeof saveInput>,
   looks: Array<FirstLook> | null,
 ): Promise<Approvable | string> {
-  const { records, agentId, job } = call;
-  const { routines } = records;
+  const { records, job } = call;
   const { routineId, personId } = await workOf(call);
   if (routineId) {
     return "This is a run of a routine, so you cannot add or change one here. Suggest a new one with suggest_routine, or say in your answer what you would change. Nothing was saved.";
   }
-  const old = input.routineId ? await routines.lock(input.routineId) : undefined;
-  if (input.routineId && old?.agentId !== agentId) {
+  const old = await ownRoutine(call, input.routineId);
+  if (old === null) {
     return NO_ROUTINE;
   }
   const { timeZone } = await records.members.clockOf(personId);
@@ -46,25 +81,12 @@ async function prepareSave(
     return chosen;
   }
   const { given, privateTo, answersIn, isOnComputer } = chosen;
-  const suggested =
-    given.name && !old
-      ? await agreedTo(records, agentId, {
-          name: given.name,
-          privateTo: onlyReaderOf(call),
-          threadId: job.conversationId,
-        })
-      : null;
-  if (suggested?.routine === "elsewhere") {
-    return "Someone added this suggestion of yours already. Tell the person that. Nothing was saved.";
-  }
-  if (suggested?.routine === "here") {
-    return `Someone added this suggestion of yours already, so the routine is there: <routine:${suggested.id}>. Tell the person, with this link. To change it, give its routineId. Nothing was saved.`;
+  const suggested = given.name && !old ? await suggestionNamed(call, given.name) : null;
+  if (typeof suggested === "string") {
+    return suggested;
   }
   const id = old?.id ?? suggested?.id ?? randomUUID();
-  const agentKind = "userId" in call.reader ? ("private" as const) : ("public" as const);
-  const all = complete(given);
-  const fresh = { id, agentId, agentKind, privateTo, ownerId: personId, answersIn };
-  const saving = old ? { old, given } : all && { fresh, given: all };
+  const saving = old ? { old, given } : freshOne(call, chosen, { id, ownerId: personId });
   if (!saving) {
     return "A new routine needs a name, an instruction and when. Nothing was saved.";
   }

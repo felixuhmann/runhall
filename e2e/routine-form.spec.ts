@@ -3,7 +3,7 @@ import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { api } from "../packages/shared/src/index.ts";
 import { newAgent } from "./desk.ts";
-import { callApi, confirm, messageBox, test, workspaceIn } from "./person.ts";
+import { allowError, callApi, confirm, messageBox, test, workspaceIn } from "./person.ts";
 import { act, add, connectMail, row } from "./routines.ts";
 
 const sheet = (page: Page, title: "New routine" | "Edit routine") =>
@@ -454,4 +454,44 @@ test("a label that is deleted while someone chooses it is an error and never any
   await pick(page, "Label", "Idea");
   await form.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("When an issue gets the label Idea")).toBeVisible();
+});
+
+test("a form that cannot say on which computers a routine can run asks for them again", async ({
+  solo: { page, workspace },
+}) => {
+  await newAgent(page, workspace, "Cleo", "private", "teammate");
+  const list = `/api/workspaces/${workspaceIn(workspace)}/model-choices`;
+  allowError(page, `500 (Internal Server Error) at ${list}`);
+  await page.route("**" + list, (route) => route.fulfill({ status: 500, json: {} }));
+  const form = await openNew(page, workspace);
+  await form.getByRole("button", { name: /^More/u }).click();
+  const note = form.getByText("Your computers did not load.");
+  await expect(note).toBeVisible();
+  // The rest of the form still works.
+  await expect(form.getByRole("combobox", { name: "Where it runs" })).toContainText(
+    "In the workspace",
+  );
+  await page.unroute("**" + list);
+  const studio = {
+    id: randomUUID(),
+    name: "Studio",
+    isOnline: true,
+    harnesses: [
+      {
+        state: "ready",
+        harness: "codex",
+        pays: "plan",
+        plan: null,
+        limits: null,
+        models: [{ name: "steps-2", title: "Steps 2", contextWindow: null }],
+      },
+    ],
+  };
+  await page.route("**" + list, (route) =>
+    route.fulfill({ json: { endpoints: [], devices: [studio], isWaiting: false, default: null } }),
+  );
+  await form.getByRole("button", { name: "Try again" }).click();
+  await expect(note).toHaveCount(0);
+  await pick(page, "Where it runs", /^Studio/u);
+  await expect(form.getByRole("combobox", { name: "Model" })).toContainText("Steps 2");
 });

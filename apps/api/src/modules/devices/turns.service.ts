@@ -26,7 +26,6 @@ import {
   ASIDE,
   failures,
   finishOf,
-  isCost,
   onlyAnswers,
   repeatsCall,
   withoutSystem,
@@ -100,6 +99,19 @@ async function* take(
   yield finishOf(part);
 }
 
+/** What a step means for a request. One that only costs something is not its answer. */
+function meaningOf(
+  open: Turn,
+  part: StepPart,
+  { size, isWhole }: { size: number; isWhole: boolean },
+): "cost" | "answer" | "too_much" {
+  if (repeatsCall(open.calls, part) || size > REPLY_LIMIT) {
+    return "too_much";
+  }
+  const isAnswer = part.isLast || part.calls.length > 0 || (!isWhole && part.text.trim() !== "");
+  return isAnswer ? "answer" : "cost";
+}
+
 async function* answer(
   state: TurnState,
   on: DeviceInUse,
@@ -140,23 +152,18 @@ async function* answer(
       failure = note(state, part);
       continue;
     }
-    if (isCost(part)) {
-      addCost(state, on, part);
-      open.heard += 1;
-      continue;
-    }
     size += part.text.length + part.calls.reduce((sum, { input }) => sum + input.length, 0);
-    if (repeatsCall(open.calls, part) || size > REPLY_LIMIT) {
+    const meaning = meaningOf(open, part, { size, isWhole });
+    if (meaning === "answer") {
+      yield* take(state, open, part);
+      return;
+    }
+    if (meaning === "too_much") {
       failure = "failed";
       continue;
     }
-    if (!part.isLast && !part.calls.length && (isWhole || !part.text.trim())) {
-      addCost(state, on, part);
-      open.heard += 1;
-      continue;
-    }
-    yield* take(state, open, part);
-    return;
+    addCost(state, on, part);
+    open.heard += 1;
   }
   // Its rows stay until the next turn or the end of the run, because they say why it failed.
   state.turn = null;

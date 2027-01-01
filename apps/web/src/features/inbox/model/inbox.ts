@@ -1,14 +1,18 @@
-import { statusName } from "@company/shared";
+import { issueKey, statusName } from "@company/shared";
 import type {
   ActivityTarget,
   Inbox,
   InboxItem,
   IssueNewsItem,
   RequestCard,
+  RoutineTrouble,
   SalesNewsItem,
 } from "@company/shared";
 import { pauseText } from "@/features/chat/model/pauses";
 import { manyCustomers } from "@/features/customers/model/names";
+import { describeTrouble } from "@/features/routines/model/routines";
+
+export const emptyInbox: Inbox = { waiting: [], news: [], routines: [], issues: [], sales: [] };
 
 export const inboxPath = (workspaceId: string) => `/w/${workspaceId}/inbox`;
 export const requestPath = (workspaceId: string, requestId: string) =>
@@ -35,18 +39,26 @@ export const newsIn = ({ news, routines, issues, sales }: Inbox) =>
     (other.items[0]?.at ?? "").localeCompare(one.items[0]?.at ?? "", "en"),
   );
 
+/** All news of one thing. */
+export type News = ReturnType<typeof newsIn>[number];
+
+export function pathOfNews(workspaceId: string, news: News) {
+  switch (news.kind) {
+    case "thread":
+      return newsPath(workspaceId, news.thread.id);
+    case "routine":
+      return routineNewsPath(workspaceId, news.routine.id);
+    case "issue":
+      return issueNewsPath(workspaceId, news.issue.number);
+    case "sales":
+      return salesNewsPath(workspaceId, news.about);
+  }
+}
+
 /** In the order of the list: what waits, then the news. */
 export const pathsOf = (workspaceId: string, inbox: Inbox) => [
   ...inbox.waiting.map(({ card }) => requestPath(workspaceId, card.id)),
-  ...newsIn(inbox).map((it) =>
-    it.kind === "thread"
-      ? newsPath(workspaceId, it.thread.id)
-      : it.kind === "routine"
-        ? routineNewsPath(workspaceId, it.routine.id)
-        : it.kind === "issue"
-          ? issueNewsPath(workspaceId, it.issue.number)
-          : salesNewsPath(workspaceId, it.about),
-  ),
+  ...newsIn(inbox).map((news) => pathOfNews(workspaceId, news)),
 ];
 
 /**
@@ -107,11 +119,16 @@ export function wants({ agent, kind }: Pick<RequestCard, "agent" | "kind">) {
   }
 }
 
+function wordsFor(state: RequestCard["state"]) {
+  if (state === "answered") {
+    return "Answered.";
+  }
+  return state === "allowed" ? "Allowed." : "Not allowed.";
+}
+
 /** The note after a decision, and how much is left. */
 export function describeDecision({ state }: Pick<RequestCard, "state">, left: number) {
-  const done =
-    state === "answered" ? "Answered." : state === "allowed" ? "Allowed." : "Not allowed.";
-  return `${done} ${left > 0 ? `${left} left.` : "Nothing else is waiting."}`;
+  return `${wordsFor(state)} ${left > 0 ? `${left} left.` : "Nothing else is waiting."}`;
 }
 
 export const describeItem = (item: InboxItem) =>
@@ -134,3 +151,54 @@ export function describeNewsItem(item: IssueNewsItem | SalesNewsItem) {
       return `${who} lost it`;
   }
 }
+
+/** One row of the list: the newest that happened, where, and who did it. */
+export function rowOf(news: News, issuePrefix: string) {
+  switch (news.kind) {
+    case "thread": {
+      const [item] = news.items;
+      return (
+        item && {
+          title: describeItem(item),
+          about: `${item.agent.name} · ${news.thread.name}`,
+          by: item.agent,
+          at: item.at,
+        }
+      );
+    }
+    case "routine": {
+      const [item] = news.items;
+      return (
+        item && {
+          title: describeTrouble(item).line,
+          about: `${news.agent.name} · ${news.routine.name}`,
+          by: news.agent,
+          at: item.at,
+        }
+      );
+    }
+    case "issue": {
+      const [item] = news.items;
+      return (
+        item && {
+          title: describeNewsItem(item),
+          about: `${issueKey(issuePrefix, news.issue.number)} · ${news.issue.title}`,
+          by: item.by,
+          at: item.at,
+        }
+      );
+    }
+    case "sales": {
+      const [item] = news.items;
+      return (
+        item && { title: describeNewsItem(item), about: news.about.name, by: item.by, at: item.at }
+      );
+    }
+  }
+}
+
+/** The thread of the newest trouble that has one. */
+export const threadOfTrouble = (items: Array<RoutineTrouble>) =>
+  items.flatMap((item) =>
+    "conversationId" in item && item.conversationId ? [item.conversationId] : [],
+  )[0];

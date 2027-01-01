@@ -3,6 +3,7 @@ import type { ApplySkillUpdateInput } from "@company/shared";
 import { queryOptions, useQueryClient } from "@tanstack/react-query";
 import { call } from "@/lib/api/call";
 import { workspaceKey } from "@/lib/api/keys";
+import { sendAndShow } from "@/lib/api/send-and-show";
 
 /** Team skills, this person's own and those of agents they can use, also the archived ones. */
 export const skillsQuery = (workspaceId: string) =>
@@ -81,12 +82,13 @@ export const skillCheckQuery = (workspaceId: string, skillId: string) =>
   queryOptions({
     queryKey: ["skill-check", workspaceId, skillId],
     queryFn: async ({ client, signal }) => {
-      const checked = await call(
-        api.skills.check,
-        { param: { workspaceId, skillId }, json: { isAsked: false } },
-        { signal },
+      await sendAndShow(client, skillQuery(workspaceId, skillId), () =>
+        call(
+          api.skills.check,
+          { param: { workspaceId, skillId }, json: { isAsked: false } },
+          { signal },
+        ),
       );
-      client.setQueryData(skillQuery(workspaceId, skillId).queryKey, checked);
       return null;
     },
     staleTime: 60_000,

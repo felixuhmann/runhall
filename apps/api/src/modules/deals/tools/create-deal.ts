@@ -51,28 +51,21 @@ async function renewing(records: WorkspaceRecords, given: string) {
 
 type Renewal = Exclude<Awaited<ReturnType<typeof renewing>>, string>;
 
-/** Whom and what the call names, or why something is not there. */
-async function findNamed(call: Call, given: Given, renewal: Renewal | null) {
-  const { records } = call;
-  const base = renewal?.input;
-  const customer = given.customer ?? base?.companyId;
-  if (customer === undefined) {
-    return "Name the customer.";
+/** Who has it. A renewal keeps the owner of the deal before it, as long as they are here. */
+async function ownerFor(call: Call, given: Given, renewal: Renewal | null) {
+  if (given.owner) {
+    return memberCalled(call, given.owner);
   }
-  const called = given.owner ? await memberCalled(call, given.owner) : null;
-  if (typeof called === "string") {
-    return called;
-  }
-  const kept = given.owner === undefined && base?.ownerId ? (renewal?.old.owner ?? null) : null;
-  const stages = await records.stages.all();
-  const stage = given.stage === undefined ? stages[0] : stageCalled(stages, given.stage);
-  if (stage === undefined || typeof stage === "string") {
-    return stage ?? NOT_FOUND;
-  }
-  const labels = labelsCalled(await records.labels.all(), given.labels ?? []);
-  if (typeof labels === "string") {
-    return labels;
-  }
+  return given.owner === undefined && renewal?.input.ownerId ? renewal.old.owner : null;
+}
+
+/** The customer and its people, or why one is not there. */
+async function customerFor(
+  records: WorkspaceRecords,
+  given: Given,
+  base: CreateDealInput | undefined,
+  customer: string,
+) {
   const company = await customerWith(records, "company", customer);
   if (typeof company === "string") {
     return company;
@@ -87,6 +80,34 @@ async function findNamed(call: Call, given: Given, renewal: Renewal | null) {
   if (base && company.id !== base.companyId) {
     return "A renewal has the customer of the deal that it renews.";
   }
+  return { company, contactIds: contacts.contactIds, sentById: contacts.sentById ?? null };
+}
+
+/** Whom and what the call names, or why something is not there. */
+async function findNamed(call: Call, given: Given, renewal: Renewal | null) {
+  const { records } = call;
+  const base = renewal?.input;
+  const customer = given.customer ?? base?.companyId;
+  if (customer === undefined) {
+    return "Name the customer.";
+  }
+  const owner = await ownerFor(call, given, renewal);
+  if (typeof owner === "string") {
+    return owner;
+  }
+  const stages = await records.stages.all();
+  const stage = given.stage === undefined ? stages[0] : stageCalled(stages, given.stage);
+  if (stage === undefined || typeof stage === "string") {
+    return stage ?? NOT_FOUND;
+  }
+  const labels = labelsCalled(await records.labels.all(), given.labels ?? []);
+  if (typeof labels === "string") {
+    return labels;
+  }
+  const taking = await customerFor(records, given, base, customer);
+  if (typeof taking === "string") {
+    return taking;
+  }
   if (!isAmount(given.once) || !isAmount(given.monthly)) {
     return NO_CENTS;
   }
@@ -94,15 +115,7 @@ async function findNamed(call: Call, given: Given, renewal: Renewal | null) {
   if (typeof values === "string") {
     return values;
   }
-  return {
-    owner: called ?? kept,
-    stage,
-    labels,
-    values,
-    company,
-    contactIds: contacts.contactIds,
-    sentById: contacts.sentById ?? null,
-  };
+  return { owner, stage, labels, values, ...taking };
 }
 type Named = Exclude<Awaited<ReturnType<typeof findNamed>>, string>;
 
@@ -136,6 +149,29 @@ async function fieldsOf(
   return fields.flatMap(([name, value]) => (value ? [{ name, value }] : []));
 }
 
+/** What the call says, also when that is nothing. Without a word, what the deal before it had. */
+const orBefore = <Value>(given: Value | undefined, before: Value | undefined) =>
+  given === undefined ? (before ?? null) : given;
+
+function readNew(given: Given, named: Named, base: CreateDealInput | undefined) {
+  const { once, monthly } = given;
+  return createDealInput.safeParse({
+    id: base?.id ?? randomUUID(),
+    name: given.name ?? base?.name ?? "",
+    description: given.description ?? "",
+    companyId: named.company.id,
+    stageId: named.stage.id,
+    ownerId: named.owner?.userId ?? null,
+    once: once === undefined ? (base?.once ?? null) : hundredths(once),
+    monthly: monthly === undefined ? (base?.monthly ?? null) : hundredths(monthly),
+    closesOn: orBefore(given.closesOn, base?.closesOn),
+    source: orBefore(given.source, base?.source),
+    sentById: named.sentById,
+    contactIds: named.contactIds,
+    labelIds: named.labels.map(({ id }) => id),
+  });
+}
+
 async function planNew(call: Call, given: Given): Promise<Approvable | string> {
   const { records } = call;
   const renewal = given.renews === undefined ? null : await renewing(records, given.renews);
@@ -146,23 +182,8 @@ async function planNew(call: Call, given: Given): Promise<Approvable | string> {
   if (typeof named === "string") {
     return refused(named);
   }
-  const { owner, stage, labels, values, company, contactIds, sentById } = named;
-  const base = renewal?.input;
-  const { data, error } = createDealInput.safeParse({
-    id: base?.id ?? randomUUID(),
-    name: given.name ?? base?.name ?? "",
-    description: given.description ?? "",
-    companyId: company.id,
-    stageId: stage.id,
-    ownerId: owner?.userId ?? null,
-    once: given.once === undefined ? (base?.once ?? null) : hundredths(given.once),
-    monthly: given.monthly === undefined ? (base?.monthly ?? null) : hundredths(given.monthly),
-    closesOn: given.closesOn === undefined ? (base?.closesOn ?? null) : given.closesOn,
-    source: given.source === undefined ? (base?.source ?? null) : given.source,
-    sentById,
-    contactIds,
-    labelIds: labels.map(({ id }) => id),
-  });
+  const { owner, stage, values, company } = named;
+  const { data, error } = readNew(given, named, renewal?.input);
   if (error) {
     return refused(problemsIn(error));
   }
