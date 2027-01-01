@@ -80,11 +80,51 @@ describe("something that arrives late, such as a file that was being read", () =
         },
       },
       { now: first, act: ({ write }) => write({ body: "Second" }) },
+      { now: first, act: ({ send }) => send() },
       { now: saved, act: ({ settle }) => settle(saved, { title: "Notes", body: "Second" }) },
       { now: saved, act: () => finish() },
     );
     expect(draft.values).toEqual({ title: "Notes, late", body: "Second" });
     expect(draft.from).toBe(saved);
+  });
+});
+
+describe("after a save", () => {
+  it("nothing is left of a change that was put back before a teammate saved", () => {
+    const draft = after(
+      { now: first, act: ({ write }) => write({ body: "Changed" }) },
+      { now: first, act: ({ write }) => write({ body: "First" }) },
+      { now: byTeammate, act: ({ send }) => send() },
+      {
+        now: byTeammate,
+        act: ({ settle }) => settle(byTeammate, { title: "Notes", body: "By Ana" }),
+      },
+    );
+    expect(draft.isUnsaved).toBe(false);
+    expect(draft.values.body).toBe("By Ana");
+  });
+
+  it("what was put back while it was on its way is still there to save", () => {
+    const saved = { ...first, number: 2, body: "Changed" };
+    const draft = after(
+      { now: first, act: ({ write }) => write({ body: "Changed" }) },
+      { now: first, act: ({ send }) => send() },
+      { now: first, act: ({ write }) => write({ body: "First" }) },
+      { now: saved, act: ({ settle }) => settle(saved, { title: "Notes", body: "Changed" }) },
+    );
+    expect(draft.isUnsaved).toBe(true);
+    expect(draft.isBehind).toBe(false);
+    expect(draft.values.body).toBe("First");
+  });
+
+  it("nothing is unsaved when nobody wrote meanwhile", () => {
+    const saved = { ...first, number: 2, body: "Changed" };
+    const draft = after(
+      { now: first, act: ({ write }) => write({ body: "Changed" }) },
+      { now: first, act: ({ send }) => send() },
+      { now: saved, act: ({ settle }) => settle(saved, { title: "Notes", body: "Changed" }) },
+    );
+    expect(draft.isUnsaved).toBe(false);
   });
 });
 

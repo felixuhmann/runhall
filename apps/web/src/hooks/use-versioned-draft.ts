@@ -46,7 +46,14 @@ export function useVersionedDraft<It, Values extends object>({
     forget: () => {
       change(() => null);
     },
-    /** Forgets what was sent. Something written while it was being saved stays. */
+    /**
+     * Call it when a save begins. Something that was changed and put back is no edit any more, so it
+     * must not come back on top of what is saved.
+     */
+    send: () => {
+      change(editIn);
+    },
+    /** Forgets what was sent. Something written since `send` stays. */
     settle: (saved: It, sent: Values) => {
       change((later) => (later && !isSame(later.values, sent) ? { ...later, on: saved } : null));
     },

@@ -28,7 +28,7 @@ export function EditSkill({
   draft: ReturnType<typeof useVersionedDraft<Skill, SkillValues>>;
 }) {
   const { workspace } = useShell();
-  const { from, values, isUnsaved, write, forget, settle } = draft;
+  const { from, values, isUnsaved, write, forget, send, settle } = draft;
   const [reason, setReason] = useState("");
   const change = useSaveSkill(workspace.id, skill.id, (saved, input) => {
     // A file can still be read while the rest is saved.
@@ -39,6 +39,7 @@ export function EditSkill({
   const isBehind = draft.isBehind && !change.isPending;
   const guard = useFormDraft(isUnsaved, writtenIn(values));
   const save = () => {
+    send();
     change.mutate(
       { ...values, reason, base: skill.newest.number },
       {
