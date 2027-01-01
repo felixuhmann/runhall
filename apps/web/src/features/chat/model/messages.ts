@@ -37,33 +37,27 @@ export type ChatMessage =
       ending?: Turn;
     };
 
+/** The question, or the routine that asked instead. A report begins with neither. */
+function beginningOf(turn: Turn): Array<ChatMessage> {
+  const { run, began, question, by, files, skills } = turn;
+  if (question !== undefined) {
+    const id = `${run.id}-question`;
+    return [{ id, role: "user", text: question, by, for: turn.for, files, skills }];
+  }
+  return began ? [{ id: `${run.id}-routine`, role: "user", text: "", began }] : [];
+}
+
 /** The conversation as people read it. What someone adds during the work splits it in two. */
 export const messagesOf = (turns: Array<Turn>): Array<ChatMessage> =>
   turns.flatMap((turn) => {
-    const { run, history, began, question, by, files, skills, after, entries, answer, partial } =
-      turn;
+    const { run, history, question, after, entries, answer, partial } = turn;
     if (question === undefined && !turn.isReport) {
       const notes = entries.flatMap((entry) => (entry.kind === "note" ? [said(run, entry)] : []));
       return history.length > 0
         ? [{ id: `${run.id}-history`, role: "user", text: "", history }, ...notes]
         : notes;
     }
-    const messages: Array<ChatMessage> =
-      question === undefined
-        ? began
-          ? [{ id: `${run.id}-routine`, role: "user", text: "", began }]
-          : []
-        : [
-            {
-              id: `${run.id}-question`,
-              role: "user",
-              text: question,
-              by,
-              for: turn.for,
-              files,
-              skills,
-            },
-          ];
+    const messages = beginningOf(turn);
     let work: Array<Work> = [];
     for (const entry of entries) {
       if (
