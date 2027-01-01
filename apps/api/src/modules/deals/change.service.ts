@@ -59,6 +59,17 @@ async function planPart(
   }
 }
 
+/** What a change calls its properties, with the ID of each that is a record of its own. */
+const valuesOf = (row: DealRow) => ({
+  ...row,
+  company: row.company.id,
+  stage: row.stage.id,
+  owner: row.owner?.userId ?? null,
+  sentBy: row.sentBy?.id ?? null,
+  mainContact: row.mainContact?.id ?? null,
+  project: row.project?.id ?? null,
+});
+
 /**
  * What it takes to change a deal, or null when it is so already. It writes nothing. Needs the
  * workspace alone and the row as it is then.
@@ -81,15 +92,7 @@ export async function planDealChange(
     return field && { row, values: {}, events: [field.event], part: null, field };
   }
   const { property: kind, from, to } = input;
-  const now = {
-    ...row,
-    company: row.company.id,
-    stage: row.stage.id,
-    owner: row.owner?.userId ?? null,
-    sentBy: row.sentBy?.id ?? null,
-    mainContact: row.mainContact?.id ?? null,
-    project: row.project?.id ?? null,
-  }[kind];
+  const now = valuesOf(row)[kind];
   if (!differs(now, from, to)) {
     return null;
   }

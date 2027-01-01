@@ -39,11 +39,12 @@ function describe(action: RecordedAction): string {
     case "click":
       return `Click ${target}`;
     case "type":
-      return action.value === null
-        ? `Type something hidden into ${target}`
-        : action.value === ""
-          ? `Empty ${target}`
-          : `Type ${quoted(action.value)} into ${target}`;
+      if (action.value === null) {
+        return `Type something hidden into ${target}`;
+      }
+      return action.value === ""
+        ? `Empty ${target}`
+        : `Type ${quoted(action.value)} into ${target}`;
     case "choose":
       return action.value === null
         ? `Choose something hidden in ${target}`

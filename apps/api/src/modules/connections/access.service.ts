@@ -19,12 +19,12 @@ interface Working {
 export const ownerIn = ({ id, kind }: Working): ToolOwner =>
   kind === "public" ? { kind: "agent", agentId: id } : { kind: "me" };
 
-const ownerOf = (row: Grant): ToolOwner =>
-  row.agentId
-    ? { kind: "agent", agentId: row.agentId }
-    : row.userId
-      ? { kind: "me" }
-      : { kind: "workspace" };
+function ownerOf({ agentId, userId }: Grant): ToolOwner {
+  if (agentId) {
+    return { kind: "agent", agentId };
+  }
+  return { kind: userId ? "me" : "workspace" };
+}
 export function accountOf(server: WithAccounts, owner: ToolOwner) {
   return server.connections.find((row) =>
     owner.kind === "agent" ? row.agentId === owner.agentId : ownerOf(row).kind === owner.kind,
@@ -66,7 +66,8 @@ export function view(runtime: Runtime, server: WithAccounts, owner?: ToolOwner):
     label: row.label,
     status: openGrant(runtime, server, row) ? ("ready" as const) : ("reconnect" as const),
   });
-  const accounts = owner ? (chosen ? [chosen] : []) : server.connections;
+  const own = chosen ? [chosen] : [];
+  const accounts = owner ? own : server.connections;
   return {
     id,
     address,

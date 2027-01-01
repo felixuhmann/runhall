@@ -124,14 +124,8 @@ function companyFor({ company, emails = [] }: New) {
   return domain ? { kind: "new", id: randomUUID(), name: nameOfDomain(domain) } : { kind: "none" };
 }
 
-async function planContact(
-  call: Call,
-  given: New,
-  owner: { userId: string; name: string } | null,
-  values: Array<NamedValue>,
-): Promise<Approvable | string> {
-  const { records } = call;
-  const { data, error } = createContactInput.safeParse({
+const contactFrom = (given: New, ownerId: string | null) =>
+  createContactInput.safeParse({
     id: randomUUID(),
     name: given.name,
     role: given.role ?? null,
@@ -139,9 +133,18 @@ async function planContact(
     emails: given.emails ?? [],
     phone: given.phone ?? null,
     link: given.link ?? null,
-    ownerId: owner?.userId ?? null,
+    ownerId,
     doNotContact: given.doNotContact ?? false,
   });
+
+async function planContact(
+  call: Call,
+  given: New,
+  owner: { userId: string; name: string } | null,
+  values: Array<NamedValue>,
+): Promise<Approvable | string> {
+  const { records } = call;
+  const { data, error } = contactFrom(given, owner?.userId ?? null);
   if (error) {
     return refused(problemsIn(error));
   }

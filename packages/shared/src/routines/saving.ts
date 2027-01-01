@@ -25,7 +25,10 @@ export const routineChoices = routineSettings
   });
 export type RoutineChoices = z.infer<typeof routineChoices>;
 
-/** Its runs answer in new threads. The client picks the ID, so that repeating the request adds one. */
+/**
+ * The client picks the ID, so that repeating the request adds one. With that of a suggestion it adds what
+ * the agent proposed, which answers where that says. Any other answers in new threads.
+ */
 export const createRoutineInput = routineChoices.extend({
   id,
   agentId: id,
@@ -103,6 +106,26 @@ const waitsForGone = (reason: RoutinePause | null) =>
   typeof reason === "object" && reason?.kind === "start_gone";
 
 /**
+ * New times for one whose work was over are new work. One that Runhall paused because a start waited for
+ * something that is gone goes on once it has other starts. Any other paused one stays paused.
+ */
+const startsAgain = (
+  { state, pausedBecause }: Standing,
+  { isGiven, isGone: hasGone }: { isGiven: boolean; isGone: boolean },
+) =>
+  (state === "finished" && isGiven) ||
+  (state === "paused" && waitsForGone(pausedBecause) && !hasGone);
+
+/** Why it would never run. */
+const noneLeft = (runsLeft: number | null, now: Date, timeZone: string): SaveProblem =>
+  runsLeft === 0
+    ? { field: "runsLeft", text: NO_RUN_LEFT }
+    : {
+        field: "when",
+        text: `It is ${shownIn(now.toISOString(), timeZone)} now. Give a time after that, and at least ${LEAST_MINUTES} minutes after its last run.`,
+      };
+
+/**
  * What becomes of a routine when someone saves these starts and runs, or why they cannot. The form asks
  * the same before it sends them. `isGiven` is whether they chose either of the two just now.
  */
@@ -117,12 +140,7 @@ export function planStarts(
     return { problem: { field: "when", text: SAME_LOOK } };
   }
   const gone = isStuck(when);
-  // New times for one whose work was over are new work. One that Runhall paused because a start waited
-  // for something that is gone goes on once it has other starts. Any other paused one stays paused.
-  const isAgain =
-    old !== null &&
-    ((old.state === "finished" && isGiven) ||
-      (old.state === "paused" && waitsForGone(old.pausedBecause) && !gone));
+  const isAgain = old !== null && startsAgain(old, { isGiven, isGone: gone });
   const state = !old || isAgain ? "on" : old.state;
   if (gone && (state === "on" || isGiven)) {
     return { problem: { field: "when", text: GONE_START } };
@@ -134,15 +152,7 @@ export function planStarts(
     areSameStarts(byTime(old.when), byTime(when));
   const nextAt = isSameTime ? old.nextAt : nextStart({ when, runsLeft }, old, now);
   if ((state === "on" || isGiven) && !goesOn({ when, runsLeft }, nextAt)) {
-    return {
-      problem:
-        runsLeft === 0
-          ? { field: "runsLeft", text: NO_RUN_LEFT }
-          : {
-              field: "when",
-              text: `It is ${shownIn(now.toISOString(), timeZone)} now. Give a time after that, and at least ${LEAST_MINUTES} minutes after its last run.`,
-            },
-    };
+    return { problem: noneLeft(runsLeft, now, timeZone) };
   }
   return {
     state,

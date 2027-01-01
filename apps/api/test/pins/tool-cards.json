@@ -1015,7 +1015,9 @@
           }
         ]
       },
-      "plan": null
+      "plan": {
+        "ids": []
+      }
     },
     "output": {
       "did": "created",
@@ -1070,7 +1072,9 @@
           }
         ]
       },
-      "plan": null
+      "plan": {
+        "ids": []
+      }
     },
     "output": {
       "did": "created",
@@ -1083,6 +1087,71 @@
     "heard": [
       "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 20 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
       "Note from Runhall, not from a person: Mira allowed call 20 in step 2 (save_routine). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"did\":\"created\",\"text\":\"Created the routine “Look again”. It runs: Once, on Tue 5 Mar at 09:00, Europe/Vienna. It answers in: This thread. Next: Tuesday, March 5, 2999 at 9:00 AM. Who sees it and its runs: Everyone with access to Research.\",\"routine\":{\"id\":\"<new 11>\",\"name\":\"Look again\"}}"
+    ]
+  },
+  {
+    "tool": "suggest_routine",
+    "input": {
+      "name": "Quiet deals",
+      "instruction": "Look for quiet deals.",
+      "when": [
+        {
+          "on": "time",
+          "days": {
+            "week": [
+              "monday"
+            ]
+          },
+          "times": {
+            "at": [
+              "09:00"
+            ]
+          },
+          "timeZone": "Europe/Vienna"
+        }
+      ]
+    },
+    "card": {
+      "title": "Suggest a routine",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "Name",
+            "value": "Quiet deals"
+          },
+          {
+            "name": "Instruction",
+            "value": "Look for quiet deals."
+          },
+          {
+            "name": "When to run",
+            "value": "Mondays at 09:00, Europe/Vienna"
+          },
+          {
+            "name": "Answers in",
+            "value": "A new thread for each run"
+          },
+          {
+            "name": "Who can use it",
+            "value": "Everyone with access to Research"
+          }
+        ]
+      },
+      "plan": {
+        "ids": []
+      }
+    },
+    "output": {
+      "text": "Suggested the routine “Quiet deals”. It does nothing until a person adds it. A card with Add and Dismiss stands below your answer, and the page Routines has it too. It would run: Mondays at 09:00, Europe/Vienna. Who would see it and its runs: Everyone with access to Research.",
+      "suggestion": {
+        "id": "<new 12>",
+        "name": "Quiet deals"
+      }
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 21 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 21 in step 2 (suggest_routine). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Suggested the routine “Quiet deals”. It does nothing until a person adds it. A card with Add and Dismiss stands below your answer, and the page Routines has it too. It would run: Mondays at 09:00, Europe/Vienna. Who would see it and its runs: Everyone with access to Research.\",\"suggestion\":{\"id\":\"<new 12>\",\"name\":\"Quiet deals\"}}"
     ]
   },
   {
@@ -1120,8 +1189,8 @@
     },
     "output": "Saved the skill send-offer. You have it from the next message on.",
     "heard": [
-      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 21 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
-      "Note from Runhall, not from a person: Mira allowed call 21 in step 2 (create_skill). Runhall made exactly that call, once. Do not make it again. Its result:\nSaved the skill send-offer. You have it from the next message on."
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 22 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 22 in step 2 (create_skill). Runhall made exactly that call, once. Do not make it again. Its result:\nSaved the skill send-offer. You have it from the next message on."
     ]
   },
   {
@@ -1162,8 +1231,8 @@
     },
     "output": "Saved. It counts from the next message on, and people can undo it in this thread.",
     "heard": [
-      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 22 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
-      "Note from Runhall, not from a person: Mira allowed call 22 in step 2 (change_own_settings). Runhall made exactly that call, once. Do not make it again. Its result:\nSaved. It counts from the next message on, and people can undo it in this thread."
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 23 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 23 in step 2 (change_own_settings). Runhall made exactly that call, once. Do not make it again. Its result:\nSaved. It counts from the next message on, and people can undo it in this thread."
     ]
   },
   {
@@ -1242,7 +1311,7 @@
       }
     },
     "output": {
-      "text": "Marked the deal “Hosting” as won. Its project is “Hosting work” with the ID <new 12>.",
+      "text": "Marked the deal “Hosting” as won. Its project is “Hosting work” with the ID <new 13>.",
       "customer": {
         "id": "<Hosting>",
         "kind": "deal",
@@ -1250,8 +1319,8 @@
       }
     },
     "heard": [
-      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 23 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
-      "Note from Runhall, not from a person: Mira allowed call 23 in step 2 (close_deal). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Marked the deal “Hosting” as won. Its project is “Hosting work” with the ID <new 12>.\",\"customer\":{\"id\":\"<Hosting>\",\"kind\":\"deal\",\"name\":\"Hosting\"}}"
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 24 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 24 in step 2 (close_deal). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Marked the deal “Hosting” as won. Its project is “Hosting work” with the ID <new 13>.\",\"customer\":{\"id\":\"<Hosting>\",\"kind\":\"deal\",\"name\":\"Hosting\"}}"
     ]
   },
   {
@@ -1285,8 +1354,8 @@
       "text": "Moved the issue FOR-5 “Old note” to Trash."
     },
     "heard": [
-      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 24 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
-      "Note from Runhall, not from a person: Mira allowed call 24 in step 2 (move_to_trash). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"item\":{\"key\":\"FOR-5\",\"kind\":\"issue\",\"title\":\"Old note\",\"number\":5},\"text\":\"Moved the issue FOR-5 “Old note” to Trash.\"}"
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 25 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 25 in step 2 (move_to_trash). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"item\":{\"key\":\"FOR-5\",\"kind\":\"issue\",\"title\":\"Old note\",\"number\":5},\"text\":\"Moved the issue FOR-5 “Old note” to Trash.\"}"
     ]
   },
   {
@@ -1315,8 +1384,8 @@
       "text": "Restored the issue FOR-1 “Old invoice”."
     },
     "heard": [
-      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 25 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
-      "Note from Runhall, not from a person: Mira allowed call 25 in step 2 (restore). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"item\":{\"key\":\"FOR-1\",\"kind\":\"issue\",\"title\":\"Old invoice\",\"number\":1},\"text\":\"Restored the issue FOR-1 “Old invoice”.\"}"
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 26 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 26 in step 2 (restore). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"item\":{\"key\":\"FOR-1\",\"kind\":\"issue\",\"title\":\"Old invoice\",\"number\":1},\"text\":\"Restored the issue FOR-1 “Old invoice”.\"}"
     ]
   },
   {
@@ -1352,8 +1421,8 @@
       "text": "Add the field “Kind” to deals: done. The fields of deals are Kind (New, Old)."
     },
     "heard": [
-      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 26 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
-      "Note from Runhall, not from a person: Mira allowed call 26 in step 2 (change_sales_settings). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Add the field “Kind” to deals: done. The fields of deals are Kind (New, Old).\"}"
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 27 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 27 in step 2 (change_sales_settings). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Add the field “Kind” to deals: done. The fields of deals are Kind (New, Old).\"}"
     ]
   },
   {
@@ -1396,8 +1465,8 @@
       }
     },
     "heard": [
-      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 27 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
-      "Note from Runhall, not from a person: Mira allowed call 27 in step 2 (merge_customers). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Merged the company “Lumen Ltd” into “Lumen”.\",\"customer\":{\"id\":\"<Lumen>\",\"kind\":\"company\",\"name\":\"Lumen\"}}"
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 28 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 28 in step 2 (merge_customers). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Merged the company “Lumen Ltd” into “Lumen”.\",\"customer\":{\"id\":\"<Lumen>\",\"kind\":\"company\",\"name\":\"Lumen\"}}"
     ]
   },
   {
@@ -1437,8 +1506,8 @@
       }
     },
     "heard": [
-      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 28 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
-      "Note from Runhall, not from a person: Mira allowed call 28 in step 2 (message_thread). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Left as a note. Nothing starts.\",\"thread\":{\"id\":\"<other thread>\",\"title\":\"Calls: [{\\\"name\\\":\\\"list_agents\\\",\\\"input\\\":{}}]\",\"agentId\":\"<Research>\"}}"
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 29 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 29 in step 2 (message_thread). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Left as a note. Nothing starts.\",\"thread\":{\"id\":\"<other thread>\",\"title\":\"Calls: [{\\\"name\\\":\\\"list_agents\\\",\\\"input\\\":{}}]\",\"agentId\":\"<Research>\"}}"
     ]
   },
   {
@@ -1467,8 +1536,8 @@
       "isDone": true
     },
     "heard": [
-      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 29 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
-      "Note from Runhall, not from a person: Mira allowed call 29 in step 2 (organize_thread). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"“Calls: [{\\\"name\\\":\\\"list_agents\\\",\\\"input\\\":{}}]”: Settled.\",\"isDone\":true}"
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 30 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 30 in step 2 (organize_thread). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"“Calls: [{\\\"name\\\":\\\"list_agents\\\",\\\"input\\\":{}}]”: Settled.\",\"isDone\":true}"
     ]
   },
   {
@@ -1501,14 +1570,14 @@
     "output": {
       "text": "Started a thread with Helper. Its answer does not come back here.",
       "thread": {
-        "id": "<new 13>",
+        "id": "<new 14>",
         "title": "Say hello.",
         "agentId": "<Helper>"
       }
     },
     "heard": [
-      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 30 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
-      "Note from Runhall, not from a person: Mira allowed call 30 in step 2 (start_thread). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Started a thread with Helper. Its answer does not come back here.\",\"thread\":{\"id\":\"<new 13>\",\"title\":\"Say hello.\",\"agentId\":\"<Helper>\"}}"
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 31 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 31 in step 2 (start_thread). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Started a thread with Helper. Its answer does not come back here.\",\"thread\":{\"id\":\"<new 14>\",\"title\":\"Say hello.\",\"agentId\":\"<Helper>\"}}"
     ]
   },
   {
@@ -1535,10 +1604,10 @@
       },
       "plan": null
     },
-    "output": "Handed over \"Figures\" to Helper (task <new 14>).\nRunhall will bring you the results. Do not send these tasks again. Say what you handed over and end your answer.",
+    "output": "Handed over \"Figures\" to Helper (task <new 15>).\nRunhall will bring you the results. Do not send these tasks again. Say what you handed over and end your answer.",
     "heard": [
-      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 31 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
-      "Note from Runhall, not from a person: Mira allowed call 31 in step 2 (delegate). Runhall made exactly that call, once. Do not make it again. Its result:\nHanded over \"Figures\" to Helper (task <new 14>).\nRunhall will bring you the results. Do not send these tasks again. Say what you handed over and end your answer."
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 32 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 32 in step 2 (delegate). Runhall made exactly that call, once. Do not make it again. Its result:\nHanded over \"Figures\" to Helper (task <new 15>).\nRunhall will bring you the results. Do not send these tasks again. Say what you handed over and end your answer."
     ]
   },
   {
@@ -1571,7 +1640,7 @@
           }
         ],
         "skillIds": [
-          "<new 15>"
+          "<new 16>"
         ]
       },
       "plan": null
@@ -1671,7 +1740,11 @@
           }
         ]
       },
-      "plan": null
+      "plan": {
+        "ids": [
+          "<new 11>"
+        ]
+      }
     },
     "output": {
       "did": "changed",

@@ -62,8 +62,9 @@ function replaced(
   path: string | null,
   { name, old, new: next }: Input,
 ): Skill | string {
-  const target = path === null ? null : before.files.find((it) => it.path === path);
-  const text = target === undefined ? null : target ? textOf(target.bytes) : before.body;
+  const target = before.files.find((it) => it.path === path);
+  const inFile = target ? textOf(target.bytes) : null;
+  const text = path === null ? before.body : inFile;
   if (text === null) {
     return `The skill ${name} has no text file named ${path ?? "SKILL.md"}. Load it without file to see its files. Nothing changed.`;
   }

@@ -76,11 +76,12 @@ async function control(
   if (now.state === routine.state) {
     return `“${name}” is ${now.state} already. Nothing changed.`;
   }
-  return now.state === "on"
-    ? { did: "resumed", text: `“${name}” runs again. Next: ${nextToTell(now)}.` }
-    : now.state === "paused"
-      ? { did: "paused", text: `“${name}” is paused until someone resumes it.` }
-      : { did: "ended", text: `“${name}” is finished and does not run any more.` };
+  if (now.state === "on") {
+    return { did: "resumed", text: `“${name}” runs again. Next: ${nextToTell(now)}.` };
+  }
+  return now.state === "paused"
+    ? { did: "paused", text: `“${name}” is paused until someone resumes it.` }
+    : { did: "ended", text: `“${name}” is finished and does not run any more.` };
 }
 
 /** Brings back one of its own. It never comes back on, because what would have started it went by meanwhile. */

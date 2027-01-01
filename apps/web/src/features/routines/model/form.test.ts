@@ -1,5 +1,5 @@
 import { routineChoices } from "@company/shared";
-import type { ChangeStart, Repeated, Routine, When } from "@company/shared";
+import type { ChangeStart, Repeated, When } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import {
   changedIn,
@@ -11,6 +11,7 @@ import {
   wordsAbout,
   wordsAboutStart,
 } from "./form.ts";
+import { routine } from "./routine.fixtures.ts";
 import {
   aboutOf,
   askedWith,
@@ -235,29 +236,6 @@ describe("the sentence below the starts", () => {
       /Tokyo time\. First run .+ your time\.$/u,
     );
   });
-});
-
-const routine = (change: Partial<Routine>): Routine => ({
-  ...choicesOf({ ...values, name: "Brief", instruction: "Look." }),
-  id: "0b9f8d5e-9c7f-4b0e-8d3b-0a4a3c1f7e12",
-  agent: { id: "0b9f8d5e-9c7f-4b0e-8d3b-0a4a3c1f7e13", name: "Cleo", face: "🦊" },
-  isShared: true,
-  state: "on",
-  nextAt: "2027-01-07T08:00:00.000Z",
-  pausedBecause: null,
-  pausedBy: null,
-  answersIn: null,
-  trouble: [],
-  last: null,
-  revision: 1,
-  computer: null,
-  ranAt: null,
-  cameAt: null,
-  endsWithNext: false,
-  owners: [{ id: "0b9f8d5e-9c7f-4b0e-8d3b-0a4a3c1f7e14", name: "Mira Klein" }],
-  alsoHear: [],
-  runs: [],
-  ...change,
 });
 
 it("lets someone rename a routine that has no run left", () => {

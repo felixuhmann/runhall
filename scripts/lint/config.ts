@@ -98,6 +98,9 @@ const confusing = [
 
 const tests = ["**/*.{test,spec}.{ts,tsx,mjs}", "**/test/**", "e2e/**", "scripts/**"];
 
+/** Where the limits hold, without tests and what is in `unlimited`. */
+const limited = ["apps/{api,runner,web}/src/**", "packages/*/src/**"];
+
 /** Only for what runs at people, not for its tests. */
 const programs: Array<OxlintOverride> = [
   {
@@ -139,12 +142,23 @@ const programs: Array<OxlintOverride> = [
     },
   },
   {
+    files: limited,
+    excludeFiles: [...tests, ...unlimited],
+    rules: { "no-nested-ternary": "error" },
+  },
+  {
     files: [
       "apps/api/src/{index,worker}.ts",
       "apps/runner/src/system/host.ts",
       "packages/computer/src/settings.ts",
     ],
     rules: { "no-restricted-properties": "off" },
+  },
+  {
+    files: ["apps/{api,runner}/src/**", "packages/*/src/**"],
+    excludeFiles: tests,
+    // A list of cases counts once, because it is one decision however many kinds there are.
+    rules: { complexity: ["error", { max: 20, variant: "modified" }] },
   },
   {
     // An error can hold private text. Only this file knows what may be printed.
@@ -254,10 +268,7 @@ export const lint: OxlintConfig = {
     {
       files: ["apps/web/src/**/*.{ts,tsx}"],
       excludeFiles: [...tests, ...unlimited],
-      rules: {
-        "max-lines": ["error", { max: 500 }],
-        "no-nested-ternary": "error",
-      },
+      rules: { "max-lines": ["error", { max: 500 }] },
     },
     {
       files: ["apps/web/**/*.tsx"],
