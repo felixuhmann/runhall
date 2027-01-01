@@ -1,4 +1,4 @@
-import type { CreateDealInput } from "@company/shared";
+import type { CreateDealInput, Deal } from "@company/shared";
 import type { DealAddress } from "./address.ts";
 
 type NewDeal = Omit<CreateDealInput, "id">;
@@ -25,12 +25,26 @@ const only = <Value extends string>([first, ...others]: Array<Value | "none">): 
 export function dealStartIn(shown: DealAddress, userId: string) {
   const label = only(shown.label);
   const [chosen = "me", ...others] = shown.owner;
-  const owner = shown.view === "mine" || others.length > 0 ? "me" : chosen;
+  const owner = shown.view === "mine" || others.length > 0 || chosen === "me" ? userId : chosen;
   return {
-    ownerId: owner === "none" ? null : owner === "me" ? userId : owner,
+    ownerId: owner === "none" ? null : owner,
     companyId: only(shown.company),
     stageId: only(shown.stage),
     source: only(shown.source),
     labelIds: label === null ? [] : [label],
   };
 }
+
+export const isDealAsSent = (made: Deal, sent: CreateDealInput) =>
+  made.name === sent.name &&
+  made.description === sent.description &&
+  made.company.id === sent.companyId &&
+  made.stage.id === sent.stageId &&
+  (made.owner?.userId ?? null) === sent.ownerId &&
+  made.once === sent.once &&
+  made.monthly === sent.monthly &&
+  made.closesOn === sent.closesOn &&
+  made.source === sent.source &&
+  (made.mainContact?.id ?? null) === (sent.contactIds[0] ?? null) &&
+  made.labels.length === sent.labelIds.length &&
+  made.labels.every(({ id }) => sent.labelIds.includes(id));

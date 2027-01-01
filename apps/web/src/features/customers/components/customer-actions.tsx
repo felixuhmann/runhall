@@ -1,6 +1,5 @@
 import { Merge, MoreHorizontal, Trash2, UserX } from "lucide-react";
 import { useState } from "react";
-import { useNavigate } from "react-router";
 import { CopyLink } from "@/components/common/copy-link";
 import { IconButton } from "@/components/common/icon-button";
 import {
@@ -10,6 +9,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { customerPath, customersPath } from "@/features/customers/model/address";
+import { useGoOn } from "@/hooks/use-go-on";
 import { useShell } from "@/hooks/use-shell";
 import { DeleteContact } from "./delete-contact.tsx";
 import { MergeDialog } from "./merge-dialog.tsx";
@@ -19,9 +19,11 @@ import type { OpenCustomer } from "./trash-customer.tsx";
 /** What can be done with an open company or contact. */
 export function CustomerActions({ kind, customer }: OpenCustomer) {
   const { workspace } = useShell();
-  const navigate = useNavigate();
+  const goOn = useGoOn();
   const [open, setOpen] = useState<"merge" | "trash" | "delete" | null>(null);
-  const leave = () => void navigate(customersPath(workspace.id, kind), { replace: true });
+  const leave = () => {
+    goOn(customersPath(workspace.id, kind), { replace: true });
+  };
   const close = () => {
     setOpen(null);
   };

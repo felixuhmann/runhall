@@ -1,4 +1,4 @@
-import type { ChangeDealInput, Deal } from "@company/shared";
+import type { ChangeDealInput, Deal, DealStage } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
 import { DayPicker } from "@/components/common/picker";
@@ -7,9 +7,9 @@ import { CompanyProperty } from "@/features/customers/parts/company-picker";
 import { ContactPicker } from "@/features/customers/parts/contact-picker";
 import { LastContactFact } from "@/features/customers/parts/last-contact";
 import { dealsQuery } from "@/features/deals/api/queries";
-import { Renewals } from "@/features/deals/components/closing";
 import { useDealEdit } from "@/features/deals/hooks/use-deal-edit";
 import { StageIcon } from "@/features/deals/parts/icons";
+import { SourcePicker } from "@/features/deals/parts/source-picker";
 import { StagePicker } from "@/features/deals/parts/stage-picker";
 import { labelsQuery } from "@/features/labels/api/queries";
 import { labelChange, labelsWith } from "@/features/labels/model/labels";
@@ -21,7 +21,7 @@ import { useFields } from "@/features/sales-fields/parts/use-fields";
 import { useShell } from "@/hooks/use-shell";
 import { AmountPicker } from "./amount-picker.tsx";
 import { DealProjectPicker } from "./deal-project-picker.tsx";
-import { SourcePicker } from "./source-picker.tsx";
+import { DealRenewals } from "./deal-renewals.tsx";
 
 /** Each choice applies at once. */
 export function DealProperties({ deal }: { deal: Deal }) {
@@ -30,48 +30,11 @@ export function DealProperties({ deal }: { deal: Deal }) {
   const { data: known = [] } = useQuery(labelsQuery(workspace.id));
   const labels = labelsWith(known, deal.labels);
   const { fields } = useFields("deal");
-  const { stage, company, owner, once, monthly, closesOn, source, sentBy, project } = deal;
-  const isOpen = deal.state === "open";
+  const { company, owner, once, monthly, source, sentBy, project } = deal;
   return (
     <section aria-label="Properties" className="grid content-start gap-1">
-      {isOpen ? (
-        <Row
-          label="Stage"
-          deal={deal}
-          value={stage.id}
-          change={(from, to) => ({ property: "stage", from, to })}
-        >
-          {(props) => <StagePicker {...props} stages={data?.stages ?? [stage]} />}
-        </Row>
-      ) : (
-        <Fact label="Stage">
-          <span className="flex min-h-7 min-w-0 items-center gap-1.5 px-2.5 text-muted-foreground">
-            <StageIcon stages={data?.stages ?? [stage]} id={stage.id} />
-            <span className="truncate">{stage.name}</span>
-          </span>
-        </Fact>
-      )}
-      <CompanyProperty label="Customer" company={company} isRequired>
-        {(picker) => (
-          <Row
-            label="Customer"
-            deal={deal}
-            value={company.id}
-            change={(from, to) => ({ property: "company", from, to })}
-          >
-            {({ onChange, ...props }) =>
-              picker({
-                ...props,
-                onChange: (to, from) => {
-                  if (to !== null && from !== null) {
-                    onChange(to, from);
-                  }
-                },
-              })
-            }
-          </Row>
-        )}
-      </CompanyProperty>
+      <Stage deal={deal} stages={data?.stages ?? [deal.stage]} />
+      <Customer deal={deal} />
       <Row
         label="Once"
         deal={deal}
@@ -88,37 +51,8 @@ export function DealProperties({ deal }: { deal: Deal }) {
       >
         {(props) => <AmountPicker {...props} label="Monthly" />}
       </Row>
-      {isOpen ? (
-        <Row
-          label="Closes"
-          deal={deal}
-          value={closesOn}
-          change={(from, to) => ({ property: "closesOn", from, to })}
-        >
-          {(props) => <DayPicker {...props} label="Closing" />}
-        </Row>
-      ) : null}
-      {deal.state === "won" || deal.startsOn ? (
-        <Row
-          label="Starts"
-          deal={deal}
-          value={deal.startsOn}
-          change={(from, to) => ({ property: "startsOn", from, to })}
-        >
-          {(props) => <DayPicker {...props} label="Start" />}
-        </Row>
-      ) : null}
-      {deal.state === "won" || deal.endsOn ? (
-        <Row
-          label="Ends"
-          deal={deal}
-          value={deal.endsOn}
-          change={(from, to) => ({ property: "endsOn", from, to })}
-        >
-          {(props) => <DayPicker {...props} label="End" />}
-        </Row>
-      ) : null}
-      <Renewals deal={deal} />
+      <Days deal={deal} />
+      <DealRenewals deal={deal} />
       <Row
         label="Project"
         deal={deal}
@@ -174,6 +108,87 @@ export function DealProperties({ deal }: { deal: Deal }) {
     </section>
   );
 }
+
+/** A deal that is won or lost keeps the stage that it ended in. */
+const Stage = ({ deal, stages }: { deal: Deal; stages: Array<DealStage> }) =>
+  deal.state === "open" ? (
+    <Row
+      label="Stage"
+      deal={deal}
+      value={deal.stage.id}
+      change={(from, to) => ({ property: "stage", from, to })}
+    >
+      {(props) => <StagePicker {...props} stages={stages} />}
+    </Row>
+  ) : (
+    <Fact label="Stage">
+      <span className="flex min-h-7 min-w-0 items-center gap-1.5 px-2.5 text-muted-foreground">
+        <StageIcon stages={stages} id={deal.stage.id} />
+        <span className="truncate">{deal.stage.name}</span>
+      </span>
+    </Fact>
+  );
+
+/** A deal always has one, so it can be changed but not taken away. */
+const Customer = ({ deal }: { deal: Deal }) => (
+  <CompanyProperty label="Customer" company={deal.company} isRequired>
+    {(picker) => (
+      <Row
+        label="Customer"
+        deal={deal}
+        value={deal.company.id}
+        change={(from, to) => ({ property: "company", from, to })}
+      >
+        {({ onChange, ...props }) =>
+          picker({
+            ...props,
+            onChange: (to, from) => {
+              if (to !== null && from !== null) {
+                onChange(to, from);
+              }
+            },
+          })
+        }
+      </Row>
+    )}
+  </CompanyProperty>
+);
+
+/** When it closes, and from when to when that runs which was sold. */
+const Days = ({ deal }: { deal: Deal }) => (
+  <>
+    {deal.state === "open" ? (
+      <Row
+        label="Closes"
+        deal={deal}
+        value={deal.closesOn}
+        change={(from, to) => ({ property: "closesOn", from, to })}
+      >
+        {(props) => <DayPicker {...props} label="Closing" />}
+      </Row>
+    ) : null}
+    {deal.state === "won" || deal.startsOn ? (
+      <Row
+        label="Starts"
+        deal={deal}
+        value={deal.startsOn}
+        change={(from, to) => ({ property: "startsOn", from, to })}
+      >
+        {(props) => <DayPicker {...props} label="Start" />}
+      </Row>
+    ) : null}
+    {deal.state === "won" || deal.endsOn ? (
+      <Row
+        label="Ends"
+        deal={deal}
+        value={deal.endsOn}
+        change={(from, to) => ({ property: "endsOn", from, to })}
+      >
+        {(props) => <DayPicker {...props} label="End" />}
+      </Row>
+    ) : null}
+  </>
+);
 
 function Row<Value>({
   deal,
