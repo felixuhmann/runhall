@@ -551,11 +551,14 @@ test("a stream that breaks off in an answer goes on with all of it", async ({
       }),
     { times: 1 },
   );
-  const followed = page.waitForResponse((it) => isStream(it.url()) && it.ok());
+  let streams = 0;
+  const again = page.waitForResponse((it) => {
+    streams += isStream(it.url()) && it.ok() ? 1 : 0;
+    return streams === 2;
+  });
   await page.reload();
-  await followed;
+  await again;
   await expect(thought).toHaveCount(1);
-  await page.waitForResponse((it) => isStream(it.url()) && it.ok());
   await held.release();
   await expect(page.getByText("The pages do not say.")).toHaveCount(1);
   await expect(page.getByRole("status")).toContainText("The answer is ready.");

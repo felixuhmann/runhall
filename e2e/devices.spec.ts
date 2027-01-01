@@ -736,7 +736,7 @@ test("a model that is gone when the workspace should pay is not said about the n
   const pick = async (model: string) => {
     await dialog.getByRole("button", { name: "Pick a model" }).click();
     // Each stands in a list of its own, and the search goes over all.
-    await page.keyboard.type(model);
+    await page.getByPlaceholder("Search models").fill(model);
     await page.getByRole("option", { name: model }).click();
   };
   await pick("steps-1");
