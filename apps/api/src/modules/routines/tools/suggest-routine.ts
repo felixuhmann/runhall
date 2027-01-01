@@ -18,7 +18,7 @@ import {
 } from "../asked.service.ts";
 import type { Suggested } from "../routines.schemas.ts";
 import { planSave } from "../save.service.ts";
-import { whyNot } from "../suggestions.rules.ts";
+import { whyNotSuggest } from "../suggestions.service.ts";
 import type { FirstLook } from "../watches.service.ts";
 
 const suggestInput = askedInput.required({ name: true, instruction: true, when: true });
@@ -29,11 +29,8 @@ async function prepareSuggestion(
   looks: Array<FirstLook> | null,
 ): Promise<Approvable | string> {
   const { records, agentId, job } = call;
-  const why = whyNot(
-    { name: input.name, privateTo: onlyReaderOf(call) },
-    await records.routines.of(agentId),
-    await records.suggestions.of(agentId),
-  );
+  const idea = { name: input.name, privateTo: onlyReaderOf(call) };
+  const why = await whyNotSuggest(records, agentId, idea);
   if (why) {
     return `${why} Nothing was suggested.`;
   }

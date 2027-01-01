@@ -40,6 +40,24 @@ export function suggestionRecords(tx: Transaction, workspaceId: string) {
         WHERE s."workspace_id" = ${workspaceId}::uuid AND c."agent_id" = ${agentId}::uuid
         ORDER BY s."created_at" DESC, s."id" LIMIT ${REMEMBERED}`,
 
+    /** All of this agent with this name, whatever became of them, the newest first. */
+    called: (agentId: string, name: string) =>
+      tx.$queryRaw<Array<SuggestionRow>>`${ROWS}
+        WHERE s."workspace_id" = ${workspaceId}::uuid AND c."agent_id" = ${agentId}::uuid
+          AND lower(s."content"->>'name') = lower(${name})
+        ORDER BY s."created_at" DESC, s."id"`,
+
+    /** The names of those of this agent that wait for the same readers, the oldest first. */
+    waiting: async (agentId: string, privateTo: string | null) => {
+      const rows = await tx.$queryRaw<Array<{ name: string }>>`
+        SELECT s."content"->>'name' AS "name" FROM "routine_suggestion" s
+        JOIN "conversation" c ON c."workspace_id" = s."workspace_id" AND c."id" = s."conversation_id"
+        WHERE s."workspace_id" = ${workspaceId}::uuid AND c."agent_id" = ${agentId}::uuid
+          AND s."state" = 'open' AND c."private_to" IS NOT DISTINCT FROM ${privateTo}::uuid
+        ORDER BY s."created_at", s."id"`;
+      return rows.map(({ name }) => name);
+    },
+
     /** Those that wait for a person, the newest first. */
     open: () =>
       tx.$queryRaw<Array<SuggestionRow>>`${ROWS}

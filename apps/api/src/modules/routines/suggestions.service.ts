@@ -5,7 +5,7 @@ import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import type { SuggestionRow } from "./suggestions.repository.ts";
-import { openCalled } from "./suggestions.rules.ts";
+import { whyNot } from "./suggestions.rules.ts";
 
 async function describe(
   { routines, threads }: WorkspaceRecords,
@@ -72,13 +72,24 @@ export const dismissSuggestion = (
     return describe(records, found(await suggestions.find(suggestionId)));
   });
 
+/** Why this agent cannot suggest a routine with this name to these readers, or null when it can. */
+export async function whyNotSuggest(
+  { routines, suggestions }: WorkspaceRecords,
+  agentId: string,
+  { name, privateTo }: { name: string; privateTo: string | null },
+): Promise<string | null> {
+  const [before] = await suggestions.called(agentId, name);
+  const waiting = await suggestions.waiting(agentId, privateTo);
+  return whyNot(name, { routines: await routines.of(agentId), before, waiting });
+}
+
 /** The ID of the open suggestion that a person says yes to in words, while it is still open. */
 export async function saidYesTo(
   { suggestions }: WorkspaceRecords,
   agentId: string,
-  called: { name: string; privateTo: string | null },
+  { name, privateTo }: { name: string; privateTo: string | null },
 ): Promise<string | null> {
-  const row = openCalled(await suggestions.of(agentId), called);
+  const row = (await suggestions.called(agentId, name)).find((it) => it.privateTo === privateTo);
   const locked = row && (await suggestions.lock(row.id));
   return locked?.state === "open" ? locked.id : null;
 }

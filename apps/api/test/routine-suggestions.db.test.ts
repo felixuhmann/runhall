@@ -23,6 +23,7 @@ import {
   routineOf,
   runsOf,
   save,
+  tell,
   told,
   troubleOf,
   untilLast,
@@ -328,6 +329,34 @@ describe.concurrent("an agent with an idea", () => {
     expect((await propose(at.mira, at, { name: "Four" })).id).not.toBe("");
     await dismiss(at.jay, at, one?.id ?? "");
     expect((await propose(at.jay, at, { name: "Four" })).id).not.toBe("");
+  });
+
+  it("remembers all of them, however many came since", async () => {
+    const at = await office();
+    const { id, target } = await propose(at.jay, at);
+    await propose(at.jay, at, { name: "Two" });
+    const old = await propose(at.jay, at, { name: "Three" });
+    await unrestricted(async (tx) => {
+      const { content } = await tx.routineSuggestion.findFirstOrThrow({ where: { id } });
+      await tx.routineSuggestion.createMany({
+        data: Array.from({ length: 100 }, (_, index) => ({
+          workspaceId: at.workspaceId,
+          id: randomUUID(),
+          conversationId: target.conversationId,
+          content: { ...suggestedRoutine.parse(content), name: `Later ${index}` },
+          state: "dismissed" as const,
+          settledBy: at.jay.id,
+        })),
+      });
+    });
+    expect((await propose(at.jay, at, { name: "Four" })).text).toContain(
+      `still wait for an answer: ${NAME}, Two, Three.`,
+    );
+    await dismiss(at.jay, at, old.id);
+    expect((await propose(at.jay, at, { name: "three" })).text).toContain("it was dismissed");
+    // A yes in words finds it too.
+    const call = save({ name: NAME, instruction: PLAIN, when: [FRIDAY] });
+    await expect(tell(at.jay, at, [call])).resolves.toMatchObject([{ routine: { id } }]);
   });
 
   it("adds what someone agrees to in words, and the card says so", async () => {
