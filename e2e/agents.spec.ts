@@ -2,6 +2,7 @@ import { expect } from "@playwright/test";
 import type { Page, Route } from "@playwright/test";
 import { api } from "../packages/shared/src/index.ts";
 import {
+  allowError,
   actOn,
   addAgent,
   callApi,
@@ -582,6 +583,28 @@ test("a thread opens with words for a teammate, roles survive another editor, an
   const financeRole = mira.getByRole("listitem").filter({ hasText: "Ana Rivera" });
   await expect(financeRole).toContainText("Its people can edit Desk and Helper");
   await expect(financeRole).not.toContainText("with it");
+});
+
+test("the roles say when the agents that use them did not load", async ({
+  team: { mira, workspace },
+}) => {
+  const workspaceId = workspaceIn(workspace);
+  await callApi(
+    mira,
+    api.people.saveReadRole,
+    { workspaceId, roleId: crypto.randomUUID() },
+    { name: "Finance", unrestricted: false, memberIds: [] },
+  );
+  const list = `/api/workspaces/${workspaceId}/agents`;
+  allowError(mira, `500 (Internal Server Error) at ${list}`);
+  await mira.route("**" + list, (route) => route.fulfill({ status: 500, json: {} }));
+  await mira.goto(workspace + "/settings/roles");
+  const note = mira.getByText("The agents did not load.");
+  await expect(note).toBeVisible();
+  await expect(mira.getByRole("listitem").filter({ hasText: "Finance" })).toBeVisible();
+  await mira.unroute("**" + list);
+  await mira.getByRole("button", { name: "Try again" }).click();
+  await expect(note).toHaveCount(0);
 });
 
 /** Ana is about to take away her own right to change an agent that Mira made for everyone. */
