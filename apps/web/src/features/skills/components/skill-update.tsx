@@ -82,7 +82,10 @@ function Changes({
   });
   const update = { base: shown.from.number, commit: shown.commit };
   const query = useQuery(skillUpdateQuery(workspace.id, skill.id, update));
-  const apply = useApplySkillUpdate(workspace.id, skill.id, update);
+  const apply = useApplySkillUpdate(workspace.id, skill.id, update, ({ newest }) => {
+    onApplied();
+    toast.success(`Version ${newest.number} is in use from the next message on.`);
+  });
   return (
     <>
       <DialogHeader>
@@ -115,12 +118,7 @@ function Changes({
           pending={apply.isPending}
           disabled={!query.data}
           onClick={() => {
-            apply.mutate(undefined, {
-              onSuccess: ({ newest }) => {
-                onApplied();
-                toast.success(`Version ${newest.number} is in use from the next message on.`);
-              },
-            });
+            apply.mutate();
           }}
         >
           Apply update
