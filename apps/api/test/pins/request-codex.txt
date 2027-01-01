@@ -91,6 +91,7 @@ find_routines
 read_routine
 save_routine
 control_routine
+suggest_routine
 create_skill
 change_skill
 change_own_settings

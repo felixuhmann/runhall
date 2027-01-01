@@ -68,7 +68,8 @@ export function ChangeStartFields({
           }}
         />
       ))}
-      {list && others ? <FieldDescription>{`Also asked: ${others}`}</FieldDescription> : null}
+      {/* All of it while the fields are not known, so that nobody saves a filter unseen. */}
+      {others ? <FieldDescription>{`Also asked: ${others}`}</FieldDescription> : null}
       <div className="flex">
         <StepSelect
           value={start.every}

@@ -1,9 +1,9 @@
 import { eventInWords } from "@company/shared";
 import { FormField } from "@/components/common/form-field";
 import { OptionSelect } from "@/components/common/option-select";
-import { useFilterOptions } from "@/features/routines/hooks/use-filter-options";
 import { openFilters, startEvents, startOn } from "@/features/routines/model/starts";
 import type { Filled, StartFilter } from "@/features/routines/model/starts";
+import { useFilterOptions } from "@/features/routines/parts/form/use-filter-options";
 import type { StartProps } from "./start-props.ts";
 
 const ANY = "any";

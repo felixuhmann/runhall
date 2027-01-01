@@ -5,7 +5,7 @@ import { Pencil, Plus, Tag, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Confirm } from "@/components/common/confirm";
-import { EmptyState, Loaded } from "@/components/common/feedback";
+import { EmptyState, Loaded, NotLoaded } from "@/components/common/feedback";
 import { RowMenu } from "@/components/common/row-menu";
 import { Screen } from "@/components/common/screen";
 import { Badge } from "@/components/ui/badge";
@@ -32,7 +32,8 @@ export function Roles() {
   const { workspace } = useShell();
   const query = useQuery(peopleQuery(workspace.id));
   // Only the agents this person can see, so the list tells nobody of one that is not for them.
-  const agents = useQuery(agentsQuery(workspace.id)).data ?? [];
+  const agentList = useQuery(agentsQuery(workspace.id));
+  const agents = agentList.data ?? [];
   const [isAdding, setIsAdding] = useState(false);
   const isManager = can(workspace.role, "roles.manage");
   return (
@@ -61,6 +62,11 @@ export function Roles() {
       <Loaded query={query}>
         {({ members, readRoles }) => (
           <>
+            {agentList.isLoadingError ? (
+              <NotLoaded query={agentList}>
+                The agents did not load. So nobody can see here which of them use a role.
+              </NotLoaded>
+            ) : null}
             {readRoles.length > 0 ? (
               <ItemGroup>
                 {readRoles.map((role) => (

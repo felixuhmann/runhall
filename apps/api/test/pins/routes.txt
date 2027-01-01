@@ -24,6 +24,7 @@ DELETE /api/workspaces/:workspaceId/plugins/:pluginId: session, layer
 DELETE /api/workspaces/:workspaceId/projects/:projectId: session, layer
 DELETE /api/workspaces/:workspaceId/recordings/:recordingId: session, layer
 DELETE /api/workspaces/:workspaceId/roles/:roleId: session, layer
+DELETE /api/workspaces/:workspaceId/routine-suggestions/:suggestionId: session, layer
 DELETE /api/workspaces/:workspaceId/routines/:routineId: session, layer
 DELETE /api/workspaces/:workspaceId/skills/:skillId: session, layer
 DELETE /api/workspaces/:workspaceId/views/:viewId: session, layer
@@ -94,6 +95,8 @@ GET /api/workspaces/:workspaceId/projects: session, layer
 GET /api/workspaces/:workspaceId/recordings/:recordingId: session, layer
 GET /api/workspaces/:workspaceId/requests/:requestId/card: session, layer
 GET /api/workspaces/:workspaceId/requests/:requestId: session, layer
+GET /api/workspaces/:workspaceId/routine-suggestions/:suggestionId: session, layer
+GET /api/workspaces/:workspaceId/routine-suggestions: session, layer
 GET /api/workspaces/:workspaceId/routines/:routineId: session, layer
 GET /api/workspaces/:workspaceId/routines/trash: session, layer
 GET /api/workspaces/:workspaceId/routines: session, layer

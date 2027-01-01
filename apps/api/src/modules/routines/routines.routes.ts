@@ -6,6 +6,7 @@ import { listWatchable } from "../tools/watchable.service.ts";
 import { listAgentRoutines, listRoutines, readHistory, readRoutine } from "./overview.service.ts";
 import { changeRoutine, markRoutineRead, startRoutine } from "./routines.service.ts";
 import { createRoutine, editRoutine } from "./save.service.ts";
+import { dismissSuggestion, listSuggestions, readSuggestion } from "./suggestions.service.ts";
 import { listTrashedRoutines, restoreRoutine, trashRoutine } from "./trash.service.ts";
 
 const { routines } = api;
@@ -28,6 +29,24 @@ routineRoutes.get(
   routines.list.path,
   defineHandler(routines.list)(({ var: { runtime, actor } }, { param }) =>
     listRoutines(runtime, actor, param),
+  ),
+);
+routineRoutes.get(
+  routines.listSuggestions.path,
+  defineHandler(routines.listSuggestions)(({ var: { runtime, actor } }, { param }) =>
+    listSuggestions(runtime, actor, param),
+  ),
+);
+routineRoutes.get(
+  routines.readSuggestion.path,
+  defineHandler(routines.readSuggestion)(({ var: { runtime, actor } }, { param }) =>
+    readSuggestion(runtime, actor, param),
+  ),
+);
+routineRoutes.delete(
+  routines.dismissSuggestion.path,
+  defineHandler(routines.dismissSuggestion)(({ var: { runtime, actor } }, { param }) =>
+    dismissSuggestion(runtime, actor, param),
   ),
 );
 routineRoutes.post(

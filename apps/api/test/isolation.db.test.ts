@@ -627,6 +627,7 @@ async function world() {
     }),
   );
   const routineId = randomUUID();
+  const suggestionId = randomUUID();
   // Only an agent adds one, and no worker runs here.
   await unrestricted(async (tx) => {
     await tx.routine.create({
@@ -641,6 +642,23 @@ async function world() {
         instruction: "Pay them",
         when: [FRIDAY],
         nextAt: new Date("2099-01-02T15:00:00.000Z"),
+      },
+    });
+    await tx.routineSuggestion.create({
+      data: {
+        workspaceId,
+        id: suggestionId,
+        conversationId,
+        content: {
+          name: "Salaries",
+          instruction: "Pay them",
+          when: [FRIDAY],
+          runsLeft: null,
+          computer: null,
+          alsoHear: [],
+          isShared: false,
+          answersHere: false,
+        },
       },
     });
     // A card that the routine caused, and that its next run replaced.
@@ -716,6 +734,7 @@ async function world() {
     fileId,
     recordingId,
     routineId,
+    suggestionId,
     number: "1",
     labelId: label.id,
     viewId: view.id,
@@ -877,6 +896,7 @@ const anyParams = {
   fileId: randomUUID(),
   recordingId: randomUUID(),
   routineId: randomUUID(),
+  suggestionId: randomUUID(),
   number: "1",
   labelId: randomUUID(),
   viewId: randomUUID(),

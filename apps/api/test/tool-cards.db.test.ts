@@ -297,6 +297,11 @@ const accepted = (its: Office) => [
   }),
   // It comes once, so it answers in this thread.
   call("save_routine", { name: "Look again", instruction: "Look again.", when: [once(DAY)] }),
+  call("suggest_routine", {
+    name: "Quiet deals",
+    instruction: "Look for quiet deals.",
+    when: [EVERY_MONDAY],
+  }),
   call("create_skill", {
     name: "send-offer",
     description: "Sends an offer.",
@@ -384,6 +389,7 @@ const refused = (its: Office) => {
     call("save_routine", { routineId: NOTHING, name: "Weekly" }),
     call("save_routine", { name: "Weekly" }),
     call("save_routine", { name: "Once", instruction: "Look.", when: [once("soon")] }),
+    call("suggest_routine", { name: "Once", instruction: "Look.", when: [once("soon")] }),
     call("save_routine", {
       name: "Once",
       instruction: "Look.",
@@ -624,7 +630,7 @@ it("a routine says why it cannot answer in a task, and that it has no run left",
     async () => {
       const { log } = await stored(at.workspaceId);
       expect(JSON.stringify(log)).toContain(
-        "This is a task, and nobody would see an answer here later. Let it answer in new_threads. Nothing was saved.",
+        "This is a task or a run, and nobody would see an answer here later. Let it answer in new_threads. Nothing was saved.",
       );
     },
     { timeout: 40_000, interval: 100 },
