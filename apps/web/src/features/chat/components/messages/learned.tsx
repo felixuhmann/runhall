@@ -17,11 +17,7 @@ import {
 import { agentsQuery } from "@/features/agents/api/queries";
 import { agentSettingsPath } from "@/features/agents/model/address";
 import { useUndoLesson } from "@/features/chat/api/mutations";
-import {
-  ChangedSettings,
-  ChangedSkill,
-  NewSkill,
-} from "@/features/chat/components/messages/learned-changes";
+import { LearnedChange } from "@/features/chat/components/messages/learned-changes";
 import { nameFor } from "@/features/chat/model/messages";
 import type { Authors } from "@/features/chat/model/messages";
 import type { Learned } from "@/features/chat/model/turns";
@@ -107,15 +103,7 @@ export function LearnedLine({
             <DialogTitle className="mr-6 wrap-anywhere">{title}</DialogTitle>
             <DialogDescription className="wrap-anywhere">{reason}</DialogDescription>
           </DialogHeader>
-          {isSkill ? (
-            change.from === null ? (
-              <NewSkill change={change} />
-            ) : (
-              <ChangedSkill change={change} from={change.from} name={name} />
-            )
-          ) : (
-            <ChangedSettings agentId={agentId} change={change} name={name} />
-          )}
+          <LearnedChange agentId={agentId} lesson={lesson} />
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>Close</DialogClose>
             {isSkill ? (

@@ -5,12 +5,12 @@ import { SentFiles } from "@/features/chat/components/files";
 import type { ChatMessage } from "@/features/chat/model/messages";
 import { TaskContext } from "@/features/chat/parts/thread-context";
 
-const STANDS = {
-  complete: "",
-  stopped: " · stopped",
-  asks: " · asks a question",
-  undecided: " · waits for a decision",
-  paused: " · Paused",
+const stands = {
+  complete: { icon: Check, words: "" },
+  stopped: { icon: X, words: " · stopped" },
+  asks: { icon: MessageCircleQuestion, words: " · asks a question" },
+  undecided: { icon: CirclePause, words: " · waits for a decision" },
+  paused: { icon: CirclePause, words: " · Paused" },
 };
 
 /** Why the agent speaks again: its tasks are back with results or with a question. */
@@ -33,14 +33,7 @@ export function Results({
         className="flex max-w-[85%] flex-col gap-1 rounded-[22px] border px-[18px] py-2.5 text-sm sm:max-w-[70%]"
       >
         {rows.map(({ taskId, state, task }) => {
-          const Icon =
-            state === "complete"
-              ? Check
-              : state === "stopped"
-                ? X
-                : state === "asks"
-                  ? MessageCircleQuestion
-                  : CirclePause;
+          const { icon: Icon, words } = stands[state];
           return (
             <li
               key={taskId}
@@ -49,7 +42,7 @@ export function Results({
               <Icon aria-hidden className="mt-1 size-3.5 shrink-0" />
               <span>
                 {task ? `${task.agent.name} · ${task.title}` : "A task"}
-                {STANDS[state]}
+                {words}
               </span>
             </li>
           );

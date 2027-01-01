@@ -17,7 +17,6 @@ export function History({
   names: Record<string, string>;
   ref: Ref<HTMLDivElement> | undefined;
 }) {
-  const { workspace } = useShell();
   const [first] = history;
   return (
     <MessagePrimitive.Root ref={ref} className="scroll-mt-6">
@@ -38,11 +37,7 @@ export function History({
                 {" · "}
                 <time dateTime={at}>{formatInstant(at)}</time>
               </p>
-              {text === "" ? null : isAnswer ? (
-                <Markdown workspaceId={workspace.id} text={text} />
-              ) : (
-                <p className="wrap-anywhere whitespace-pre-wrap">{text}</p>
-              )}
+              <Words text={text} isAnswer={isAnswer} />
               <SentFiles files={files} isMine={false} />
             </li>
           ))}
@@ -52,5 +47,17 @@ export function History({
         </p>
       </section>
     </MessagePrimitive.Root>
+  );
+}
+
+function Words({ text, isAnswer }: Pick<Copied, "text" | "isAnswer">) {
+  const { workspace } = useShell();
+  if (text === "") {
+    return null;
+  }
+  return isAnswer ? (
+    <Markdown workspaceId={workspace.id} text={text} />
+  ) : (
+    <p className="wrap-anywhere whitespace-pre-wrap">{text}</p>
   );
 }

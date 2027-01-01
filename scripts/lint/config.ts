@@ -97,7 +97,7 @@ const limited = [
   "apps/{api,runner}/src/**",
   "apps/web/src/app/**",
   "apps/web/src/features/threads/**",
-  "apps/web/src/features/chat/{api,model,parts,components/messages/work}/**",
+  "apps/web/src/features/chat/**",
   "packages/*/src/**",
 ];
 

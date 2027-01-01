@@ -1,6 +1,7 @@
 import { isPlanPause, isUnderWay, mayChangeModel } from "@company/shared";
-import type { Conversation, ThreadModel } from "@company/shared";
+import type { Agent, Conversation, ThreadModel } from "@company/shared";
 import {
+  offeredNow,
   sourceIdOf,
   stillOffered,
   usesChatGpt,
@@ -62,4 +63,27 @@ export function usesPlan(
     isSignedOut ? offered?.filter(({ id }) => id !== sourceIdOf(model)) : offered,
     value,
   );
+}
+
+/**
+ * The model of the first message to an agent. `kept` is the one that someone picked, also when it is
+ * not offered any more.
+ */
+export function modelOfNewThread(
+  {
+    lastPicked,
+    yours,
+  }: Pick<Agent, "lastPicked"> & { yours: { model: ThreadModel | null } | null },
+  picked: ThreadModel | null,
+  sources: Array<ModelSource> | undefined,
+  isShared: boolean,
+): { model: ThreadModel | null; kept: ThreadModel | null } {
+  // One that was picked on a device stays behind when the thread becomes a shared one.
+  const kept = isShared && picked && "deviceId" in picked ? null : picked;
+  if (kept) {
+    // One that is gone since does not become that of the agent by itself, because the workspace pays it.
+    return { model: offeredNow(sources, kept), kept };
+  }
+  const last = isShared ? null : offeredNow(sources, lastPicked);
+  return { model: last ?? yours?.model ?? null, kept };
 }

@@ -9,6 +9,24 @@ import { useShell } from "@/hooks/use-shell";
 
 type Change<Of> = Extract<Learned["change"], { of: Of }>;
 
+/** What became different with one thing that an agent learned. */
+export function LearnedChange({
+  agentId,
+  lesson: { change, name },
+}: {
+  agentId: string;
+  lesson: Learned;
+}) {
+  if (change.of === "settings") {
+    return <ChangedSettings agentId={agentId} change={change} name={name} />;
+  }
+  return change.from === null ? (
+    <NewSkill change={change} />
+  ) : (
+    <ChangedSkill change={change} from={change.from} name={name} />
+  );
+}
+
 const textOf = (path: string, before: string | null, after: string) => ({
   path,
   isScript: false,
@@ -16,7 +34,7 @@ const textOf = (path: string, before: string | null, after: string) => ({
   after: { text: after, isExecutable: false },
 });
 
-export function NewSkill({ change: { skillId, to } }: { change: Change<"skill"> }) {
+function NewSkill({ change: { skillId, to } }: { change: Change<"skill"> }) {
   const { workspace } = useShell();
   return (
     <Loaded query={useQuery(skillVersionQuery(workspace.id, skillId, to))}>
@@ -35,7 +53,7 @@ export function NewSkill({ change: { skillId, to } }: { change: Change<"skill"> 
   );
 }
 
-export function ChangedSkill({
+function ChangedSkill({
   change: { skillId, file, to, isNew },
   from,
   name,
@@ -97,7 +115,7 @@ function ChangedText({ skillId, from, to, path }: Versions & { path: string }) {
   );
 }
 
-export function ChangedSettings({
+function ChangedSettings({
   agentId,
   change: { nameBefore, from, to },
   name,

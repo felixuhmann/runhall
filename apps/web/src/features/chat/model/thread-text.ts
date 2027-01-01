@@ -1,5 +1,7 @@
-import { isPlanPause, isUnderWay } from "@company/shared";
+import { happenedInWords, isPlanPause, isUnderWay, newsInWords } from "@company/shared";
 import type { Conversation, Run } from "@company/shared";
+import type { RunBegan } from "@/features/routines/model/routines";
+import { formatDayAndTime } from "@/lib/format/time";
 import { nameOfLookup } from "./lookup-text.ts";
 import { pauseText } from "./pauses.ts";
 import type { Turn } from "./turns.ts";
@@ -118,3 +120,26 @@ export function placeholderOf(conversation: Conversation): string {
 export function connectedActivity({ title, progress }: { title: string; progress: number | null }) {
   return "Waiting for " + title + (progress === null ? "" : " · Progress " + progress);
 }
+
+function startOf({ startedBy, happened, news, lateAt }: RunBegan): string {
+  if (startedBy === "hand") {
+    return "by hand";
+  }
+  if (lateAt) {
+    return `late · ${formatDayAndTime(lateAt)}`;
+  }
+  if (happened) {
+    return "when";
+  }
+  return news ? "because" : "by itself";
+}
+
+/** What a run of a routine began with, such as “Started late · 1 May 2026, 08:30 · the issue …”. */
+export const howItBegan = (began: RunBegan): string =>
+  [
+    `${began.isBack ? "Came back" : "Started"} ${startOf(began)}`,
+    began.happened && `${began.lateAt ? " ·" : ""} ${happenedInWords(began.happened)}`,
+    began.news && ` ${newsInWords(began.news)}`,
+  ]
+    .filter(Boolean)
+    .join("");
