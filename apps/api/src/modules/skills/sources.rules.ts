@@ -19,6 +19,26 @@ export interface GitHubSource {
   target: "tree" | "blob" | "skill";
 }
 
+const isRepository = (owner: string, repo: string) =>
+  /^[a-z0-9-]+$/iu.test(owner) && /^[a-z0-9._-]+$/iu.test(repo) && repo !== "." && repo !== "..";
+
+/** Which revision and folder an address names behind the repository. Null when it names none. */
+function placeIn(
+  kind: string,
+  revision: string,
+  rest: Array<string>,
+): Partial<GitHubSource> | null {
+  const ref = skillPath(decodeURIComponent(revision));
+  const path = rest.length ? skillPath(decodeURIComponent(rest.join("/"))) : "";
+  if (kind === "releases" && revision === "tag" && path) {
+    return { ref: path };
+  }
+  if (kind === "commit" && commitId.test(ref) && !path) {
+    return { ref };
+  }
+  return kind === "tree" || (kind === "blob" && path) ? { ref, path, target: kind } : null;
+}
+
 export function parseGitHubSource(input: string): GitHubSource {
   const link = input.trim();
   const address = /^(?:https:\/\/)?github\.com\//iu;
@@ -26,14 +46,7 @@ export function parseGitHubSource(input: string): GitHubSource {
   const [owner, repository, kind, revision, ...rest] =
     link.replace(address, "").split(/[?#]/u, 1)[0]?.replace(/\/$/u, "").split("/") ?? [];
   const repo = repository?.replace(/\.git$/iu, "");
-  if (
-    !owner ||
-    !/^[a-z0-9-]+$/iu.test(owner) ||
-    !repo ||
-    !/^[a-z0-9._-]+$/iu.test(repo) ||
-    repo === "." ||
-    repo === ".."
-  ) {
+  if (!owner || !repo || !isRepository(owner, repo)) {
     throw invalidLink();
   }
   const base: GitHubSource = { kind: "github", owner, repo, ref: "HEAD", path: "", target: "tree" };
@@ -43,22 +56,16 @@ export function parseGitHubSource(input: string): GitHubSource {
   if (!full || !revision) {
     throw invalidLink();
   }
+  let place;
   try {
-    const ref = skillPath(decodeURIComponent(revision));
-    const path = rest.length ? skillPath(decodeURIComponent(rest.join("/"))) : "";
-    if (kind === "releases" && revision === "tag" && path) {
-      return { ...base, ref: path };
-    }
-    if (kind === "commit" && commitId.test(ref) && !path) {
-      return { ...base, ref };
-    }
-    if (kind === "tree" || (kind === "blob" && path)) {
-      return { ...base, ref, path, target: kind };
-    }
+    place = placeIn(kind, revision, rest);
   } catch {
     throw invalidLink();
   }
-  throw invalidLink();
+  if (!place) {
+    throw invalidLink();
+  }
+  return { ...base, ...place };
 }
 
 type Candidate = { path: string; folder: SkillFolder } | { path: string; reason: string };

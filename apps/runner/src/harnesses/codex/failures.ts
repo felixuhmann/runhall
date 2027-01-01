@@ -11,6 +11,14 @@ type Problem = NonNullable<EndedTurn["error"]>;
 const BROKEN =
   /^(?:stream disconnected before completion: )?(?:stream closed before response\.completed|idle timeout waiting for SSE|(?:transport|network) error|error sending request|error decoding response body)/iu;
 
+/** Whether the next try can work. */
+const isLost = (kind: string, status: number, message: string) =>
+  status >= 500 ||
+  ["serverOverloaded", "internalServerError"].includes(kind) ||
+  kind.endsWith("ConnectionFailed") ||
+  BROKEN.test(message) ||
+  /provider auth command/iu.test(message);
+
 /** Why Codex gave up. It says no more than the status of the answer that it got. */
 export function failureOf({ message, codexErrorInfo: info }: Problem): HarnessFailure {
   const [kind = "", more] =
@@ -28,11 +36,6 @@ export function failureOf({ message, codexErrorInfo: info }: Problem): HarnessFa
   if (status === 403) {
     return refused("third_party");
   }
-  const isLost =
-    status >= 500 ||
-    ["serverOverloaded", "internalServerError"].includes(kind) ||
-    kind.endsWith("ConnectionFailed") ||
-    BROKEN.test(message) ||
-    /provider auth command/iu.test(message);
-  return failed(isLost ? "retry" : "failed", "Codex gave up: " + (kind || "unknown"));
+  const reason = isLost(kind, status, message) ? "retry" : "failed";
+  return failed(reason, "Codex gave up: " + (kind || "unknown"));
 }
