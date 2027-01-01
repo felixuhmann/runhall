@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { PASSWORD_LENGTH, personName } from "@company/shared";
 import { betterAuth } from "better-auth";
+import type { BetterAuthOptions } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import type { Database } from "../../database/database.ts";
 import { logFailure } from "../../platform/failure-log.ts";
@@ -41,22 +42,58 @@ function inBackground(what: string, sending: Promise<void>) {
   void sending.catch((error: unknown) => logFailure(what + " email failed", error));
 }
 
-export function createAuth(options: {
+interface AuthOptions {
   database: Database;
   mailer: Mailer;
   baseUrl: string;
   secret: string;
   rateLimit: boolean;
   answerDelay?: number | undefined;
-}) {
+}
+
+const logger = {
+  log: (level, message) => {
+    console[level]("[auth] " + message.replaceAll(/(https?:\/\/[^/\s]+)\S*/gu, "$1"));
+  },
+} satisfies BetterAuthOptions["logger"];
+
+/** How an address is confirmed. */
+const confirming = ({ database, mailer, baseUrl }: AuthOptions) =>
+  ({
+    expiresIn: LINK_SECONDS,
+    // The link never signs anyone in. Whoever registered the address chose the password, and its
+    // real owner must not end up working in an account that someone else can open.
+    autoSignInAfterVerification: false,
+    beforeEmailVerification: async ({ id }) => {
+      if (!(await admit(database, id))) {
+        throw inviteOnly();
+      }
+    },
+    sendVerificationEmail: async ({ user, token, url: asked }) => {
+      const next = new URL(asked).searchParams.get("callbackURL");
+      const search = new URLSearchParams({ token, ...(next && next !== "/" ? { next } : null) });
+      const url = baseUrl + "/verify-email?" + search.toString();
+      inBackground("Confirmation", deliver(mailer, user.email, confirmEmail({ url })));
+    },
+  }) satisfies BetterAuthOptions["emailVerification"];
+
+/** Checked before the address is looked up, so a refusal says nothing about the address. */
+const checkSignUp = (database: Database) =>
+  createAuthMiddleware(async ({ path, body }) => {
+    if (path !== "/sign-up/email") {
+      return undefined;
+    }
+    const named = checkedName(body);
+    if ((await signUpsOn(database)) === "invited") {
+      throw inviteOnly();
+    }
+    // The answer repeats the name, and must not show whether an account was stored under it.
+    return { context: { body: named } };
+  });
+
+export function createAuth(options: AuthOptions) {
   const { baseUrl, mailer, answerDelay = 500 } = options;
   const resetUrl = (token: string) => baseUrl + "/reset-password?token=" + token;
-
-  const mailConfirmation = (email: string, token: string, next: string | null) => {
-    const search = new URLSearchParams({ token, ...(next && next !== "/" ? { next } : null) });
-    const url = baseUrl + "/verify-email?" + search.toString();
-    return deliver(mailer, email, confirmEmail({ url }));
-  };
 
   /** Whoever signed up first may not own the inbox, so its owner chooses the password that counts. */
   const mailExistingAccount = async (user: {
@@ -88,11 +125,7 @@ export function createAuth(options: {
     },
     // Unexpected errors reach the app's own handler, which logs them without their message.
     onAPIError: { throw: true },
-    logger: {
-      log: (level, message) => {
-        console[level]("[auth] " + message.replaceAll(/(https?:\/\/[^/\s]+)\S*/gu, "$1"));
-      },
-    },
+    logger,
     verification: { storeIdentifier: "hashed" },
     emailAndPassword: {
       enabled: true,
@@ -118,35 +151,8 @@ export function createAuth(options: {
         inBackground("Password reset", deliver(mailer, user.email, email));
       },
     },
-    emailVerification: {
-      expiresIn: LINK_SECONDS,
-      // The link never signs anyone in. Whoever registered the address chose the password, and its
-      // real owner must not end up working in an account that someone else can open.
-      autoSignInAfterVerification: false,
-      beforeEmailVerification: async ({ id }) => {
-        if (!(await admit(options.database, id))) {
-          throw inviteOnly();
-        }
-      },
-      sendVerificationEmail: async ({ user, token, url }) => {
-        const next = new URL(url).searchParams.get("callbackURL");
-        inBackground("Confirmation", mailConfirmation(user.email, token, next));
-      },
-    },
-    hooks: {
-      // Checked before the address is looked up, so a refusal says nothing about the address.
-      before: createAuthMiddleware(async ({ path, body }) => {
-        if (path !== "/sign-up/email") {
-          return undefined;
-        }
-        const named = checkedName(body);
-        if ((await signUpsOn(options.database)) === "invited") {
-          throw inviteOnly();
-        }
-        // The answer repeats the name, and must not show whether an account was stored under it.
-        return { context: { body: named } };
-      }),
-    },
+    emailVerification: confirming(options),
+    hooks: { before: checkSignUp(options.database) },
     databaseHooks: {
       user: {
         update: {
