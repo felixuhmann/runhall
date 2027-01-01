@@ -24,6 +24,7 @@ interface Props {
   values: RoutineValues;
   words: RoutineWords;
   choices: Choices;
+  hearers: Routine["alsoHear"];
   onChange: (change: Partial<RoutineValues>) => void;
 }
 
@@ -144,7 +145,8 @@ function WhereField({ routine, isInThread, isShared, values, words, choices, onC
   );
 }
 
-function HearsField({ routine, isShared, values, words, choices, onChange }: Props) {
+function HearsField(props: Props) {
+  const { routine, isShared, values, words, choices, hearers, onChange } = props;
   const { me } = useShell();
   const noteId = useId();
   if (!isShared) {
@@ -154,12 +156,11 @@ function HearsField({ routine, isShared, values, words, choices, onChange }: Pro
       </FixedField>
     );
   }
-  const known = routine?.alsoHear ?? [];
   const always = routine
-    ? routine.owners.filter(({ id }) => !known.some((it) => it.id === id)).map(({ id }) => id)
+    ? routine.owners.filter(({ id }) => !hearers.some((it) => it.id === id)).map(({ id }) => id)
     : [me.user.id];
   // Also one who cannot use the agent that someone chose since, so that they can be taken off.
-  const lost = [...new Set([...known.map(({ id }) => id), ...values.alsoHear])].filter(
+  const lost = [...new Set([...hearers.map(({ id }) => id), ...values.alsoHear])].filter(
     (id) => !choices.people.some(({ userId }) => userId === id),
   );
   return (
@@ -172,7 +173,8 @@ function HearsField({ routine, isShared, values, words, choices, onChange }: Pro
               ...choices.people,
               ...lost.map((id) => ({
                 userId: id,
-                name: choices.names.get(id) ?? known.find((it) => it.id === id)?.name ?? "Someone",
+                name:
+                  choices.names.get(id) ?? hearers.find((it) => it.id === id)?.name ?? "Someone",
                 email: choices.arePeopleKnown ? "Cannot use this agent" : "",
               })),
             ]}

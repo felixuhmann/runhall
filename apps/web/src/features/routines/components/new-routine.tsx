@@ -132,6 +132,7 @@ export function NewRoutine({
         isInThread={answersHere}
         isShared={isShared}
         values={values}
+        hearers={suggestion?.alsoHear ?? []}
         written={changedIn(empty, fits)}
         isUnsaved={isUnsaved}
         notice={

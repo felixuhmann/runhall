@@ -35,6 +35,7 @@ export function RoutineForm({
   isInThread,
   isShared,
   values,
+  hearers,
   written,
   isUnsaved,
   start,
@@ -54,6 +55,8 @@ export function RoutineForm({
   isInThread: boolean;
   isShared: boolean;
   values: RoutineValues;
+  /** Who is in `alsoHear` of the routine or the suggestion. Their names are here before the others load. */
+  hearers: Routine["alsoHear"];
   /** What of the values someone wrote here, or an agent or an example for them. The chat gets it. */
   written: Partial<RoutineValues>;
   /** Whether closing the form loses something that a person wrote. */
@@ -94,10 +97,7 @@ export function RoutineForm({
     Object.keys({ ...own, ...(problem && { problem }) }).length > 0 ||
     values.when.some((start) => wordsAboutStart(start, choices.tools) !== undefined);
   const isTried = tries > 0;
-  const names = new Map([
-    ...(routine?.alsoHear ?? []).map(({ id, name }) => [id, name] as const),
-    ...choices.names,
-  ]);
+  const names = new Map([...hearers.map(({ id, name }) => [id, name] as const), ...choices.names]);
   const told = inWords(written, {
     namesOf: (ids) => formatNames(ids.flatMap((id) => names.get(id) ?? [])),
     computers: choices.computers,
@@ -174,6 +174,7 @@ export function RoutineForm({
             values={values}
             words={words}
             choices={choices}
+            hearers={hearers}
             onChange={onChange}
           />
         </fieldset>

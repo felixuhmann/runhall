@@ -121,6 +121,7 @@ function EditForm({
       isInThread={answersIn !== null}
       isShared={isShared}
       values={shownWith(now, draft)}
+      hearers={routine.alsoHear}
       written={written}
       isUnsaved={isUnsaved}
       notice={isGone || isBehind ? notice : null}

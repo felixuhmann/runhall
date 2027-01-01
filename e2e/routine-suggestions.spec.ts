@@ -1,7 +1,8 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { api } from "../packages/shared/src/index.ts";
 import { newAgent } from "./desk.ts";
-import { addIssue, messageBox, test } from "./person.ts";
+import { addIssue, callApi, messageBox, test, workspaceIn } from "./person.ts";
 import { act, calls, connectMail, row, WEEKLY } from "./routines.ts";
 
 // Its end is what a short row would leave out.
@@ -127,6 +128,26 @@ for (const width of [1440, 390]) {
     await expect(mira.getByRole("heading", { name: "Brief", exact: true })).toBeVisible();
   });
 }
+
+test("the form says all that a tool is asked, and who hears of it, before the rest has loaded", async ({
+  team: { mira, workspace },
+}) => {
+  const agentId = await newAgent(mira, workspace, "Cleo", "public", "teammate");
+  await connectMail(mira, { workspace, agentId }, []);
+  const place = { workspaceId: workspaceIn(workspace), agentId };
+  const [mail] = await callApi(mira, api.routines.listWatchable, place, null);
+  const when = { on: "change", tool: mail?.tool, input: { subject: "Invoice" }, every: 30 };
+  await propose(mira, `${workspace}/agents/${agentId}`, ["New emails"], when, {
+    alsoHear: ["Ana Rivera"],
+  });
+  for (const path of ["watchable-tools", "mentions*", "people"]) {
+    await mira.route(`**/api/workspaces/**/${path}`, (route) => route.abort());
+  }
+  await mira.reload();
+  await card(mira, "New emails").getByRole("link", { name: "Edit" }).click();
+  await expect(form(mira)).toContainText(/Also asked: .*Invoice/u);
+  await expect(form(mira).getByRole("option", { name: /Ana Rivera/u })).toBeVisible();
+});
 
 test("a suggestion for one person is theirs, and Edit in the chat keeps what they write", async ({
   team: { mira, ana, workspace },
