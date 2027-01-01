@@ -204,21 +204,18 @@ async function askModel(
   mayBeEmpty: boolean,
   request: Request,
 ) {
-  const lost = new AbortController();
   let draft: Draft = { text: "", lookups: [], doing: null, command: null };
   const outcome = await requestModel<ThreadModel>({
     ask,
     mayBeEmpty,
-    signal: AbortSignal.any([work.signal, lost.signal]),
-    onProgress: async ({ lookups, text }) => {
+    signal: work.signal,
+    isWanted: async ({ lookups, text }) => {
       const reply = { lookups, text: text || (onDevice ? work.turns.draft() : "") };
       const isEmpty = !reply.text && lookups.length === 0;
       draft = toSummarize
         ? { text: "", lookups: [], doing: "summarizing", command: null }
         : { ...reply, doing: work.tries > 0 && isEmpty ? "retrying" : null, command: null };
-      if (!(await asReader(work, ({ claims }) => claims.saveDraft(work.claim, draft)))) {
-        lost.abort();
-      }
+      return asReader(work, ({ claims }) => claims.saveDraft(work.claim, draft));
     },
     ...request,
   });

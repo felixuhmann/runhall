@@ -1,4 +1,3 @@
-import { setTimeout as sleep } from "node:timers/promises";
 import type { PauseReason, ThreadModel } from "@company/shared";
 import type { Runtime } from "../../app/runtime.ts";
 import type { Reader } from "../../database/actors.ts";
@@ -9,7 +8,7 @@ import type { Address } from "../computers/computers.schemas.ts";
 import { dropAllowed } from "../devices/calls.service.ts";
 import type { Session } from "../devices/turns.rules.ts";
 import type { deviceTurns } from "../devices/turns.service.ts";
-import { TICK_MS } from "../models/request.client.ts";
+import { waitWhileWanted } from "../models/request.client.ts";
 import type { ModelInUse, requestModel, Spent } from "../models/request.client.ts";
 import type { Claim } from "./claims.repository.ts";
 import type { findOlder } from "./compaction.text.ts";
@@ -97,17 +96,13 @@ async function waitToRetry(
     return pause(work, "model_failed", isCutOff);
   }
   work.tries += 1;
-  const until = Date.now() + wait;
-  let isHeld = await asReader(work, ({ claims }) =>
+  const isHeld = await asReader(work, ({ claims }) =>
     claims.saveDraft(claim, { ...draft, doing: "retrying" }, isCutOff),
   );
-  while (isHeld && !signal.aborted && Date.now() < until) {
-    await sleep(Math.min(TICK_MS, until - Date.now()), undefined, { signal }).catch(
-      () => undefined,
-    );
-    isHeld = await asReader(work, ({ claims }) => claims.holds(claim));
-  }
-  return isHeld;
+  return (
+    isHeld &&
+    waitWhileWanted(wait, signal, () => asReader(work, ({ claims }) => claims.holds(claim)))
+  );
 }
 
 /** A model of the workspace or on a device. */
