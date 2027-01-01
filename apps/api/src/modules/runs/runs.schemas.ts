@@ -13,7 +13,7 @@ import { z } from "zod";
 import { routineStarted } from "../routines/routines.rules.ts";
 import { startedSkill } from "../skills/skills.schemas.ts";
 import { cardOf, closed, decided, made } from "./requests.schemas.ts";
-import { assignment, reports } from "./tasks.text.ts";
+import { assignment, reports } from "./tasks.schemas.ts";
 
 const text = z.object({ text: z.string() });
 /** What came with the words, under the names it has in the thread. */

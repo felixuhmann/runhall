@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Toggle } from "@/components/ui/toggle";
 import { foundIn } from "@/features/editor/model/search";
-import type { Session } from "./commands.ts";
+import type { Session } from "./command.ts";
 
 /** Finds and replaces words in this page. */
 export function FindBar({

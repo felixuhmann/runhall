@@ -4,8 +4,8 @@ import type { SuggestionProps } from "@tiptap/suggestion";
 import { cn } from "cn";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import type { EditorCommand, TextSession } from "./command.ts";
 import { blocksFor } from "./commands.ts";
-import type { EditorCommand, TextSession } from "./commands.ts";
 
 const key = new PluginKey("slash");
 const [WIDTH, HEIGHT, GAP] = [288, 320, 6];

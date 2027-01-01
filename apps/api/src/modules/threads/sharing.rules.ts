@@ -3,7 +3,7 @@ import { answerIn } from "@company/shared";
 import type { Run, ShareInput, SharePreview } from "@company/shared";
 import { estimateTokens } from "../runs/context.rules.ts";
 import type { Placed } from "../runs/context.rules.ts";
-import { NOTE, toMessages } from "../runs/history.rules.ts";
+import { NOTE, toMessages } from "../runs/history.text.ts";
 import type { Copied, RunEvent, Saved } from "../runs/runs.schemas.ts";
 import { attachedIn, replyOf, toScreen } from "../runs/timeline.rules.ts";
 
@@ -62,6 +62,14 @@ function saidIn({
   }
 }
 
+/** The last words of a run, whole or cut off by Stop. */
+function endOf({ event }: Row) {
+  if (event.kind === "step") {
+    return replyOf(event.content.messages).text;
+  }
+  return event.kind === "stopped" ? event.content.text : "";
+}
+
 /** What the screen shows as the answer of each run, by its position, with what the agent attached. */
 function answersIn(saved: Array<Row>, runs: Array<Pick<Run, "id" | "status" | "reason">>) {
   return new Map(
@@ -74,13 +82,7 @@ function answersIn(saved: Array<Row>, runs: Array<Pick<Run, "id" | "status" | "r
       const end = own.find(({ position, event }) =>
         answer ? position === answer.position : event.kind === "stopped",
       );
-      const text =
-        end?.event.kind === "step"
-          ? replyOf(end.event.content.messages).text
-          : end?.event.kind === "stopped"
-            ? end.event.content.text
-            : "";
-      return end ? [[end.position, { text, files: attachedIn(own) }] as const] : [];
+      return end ? [[end.position, { text: endOf(end), files: attachedIn(own) }] as const] : [];
     }),
   );
 }
@@ -161,7 +163,10 @@ export function messagesWithin(
         size = sizeOf(shorter);
       }
       left = 0;
-      return position <= covered ? [row] : length > 0 ? [shorter] : [];
+      if (position <= covered) {
+        return [row];
+      }
+      return length > 0 ? [shorter] : [];
     })
     .toReversed();
   const messages = toMessages(kept, names, shared, onDevice);

@@ -30,7 +30,7 @@ The frontend uses React Router, TanStack Query, nuqs, React Hook Form with Zod r
 | `api/`                  | `queries.ts` and `mutations.ts`: requests, and what an answer does to the cache | `api/` and `model/` of every feature           |
 | `model/`                | Plain functions with their tests: rules, wording, addresses                     | `model/` of every feature                      |
 
-Every folder may use the shared ones, which know no feature: `components/ui` from shadcn, `components/common` with our own building blocks, `hooks` and `lib`. `app` starts the web app, holds the routes and the sidebar, and may use everything. Nothing imports `app` or a screen. When another feature needs a private file, move it to `parts/`. A hook takes what it needs as a parameter and never imports a component. Fallow and Oxlint check this. The imports that do not follow it yet stand in `.fallow-baseline.json`, [with the step that ends each](code-structure.md#what-still-breaks-a-layer), and the features whose requests are not in `api` yet in `scripts/lint/config.ts`.
+Every folder may use the shared ones, which know no feature: `components/ui` from shadcn, `components/common` with our own building blocks, `hooks` and `lib`. `app` starts the web app, holds the routes and the sidebar, and may use everything. Nothing imports `app` or a screen. When another feature needs a private file, move it to `parts/`. A hook takes what it needs as a parameter and never imports a component. Fallow and Oxlint check this. The features whose requests are not in `api` yet stand in `scripts/lint/config.ts`.
 
 ## Screens
 
@@ -873,7 +873,7 @@ flowchart LR
 
 **A command can outlive its run.** Then the thread asks the computer every two seconds how it stands, shows that instead of the last result, and has a `Stop` for this command alone. The browser asks through the API, which finds the computer and the run in the `sent` event of the thread. A computer that sleeps runs nothing and is not woken for this, so what came of the command is then unknown.
 
-**Stop goes through the queue.** The transaction that stops a thread and the open tasks below it also adds a job for each computer with a command of theirs, also for tasks that have finished. `endCommands` in `modules/runs/tasks.service.ts` alone decides which threads belong to one. The `stopped` event keeps the command that the run waited for with its last output, so the thread and the model know what Stop cut off. The worker tells the computer to end everything of these runs for good, so a command that arrives later does not start. It tries again for 100 seconds. The same happens to the Only me threads of someone who leaves the workspace.
+**Stop goes through the queue.** The transaction that stops a thread and the open tasks below it also adds a job for each computer with a command of theirs, also for tasks that have finished. `endCommands` in `modules/runs/stop.service.ts` alone decides which threads belong to one. The `stopped` event keeps the command that the run waited for with its last output, so the thread and the model know what Stop cut off. The worker tells the computer to end everything of these runs for good, so a command that arrives later does not start. It tries again for 100 seconds. The same happens to the Only me threads of someone who leaves the workspace.
 
 **What a computer needs before a command has one place.** `bringInputs` in `modules/computers/commands.service.ts` copies the files that people sent and the skills that the thread loaded.
 
