@@ -6,19 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { desktopQuery } from "@/features/computers/api/queries";
+import { describeUse, isWatched } from "@/features/computers/model/desktop";
 import { useShell } from "@/hooks/use-shell";
 import type { View } from "./computer-context.ts";
 import { ComputerContext } from "./computer-context.ts";
-import type { Awake } from "./desktop-view.tsx";
-import { Picture } from "./desktop-view.tsx";
+import { Picture } from "./picture.ts";
 import { OpenDrafts } from "./teaching.tsx";
-
-const statusOf = ({ driver, recording }: Awake) => {
-  if (recording) {
-    return recording.isOver ? "Your recording waits for Done" : "You are recording a task";
-  }
-  return driver && (driver.isYou ? "You have control" : driver.name + " has control");
-};
 
 export function ComputerPanel({ working = false, ...view }: View & { working?: boolean }) {
   const { workspace } = useShell();
@@ -54,7 +47,7 @@ export function ComputerPanel({ working = false, ...view }: View & { working?: b
   }
   const show = () => panel.open(view);
   const awake = current?.state === "awake" ? current : null;
-  const status = awake && statusOf(awake);
+  const status = awake && describeUse(awake);
   if (
     !reason &&
     !open &&
@@ -62,7 +55,7 @@ export function ComputerPanel({ working = false, ...view }: View & { working?: b
     awake &&
     !status &&
     !query.error &&
-    (!awake.isPublic || panel.watched === agent.id)
+    isWatched(awake, agent.id, panel.watched)
   ) {
     return (
       <div className="flex items-end gap-3">

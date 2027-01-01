@@ -1,17 +1,22 @@
 # Routines
 
-A person asks an agent for something regular, such as “every Friday at 4, summarize my projects”. The agent keeps a routine, and from then on the work begins by itself. Each run is a thread that people see only when there is something to say. Or they ask it to “look again in an hour”, and it comes back once to the same thread. Or to do something whenever a deal is won. The same can be filled in as a form.
+A person asks an agent for something regular, such as “every Friday at 4, summarize my projects”. The agent keeps a routine, and from then on the work begins by itself. Each run is a thread that people see only when there is something to say. Or they ask it to “look again in an hour”, and it comes back once to the same thread. Or to do something whenever a deal is won or a new email comes in. The same can be filled in as a form.
 
 ## Sub-features
 
 - `create` is one message to the agent. The line `Created routine` with the name of the routine follows, without a card.
 - `form` is `New routine` on the page of routines. It has the agent, the name, the instruction, the starts, who it is for, and under `More` where it runs, the number of runs and who hears about it. Below the starts a sentence reads them back with the first run. What cannot be is said at its field. It fills a phone.
+- `suggestion` is a card below an answer of the agent, which has an idea of its own. It says the whole instruction, when it runs, where it answers and who sees it, with `Dismiss`, `Edit` and `Add`. Nothing runs before a person adds it. Then the card says who added or dismissed it, for everyone.
+- `suggested` is the group on the page of routines with the same ones. The name and `Add…` open the form with everything filled in, and `Add` is there. An agent has three open ones at most, and none twice.
+- `examples` is `Example` beside `Blank` at the top of `New routine`. Each of the six fills the form and says which accounts the agent lacks. To someone who cannot edit the agent it says only which ones it needs. What was written in one is still there after looking at another.
+- `from-thread` is `Make this a routine` in the menu of a thread. It writes a request into the message box and sends nothing.
+- `repeat` is `Repeat…` in the menu of an issue. It opens the form with an instruction to add the same issue again.
 - `change` is `Edit` on the page of a routine, in its row and in the panel. It opens the same form, which shows who it is for and where it answers without a choice. When someone else saved meanwhile, it says so and keeps what is written. Another message to the agent changes it too, with the line `Updated routine`.
 - `in-chat` is `Create in chat` and `Change in chat`. They put what is written into the message box of the agent and save nothing.
 - `hears` is who hears about a shared routine besides its owner, by name. They own the threads of its next runs, and have its requests, results and trouble in the inbox. One who leaves goes from the list.
 - `panel` opens beside the chat from that name, or from the list. It has a switch with the next run, the instruction, when it runs, who can use it and its last runs. `Open its page` leads to its own page. The address has it, so Back and a reload work.
 - `list` shows the routines of an agent above its threads, each with its times and a switch. It is there once the agent has a routine.
-- `page` is **Routines** below **All agents**, with every routine that this person can see. The groups are `Needs attention`, `Scheduled`, `Paused` and `Finished`, each with its count, and the number beside **Routines** counts the first one. A row has the name, a lock for Only me, the times, the agent, the next time and the last run or what is wrong, the switch and a menu. Without a routine the page has `New routine` in the middle.
+- `page` is **Routines** below **All agents**, with every routine that this person can see. The groups are `Needs attention`, `Suggested`, `Scheduled`, `Paused` and `Finished`, each with its count, and the number beside **Routines** counts the first one. A row has the name, a lock for Only me, the times, the agent, the next time and the last run or what is wrong, the switch and a menu. Without a routine the page has `New routine` in the middle.
 - `routine` is the page of one routine: a banner when something waits or went wrong, with what helps, then the instruction, the times, who can use it and all its runs. `Run now`, the switch and the menu with `Edit` and `Move to Trash` stand in the bar.
 - `attention` is the same in the page and in the inbox. `Mark as read` in either place takes it out of both, for this person alone. Then the routine is in the group of its state again.
 - `pause` is the switch. The page says `Paused by you`, or by whom. A time that passes meanwhile starts nothing, and switching it on says when the next run is.
@@ -22,6 +27,8 @@ A person asks an agent for something regular, such as “every Friday at 4, summ
 - `runs` is a number of runs by time. The panel says how many are left, and after the last one `Finished`.
 - `event` is a start such as `When a deal is won` or `When an issue gets the label Bug`, with a flash instead of a clock. It has no next time, so the switch says only `Active`. It counts for what a person did, and not for what a run of a routine changed.
 - `happened` is what began such a run, above its thread as `Started when Jay won the deal …`, in `Last runs`, and under `What happened` on the page. Several of them stand side by side.
+- `change` as a start is such as `When Mail · read shows something new, every 15 minutes`, with an eye instead of a clock and with what the tool is asked below. It has no next time. A run of it says `Started because 2 things are new`, and `2 things are new` in the history. No screen shows what was read. A look without anything new leaves no trace.
+- `cannot-look` is `Cannot look for what is new` under `Needs attention` and in the inbox, with the reason. A sign-in that ran out says so at the next look, and a server that does not answer after five.
 - `limit` is `Missed` once an hour after 20 starts by events within an hour, in the history and in the inbox.
 - `start-gone` is a routine whose label, stage, project or person was deleted. It is `Paused`, and the panel, the list and the page name what is gone, with `Edit` instead of `Try again`.
 - `finished` has no switch once no time or run is left, and leaves the list above the threads. One that was paused when its last time passed stays there as `Paused`, also without a switch. A last time without a run says `Missed` in the inbox.
@@ -33,7 +40,7 @@ A person asks an agent for something regular, such as “every Friday at 4, summ
 - `allow-in-routine` stands under `More` on a card and on an expired one. The next runs use the tool without a card, also after a change of the instruction, and other routines still ask. `Ask again` on the card takes it back.
 - `late` is one run for all times that passed while no worker ran, or while its thread was busy. After 12 hours it is `Missed`.
 - `failed` is a run that paused. After five in a row the next time pauses the routine, and the panel says why.
-- `trouble` is one line for the routine in the inbox of whoever it falls to. `Missed a run` stays until they read it, however many runs follow. `Did not start` means that its time passed more than two minutes ago and no run began, unless other work goes on in the thread where it answers.
+- `trouble` is one line for the routine in the inbox of whoever it falls to. `Missed a run` stays until they read it, however many runs follow. `Did not start` means that its time passed more than two minutes ago and no run began, unless other work goes on in the thread where it answers. For a routine that looks for something new it means that the last real look is longer ago than its interval and an hour. When work in its thread is the reason, the line is `Waits for its thread`.
 - `computer` is `Where it runs`, for an Only me routine that was asked for in a thread on one's own computer. One that comes back runs where its thread does.
 - `delete` is `Move to Trash` and asks first. Every run that works or waits ends with its tasks and its cards, except in a thread where a person wrote or answered, or to which it came back.
 - `trash` is the button `Trash` on the page of routines. It has what this person could delete, with the days left. A routine there never runs and is in no list, count, inbox or search. `Restore` brings it back with its history, `Paused`, also on the address of the routine.
@@ -99,12 +106,42 @@ on_event() { # person, name, instruction, start as JSON
 on_event mira "Won deals" "$FLAG" '{"on":"event","event":"deal_won"}'
 ```
 
+- **When something is new.** Connect the server Mail to Cleo as in [Connections](connections.md), with the path `/mail/key` and `box-mira` as the key, and choose **read**. `$MODELS` is the address of the scripted models without `/v1`. Run `mailbox 1` and then `watch_mail`. The panel says `When Mail · read shows something new, every 15 minutes`. Run `look`, wait ten seconds, and there is still no run. Run `mailbox 2` and `look` again. One run says `1 thing is new`, for Mira and for Ana. Disconnect the account and run `look`: the inbox of Mira says `Cannot look for what is new`.
+
+```sh
+mailbox() { # how many emails it has, the newest first
+  curl -s -X PUT "$MODELS/mail/box/box-mira" -d "$(node -p 'JSON.stringify(Array.from({ length: Number(process.argv[1]) }, (_, i) => ({ id: "mail-" + (i + 1), from: "Ada", subject: "Invoice " + (i + 1) })).reverse())' "$1")"
+}
+watch_mail() {
+  local server tool
+  server=$(sql "COPY (SELECT id FROM mcp_server WHERE name = 'Mail') TO STDOUT")
+  tool=$(node -e 'import("./apps/api/src/modules/connections/connected-tools.rules.ts").then((it) => console.log(it.aliasOf(process.argv[1], "read")))' "$server")
+  on_event mira "New emails" "$FLAG" '{"on":"change","tool":"'"$tool"'","input":{"subject":""},"every":15}'
+}
+look() { sql "UPDATE routine_watch SET next_at = now()"; }
+```
+
+- **What it looks at, in the form.** With the mailbox above, choose `New routine`, Cleo and `When a tool shows something new`. Only `Mail · read` is offered, and `Mail · send` is not. Without a subject the form says `Fill in Subject`. With one, `Save` takes some seconds, because Runhall looks twice, and then its page says how often it looks and what it asks. `How often` goes up to `Every day`. A second start with the same tool and the same subject says `Two of its starts look at the same thing. Take one out.` An agent without a connected tool says so in the form.
 - **Something it names is gone.** Run `on_event mira "Bugs" "$FLAG" '{"on":"event","event":"issue_labeled","only":{"label":"Bug"}}'` with a label of that name, and delete the label. The panel says `Paused` and that the label Bug was deleted, and the inbox has one line.
 - **Settles itself.** Run `come_back mira 2 '{"instruction":"Calls: [{\"name\":\"organize_thread\",\"input\":{\"action\":\"settle\"}}]"}'` and wait. The thread is among the settled ones after the answer.
 - **Cancel.** Run `come_back mira 2 '{}'` and choose `Cancel` as Ana. The line goes for both. Wait until the time has passed. Nothing new is in the thread, and the panel says `Finished`.
 - **A number of runs.** Run `come_back mira 2 '{"runs":2,"when":[{"on":"time","days":{"week":["monday"]},"times":{"at":["09:00"]},"timeZone":"UTC"}],"answersIn":"this_thread"}'`. The panel says `2 runs left`. `Run now` answers in the thread and leaves the number.
 - **Form.** On the page of routines choose `New routine`. `Save` with nothing written says at each field what is missing. Choose Cleo, write a name and an instruction, and choose days and a time. The sentence says when it runs and `First run` with the day. A second time ten minutes later says `Leave at least 15 minutes between two starts`. Choose `When something happens`, an event and a filter. Under `More` choose Ana below `Who hears about it`, after choosing everyone who can use Cleo. `Save` opens its page. Choose `Run now` with an instruction that flags a result: it is in both inboxes.
 - **Leave the form.** Write something and press Escape. It asks first. Stay, and everything is there. Without anything written it closes at once.
+- **Suggest.** Run `suggest mira "Quiet deals"` below. The card stands below the answer, and the message box is free. As Ana open **Routines**: it is under `Suggested`, and `Scheduled` does not have it. Choose `Dismiss` there. Mira’s card says `Dismissed by Ana` without a reload. Run it again: there is no card, and the tool says that it was dismissed.
+- **Add one.** Suggest another one. As Ana open it with `Add…` from the page, change the name and choose `Add`. It is under `Scheduled`, and Mira’s card says `Added by Ana` with `Open routine`. Suggest one more, and choose `Add` in both windows at once: one of them reads that someone else added it, and there is one routine. Open the form of another one in two windows, change the instruction in both and choose `Add` in each: the second keeps its text, says that you added it already and has `Open the routine`. When the routine is in Trash by then, it has `Open Trash`.
+- **A suggestion for one person.** Choose `Only me` before the message. The card says `Only me`, and Ana’s page does not have it.
+- **A time that passed.** Suggest one with `[{"on":"once","at":"…"}]` for the next minute and wait. The card says so and has no `Add`. `Edit` opens the form. That of a suggestion never has `Create in chat`.
+
+```sh
+suggest() { # person, name
+  app as "$1" goto "$AGENT"
+  tell "$1" "Please. Calls: $(node -p 'JSON.stringify([{ name: "suggest_routine", input: { name: process.argv[1], instruction: "Look at the deals.", when: [{ on: "time", days: { week: ["friday"] }, times: { at: ["16:00"] }, timeZone: "Europe/Vienna" }] } }])' "$2")"
+}
+```
+
+- **Examples.** Choose `New routine`, write a name, then `Example` and `Morning brief`. The form is filled in and says that Cleo has no working tools for a calendar and a mail account. Change the name, look at another example and at `Blank`, and come back: each has what you wrote.
+- **From a thread or an issue.** Choose `Make this a routine` in the menu of a thread: the message box has the request and nothing was sent. Choose `Repeat…` in the menu of an issue: the form names the issue by its number, such as #12, and starts on Mondays at 09:00.
 - **Two edit at once.** Open `Edit` of one routine as Mira and as Ana. Save another name as Mira. Ana changes the instruction and saves. It says that the routine changed, and her words are still there. Choose `Save over it`: the routine has the name of Mira and the instruction of Ana. Do it again, and let Ana also change the name and change it back before Mira saves. The field then shows the name of Mira, and `Save over it` leaves it.
 - **A choice that goes away.** Write a routine for an agent and delete that agent as someone else. The field of the agent says so and is empty, and `Save` sends nothing until another one is chosen. Clear the day of a start that comes `Once`: the form stays with everything in it.
 - **Create in chat.** Write a name and an instruction and choose `Create in chat`. The message box of the agent has both. Nothing is saved until it is sent.
@@ -115,7 +152,7 @@ on_event mira "Won deals" "$FLAG" '{"on":"event","event":"deal_won"}'
 - **After 30 days.** Delete one and run `sql "UPDATE routine SET trashed_at = now() - interval '31 days' WHERE name = '<name>'"`. Trash does not have it any more.
 - **Links.** With the IDs of one for everyone and one for Only me, write `<routine:ID>` for both into a page, an issue, a comment and a message. Mira reads both names, and Ana one name and `A routine you cannot open`. In the chat the name opens the panel. Rename it with **Change**, and the texts have the new name.
 - **Search.** Open the search as Ana and type a word of the instruction. The group `Routines` has the one for everyone, with the word marked, and not the one for Only me.
-- **A real model.** Connect one as in [Models](models.md), and write “Every Friday at 4, summarize my projects”, then “make it 5”. There is one routine, first with 16:00 and then with 17:00.
+- **A real model.** Connect one as in [Models](models.md), and write “Every Friday at 4, summarize my projects”, then “make it 5”. There is one routine, first with 16:00 and then with 17:00. In another thread ask “Which of our issues are overdue? I look at that every morning.” The answer comes with a card, and there is no new routine.
 - **Expired.** Give `delegate` the rule Ask in **Tools**. Create a routine whose instruction ends with a call of `delegate` as in **Question of a task**, and choose `Run now`. Open the run as Ana, and choose `Run now` again as Mira. Ana’s card says `Expired` and has no `Allow once`. Mira’s inbox has one card, the new one. As Ana choose `Allow in this routine` on the old card, then `Run now` as Mira. That run ends with `Done` and has no card.
 - **An email.** Connect the mail server of the scripted models to Cleo as in [Connections](connections.md), and create a routine. Its instruction has to be `Use mail send.`, which `teammate` would follow in the chat too, so change it with `sql "UPDATE routine SET instruction = 'Use mail send.' WHERE name = '<name>'"`. `Allow in this routine` on the first card sends it. `due "<name>" "1 minute"` begins the next run, which sends another without a card.
 - **Missed and late.** The clock looks at the database, so a time can be moved there. `due "Contacts" "13 hours"` brings `Missed` with `Runhall was off` within ten seconds, and one line in Mira’s inbox. `due "Contacts" "3 hours"` brings a run that says `Started late`. Choose a time of day for the routine that is not within the last 12 hours, or the later one counts.

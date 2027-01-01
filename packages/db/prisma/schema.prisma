@@ -140,6 +140,7 @@ model Workspace {
   fields      SalesField[]
   imports     SalesImport[]
   happenings  Happening[]
+  writes      RoutineWrite[]
 
   @@unique([id, ownerId])
   @@map("workspace")
@@ -205,31 +206,31 @@ model Actor {
   name        String?
   face        String?
 
-  workspace    Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  user         User?            @relation(fields: [userId], references: [id], onDelete: Restrict)
-  agent        Agent?           @relation("self")
+  workspace    Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user         User?               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  agent        Agent?              @relation("self")
   memberships  Membership[]
   events       WorkspaceEvent[]
   pages        Page[]
   revisions    PageRevision[]
-  created      Agent[]          @relation("creator")
+  created      Agent[]             @relation("creator")
   versions     AgentVersion[]
   skills       Skill[]
   methods      SkillVersion[]
-  started      Conversation[]   @relation("starter")
-  putAside     Conversation[]   @relation("putter")
-  tasks        Task[]           @relation("target")
-  waitingTasks Task[]           @relation("waiting")
-  requests     Request[]        @relation("requester")
-  asked        Request[]        @relation("asked")
-  decisions    Request[]        @relation("decider")
+  started      Conversation[]      @relation("starter")
+  putAside     Conversation[]      @relation("putter")
+  tasks        Task[]              @relation("target")
+  waitingTasks Task[]              @relation("waiting")
+  requests     Request[]           @relation("requester")
+  asked        Request[]           @relation("asked")
+  decisions    Request[]           @relation("decider")
   rules        AgentToolRule[]
   grants       ToolGrant[]
   runs         Run[]
   notes        PersonNote[]
   files        File[]
-  used         ModelUsage[]     @relation("user")
-  worked       ModelUsage[]     @relation("worker")
+  used         ModelUsage[]        @relation("user")
+  worked       ModelUsage[]        @relation("worker")
   assigned     Issue[]
   leads        Project[]
   companies    Company[]
@@ -241,8 +242,9 @@ model Actor {
   logged       SalesActivity[]
   imported     SalesImport[]
   updates      WorkUpdate[]
-  routines     Routine[]        @relation("owner")
-  paused       Routine[]        @relation("pauser")
+  routines     Routine[]           @relation("owner")
+  paused       Routine[]           @relation("pauser")
+  suggestions  RoutineSuggestion[] @relation("settler")
 
   @@id([workspaceId, id])
   @@unique([workspaceId, id, kind])
@@ -671,20 +673,20 @@ model Conversation {
   dealId       String?   @map("deal_id") @db.Uuid
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  person     Membership?     @relation(fields: [workspaceId, privateTo], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
-  starter    Actor           @relation("starter", fields: [workspaceId, startedBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  agent      Agent           @relation(fields: [workspaceId, agentId, agentKind], references: [workspaceId, id, kind], onDelete: Cascade, onUpdate: NoAction)
+  person     Membership?         @relation(fields: [workspaceId, privateTo], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+  starter    Actor               @relation("starter", fields: [workspaceId, startedBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  agent      Agent               @relation(fields: [workspaceId, agentId, agentKind], references: [workspaceId, id, kind], onDelete: Cascade, onUpdate: NoAction)
   /// The migration sets only `connectionId` and `model` to null.
-  picked     Model?          @relation(fields: [workspaceId, connectionId, model], references: [workspaceId, connectionId, name], onDelete: SetNull, onUpdate: NoAction)
+  picked     Model?              @relation(fields: [workspaceId, connectionId, model], references: [workspaceId, connectionId, name], onDelete: SetNull, onUpdate: NoAction)
   /// The migration sets only `deviceId` to null, and a trigger then clears `harness` and `model`.
-  device     Device?         @relation(fields: [workspaceId, privateTo, deviceId], references: [workspaceId, userId, id], onDelete: SetNull, onUpdate: NoAction)
+  device     Device?             @relation(fields: [workspaceId, privateTo, deviceId], references: [workspaceId, userId, id], onDelete: SetNull, onUpdate: NoAction)
   /// The migration makes this key deferrable, like that of the starter.
-  putter     Actor?          @relation("putter", fields: [workspaceId, putAsideBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  putter     Actor?              @relation("putter", fields: [workspaceId, putAsideBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   /// The migration sets only `issueNumber` to null.
-  issue      Issue?          @relation(fields: [workspaceId, issueNumber], references: [workspaceId, number], onDelete: SetNull, onUpdate: NoAction)
+  issue      Issue?              @relation(fields: [workspaceId, issueNumber], references: [workspaceId, number], onDelete: SetNull, onUpdate: NoAction)
   /// The migration sets only `companyId` to null, and only `dealId`.
-  company    Company?        @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: SetNull, onUpdate: NoAction)
-  deal       Deal?           @relation(fields: [workspaceId, dealId], references: [workspaceId, id], onDelete: SetNull, onUpdate: NoAction)
+  company    Company?            @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: SetNull, onUpdate: NoAction)
+  deal       Deal?               @relation(fields: [workspaceId, dealId], references: [workspaceId, id], onDelete: SetNull, onUpdate: NoAction)
   runs       Run[]
   task       Task?
   requests   RequestThread[]
@@ -695,6 +697,7 @@ model Conversation {
   recordings Recording[]
   began      RoutineRun[]
   returns    Routine[]
+  suggested  RoutineSuggestion[]
 
   @@id([workspaceId, id])
   // The workspace comes last. Else the database can take these for a thread by its key when it last
@@ -986,6 +989,7 @@ model Routine {
   device   Device?        @relation(fields: [workspaceId, privateTo, deviceId], references: [workspaceId, userId, id], onDelete: SetNull, onUpdate: NoAction)
   runs     RoutineRun[]
   reads    RoutineRead[]
+  watches  RoutineWatch[]
   /// Besides its owner.
   owners   RoutineOwner[]
   grants   ToolGrant[]
@@ -1002,6 +1006,7 @@ enum RoutineStart {
   time
   hand
   event
+  change
 
   @@map("routine_start")
 }
@@ -1015,7 +1020,7 @@ model RoutineRun {
   routineId      String       @map("routine_id") @db.Uuid
   /// Null for a time that was missed or skipped.
   conversationId String?      @map("conversation_id") @db.Uuid
-  /// The time that it was for, or when the event happened. The migration keeps one run for each time.
+  /// The time that it was for, when the event happened, or when something new was seen. The migration keeps one run for each time.
   dueAt          DateTime     @map("due_at") @db.Timestamptz(3)
   startedBy      RoutineStart @map("started_by")
   /// The ID of the `Happening` that started it. Null for a time or a person.
@@ -1035,6 +1040,47 @@ model RoutineRun {
   @@index([workspaceId, routineId, dueAt(sort: Desc), id])
   @@index([conversationId, workspaceId])
   @@map("routine_run")
+}
+
+/// What a start of a routine saw when Runhall last looked with its tool, and when it looks again. It goes
+/// with the routine or with that start.
+model RoutineWatch {
+  workspaceId String   @map("workspace_id") @db.Uuid
+  routineId   String   @map("routine_id") @db.Uuid
+  /// Which start of `when` it is: a hash of its tool and input.
+  start       String
+  /// The MCP server that is asked, one look at a time. For a tool of Runhall it is the workspace.
+  server      String   @db.Uuid
+  /// `Seen` of `changes.rules.ts`. It has only hashes, because the answer can be that of a mailbox.
+  seen        Json
+  /// When that look began.
+  seenAt      DateTime @map("seen_at") @db.Timestamptz(3)
+  /// While a worker looks, when another one does it if nobody hears from the first.
+  nextAt      DateTime @map("next_at") @db.Timestamptz(3)
+  /// So many looks failed since then.
+  failures    Int      @default(0)
+  /// Why it cannot look, for its people, and since when. Null while that works or can be over soon.
+  problem     Json?
+
+  routine Routine @relation(fields: [workspaceId, routineId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, routineId, start])
+  @@index([nextAt])
+  @@map("routine_watch")
+}
+
+/// What a run of a routine made, so that no look takes it for something new. It names no run.
+model RoutineWrite {
+  workspaceId String   @map("workspace_id") @db.Uuid
+  /// A hash of its server and its ID there.
+  identity    String
+  at          DateTime @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, identity])
+  @@index([at])
+  @@map("routine_write")
 }
 
 /// Something that a person or their agent did, until a worker has looked which routines it starts. The
@@ -1066,6 +1112,35 @@ model RoutineOwner {
 
   @@id([workspaceId, routineId, userId])
   @@map("routine_owner")
+}
+
+enum SuggestionState {
+  open
+  added
+  dismissed
+
+  @@map("suggestion_state")
+}
+
+/// A routine that an agent proposed in a thread. It is no routine, so nothing here ever runs. Whoever
+/// sees the thread sees it, and can add or dismiss it for all of them. Then a routine has the same ID.
+model RoutineSuggestion {
+  workspaceId    String          @map("workspace_id") @db.Uuid
+  id             String          @db.Uuid
+  conversationId String          @map("conversation_id") @db.Uuid
+  /// `SuggestedRoutine` in the contract. It stays as the agent wrote it.
+  content        Json
+  state          SuggestionState @default(open)
+  /// Who added or dismissed it. Null while it is open.
+  settledBy      String?         @map("settled_by") @db.Uuid
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  thread  Conversation @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  settler Actor?       @relation("settler", fields: [workspaceId, settledBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([workspaceId, id])
+  @@index([conversationId, workspaceId])
+  @@map("routine_suggestion")
 }
 
 /// Up to when a person has seen what the inbox says about a routine.

@@ -1,4 +1,11 @@
-import { happenedInWords, hasEvents, isGone, MOST_EVENT_RUNS, nextTime } from "@company/shared";
+import {
+  canStartAnytime,
+  happenedInWords,
+  isGone,
+  MOST_EVENT_RUNS,
+  newsInWords,
+  nextTime,
+} from "@company/shared";
 import type {
   ConversationEvent,
   ListedRoutine,
@@ -9,6 +16,7 @@ import type {
   RoutinePause,
   RoutineRun,
   RoutineRunState,
+  RoutineSuggestion,
   RoutineSummary,
   RoutineTrouble,
   Thread,
@@ -48,7 +56,7 @@ export const canRun = (
   state === "on" ||
   (runsLeft !== 0 &&
     !when.some((start) => start.on === "event" && isGone(start)) &&
-    (hasEvents(when) || nextTime(when, now) !== null));
+    (canStartAnytime(when) || nextTime(when, now) !== null));
 
 /** Whether its time has come. It stays while other work goes on in the thread where it answers. */
 export const isDue = ({ nextAt }: Pick<Thread["returns"][number], "nextAt">, now = Date.now()) =>
@@ -85,32 +93,36 @@ export function stateText(
 const newest = (one: string | undefined, other: string | undefined) =>
   (other ?? "").localeCompare(one ?? "", "en");
 
+interface Group {
+  name: string;
+  routines: Array<ListedRoutine>;
+  suggestions: Array<RoutineSuggestion>;
+}
+
 /** The groups of the page in their order, without those that have none. */
-export function groupsOf(routines: Array<ListedRoutine>) {
+export function groupsOf(
+  routines: Array<ListedRoutine>,
+  suggestions: Array<RoutineSuggestion>,
+): Array<Group> {
   const fine = routines.filter(({ trouble }) => trouble.length === 0);
   const inState = (state: RoutineSummary["state"]) => fine.filter((it) => it.state === state);
+  const attention = needAttention(routines).toSorted((one, other) =>
+    newest(one.trouble[0]?.at, other.trouble[0]?.at),
+  );
+  // Those without a next time come last.
+  const scheduled = inState("on").toSorted((one, other) =>
+    (one.nextAt ?? "z").localeCompare(other.nextAt ?? "z", "en"),
+  );
+  const finished = inState("finished").toSorted((one, other) =>
+    newest(one.last?.dueAt, other.last?.dueAt),
+  );
   return [
-    {
-      name: "Needs attention",
-      routines: needAttention(routines).toSorted((one, other) =>
-        newest(one.trouble[0]?.at, other.trouble[0]?.at),
-      ),
-    },
-    {
-      name: "Scheduled",
-      // Those without a next time come last.
-      routines: inState("on").toSorted((one, other) =>
-        (one.nextAt ?? "z").localeCompare(other.nextAt ?? "z", "en"),
-      ),
-    },
-    { name: "Paused", routines: inState("paused") },
-    {
-      name: "Finished",
-      routines: inState("finished").toSorted((one, other) =>
-        newest(one.last?.dueAt, other.last?.dueAt),
-      ),
-    },
-  ].filter((group) => group.routines.length > 0);
+    { name: "Needs attention", routines: attention, suggestions: [] },
+    { name: "Suggested", routines: [], suggestions },
+    { name: "Scheduled", routines: scheduled, suggestions: [] },
+    { name: "Paused", routines: inState("paused"), suggestions: [] },
+    { name: "Finished", routines: finished, suggestions: [] },
+  ].filter((group) => group.routines.length + group.suggestions.length > 0);
 }
 
 /** The same ones that have a line in the inbox of whoever they belong to. */
@@ -150,8 +162,10 @@ export const timeOf = ({ dueAt, startedBy }: Pick<RoutineRun, "dueAt" | "started
   formatDayAndTime(dueAt) + (startedBy === "hand" ? ", by hand" : "");
 
 /** Its time and what started it. */
-export const runName = (run: Pick<RoutineRun, "dueAt" | "startedBy" | "happened">) =>
-  timeOf(run) + (run.happened ? `, ${happenedInWords(run.happened)}` : "");
+export const runName = (run: Pick<RoutineRun, "dueAt" | "startedBy" | "happened" | "news">) =>
+  timeOf(run) +
+  (run.happened ? `, ${happenedInWords(run.happened)}` : "") +
+  (run.news ? `, ${newsInWords(run.news)}` : "");
 
 /** Such as 40 s, 2 min or 1 h 5 min. */
 export function tookText(seconds: number): string {
@@ -262,8 +276,19 @@ export function describeTrouble(trouble: RoutineTrouble): { line: string; why: s
       return { line, why };
     }
     case "unavailable":
-      return { line: "Works without some of its tools", why: trouble.reasons.join("\n") };
+      return {
+        line: trouble.cannotLook
+          ? "Cannot look for what is new"
+          : "Works without some of its tools",
+        why: trouble.reasons.join("\n"),
+      };
     case "overdue":
+      if (trouble.waitsFor === "thread") {
+        return {
+          line: "Waits for its thread",
+          why: `It should have looked for what is new ${formatDayWithin(trouble.dueAt)}. It looks again once the work in the thread where it answers is done.`,
+        };
+      }
       return {
         line: "Did not start",
         why: `It was due ${formatDayWithin(trouble.dueAt)}. Whoever runs this server can check that its worker runs.`,

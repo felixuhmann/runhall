@@ -47,6 +47,7 @@ import { controlRoutine } from "../modules/routines/tools/control-routine.ts";
 import { findRoutines } from "../modules/routines/tools/find-routines.ts";
 import { readRoutine } from "../modules/routines/tools/read-routine.ts";
 import { saveRoutine } from "../modules/routines/tools/save-routine.ts";
+import { suggestRoutine } from "../modules/routines/tools/suggest-routine.ts";
 import { askPerson } from "../modules/runs/tools/ask-person.ts";
 import { logActivity } from "../modules/sales-activity/tools/log-activity.ts";
 import { changeSalesSettings } from "../modules/sales-fields/tools/change-sales-settings.ts";
@@ -112,6 +113,7 @@ export const toolFamilies: Array<Family> = [
       read_routine: readRoutine,
       save_routine: saveRoutine,
       control_routine: controlRoutine,
+      suggest_routine: suggestRoutine,
       load_skill: loadSkill,
       find_skills: findSkills,
       create_skill: createSkill,

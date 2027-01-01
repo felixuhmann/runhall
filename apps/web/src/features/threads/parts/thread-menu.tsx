@@ -3,12 +3,14 @@ import {
   AlarmClock,
   AlarmClockOff,
   CalendarClock,
+  Clock,
   Pencil,
   RotateCcw,
   UserPlus,
   Users,
 } from "lucide-react";
 import { useState } from "react";
+import { useNavigate } from "react-router";
 import {
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -18,8 +20,11 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
+import { conversationPath } from "@/features/chat/model/address";
+import { writing } from "@/features/routines/model/routines";
 import { formatUntil, snoozeChoices } from "@/features/threads/model/snooze";
 import type { ThreadForm } from "@/features/threads/parts/thread-forms";
+import { useShell } from "@/hooks/use-shell";
 import { formatNames } from "@/lib/format/names";
 
 /**
@@ -37,6 +42,8 @@ export function ThreadMenuItems({
   change: (change: OrganizeInput) => void;
   open: (form: ThreadForm) => void;
 }) {
+  const { workspace } = useShell();
+  const navigate = useNavigate();
   const { place, shared, owners, status, isWaiting, revision: base } = thread;
   const isFinished = (status === "complete" || status === "stopped") && !isWaiting;
   const isOwner = owners.some((owner) => owner.userId === userId);
@@ -78,6 +85,19 @@ export function ThreadMenuItems({
         <Pencil />
         Rename
       </DropdownMenuItem>
+      {/* The thread of a run belongs to one already. */}
+      {thread.routine ? null : (
+        <DropdownMenuItem
+          onClick={() =>
+            void navigate(conversationPath(workspace.id, thread.agent.id, thread.id), {
+              state: writing("Make a routine of what you did in this thread. "),
+            })
+          }
+        >
+          <Clock />
+          Make this a routine
+        </DropdownMenuItem>
+      )}
       {shared ? (
         <>
           <DropdownMenuSeparator />

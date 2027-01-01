@@ -13,6 +13,14 @@ export const agentRoutinesQuery = (workspaceId: string, agentId: string) =>
     refetchInterval: 5000,
   });
 
+/** The tools that this agent can look with for a routine. */
+export const watchableQuery = (workspaceId: string, agentId: string) =>
+  queryOptions({
+    queryKey: [...threadsKey(workspaceId), "watchable-tools", agentId],
+    queryFn: ({ signal }) =>
+      call(api.routines.listWatchable, { param: { workspaceId, agentId } }, { signal }),
+  });
+
 /** One routine with its last runs, which go on while it is open. */
 export const routineQuery = (workspaceId: string, routineId: string) =>
   queryOptions({
@@ -28,6 +36,25 @@ export const trashedRoutinesQuery = (workspaceId: string) =>
     queryKey: [...threadsKey(workspaceId), "routines-trash"],
     queryFn: ({ signal }) => call(api.routines.listTrash, { param: { workspaceId } }, { signal }),
     refetchInterval: 5000,
+  });
+
+/** What agents proposed and nobody decided about yet. */
+export const suggestionsQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: [...threadsKey(workspaceId), "routine-suggestions"],
+    queryFn: ({ signal }) =>
+      call(api.routines.listSuggestions, { param: { workspaceId } }, { signal }),
+    refetchInterval: 5000,
+  });
+
+/** One of them, also after someone added or dismissed it. */
+export const suggestionQuery = (workspaceId: string, suggestionId: string) =>
+  queryOptions({
+    queryKey: [...threadsKey(workspaceId), "routine-suggestion", suggestionId],
+    queryFn: ({ signal }) =>
+      call(api.routines.readSuggestion, { param: { workspaceId, suggestionId } }, { signal }),
+    // Someone can still dismiss it elsewhere. After that it stays as it is.
+    refetchInterval: ({ state }) => (state.data?.state === "open" ? 5000 : false),
   });
 
 /** All routines that this person sees. */

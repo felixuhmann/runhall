@@ -23,6 +23,9 @@ import type {
 } from "@company/shared";
 import { z } from "zod";
 import { deviceModelOf } from "../devices/devices.rules.ts";
+import { changesMessage } from "../tools/changes.text.ts";
+import { told } from "../tools/news.rules.ts";
+import { watchProblem } from "./watches.rules.ts";
 
 export type RunState = RoutineRunState;
 export type Outcome = RoutineOutcome;
@@ -34,6 +37,8 @@ export const HOUR_MS = 60 * 60_000;
 export const STILL_USEFUL_MS = 12 * HOUR_MS;
 /** The clock looks every ten seconds, so nobody calls this late. */
 const ON_TIME_MS = 2 * 60_000;
+/** A look can wait for others at the same server. */
+const LOOKED_WITHIN_MS = HOUR_MS;
 export const isLate = (due: Date, now: Date) => now.getTime() - due.getTime() > ON_TIME_MS;
 
 const ENDS = { pause: "paused", resume: "on", stop: "finished" } as const satisfies Record<
@@ -137,17 +142,29 @@ export function troubleOf(
     stateAt,
     pausedBecause,
     unavailable,
+    blind,
     nextAt,
+    looksAt,
     isHeldUp,
+    isTaken,
+    isAtWork,
     readAt,
   }: {
     state: RoutineState;
     stateAt: Date;
     pausedBecause: unknown;
     unavailable: unknown;
+    /** Why Runhall cannot look for what is new. */
+    blind: unknown;
     nextAt: Date | null;
+    /** When it should have looked for something new. */
+    looksAt: Date | null;
     /** Whether its time waits for other work in the thread where it answers. */
     isHeldUp: boolean;
+    /** The same for something new, which also leaves a run alone that waits there for its computer. */
+    isTaken: boolean;
+    /** Whether one of its runs works, in any thread. It looks at nothing meanwhile. */
+    isAtWork: boolean;
     readAt: Date | null;
   },
   runs: ReadonlyArray<Went>,
@@ -177,12 +194,30 @@ export function troubleOf(
       at: at.toISOString(),
     });
   }
-  if (unavailable !== null && state === "on") {
-    found.push({ kind: "unavailable", ...unavailableTools.parse(unavailable) });
+  const missing = unavailableTools.nullable().parse(unavailable);
+  const problems = watchProblem.array().parse(blind);
+  const since = [...problems.map(({ at }) => at), ...(missing ? [missing.at] : [])].toSorted();
+  const [newestAt] = since.slice(-1);
+  if (newestAt && state === "on") {
+    const reasons = [...problems.map(({ reason }) => reason), ...(missing?.reasons ?? [])];
+    found.push({
+      kind: "unavailable",
+      reasons: [...new Set(reasons)],
+      cannotLook: problems.length > 0,
+      at: newestAt,
+    });
   }
-  if (nextAt && !isHeldUp && isLate(nextAt, now)) {
+  // What holds all runs back has its line already.
+  const canLook = !isAtWork && !heldBack(failures, now);
+  const isOverdue = looksAt && now.getTime() - looksAt.getTime() > LOOKED_WITHIN_MS;
+  if (isOverdue && state === "on" && canLook) {
+    const at = new Date(looksAt.getTime() + LOOKED_WITHIN_MS).toISOString();
+    const waitsFor = isTaken ? "thread" : "worker";
+    found.push({ kind: "overdue", waitsFor, dueAt: looksAt.toISOString(), at });
+  }
+  if (nextAt && !isHeldUp && isLate(nextAt, now) && !found.some(({ kind }) => kind === "overdue")) {
     const at = new Date(nextAt.getTime() + ON_TIME_MS).toISOString();
-    found.push({ kind: "overdue", dueAt: nextAt.toISOString(), at });
+    found.push({ kind: "overdue", waitsFor: "worker", dueAt: nextAt.toISOString(), at });
   }
   return found
     .filter(({ at }) => readAt === null || new Date(at) > readAt)
@@ -207,12 +242,14 @@ export type LastRun = z.infer<typeof lastRun>;
 export const routineStarted = z.object({
   routine: routineRef,
   text: z.string(),
-  /** The time it was for, or when that happened which started it. */
+  /** The time it was for, or when that happened or was seen which started it. */
   at: z.iso.datetime(),
   timeZone: z.string(),
   startedBy: routineStart,
   /** Null unless an event started it. */
   happened: happened.nullable(),
+  /** What its tool showed that was not there before. Null unless that started it. */
+  news: told.extend({ tool: z.string(), input: z.record(z.string(), z.json()) }).nullable(),
   /** Whether it answers in a thread that was there before, where the agent sees what it did last. */
   isBack: z.boolean(),
   /** Whether its time does not come again. */
@@ -256,6 +293,7 @@ const STARTED = {
   hand: "A person started it by hand.",
   time: "It started by itself.",
   event: "It started because something happened.",
+  change: "It started because a tool shows something new.",
 } satisfies Record<RoutineStarted["startedBy"], string>;
 
 /** What happened can hold the words of others. */
@@ -270,6 +308,7 @@ export function routineMessage({
   timeZone,
   startedBy,
   happened: event,
+  news,
   isBack,
   isLast,
   late,
@@ -288,6 +327,7 @@ export function routineMessage({
         ]
       : []),
     ...(event ? [happenedToTell(event)] : []),
+    ...(news ? [changesMessage(news)] : []),
     `Do now what the instruction says:\n${text}`,
     ...(unavailable.length > 0
       ? [
@@ -303,7 +343,7 @@ export function routineMessage({
           : ["It is the first run."]),
     "When there is something to say, call flag_result with one line and give the whole result in your answer. There is something to say when the instruction asks for a result each time, or when you found or did what its people need to know. Otherwise do not call flag_result, and end with one short sentence. Then nobody is disturbed.",
     isLast
-      ? "This is its last run, so there is something to say in any case, also when nothing changed. You cannot add or change routines here. When someone should look again later, say so in your answer, and a person decides."
-      : "In this run you cannot add or change routines. When the work of this routine is over for good, end it with control_routine and stop.",
+      ? "This is its last run, so there is something to say in any case, also when nothing changed. You cannot add or change routines here. When someone should look again later, suggest it with suggest_routine and say so in your answer, and a person decides."
+      : "In this run you cannot add or change routines, only suggest one with suggest_routine. When the work of this routine is over for good, end it with control_routine and stop.",
   ].join("\n\n");
 }

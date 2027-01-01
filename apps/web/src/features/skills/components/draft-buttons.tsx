@@ -2,11 +2,11 @@ import type { Recording } from "@company/shared";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Confirm } from "@/components/common/confirm";
 import { Button } from "@/components/ui/button";
 import { useDiscardRecording } from "@/features/skills/api/drafts";
+import { useGoOn } from "@/hooks/use-go-on";
 import { useShell } from "@/hooks/use-shell";
 
 export const DraftButtons = ({ children }: { children: ReactNode }) => (
@@ -26,11 +26,11 @@ export function DiscardDraft({
   const {
     workspace: { id: workspaceId },
   } = useShell();
-  const navigate = useNavigate();
+  const goOn = useGoOn();
   const [isAsked, setIsAsked] = useState(false);
-  const discard = useDiscardRecording(workspaceId, recordingId, async () => {
+  const discard = useDiscardRecording(workspaceId, recordingId, () => {
     onDone?.();
-    await navigate(thread);
+    goOn(thread);
   });
   return (
     <>

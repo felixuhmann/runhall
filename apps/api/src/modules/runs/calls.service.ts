@@ -83,12 +83,17 @@ export async function ruleFor(
 }
 
 type Exact = ReturnType<typeof exactInput>;
-export interface Settled {
+export interface Settled extends Pick<Outcome, "isDone" | "made"> {
   kind: "result";
   output: z.core.util.JSONType;
   waitsFor: { requestId: string; step: number; call: number; tool: string } | null;
 }
-const told = (output: Settled["output"]): Settled => ({ kind: "result", output, waitsFor: null });
+const told = (output: Settled["output"]): Settled => ({
+  kind: "result",
+  output,
+  isDone: false,
+  waitsFor: null,
+});
 
 /**
  * Runs the call or puts it on a card. The same call as on an open card waits with that one, also
@@ -120,7 +125,7 @@ export async function settle(
   const waitsFor = (card: Omit<NonNullable<Settled["waitsFor"]>, "tool">): Settled => {
     const { requestId, step, call } = card;
     const named = { requestId, step, call, tool };
-    return { kind: "result", output: (approval ? waiting : asked)(named), waitsFor: named };
+    return { ...told((approval ? waiting : asked)(named)), waitsFor: named };
   };
   const exact = exactInput(input);
   const same = await records.requests.same(
@@ -135,7 +140,7 @@ export async function settle(
     return write;
   }
   if (write.kind === "write" && write.run && rule === "on") {
-    return told((await write.run(context)).output);
+    return { ...told(null), ...(await write.run(context)) };
   }
   const card = await write.card(context);
   return typeof card === "string"

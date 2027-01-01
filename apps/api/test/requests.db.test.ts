@@ -600,6 +600,7 @@ it("lets only editors change tools, one at a time, and never asks before reading
     ["read_routine", "on"],
     ["save_routine", "on"],
     ["control_routine", "on"],
+    ["suggest_routine", "on"],
     ["create_skill", "on"],
     ["change_skill", "on"],
     ["change_own_settings", "on"],

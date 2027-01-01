@@ -7,7 +7,7 @@ import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
 import { useChange } from "@/lib/api/use-change";
-import { routineQuery } from "./queries.ts";
+import { routineQuery, suggestionQuery } from "./queries.ts";
 
 /** A change to a routine that answers with it as it is now. */
 function useRoutineChange<Input = void>(
@@ -26,12 +26,32 @@ function useRoutineChange<Input = void>(
 
 const useTarget = (routineId: string) => ({ workspaceId: useShell().workspace.id, routineId });
 
-/** Sending the same one again after a lost answer adds no second one. */
-export function useCreateRoutine() {
+/**
+ * Sending the same one again after a lost answer adds no second one. A suggestion is added under its own
+ * ID.
+ */
+export function useCreateRoutine(suggestionId?: string) {
   const { workspace } = useShell();
-  return useRoutineChange(workspace.id, (json: CreateRoutineInput) =>
-    call(api.routines.create, { param: { workspaceId: workspace.id }, json }),
+  return useRoutineChange(workspace.id, (input: CreateRoutineInput) =>
+    call(api.routines.create, {
+      param: { workspaceId: workspace.id },
+      json: { ...input, id: suggestionId ?? input.id },
+    }),
   );
+}
+
+/** For everyone who sees the suggestion. It answers with what became of it, also when it was added. */
+export function useDismiss(suggestionId: string) {
+  const { workspace } = useShell();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      call(api.routines.dismissSuggestion, { param: { workspaceId: workspace.id, suggestionId } }),
+    onSuccess: (suggestion) => {
+      client.setQueryData(suggestionQuery(workspace.id, suggestionId).queryKey, suggestion);
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: threadsKey(workspace.id) }),
+  });
 }
 
 /** Refuses when someone else changed it since the version that this names. */

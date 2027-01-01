@@ -15,6 +15,7 @@ export function useCreate<Input extends { id: string }, Made, Field extends stri
   nameOf,
   isAsSent,
   onMade,
+  onTrashed,
   onRefused = explain,
 }: {
   mutation: Pick<UseMutationResult<Made, Error, Input>, "mutate" | "isPending">;
@@ -28,6 +29,8 @@ export function useCreate<Input extends { id: string }, Made, Field extends stri
   /** Whether an earlier try, whose answer got lost, already made it as it is asked for now. */
   isAsSent: (made: Made, sent: Input) => boolean;
   onMade: (made: Made) => void;
+  /** For something whose ID never changes, so that another try cannot add it again. */
+  onTrashed?: () => void;
   /** Says why it was refused, or nothing when the form is gone by then. */
   onRefused?: (error: Error) => string | undefined;
 }) {
@@ -62,7 +65,9 @@ export function useCreate<Input extends { id: string }, Made, Field extends stri
         }
       },
       onError: (failure) => {
-        if (codeOf(failure) === "already_created") {
+        if (codeOf(failure) === "already_created" && onTrashed) {
+          onTrashed();
+        } else if (codeOf(failure) === "already_created") {
           renew();
           blame(
             "form",

@@ -1,5 +1,5 @@
 import { routineChoices } from "@company/shared";
-import type { Repeated, Routine, When } from "@company/shared";
+import type { ChangeStart, Repeated, When } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import {
   changedIn,
@@ -11,7 +11,18 @@ import {
   wordsAbout,
   wordsAboutStart,
 } from "./form.ts";
-import { daysFrom, firstOf, kindOf, startOn, timesOf } from "./starts.ts";
+import { routine } from "./routine.fixtures.ts";
+import {
+  aboutOf,
+  askedWith,
+  daysFrom,
+  firstOf,
+  kindOf,
+  LOOK_STEPS,
+  startOn,
+  timesOf,
+  unaskedOf,
+} from "./starts.ts";
 
 const VIENNA = "Europe/Vienna";
 const values = newValues(VIENNA);
@@ -25,6 +36,13 @@ const repeated = (change: Partial<Repeated>): When => ({
   timeZone: VIENNA,
   ...change,
 });
+const mail: ChangeStart = {
+  on: "change",
+  tool: "read_mail",
+  name: "Mail · read",
+  input: { subject: "Invoice" },
+  every: 30,
+};
 const label = { id: "0b9f8d5e-9c7f-4b0e-8d3b-0a4a3c1f7e11", name: "Bug" };
 
 describe("starts", () => {
@@ -42,11 +60,40 @@ describe("starts", () => {
       timeZone: "Asia/Tokyo",
     });
     expect(first("weekdays", first("event"))).toMatchObject({ timeZone: VIENNA });
+    expect(first("weekdays", mail)).toMatchObject({ timeZone: VIENNA });
   });
 
   it.each(["daily", "weekdays", "week", "month", "once", "event"] as const)("know %s", (kind) => {
     expect(kindOf(first(kind))).toBe(kind);
     expect(wordsAboutStart(first(kind))).toBeUndefined();
+  });
+
+  it("ask a tool only what someone filled in, and keep what the form has no field for", () => {
+    const field = {
+      name: "subject",
+      title: "Subject",
+      about: "Words of the subject. The server compares them like this.\nMore.",
+      kind: "text" as const,
+      choices: [],
+      isRequired: true,
+    };
+    const input = { subject: "Invoice", labels: ["new"] };
+    expect(askedWith(input, "subject", undefined)).toEqual({ labels: ["new"] });
+    expect(askedWith(input, "subject", "Offer")).toEqual({ subject: "Offer", labels: ["new"] });
+    expect(unaskedOf(input, [field])).toEqual({ labels: ["new"] });
+    expect(aboutOf(field)).toBe("Words of the subject.");
+    expect(aboutOf({ ...field, about: "" })).toBeUndefined();
+  });
+
+  it("say what their tool still needs", () => {
+    const field = { title: "Subject", about: "", kind: "text" as const, choices: [] };
+    const fields = [
+      { ...field, name: "subject", isRequired: true },
+      { ...field, name: "from", isRequired: false },
+    ];
+    const tools = [{ tool: "read_mail", name: "Mail · read", fields }];
+    expect(wordsAboutStart(mail, tools)).toBeUndefined();
+    expect(wordsAboutStart({ ...mail, input: {} }, tools)).toBe("Fill in Subject.");
   });
 
   it("have their days in the order of the calendar", () => {
@@ -83,6 +130,7 @@ describe("what is wrong", () => {
   });
 
   it.each<[string, When]>([
+    ["Choose what to look at.", first("change")],
     ["Choose a day.", repeated({ days: { week: [] } })],
     ["Choose a day.", repeated({ days: { month: [] } })],
     [
@@ -168,34 +216,26 @@ describe("the sentence below the starts", () => {
     );
   });
 
+  it("says that two starts look at the same thing", () => {
+    expect(sentence([mail, { ...mail, every: 60 }])).toEqual({
+      problem: { field: "when", text: expect.stringContaining("look at the same thing") },
+    });
+  });
+
+  it("says how often Runhall looks", () => {
+    expect(kindOf(mail)).toBe("change");
+    expect(sentence([mail])).toBe("When Mail · read shows something new, every 30 minutes.");
+    const daily = Math.max(...LOOK_STEPS);
+    expect(sentence([{ ...mail, every: daily }])).toBe(
+      "When Mail · read shows something new, every day.",
+    );
+  });
+
   it("says whose time the first run has when a start has another one", () => {
     expect(sentence([repeated({ timeZone: "Asia/Tokyo" })])).toMatch(
       /Tokyo time\. First run .+ your time\.$/u,
     );
   });
-});
-
-const routine = (change: Partial<Routine>): Routine => ({
-  ...choicesOf({ ...values, name: "Brief", instruction: "Look." }),
-  id: "0b9f8d5e-9c7f-4b0e-8d3b-0a4a3c1f7e12",
-  agent: { id: "0b9f8d5e-9c7f-4b0e-8d3b-0a4a3c1f7e13", name: "Cleo", face: "🦊" },
-  isShared: true,
-  state: "on",
-  nextAt: "2027-01-07T08:00:00.000Z",
-  pausedBecause: null,
-  pausedBy: null,
-  answersIn: null,
-  trouble: [],
-  last: null,
-  revision: 1,
-  computer: null,
-  ranAt: null,
-  cameAt: null,
-  endsWithNext: false,
-  owners: [{ id: "0b9f8d5e-9c7f-4b0e-8d3b-0a4a3c1f7e14", name: "Mira Klein" }],
-  alsoHear: [],
-  runs: [],
-  ...change,
 });
 
 it("lets someone rename a routine that has no run left", () => {
@@ -234,6 +274,9 @@ it("takes what someone wrote into a message to the agent", () => {
       "Number of runs: Until someone ends it",
       "Also hears about it: Ana Rivera",
     ].join("\n"),
+  );
+  expect(inWords({ when: [mail] }, { namesOf: () => "", computers: [] })).toBe(
+    "When to run: When Mail · read shows something new, every 30 minutes, subject: Invoice",
   );
 });
 

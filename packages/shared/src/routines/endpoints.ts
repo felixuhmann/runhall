@@ -3,6 +3,7 @@ import { agentPath, inWorkspace, nothing, ofAgent, workspacePath } from "../endp
 import type { Contracts } from "../endpoint.ts";
 import { id } from "../primitives.ts";
 import { readInput } from "../threads/thread.ts";
+import { watchableTool } from "./change-start.ts";
 import {
   changeRoutineInput,
   listedRoutine,
@@ -14,9 +15,12 @@ import {
   trashedRoutine,
 } from "./routine.ts";
 import { createRoutineInput, editRoutineInput } from "./saving.ts";
+import { routineSuggestion } from "./suggestion.ts";
 
 const routinePath = `${workspacePath}/routines/:routineId` as const;
 const ofRoutine = inWorkspace.extend({ routineId: id });
+const suggestionPath = `${workspacePath}/routine-suggestions/:suggestionId` as const;
+const ofSuggestion = inWorkspace.extend({ suggestionId: id });
 
 export const routines = {
   /** Those that the caller sees, by name. */
@@ -26,6 +30,13 @@ export const routines = {
     param: ofAgent,
     response: z.array(routineSummary),
   },
+  /** The connected tools that a routine of this agent can look with, for whoever can use it. */
+  listWatchable: {
+    method: "GET",
+    path: `${agentPath}/watchable-tools`,
+    param: ofAgent,
+    response: z.array(watchableTool),
+  },
   /** All that the caller sees, with whether each does its work, by name. */
   list: {
     method: "GET",
@@ -33,9 +44,29 @@ export const routines = {
     param: inWorkspace,
     response: z.array(listedRoutine),
   },
+  /** What agents proposed and nobody added or dismissed yet, the newest first. */
+  listSuggestions: {
+    method: "GET",
+    path: `${workspacePath}/routine-suggestions`,
+    param: inWorkspace,
+    response: z.array(routineSuggestion),
+  },
+  readSuggestion: {
+    method: "GET",
+    path: suggestionPath,
+    param: ofSuggestion,
+    response: routineSuggestion,
+  },
+  /** For everyone who sees it. One that is added or dismissed already stays so. */
+  dismissSuggestion: {
+    method: "DELETE",
+    path: suggestionPath,
+    param: ofSuggestion,
+    response: routineSuggestion,
+  },
   /**
-   * Answers `routine_refused` with the setting that has to change, and `already_created` when the ID
-   * belongs to something else.
+   * Answers `routine_refused` with the setting that has to change, `already_created` when the ID belongs
+   * to something else, and `changed_elsewhere` when someone else added this suggestion.
    */
   create: {
     method: "POST",

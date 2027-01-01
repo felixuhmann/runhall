@@ -1,13 +1,22 @@
 import {
   areSameStarts,
-  hasEvents,
+  canStartAnytime,
+  inputInWords,
   planStarts,
   routineChoices,
   whensInZones,
   zoneInWords,
   zonesOf,
 } from "@company/shared";
-import type { DeviceModel, Routine, RoutineChoices, SaveProblem, When } from "@company/shared";
+import type {
+  ChangeStart,
+  DeviceModel,
+  Routine,
+  RoutineChoices,
+  SaveProblem,
+  When,
+  WatchableTool,
+} from "@company/shared";
 import type { z } from "zod";
 import { sourceIdOf } from "@/features/models/model/sources";
 import type { ModelSource } from "@/features/models/model/sources";
@@ -120,9 +129,17 @@ export function wordsAbout(changes: Partial<RoutineValues>): RoutineWords {
   return words;
 }
 
-/** What is wrong with this start by itself, such as a missing day. */
-export const wordsAboutStart = (start: When) =>
-  wordsOf(routineChoices.shape.when.safeParse([start]).error?.issues ?? []);
+/** What is wrong with this start by itself, such as a missing day or something that its tool needs. */
+export const wordsAboutStart = (start: When, tools: Array<WatchableTool> = []) =>
+  wordsOf(routineChoices.shape.when.safeParse([start]).error?.issues ?? []) ??
+  (start.on === "change" ? missingIn(start, tools) : undefined);
+
+function missingIn({ tool, input }: ChangeStart, tools: Array<WatchableTool>) {
+  const missing = tools
+    .find((it) => it.tool === tool)
+    ?.fields.find(({ name, isRequired }) => isRequired && input[name] === undefined);
+  return missing && `Fill in ${missing.title}.`;
+}
 
 const dateOf = (at: string | null) => (at === null ? null : new Date(at));
 
@@ -163,11 +180,15 @@ export function thenOf(
       : nextAt
         ? `${routine ? "Next" : "First"} run ${nextAt <= now ? "now" : formatDayWithin(nextAt.toISOString(), now) + own}.`
         : "";
-  const also = nextAt && hasEvents(starts) ? "It also runs each time that this happens." : "";
+  const also = nextAt && canStartAnytime(starts) ? "It also runs each time that this happens." : "";
   return {
     sentence: [`${whensInZones(starts, zoneInWords)}.`, next, also].filter(Boolean).join(" "),
   };
 }
+
+/** What its tools are asked. */
+const askedIn = (starts: Array<When>) =>
+  starts.flatMap((start) => (start.on === "change" && inputInWords(start)) || []);
 
 const labels: Record<RoutineField, string> = {
   name: "Name",
@@ -190,7 +211,7 @@ export function inWords(
   const said: Array<[RoutineField, string | undefined]> = [
     ["name", name?.trim()],
     ["instruction", instruction?.trim()],
-    ["when", when && whensInZones(when)],
+    ["when", when && [whensInZones(when), ...askedIn(when)].join(", ")],
     ["runsLeft", runsLeft === undefined ? undefined : runsLeft.trim() || "Until someone ends it"],
     ["computer", computer === undefined ? undefined : placeOf(computer, computers)],
     ["alsoHear", alsoHear && (namesOf(alsoHear) || "Nobody else")],

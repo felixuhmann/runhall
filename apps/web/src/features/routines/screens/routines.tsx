@@ -1,16 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
 import { Clock, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { useNavigate } from "react-router";
 import { LinkButton } from "@/components/common/buttons";
 import { EmptyState, Loaded } from "@/components/common/feedback";
 import { Screen } from "@/components/common/screen";
 import { Button } from "@/components/ui/button";
 import { agentsPath } from "@/features/agents/model/address";
-import { routinesQuery } from "@/features/routines/api/queries";
+import { routinesQuery, suggestionsQuery } from "@/features/routines/api/queries";
+import { AddSuggested } from "@/features/routines/components/add-suggested";
 import { EditRoutine } from "@/features/routines/components/edit-routine";
-import { NewRoutine } from "@/features/routines/components/new-routine";
 import { RoutineRow } from "@/features/routines/components/routine-row";
+import { SuggestionRow } from "@/features/routines/components/suggestion-row";
 import { groupsOf, routinesPath } from "@/features/routines/model/routines";
+import { NewRoutine } from "@/features/routines/parts/form/new-routine";
+import { SuggestionFailed } from "@/features/routines/parts/suggestion-failed";
+import { useOpenSuggestion, useSuggestionAt } from "@/features/routines/parts/use-routine-at";
 import { useShell } from "@/hooks/use-shell";
 
 /** Every routine that this person sees, and whether they can rely on each. */
@@ -18,6 +23,10 @@ export function RoutinesScreen() {
   const { workspace } = useShell();
   const query = useQuery(routinesQuery(workspace.id));
   const [switched, setSwitched] = useState<string | null>(null);
+  const suggested = useQuery(suggestionsQuery(workspace.id));
+  const suggestionId = useOpenSuggestion();
+  const suggestionAt = useSuggestionAt();
+  const navigate = useNavigate();
   const [isAdding, setIsAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const add = (
@@ -47,13 +56,14 @@ export function RoutinesScreen() {
           >
             <span className="max-sm:sr-only">Trash</span>
           </LinkButton>
-          {query.data?.length ? add : null}
+          {query.data?.length || suggested.data?.length || suggested.isLoadingError ? add : null}
         </>
       }
     >
+      <SuggestionFailed what="What agents suggest" query={suggested} />
       <Loaded query={query}>
         {(routines) =>
-          routines.length === 0 ? (
+          routines.length === 0 && suggested.data?.length === 0 ? (
             <EmptyState
               icon={Clock}
               title="No routines yet"
@@ -62,15 +72,18 @@ export function RoutinesScreen() {
               {add}
             </EmptyState>
           ) : (
-            groupsOf(routines).map((group) => (
+            groupsOf(routines, suggested.data ?? []).map((group) => (
               <section key={group.name} aria-label={group.name} className="grid gap-3">
                 <h2 className="flex gap-2 text-sm font-semibold">
                   {group.name}
                   <span className="font-normal text-muted-foreground tabular-nums">
-                    {group.routines.length}
+                    {group.routines.length + group.suggestions.length}
                   </span>
                 </h2>
                 <ul className="divide-y overflow-hidden rounded-xl border">
+                  {group.suggestions.map((suggestion) => (
+                    <SuggestionRow key={suggestion.id} suggestion={suggestion} />
+                  ))}
                   {group.routines.map((routine) => (
                     <RoutineRow
                       key={routine.id}
@@ -95,6 +108,13 @@ export function RoutinesScreen() {
           onClose={() => {
             setIsAdding(false);
           }}
+        />
+      ) : null}
+      {suggestionId ? (
+        <AddSuggested
+          key={suggestionId}
+          id={suggestionId}
+          onClose={() => void navigate(suggestionAt(null))}
         />
       ) : null}
       {editing ? (

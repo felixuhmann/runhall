@@ -13,11 +13,14 @@ import { dropWorkspaces, followOtherWindows } from "@/features/account/api/sessi
 import { useAccountSearch } from "@/features/account/hooks/use-account-search";
 import { accountPath } from "@/features/account/model/next";
 import { AccountFrame } from "@/features/account/parts/account-frame";
+import { ForgotPassword } from "@/features/account/screens/forgot-password";
 import { Join } from "@/features/account/screens/join";
-import { ForgotPassword, ResetPassword } from "@/features/account/screens/reset-password";
-import { SignIn, SignUp } from "@/features/account/screens/sign-in";
+import { NewWorkspace } from "@/features/account/screens/new-workspace";
+import { ResetPassword } from "@/features/account/screens/reset-password";
+import { SignIn } from "@/features/account/screens/sign-in";
+import { SignUp } from "@/features/account/screens/sign-up";
 import { VerifyEmail } from "@/features/account/screens/verify-email";
-import { NewWorkspace, Start, Workspaces } from "@/features/account/screens/workspaces";
+import { Start, Workspaces } from "@/features/account/screens/workspaces";
 import { AgentNote } from "@/features/agents/screens/agent-note";
 import { AgentSettings } from "@/features/agents/screens/agent-settings";
 import { AgentsFrame, AllAgents } from "@/features/agents/screens/agents";
@@ -82,7 +85,7 @@ const Spending = lazy(async () => ({
   default: (await import("@/features/usage/screens/spending")).Spending,
 }));
 const YourUsage = lazy(async () => ({
-  default: (await import("@/features/usage/screens/spending")).YourUsage,
+  default: (await import("@/features/usage/screens/your-usage")).YourUsage,
 }));
 
 export function App() {

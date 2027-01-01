@@ -56,13 +56,13 @@ export function inboxRecords(tx: Transaction, workspaceId: string) {
 
   /**
    * The runs of the routine of `s` that are for a later time and began before `w` paused. No later run
-   * makes up for one that an event started, so for that they count whenever they began.
+   * makes up for one that an event or something new started, so for that they count whenever they began.
    */
   const NEWER = described(Prisma.sql`
     SELECT later.* FROM "routine_run" later
     WHERE later."workspace_id" = s."workspace_id" AND later."routine_id" = s."routine_id"
       AND (later."due_at" > s."due_at" OR (later."due_at" = s."due_at" AND later."id" < s."id"))
-      AND (later."created_at" < w."since" OR s."event_id" IS NOT NULL)`);
+      AND (later."created_at" < w."since" OR s."started_by" IN ('event', 'change'))`);
 
   return {
     /**

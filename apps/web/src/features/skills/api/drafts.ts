@@ -35,10 +35,10 @@ export const useAnswerDraft = (workspaceId: string, recordingId: string) =>
 export const useSaveDraft = (
   workspaceId: string,
   recordingId: string,
-  onSaved: (skill: Skill) => Promise<void>,
+  onSaved: (skill: Skill) => void,
 ) =>
   useChange(workspaceId, async (input: SaveDraftInput) => {
-    await onSaved(
+    onSaved(
       await call(api.recordings.saveDraft, { param: { workspaceId, recordingId }, json: input }),
     );
   });
@@ -47,9 +47,9 @@ export const useSaveDraft = (
 export const useDiscardRecording = (
   workspaceId: string,
   recordingId: string,
-  onDiscarded: () => Promise<void>,
+  onDiscarded: () => void,
 ) =>
   useChange(workspaceId, async () => {
     await call(api.recordings.discard, { param: { workspaceId, recordingId } });
-    await onDiscarded();
+    onDiscarded();
   });

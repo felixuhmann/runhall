@@ -22,6 +22,7 @@ import {
   stateText,
   tookText,
 } from "./routines.ts";
+import { suggestion } from "./suggestion.fixtures.ts";
 
 const thread = "4d1c5a4e-6f0c-4d0e-9d3b-0a4a3c1f7e11";
 const limit: PauseReason = {
@@ -93,12 +94,24 @@ describe("a routine in the inbox", () => {
     expect(describeTrouble({ kind: "paused", reason: limit, at }).line).toBe(
       "Paused after failures",
     );
-    expect(describeTrouble({ kind: "unavailable", reasons: ["Mail: sign in", "CRM"], at })).toEqual(
-      { line: "Works without some of its tools", why: "Mail: sign in\nCRM" },
-    );
-    expect(describeTrouble({ kind: "overdue", dueAt: at, at })).toMatchObject({
+    const reasons = ["Mail: sign in", "CRM"];
+    const why = "Mail: sign in\nCRM";
+    expect(describeTrouble({ kind: "unavailable", reasons, cannotLook: false, at })).toEqual({
+      line: "Works without some of its tools",
+      why,
+    });
+    expect(describeTrouble({ kind: "unavailable", reasons, cannotLook: true, at })).toEqual({
+      line: "Cannot look for what is new",
+      why,
+    });
+    const overdue = { kind: "overdue", dueAt: at, at } as const;
+    expect(describeTrouble({ ...overdue, waitsFor: "worker" })).toMatchObject({
       line: "Did not start",
       why: expect.stringContaining(`It was due ${formatDayWithin(at)}.`),
+    });
+    expect(describeTrouble({ ...overdue, waitsFor: "thread" })).toMatchObject({
+      line: "Waits for its thread",
+      why: expect.stringContaining("once the work in the thread where it answers is done"),
     });
   });
 });
@@ -129,6 +142,14 @@ it("offers to resume one that waits for an event, unless what it waits for is go
   expect(canRun({ ...paused, when: named("Bug"), runsLeft: 0 }, now)).toBe(false);
   expect(canRun({ ...paused, when: named(null) }, now)).toBe(false);
   expect(canRun({ ...paused, when: [...fridays, ...named(null)] }, now)).toBe(false);
+  const mail = {
+    on: "change",
+    tool: "mail_read",
+    name: "Mail · read",
+    input: {},
+    every: 60,
+  } as const;
+  expect(canRun({ ...paused, when: [mail] }, now)).toBe(true);
 });
 
 it("says why Runhall paused a routine", () => {
@@ -171,9 +192,16 @@ it("names a run by what started it", () => {
     text: null,
   } as const;
   const time = formatDayAndTime(dueAt);
-  expect(runName({ dueAt, startedBy: "time", happened: null })).toBe(time);
-  expect(runName({ dueAt, startedBy: "hand", happened: null })).toBe(`${time}, by hand`);
-  expect(runName({ dueAt, startedBy: "event", happened })).toBe(`${time}, Jay won the deal Harbor`);
+  expect(runName({ dueAt, startedBy: "time", happened: null, news: null })).toBe(time);
+  expect(runName({ dueAt, startedBy: "hand", happened: null, news: null })).toBe(
+    `${time}, by hand`,
+  );
+  expect(runName({ dueAt, startedBy: "event", happened, news: null })).toBe(
+    `${time}, Jay won the deal Harbor`,
+  );
+  expect(runName({ dueAt, startedBy: "change", happened: null, news: 1 })).toBe(
+    `${time}, 1 thing is new`,
+  );
   expect(whyOf(run("missed", { missedBecause: "limit" }))).toMatch(/^More than 20 things/u);
 });
 
@@ -209,6 +237,7 @@ const ran = (dueAt: string): ListedRoutine["last"] => ({
   dueAt,
   startedBy: "time",
   happened: null,
+  news: null,
   ...run("done"),
 });
 const failed = (at: string): ListedRoutine["trouble"] => [
@@ -217,7 +246,7 @@ const failed = (at: string): ListedRoutine["trouble"] => [
 
 describe("the page of routines", () => {
   it("puts one with trouble first, whatever else is true of it, and leaves out empty groups", () => {
-    const groups = groupsOf([
+    const all = [
       routine({ name: "By event", nextAt: null }),
       routine({ name: "Later" }),
       routine({ name: "Soon", nextAt: "2027-01-07T16:00:00.000Z" }),
@@ -225,13 +254,17 @@ describe("the page of routines", () => {
       routine({ name: "New", state: "finished", last: ran("2027-01-02T08:00:00.000Z") }),
       routine({ name: "Failed", trouble: failed("2027-01-02T08:00:00.000Z") }),
       routine({ name: "Stopped", state: "paused", trouble: failed("2027-01-03T08:00:00.000Z") }),
-    ]);
+    ];
+    const groups = groupsOf(all, [suggestion()]);
     expect(groups.map(({ name, routines }) => [name, routines.map((it) => it.name)])).toEqual([
       ["Needs attention", ["Stopped", "Failed"]],
+      ["Suggested", []],
       ["Scheduled", ["Soon", "Later", "By event"]],
       ["Finished", ["New", "Old"]],
     ]);
-    expect(groupsOf([])).toEqual([]);
+    expect(groups.map(({ suggestions }) => suggestions.length)).toEqual([0, 1, 0, 0]);
+    expect(groupsOf(all, []).map(({ name }) => name)).not.toContain("Suggested");
+    expect(groupsOf([], [])).toEqual([]);
   });
 
   it("says who paused one, or that its failures did", () => {
@@ -260,6 +293,7 @@ const past = (...of: Parameters<typeof run>) => ({
   dueAt: "2027-01-07T08:00:00.000Z",
   startedBy: "time" as const,
   happened: null,
+  news: null,
   line: null,
   tookSeconds: null,
   ...run(...of),

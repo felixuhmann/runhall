@@ -236,7 +236,7 @@
       "rule": "on",
       "isRead": false,
       "title": "Add and change routines",
-      "about": "Writes down what it should do by itself, at a time or when something happens."
+      "about": "Writes down what it should do by itself, at a time, when something happens or when a tool shows something new."
     },
     {
       "key": "control_routine",
@@ -244,6 +244,13 @@
       "isRead": false,
       "title": "Control routines",
       "about": "Pauses, resumes, starts, ends, deletes and restores its routines."
+    },
+    {
+      "key": "suggest_routine",
+      "rule": "on",
+      "isRead": false,
+      "title": "Suggest routines",
+      "about": "Proposes work that it could do by itself. Nothing runs until a person adds it."
     },
     {
       "key": "create_skill",
@@ -602,7 +609,7 @@
       "rule": "on",
       "isRead": false,
       "title": "Add and change routines",
-      "about": "Writes down what it should do by itself, at a time or when something happens."
+      "about": "Writes down what it should do by itself, at a time, when something happens or when a tool shows something new."
     },
     {
       "key": "control_routine",
@@ -610,6 +617,13 @@
       "isRead": false,
       "title": "Control routines",
       "about": "Pauses, resumes, starts, ends, deletes and restores its routines."
+    },
+    {
+      "key": "suggest_routine",
+      "rule": "on",
+      "isRead": false,
+      "title": "Suggest routines",
+      "about": "Proposes work that it could do by itself. Nothing runs until a person adds it."
     },
     {
       "key": "create_skill",

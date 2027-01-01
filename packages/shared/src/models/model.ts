@@ -79,6 +79,8 @@ export const modelChoices = z.object({
       harnesses: z.array(readyHarness),
     }),
   ),
+  /** One of their computers is online and has not said yet what it runs, so more can come any moment. */
+  isWaiting: z.boolean(),
   default: pickedModel.nullable(),
 });
 export const modelSettings = z.object({

@@ -1,11 +1,12 @@
 import { issueKey } from "@company/shared";
 import type { Issue } from "@company/shared";
-import { Link2, MoreHorizontal, Plus, Trash2 } from "lucide-react";
+import { Link2, MoreHorizontal, Plus, Repeat, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Confirm } from "@/components/common/confirm";
 import { IconButton } from "@/components/common/icon-button";
 import { Neighbours } from "@/components/common/neighbours";
+import { localTimeZone } from "@/components/common/time-zone";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,8 +25,11 @@ import { placesOf } from "@/features/issues/model/arrangement";
 import { assignTo, changeKeys } from "@/features/issues/model/changes";
 import type { Changed } from "@/features/issues/model/changes";
 import { placeIn } from "@/features/issues/model/move";
+import { repeatOf } from "@/features/issues/model/repeat";
 import { startIn } from "@/features/issues/model/start";
 import { useEdits } from "@/features/issues/parts/use-edits";
+import { firstOf } from "@/features/routines/model/starts";
+import { NewRoutine } from "@/features/routines/parts/form/new-routine";
 import { useGoOn } from "@/hooks/use-go-on";
 import { useKeys } from "@/hooks/use-keys";
 import { useShell } from "@/hooks/use-shell";
@@ -47,6 +51,7 @@ export function IssueActions({
   const { number } = issue;
   const [isTrashing, setIsTrashing] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
+  const [isRepeating, setIsRepeating] = useState(false);
   const [asking, setAsking] = useState<{ what: Changed; issues: Array<Issue> } | null>(null);
   const { edit } = useEdits();
   // What someone just wrote goes to Trash with the issue, so that restoring it brings that back.
@@ -84,6 +89,14 @@ export function IssueActions({
             New issue
             <DropdownMenuShortcut aria-hidden>C</DropdownMenuShortcut>
           </DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={() => {
+              setIsRepeating(true);
+            }}
+          >
+            <Repeat />
+            Repeat…
+          </DropdownMenuItem>
           <DropdownMenuItem variant="destructive" onClick={() => void askToTrash()}>
             <Trash2 />
             Move to Trash
@@ -106,6 +119,17 @@ export function IssueActions({
           pathOf={list.pathOf}
           onClose={() => {
             setIsAdding(false);
+          }}
+        />
+      ) : null}
+      {isRepeating ? (
+        <NewRoutine
+          start={{
+            ...repeatOf(issue),
+            when: [firstOf("week", { day: "", timeZone: localTimeZone })],
+          }}
+          onClose={() => {
+            setIsRepeating(false);
           }}
         />
       ) : null}

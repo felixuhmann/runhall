@@ -10,7 +10,7 @@ import type { z } from "zod";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { call } from "@/lib/api/call";
 import { codeOf, reasonOf } from "@/lib/api/refusal";
-import { useChange } from "@/lib/api/use-change";
+import { secretInput, useChange } from "@/lib/api/use-change";
 import { callAuth } from "./auth.ts";
 import { meQuery } from "./queries.ts";
 import { signInHere, signedOutHere } from "./session.ts";
@@ -22,6 +22,7 @@ export const saveTimeZone = (timeZone: string) =>
 export function useSignIn() {
   const client = useQueryClient();
   return useMutation({
+    ...secretInput,
     mutationFn: (input: z.infer<typeof signInInput>) => signInHere(input),
     // The router moves on once the account is known.
     onSuccess: () => client.refetchQueries({ queryKey: meQuery.queryKey }),
@@ -32,6 +33,7 @@ export function useSignIn() {
 export const useSignUp = (next: string) =>
   useOneAtATime(
     useMutation({
+      ...secretInput,
       mutationFn: (input: z.infer<typeof signUpInput>) =>
         callAuth("sign-up/email", { ...input, callbackURL: next }),
     }),
@@ -56,6 +58,7 @@ export const useSendReset = () =>
 export function useResetPassword(onSignedOut: () => void) {
   const client = useQueryClient();
   return useMutation({
+    ...secretInput,
     mutationFn: (input: { newPassword: string; token: string }) =>
       callAuth("reset-password", input),
     onSuccess: async () => {
@@ -106,6 +109,7 @@ export interface InvitationLink {
 function useJoining<Input>(mutationFn: (input: Input) => Promise<WorkspaceSummary>) {
   const client = useQueryClient();
   return useMutation({
+    ...secretInput,
     mutationFn,
     onSettled: () => client.refetchQueries({ queryKey: meQuery.queryKey }),
   });
@@ -116,17 +120,17 @@ export const useJoin = (link: InvitationLink) =>
 
 /** Creates the invited account, signs in and joins in one step. */
 export const useSignUpInvited = (email: string, link: InvitationLink) =>
-  useJoining(async (input: { name: string; password: string }) => {
+  useJoining(async ({ name, password }: { name: string; password: string }) => {
     // An earlier try may have been cut off after this step. The same password then signs in.
-    const taken = await call(api.accounts.signUpInvited, { json: { ...link, ...input } }).catch(
-      (error: unknown) => {
-        if (codeOf(error) !== "already_registered") {
-          throw error;
-        }
-        return error;
-      },
-    );
-    await signInHere({ email, password: input.password }).catch((error: unknown) => {
+    const taken = await call(api.accounts.signUpInvited, {
+      json: { ...link, name, password },
+    }).catch((error: unknown) => {
+      if (codeOf(error) !== "already_registered") {
+        throw error;
+      }
+      return error;
+    });
+    await signInHere({ email, password }).catch((error: unknown) => {
       throw taken && reasonOf(error) === "INVALID_EMAIL_OR_PASSWORD" ? taken : error;
     });
     return await call(api.accounts.acceptInvitation, { json: link });

@@ -172,6 +172,8 @@ export const change = z.discriminatedUnion("kind", [
     text: z.string(),
     routine: routineRef.nullable(),
   }),
+  /** Null when it did not suggest one, and `text` says why. Its card stands in the thread. */
+  z.object({ kind: z.literal("suggestion"), text: z.string(), suggestion: routineRef.nullable() }),
   z.object({ kind: z.literal("label"), text: z.string(), isDone: z.boolean() }),
   z.object({
     kind: z.literal("trash"),
