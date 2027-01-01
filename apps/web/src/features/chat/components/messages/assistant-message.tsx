@@ -14,7 +14,7 @@ import type { Authors, ChatMessage } from "@/features/chat/model/messages";
 import { pauseText } from "@/features/chat/model/pauses";
 import { attachedIn } from "@/features/chat/model/work";
 import { Markdown } from "@/features/editor/parts/markdown";
-import { Requests } from "@/features/requests/parts/request-card";
+import { Requests } from "@/features/requests/parts/requests";
 import { RoutineLines } from "@/features/routines/parts/routine-lines";
 import { SuggestionCards } from "@/features/routines/parts/suggestion-card";
 import { useShell } from "@/hooks/use-shell";

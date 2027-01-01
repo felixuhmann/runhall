@@ -11,9 +11,6 @@ export const shadcn = [
 
 const sources = ["apps/{api,runner,web}/src/**/*.{ts,tsx}", "packages/*/src/**/*.ts"];
 
-/** The limits come here with the last splits of the web app. */
-const unlimited = ["features/requests"].map((folder) => `apps/web/src/${folder}/**`);
-
 /** What no file of a feature imports. */
 const everywhere = [
   {
@@ -92,12 +89,11 @@ const confusing = [
 
 const tests = ["**/*.{test,spec}.{ts,tsx,mjs}", "**/test/**", "e2e/**", "scripts/**"];
 
-/** Where functions stay small and simple. The features of the web app come later. */
+/** Where functions stay small and simple. The other features of the web app come later. */
 const limited = [
   "apps/{api,runner}/src/**",
   "apps/web/src/app/**",
-  "apps/web/src/features/threads/**",
-  "apps/web/src/features/chat/**",
+  "apps/web/src/features/{chat,requests,threads}/**",
   "packages/*/src/**",
 ];
 
@@ -276,7 +272,7 @@ export const lint: OxlintConfig = {
     },
     {
       files: sources,
-      excludeFiles: [...tests, ...unlimited],
+      excludeFiles: tests,
       rules: { "max-lines": ["error", { max: 500 }] },
     },
     {

@@ -6,7 +6,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { stepResultsQuery } from "@/features/chat/api/queries";
 import { TaskContext } from "@/features/chat/parts/thread-context";
 import { Markdown } from "@/features/editor/parts/markdown";
-import { Whole } from "@/features/requests/parts/request-content";
+import { Whole } from "@/features/requests/parts/whole";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 

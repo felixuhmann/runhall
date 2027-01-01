@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, Route } from "@playwright/test";
 import { api } from "../packages/shared/src/index.ts";
 import type { ToolRule } from "../packages/shared/src/index.ts";
 import { callApi, loseAnswer, pickModel, test, workspaceIn } from "./person.ts";
@@ -202,6 +202,66 @@ test("someone who only wrote something hears who was first, and nobody hears it 
   await expect(question(ana).getByRole("alert")).toContainText("July please");
   await expect(question(other).getByText(/Answered by Mira Klein/u)).toBeVisible();
   await expect(question(other).getByRole("alert")).toHaveCount(0);
+});
+
+test("a decision that comes second does not count, and its author hears that with their words", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const { path } = await research(mira, workspace);
+  await mira.goto(path);
+  await write(mira, handOver("Compare May with April."));
+  const mine = approval(mira);
+  await expect(mine.getByText("Compare May with April.")).toBeVisible();
+  await ana.goto(new URL(mira.url()).pathname);
+  const hers = approval(ana);
+  await hers.getByRole("button", { name: "Don’t allow" }).click();
+  await hers.getByRole("textbox", { name: "Reason" }).fill("April is not final.");
+  const held = new Promise<Route>((resolve) => {
+    void ana.route("**/requests/*", resolve, { times: 1 });
+  });
+  await hers.getByRole("button", { name: "Don’t allow" }).click();
+  const decision = await held;
+  await mine.getByRole("button", { name: "Allow once" }).click();
+  await expect(mine.getByText(/Allowed once by Mira Klein/u)).toBeVisible();
+  await decision.continue();
+  const alert = hers.getByRole("alert");
+  await expect(alert).toContainText("Mira Klein was faster, so your decision did not count.");
+  await expect(alert).toContainText("April is not final.");
+  // Her words wait until she puts them away.
+  await ana.getByRole("link", { name: "Settings" }).first().click();
+  await ana.goBack();
+  await expect(alert).toContainText("April is not final.");
+  await hers.getByRole("button", { name: "Got it" }).click();
+  await expect(alert).toHaveCount(0);
+});
+
+test("a refused decision says why and keeps the words, and the card has the focus once it counts", async ({
+  solo: { page, workspace },
+}) => {
+  const { path } = await research(page, workspace);
+  await page.goto(path);
+  await write(page, handOver("Compare May with April."));
+  const card = approval(page);
+  const reason = card.getByRole("textbox", { name: "Reason" });
+  const decline = card.getByRole("button", { name: "Don’t allow" });
+  await decline.click();
+  await expect(reason).toBeFocused();
+  await reason.fill("a".repeat(10_001));
+  await decline.click();
+  await expect(card.getByRole("alert")).toHaveText("Use 10,000 characters or fewer.");
+  await reason.fill("April is not final.");
+  await page.route(
+    "**/requests/*",
+    (route) => route.fulfill({ status: 403, json: { error: "forbidden" } }),
+    { times: 1 },
+  );
+  await decline.click();
+  await expect(card.getByRole("alert")).toContainText("Your role does not allow this.");
+  await expect(reason).toHaveValue("April is not final.");
+  await decline.press("Enter");
+  await expect(card.getByText(/Not allowed by Mira Klein/u)).toBeVisible();
+  await expect(card.getByRole("alert")).toHaveCount(0);
+  await expect(card).toBeFocused();
 });
 
 test("an editor who comes second learns what the rule is now", async ({
