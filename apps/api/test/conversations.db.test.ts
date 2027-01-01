@@ -17,6 +17,7 @@ import {
   inviteToken,
   jobsOf,
   join,
+  markOf,
   newEmail,
   newView,
   outcome,
@@ -182,7 +183,7 @@ describe.concurrent("asking", () => {
       access: { kind: "selected", readerIds: [], roleIds: [] },
     });
     const open = `Open ${secret.id}`;
-    const search = `What does consulting cost in ${workspaceId.slice(0, 4)}?`;
+    const search = `What does consulting cost in ${markOf(workspaceId)}?`;
 
     const answers = [];
     for (const question of [open, search]) {
@@ -577,10 +578,7 @@ describe.concurrent("a follow-up", () => {
     const workspaceId = await team("researcher");
     const body = "The launch moved because of the supplier. Noor decided.";
     await addPage(owner, workspaceId, { title: "Launch plan", body });
-    const [first, second] = [
-      "Why did the launch move " + workspaceId.slice(0, 5),
-      "Who decided that?",
-    ];
+    const [first, second] = ["Why did the launch move " + markOf(workspaceId), "Who decided that?"];
     const target = await askNew(member, workspaceId, first);
     const { events, run } = await untilRun(member, target, "complete");
 
