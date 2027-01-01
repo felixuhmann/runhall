@@ -281,7 +281,7 @@ describe.concurrent("a suggestion of an agent", () => {
 });
 
 describe.concurrent("an agent with an idea", () => {
-  it("does not suggest what was dismissed, what waits or what a routine does", async () => {
+  it("does not suggest what waits or was dismissed", async () => {
     const at = await office();
     const { id } = await propose(at.jay, at);
     const again = await propose(at.jay, at, { name: "quiet DEALS " });
@@ -289,6 +289,10 @@ describe.concurrent("an agent with an idea", () => {
     expect(again.text).toContain("it still waits for an answer");
     await dismiss(at.jay, at, id);
     expect((await propose(at.jay, at)).text).toContain("it was dismissed");
+  });
+
+  it("does not suggest what a routine does", async () => {
+    const at = await office();
     await addRoutine(at.jay, at, { name: "Weekly summary" });
     expect((await propose(at.jay, at, { name: "Weekly summary" })).text).toContain(
       "You have a routine called “Weekly summary” already.",
