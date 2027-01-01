@@ -1,25 +1,20 @@
 import type { Page } from "@company/shared";
-import { Eye, FolderInput, History, MoreHorizontal, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { Suspense, lazy, useState } from "react";
 import type { ReactNode } from "react";
-import { Link, Navigate, useParams } from "react-router";
+import { createPortal } from "react-dom";
+import { Navigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { Boundary } from "@/components/common/boundary";
 import { Confirm } from "@/components/common/confirm";
-import { IconButton } from "@/components/common/icon-button";
 import { Screen } from "@/components/common/screen";
 import { Shown } from "@/components/common/shown";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { useTrashPage } from "@/features/pages/api/mutations";
 import { pageQuery } from "@/features/pages/api/queries";
 import { MoveDialog } from "@/features/pages/components/move-dialog";
+import { PageMenu } from "@/features/pages/components/page-menu";
+import type { Open } from "@/features/pages/components/page-menu";
 import { VisibilityMenu } from "@/features/pages/components/visibility-menu";
 import { useTrail } from "@/features/pages/hooks/use-page";
 import { pagePath } from "@/features/pages/model/address";
@@ -47,13 +42,14 @@ export function PageScreen() {
   );
 }
 
-/** What someone has opened around the text. */
-type Open = "menu" | "visibility" | "move" | "trash" | null;
-
 /** Whoever can read a page can write in it. It shows as text until the editor has loaded. */
 function PageView({ page }: { page: Page }) {
   const { workspace } = useShell();
-  // Kept here, because the editor replaces what stands around the text when it has loaded.
+  // The screen stays while the editor loads and only its parts change. A second one would take the
+  // focus for its title again, from wherever someone has gone meanwhile.
+  const [bar, setBar] = useState<HTMLElement | null>(null);
+  const [tools, setTools] = useState<HTMLElement | null>(null);
+  // Kept here, because the editor brings a menu of its own when it has loaded.
   const [open, setOpen] = useState<Open>(null);
   const goOn = useGoOn();
   const trash = useTrashPage(workspace.id, page.id);
@@ -80,36 +76,48 @@ function PageView({ page }: { page: Page }) {
     </>
   );
   const reading = (note?: ReactNode) => (
-    <Screen
-      isDocument
-      title={page.title}
-      trail={trail}
-      description={description}
-      actions={actions()}
-    >
+    <>
+      {bar ? createPortal(actions(), bar) : null}
+      <div className="grid min-w-0 gap-1">
+        <p className="text-3xl font-semibold tracking-tight wrap-anywhere">{page.title}</p>
+        <p className="text-sm wrap-anywhere text-muted-foreground">{description}</p>
+      </div>
       {note}
       <PageBody text={page.body} />
       <PageRelations workspaceId={workspace.id} pageId={page.id} />
-    </Screen>
+    </>
   );
   return (
     <>
-      <Boundary
-        resetKey={page.id}
-        fallback={() =>
-          reading(
-            <Alert role="note">
-              <AlertDescription>
-                The editor did not load, so you can only read. Reload the window to try again.
-              </AlertDescription>
-            </Alert>,
-          )
-        }
+      <Screen
+        title={page.title}
+        trail={trail}
+        actions={<div ref={setBar} className="flex items-center gap-2" />}
+        tools={<div ref={setTools} />}
       >
-        <Suspense fallback={reading()}>
-          <PageEditor page={page} trail={trail} description={description} actions={actions} />
-        </Suspense>
-      </Boundary>
+        <Boundary
+          resetKey={page.id}
+          fallback={() =>
+            reading(
+              <Alert role="note">
+                <AlertDescription>
+                  The editor did not load, so you can only read. Reload the window to try again.
+                </AlertDescription>
+              </Alert>,
+            )
+          }
+        >
+          <Suspense fallback={reading()}>
+            <PageEditor
+              page={page}
+              description={description}
+              actions={actions}
+              bar={bar}
+              tools={tools}
+            />
+          </Suspense>
+        </Boundary>
+      </Screen>
       {open === "move" ? (
         <MoveDialog
           workspaceId={workspace.id}
@@ -135,73 +143,5 @@ function PageView({ page }: { page: Page }) {
         }}
       />
     </>
-  );
-}
-
-function PageMenu({
-  page,
-  open,
-  onOpen,
-  children,
-}: {
-  page: Page;
-  open: Open;
-  onOpen: (open: Open) => void;
-  children: ReactNode;
-}) {
-  const { workspace } = useShell();
-  return (
-    <DropdownMenu
-      open={open === "menu"}
-      onOpenChange={(isOpen) => {
-        onOpen(isOpen ? "menu" : null);
-      }}
-    >
-      <DropdownMenuTrigger render={<IconButton label="More actions" />}>
-        <MoreHorizontal aria-hidden />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-56">
-        {children}
-        {page.canManageAccess ? (
-          <DropdownMenuItem
-            closeOnClick={false}
-            onClick={() => {
-              onOpen("visibility");
-            }}
-          >
-            <Eye />
-            Visibility
-          </DropdownMenuItem>
-        ) : null}
-        <DropdownMenuItem render={<Link to={`${pagePath(workspace.id, page.id)}/history`} />}>
-          <History />
-          History
-        </DropdownMenuItem>
-        {page.id === workspace.id ? null : (
-          <>
-            <DropdownMenuItem
-              closeOnClick={false}
-              onClick={() => {
-                onOpen("move");
-              }}
-            >
-              <FolderInput />
-              Move to…
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              variant="destructive"
-              closeOnClick={false}
-              onClick={() => {
-                onOpen("trash");
-              }}
-            >
-              <Trash2 />
-              Move to Trash
-            </DropdownMenuItem>
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }

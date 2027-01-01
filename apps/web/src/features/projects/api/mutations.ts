@@ -9,8 +9,10 @@ import type {
   Project,
   ProjectKind,
 } from "@company/shared";
+import { useQueryClient } from "@tanstack/react-query";
 import { call } from "@/lib/api/call";
-import { useChange } from "@/lib/api/use-change";
+import { editsOf, useChange, useConfirmedChange } from "@/lib/api/use-change";
+import { projectQuery } from "./queries.ts";
 
 export const changeProject = (workspaceId: string, projectId: string, input: ChangeProjectInput) =>
   call(api.projects.change, { param: { workspaceId, projectId }, json: input });
@@ -45,24 +47,50 @@ export const useRestoreProject = (workspaceId: string, kind: ProjectKind, id: st
       : call(api.objectives.restore, { param: { workspaceId, objectiveId: id } }));
   });
 
-/** `seen` is how the milestone stood for whoever deletes it. */
-export const useDeleteMilestone = (
+/**
+ * `seen` is how the milestone stood for whoever deletes it. `onRefused` gets the project as it is after
+ * a refusal, when it has loaded again.
+ */
+export function useDeleteMilestone(
   workspaceId: string,
   projectId: string,
   id: string,
   seen: MilestoneInput,
-) =>
-  useChange(workspaceId, () =>
-    changeProject(workspaceId, projectId, { property: "milestone", id, from: seen, to: null }),
+  onRefused: (now: Project | undefined) => void,
+) {
+  const client = useQueryClient();
+  const { mutateAsync, ...remove } = useConfirmedChange(
+    workspaceId,
+    (from: MilestoneInput) =>
+      changeProject(workspaceId, projectId, { property: "milestone", id, from, to: null }),
+    seen,
+    editsOf(projectId),
   );
+  return {
+    ...remove,
+    mutateAsync: () =>
+      mutateAsync().catch((error: unknown) => {
+        onRefused(client.getQueryData(projectQuery(workspaceId, projectId).queryKey));
+        throw error;
+      }),
+  };
+}
 
 export const useRemoveFromObjective = (
   workspaceId: string,
   objectiveId: string,
   projectId: string,
 ) =>
-  useChange(workspaceId, () =>
-    changeObjective(workspaceId, objectiveId, { property: "project", projectId, isServed: false }),
+  useConfirmedChange(
+    workspaceId,
+    (id: string) =>
+      changeObjective(workspaceId, objectiveId, {
+        property: "project",
+        projectId: id,
+        isServed: false,
+      }),
+    projectId,
+    editsOf(objectiveId),
   );
 
 export const usePostUpdate = (workspaceId: string, kind: ProjectKind, id: string) =>
