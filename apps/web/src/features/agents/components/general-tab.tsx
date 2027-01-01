@@ -23,7 +23,7 @@ import { codeOf } from "@/lib/api/refusal";
 
 export function GeneralTab({ agent, isGone, onDraft }: TabProps) {
   const { workspace } = useShell();
-  const { values, isUnsaved, isBehind, write, forget, settle } = useVersionedDraft({
+  const { values, isUnsaved, isBehind, write, forget, send, settle } = useVersionedDraft({
     now: agent,
     valuesOf: inputOf,
     isSame: isSameInput,
@@ -33,6 +33,7 @@ export function GeneralTab({ agent, isGone, onDraft }: TabProps) {
   const change = useSaveAgent(workspace.id, agent.id, settle);
   const draft = useTabDraft(isUnsaved, writtenIn(values), onDraft);
   const save = () => {
+    send();
     change.mutate(
       { ...values, base: baseOf(agent) },
       {

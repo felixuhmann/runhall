@@ -45,13 +45,20 @@ export function Picker<Value extends string | null>({
   value,
   onChange,
   isPlain = false,
+  isLocked = false,
   onOpen,
-}: PickerProps<Value> & { label: string; options: Array<Option<Value>> }) {
+}: PickerProps<Value> & {
+  label: string;
+  options: Array<Option<Value>>;
+  /** While what it says is on its way to the server. */
+  isLocked?: boolean;
+}) {
   const { isOpen, seen, onOpenChange, choose } = usePick(value, onChange, onOpen);
   const current = options.find((option) => option.value === value);
   return (
     <DropdownMenu open={isOpen} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger
+        disabled={isLocked}
         render={<Button {...pickerTrigger(label, current?.label ?? "", isPlain)} />}
       >
         {current?.icon}
