@@ -42,7 +42,8 @@ export function useWinDeal(deal: DealSummary, onClose: () => void) {
   const { close, isPending, problem, setProblem } = useClosing(deal, (now) => {
     if (now.state === "open") {
       const next = sawOf(now);
-      setForm(followDeal(form, { saw, now: next, name: deal.name, today }));
+      // Someone can choose something while this loads, so it follows the form as it is by then.
+      setForm((current) => followDeal(current, { saw, now: next, name: deal.name, today }));
       setSaw(next);
     }
   });
@@ -108,21 +109,21 @@ export function useWinDeal(deal: DealSummary, onClose: () => void) {
     /** For what someone types, which has to be saved or given up before the dialog closes. */
     write: (next: Partial<WonForm>) => {
       setIsTouched(true);
-      setForm({ ...form, ...next });
+      setForm((current) => ({ ...current, ...next }));
     },
     /** For what someone chooses. */
     choose: (next: Partial<WonForm>) => {
-      setForm({ ...form, ...next });
+      setForm((current) => ({ ...current, ...next }));
     },
     chooseKind: (kind: WonForm["kind"]) => {
-      setForm({ ...form, kind });
+      setForm((current) => ({ ...current, kind }));
       setProblem(null);
       setWrong({});
     },
     followUps,
     thenOf: (number: number) => thenOf(form.kind, then[number]),
     setThen: (number: number, chosen: Then) => {
-      setThen({ ...then, [number]: chosen });
+      setThen((current) => ({ ...current, [number]: chosen }));
     },
     /** Whether the company is no customer yet, and whether this makes it one. */
     isNew,

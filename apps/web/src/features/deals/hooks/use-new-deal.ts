@@ -82,12 +82,12 @@ export function useNewDeal({ start, pathOf, onClose }: NewDeal) {
     draft,
     text,
     write: (next: Partial<typeof text>) => {
-      setText({ ...text, ...next });
+      setText((current) => ({ ...current, ...next }));
     },
     /** What can be left as it is, without what the form asks for by itself. */
     chosen,
     choose: (next: Partial<typeof chosen>) => {
-      setChosen({ ...chosen, ...next });
+      setChosen((current) => ({ ...current, ...next }));
     },
     stages,
     stage,
