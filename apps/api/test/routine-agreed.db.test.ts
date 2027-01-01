@@ -6,8 +6,10 @@ import {
   cardOf,
   FRIDAY,
   office,
+  onceIn,
   PLAIN,
   remove,
+  routineOf,
   save,
   tell,
   told,
@@ -98,6 +100,23 @@ describe.concurrent("a yes in words", () => {
     const both = await propose(other.jay, other);
     await Promise.all([add(other.jay, other, both.id), tell(other.jay, other, [YES])]);
     await expect(routinesOf(other.jay, other)).resolves.toMatchObject([{ id: both.id }]);
+  });
+
+  it("means one that answers in its thread only there", async () => {
+    const at = await office();
+    const when = [onceIn(60)];
+    const { id, target } = await propose(at.jay, at, { when });
+    const yes = save({ name: NAME, instruction: PLAIN, when });
+    const [elsewhere] = await tell(at.jay, at, [yes]);
+    expect(elsewhere).toMatchObject({ did: "created" });
+    expect(elsewhere?.routine?.id).not.toBe(id);
+    await expect(suggestion(at.jay, at, id)).resolves.toMatchObject({ state: "open" });
+    await say(at.jay, target, `Yes.\nCalls: ${JSON.stringify([yes])}`);
+    await untilRun(at.jay, target, "complete");
+    await expect(told(at.jay, target)).resolves.toMatchObject([{ routine: { id } }]);
+    await expect(routineOf(at.jay, at, id)).resolves.toMatchObject({
+      answersIn: target.conversationId,
+    });
   });
 
   it("stays settled when whoever added it has the routine alone", async () => {

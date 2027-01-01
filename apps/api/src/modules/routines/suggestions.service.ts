@@ -96,9 +96,14 @@ interface AgreedTo {
 export async function agreedTo(
   { routines, suggestions }: WorkspaceRecords,
   agentId: string,
-  { name, privateTo }: { name: string; privateTo: string | null },
+  { name, privateTo, threadId }: { name: string; privateTo: string | null; threadId: string },
 ): Promise<AgreedTo | null> {
-  const row = (await suggestions.called(agentId, name)).find((it) => it.privateTo === privateTo);
+  // One that answers in its thread is a promise for that thread.
+  const isMeant = ({ conversationId, content }: SuggestionRow) =>
+    conversationId === threadId || !suggestedRoutine.parse(content).answersHere;
+  const row = (await suggestions.called(agentId, name)).find(
+    (it) => it.privateTo === privateTo && isMeant(it),
+  );
   const locked = row && (await suggestions.lock(row.id));
   if (!locked) {
     return null;

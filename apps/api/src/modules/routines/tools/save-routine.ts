@@ -48,7 +48,11 @@ async function prepareSave(
   const { given, privateTo, answersIn, isOnComputer } = chosen;
   const suggested =
     given.name && !old
-      ? await agreedTo(records, agentId, { name: given.name, privateTo: onlyReaderOf(call) })
+      ? await agreedTo(records, agentId, {
+          name: given.name,
+          privateTo: onlyReaderOf(call),
+          threadId: job.conversationId,
+        })
       : null;
   if (suggested?.routine === "elsewhere") {
     return "Someone added this suggestion of yours already. Tell the person that. Nothing was saved.";
