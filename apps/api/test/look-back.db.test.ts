@@ -379,7 +379,7 @@ describe("a look back under way", () => {
     await say(mira, target, "And now?");
     // While the agent works on the message, and not only once it has answered.
     await expect.poll(() => lookBacksAbout(name)[0]?.isCancelled).toBe(true);
-    expect((await read(mira, target)).run.status).toBe("running");
+    await expect.poll(async () => (await read(mira, target)).run.status).toBe("running");
     answer();
     const { events } = await untilRun(mira, target, "complete");
     expect(events.at(-1)).toMatchObject({ kind: "step", text: "Done." });
