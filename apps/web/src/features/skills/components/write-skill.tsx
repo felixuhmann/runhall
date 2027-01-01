@@ -31,7 +31,7 @@ export function WriteSkill() {
   const given = useGivenAudience();
   const [audience, setAudience] = useState<AudienceChoice>(given ?? { kind: "team" });
   const create = useCreateSkill(workspace.id, skillId);
-  const draft = useFormDraft(!isSameSkill(values, NO_SKILL), writtenIn(values));
+  const draft = useFormDraft(!isSameSkill(values, NO_SKILL), () => writtenIn(values));
   return (
     <SkillForm
       values={values}

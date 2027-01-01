@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
-import { newFiles, withFiles } from "./skill.ts";
+import { encode, encodeText } from "./files.ts";
+import { newFiles, withFiles, writtenIn } from "./skill.ts";
 
 const file = (path: string, content: string | null = null, isExecutable = false) => ({
   path,
@@ -23,4 +24,17 @@ it("sends the content of every file of a new skill", () => {
     file("empty.md", ""),
     file("full.md", "bmV3"),
   ]);
+});
+
+it("gives everything to copy that is not saved, each file with its name", () => {
+  const files = [
+    file("new.md", encodeText("Dear team")),
+    file("picture.png", encode(new Uint8Array([0, 159, 146, 150]))),
+    file("saved.md"),
+  ];
+  const values = { name: "notes", description: "Writes notes", body: "Go on.", files };
+  expect(writtenIn(values, "Shorter")).toBe(
+    "notes\n\nWrites notes\n\nGo on.\n\nnew.md\nDear team\n\nWhat changed: Shorter",
+  );
+  expect(writtenIn({ ...values, files: [] })).toBe("notes\n\nWrites notes\n\nGo on.");
 });

@@ -418,6 +418,11 @@ test("keeps the text of someone who may no longer change or see the skill", asyn
 
   await ana.goto(`${workspace}/connections/skills/${skillId}`);
   await ana.getByLabel("Instructions", { exact: true }).fill("By Ana");
+  await ana.getByLabel("Name of a new file").fill("letter.md");
+  await ana.getByRole("button", { name: "New file" }).click();
+  await ana.getByLabel("Text of letter.md").fill("Dear team");
+  await ana.getByRole("button", { name: "Close" }).first().click();
+  await ana.getByLabel("What changed").fill("Kinder");
   await callApi(mira, api.agents.setRoles, agent, {
     reads: [],
     edits: [],
@@ -425,7 +430,9 @@ test("keeps the text of someone who may no longer change or see the skill", asyn
   });
   await comeBack(ana);
   await expect(ana.getByText("Whoever can edit Desk changes this skill.")).toBeVisible();
-  await expect(ana.getByLabel("Your text")).toHaveValue(/By Ana/u);
+  await expect(ana.getByLabel("Your text")).toHaveValue(
+    /By Ana\n\nletter\.md\nDear team\n\nWhat changed: Kinder/u,
+  );
 
   await callApi(mira, api.people.saveReadRole, { workspaceId, roleId }, { ...role, memberIds: [] });
   await callApi(mira, api.agents.setRoles, agent, {

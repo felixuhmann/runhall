@@ -1,6 +1,6 @@
 import { createSkillInput } from "@company/shared";
 import type { Audience, SaveSkillInput, Skill } from "@company/shared";
-import { encodeText } from "./files.ts";
+import { decodeText, encodeText } from "./files.ts";
 
 /** Whom something new is for, also while the agent is not chosen yet. */
 export type AudienceChoice = Audience | { kind: "agent"; agentId: null };
@@ -35,9 +35,16 @@ export const isSameSkill = (one: SkillValues, other: SkillValues) =>
     other.files.some(({ path, content }) => path === file.path && content === file.content),
   );
 
-/** The words in it, as text to copy. */
-export const writtenIn = ({ name, description, body }: SkillValues) =>
-  [name, description, body].join("\n\n");
+/** The words in it that are not saved, as text to copy. Files that are not text cannot be in it. */
+export const writtenIn = ({ name, description, body, files }: SkillValues, reason = "") => {
+  const texts = files.flatMap(({ path, content }) => {
+    const text = content === null ? null : decodeText(content);
+    return text === null ? [] : [`${path}\n${text}`];
+  });
+  return [name, description, body, ...texts, ...(reason ? [`What changed: ${reason}`] : [])].join(
+    "\n\n",
+  );
+};
 
 /** Adds files. One that is there already gets the new text and keeps whether it can run. */
 export function withFiles(

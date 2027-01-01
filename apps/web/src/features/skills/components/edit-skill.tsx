@@ -37,7 +37,7 @@ export function EditSkill({
   });
   // While it saves, a newer version is most likely this one.
   const isBehind = draft.isBehind && !change.isPending;
-  const guard = useFormDraft(isUnsaved, writtenIn(values));
+  const guard = useFormDraft(isUnsaved, () => writtenIn(values, reason));
   const save = () => {
     send();
     change.mutate(

@@ -40,7 +40,7 @@ export function DraftForm({
   const isChanged = !isSameSkill(values, written);
   const [guard] = useState(formDraft);
   useEffect(() => {
-    guard.set(isChanged, writtenIn(values));
+    guard.set(isChanged, () => writtenIn(values));
   }, [guard, isChanged, values]);
   const save = useSaveDraft(workspace.id, recording.id, async (skill) => {
     guard.set(false);
