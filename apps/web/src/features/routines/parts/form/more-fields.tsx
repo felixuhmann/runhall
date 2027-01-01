@@ -171,24 +171,30 @@ function HearsField(props: Props) {
     <FieldSet className="min-w-0" aria-describedby={noteId}>
       <FieldLegend variant="label">Who hears about it</FieldLegend>
       <div className="grid gap-2">
-        <Checklist label="Who hears about it" placeholder="Find a person…">
-          <PeopleGroup
-            members={[
-              ...choices.people,
-              ...lost.map((id) => ({
-                userId: id,
-                name:
-                  choices.names.get(id) ?? hearers.find((it) => it.id === id)?.name ?? "Someone",
-                email: choices.arePeopleKnown ? "Cannot use this agent" : "",
-              })),
-            ]}
-            chosen={values.alsoHear}
-            fixed={({ userId }) => (always.includes(userId) ? "Always hears about it" : null)}
-            onToggle={(userId) => {
-              onChange({ alsoHear: toggled(values.alsoHear, userId) });
-            }}
-          />
-        </Checklist>
+        {choices.failedPeople ? (
+          <NotLoaded query={choices.failedPeople}>
+            The people who can use this agent did not load.
+          </NotLoaded>
+        ) : (
+          <Checklist label="Who hears about it" placeholder="Find a person…">
+            <PeopleGroup
+              members={[
+                ...choices.people,
+                ...lost.map((id) => ({
+                  userId: id,
+                  name:
+                    choices.names.get(id) ?? hearers.find((it) => it.id === id)?.name ?? "Someone",
+                  email: choices.arePeopleKnown ? "Cannot use this agent" : "",
+                })),
+              ]}
+              chosen={values.alsoHear}
+              fixed={({ userId }) => (always.includes(userId) ? "Always hears about it" : null)}
+              onToggle={(userId) => {
+                onChange({ alsoHear: toggled(values.alsoHear, userId) });
+              }}
+            />
+          </Checklist>
+        )}
         {words.alsoHear ? (
           <FieldError id={noteId}>{words.alsoHear}</FieldError>
         ) : (

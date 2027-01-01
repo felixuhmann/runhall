@@ -548,6 +548,12 @@ export const stop = async (asker: Person, target: Target) =>
 
 export type Target = { workspaceId: string; conversationId: string };
 
+/**
+ * Tells the requests about one workspace from all others. Two groups of four letters, because the
+ * scripted researcher looks for the longest word, and takes a whole UUID for the ID of a page.
+ */
+export const markOf = (workspaceId: string) => workspaceId.slice(4, 13);
+
 export const requestsAbout = (question: string) =>
   modelServer.requests.filter(({ body }) => (JSON.stringify(body) ?? "").includes(question));
 

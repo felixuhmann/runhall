@@ -1,6 +1,7 @@
 import { api } from "@company/shared";
 import type { AskInput, CompanyInput, SayInput, ThreadModel } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { agentQuery } from "@/features/agents/api/queries";
 import { markSeen } from "@/features/inbox/api/mark-seen";
@@ -12,6 +13,16 @@ import { codeOf } from "@/lib/api/refusal";
 import { useChange } from "@/lib/api/use-change";
 import { commandQuery, conversationQuery } from "./queries.ts";
 import { addToThread, showConversation } from "./show.ts";
+
+/**
+ * Loads these again after a refusal. Nobody waits for it, because someone can pick another model
+ * meanwhile, and then the refusal would be said about that one.
+ */
+function reload(client: QueryClient, ...queries: Array<{ queryKey: QueryKey }>) {
+  for (const { queryKey } of queries) {
+    void client.invalidateQueries({ queryKey });
+  }
+}
 
 /**
  * The first message of a new thread. It counts as under way until `onAsked` is done.
@@ -34,14 +45,11 @@ export function useAsk(
       client.setQueryData(conversationQuery(workspaceId, conversationId).queryKey, conversation);
       return onAsked(conversationId);
     },
-    onError: async (error) => {
+    onError: (error) => {
       renewIfTaken(error);
       if (codeOf(error) === "model_removed") {
         onModelRemoved();
-        await Promise.all([
-          client.invalidateQueries({ queryKey: modelChoicesQuery(workspaceId).queryKey }),
-          client.invalidateQueries({ queryKey: agentQuery(workspaceId, agentId).queryKey }),
-        ]);
+        reload(client, modelChoicesQuery(workspaceId), agentQuery(workspaceId, agentId));
       }
     },
   });
@@ -70,15 +78,15 @@ export function useSay(
       showConversation(client, workspaceId, update);
       onTaken();
     },
-    onError: async (error) => {
+    onError: (error) => {
       renewIfTaken(error);
       if (["model_removed", "changed_elsewhere"].includes(codeOf(error) ?? "")) {
         onTaken();
         // The thread shows the model it has now, or none, and the picker shows what is left.
-        await Promise.all(
-          [conversationQuery(workspaceId, conversationId), modelChoicesQuery(workspaceId)].map(
-            ({ queryKey }) => client.invalidateQueries({ queryKey }),
-          ),
+        reload(
+          client,
+          conversationQuery(workspaceId, conversationId),
+          modelChoicesQuery(workspaceId),
         );
       }
     },
@@ -103,21 +111,15 @@ export function useContinueOnCompany(
       showConversation(client, workspaceId, update);
       onContinued();
     },
-    onError: async (error) => {
+    onError: (error) => {
       renewIfTaken(error);
       if (codeOf(error) === "model_removed") {
         onModelRemoved();
       }
-      await Promise.all([
-        client.invalidateQueries({
-          queryKey: conversationQuery(workspaceId, conversationId).queryKey,
-        }),
-        // Also when nobody looks at them any more, because the next new thread offers them at once.
-        client.invalidateQueries({
-          queryKey: modelChoicesQuery(workspaceId).queryKey,
-          refetchType: "all",
-        }),
-      ]);
+      reload(client, conversationQuery(workspaceId, conversationId));
+      // Also when nobody looks at them any more, because the next new thread offers them at once.
+      const { queryKey } = modelChoicesQuery(workspaceId);
+      void client.invalidateQueries({ queryKey, refetchType: "all" });
     },
   });
 }

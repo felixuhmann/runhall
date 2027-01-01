@@ -1,5 +1,5 @@
 import { issueKey } from "@company/shared";
-import type { OrganizeInput } from "@company/shared";
+import type { OrganizeInput, Thread } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
 import { AlarmClockOff, CircleDot, Clock, RotateCcw, Users } from "lucide-react";
@@ -14,13 +14,10 @@ import { ComesBack } from "@/features/routines/parts/comes-back";
 import { useRoutineLink } from "@/features/routines/parts/use-routine-at";
 import { threadQuery } from "@/features/threads/api/queries";
 import { nameOfThread } from "@/features/threads/model/threads";
-import { ThreadDialog } from "@/features/threads/parts/thread-forms";
-import type { ThreadForm } from "@/features/threads/parts/thread-forms";
-import {
-  ThreadMenuItems,
-  describeOwners,
-  describePlace,
-} from "@/features/threads/parts/thread-menu";
+import { describeOwners, describePlace } from "@/features/threads/model/wording";
+import { ThreadDialog } from "@/features/threads/parts/thread-dialog";
+import type { ThreadForm } from "@/features/threads/parts/thread-dialog";
+import { ThreadMenuItems } from "@/features/threads/parts/thread-menu";
 import { useShell } from "@/hooks/use-shell";
 import { formatDayAndTime } from "@/lib/format/time";
 import { useOrganize } from "./use-organize.ts";
@@ -41,7 +38,6 @@ export function ThreadBar({
   const { data: thread } = useQuery(threadQuery(workspace.id, conversationId));
   const organize = useOrganize(workspace.id);
   const [form, setForm] = useState<ThreadForm>();
-  const routineLink = useRoutineLink();
   const bar = useRef<HTMLDivElement>(null);
   if (!thread) {
     // Keeps its height, so that the messages do not move.
@@ -51,7 +47,7 @@ export function ThreadBar({
     organize.mutate({ thread, change: next });
   };
   const state = describePlace(thread);
-  const { place, revision: base, issueNumber, sales, routine, returns } = thread;
+  const { place, revision: base, returns } = thread;
   return (
     <div ref={bar} className="shrink-0 px-4 md:px-8">
       <div className="mx-auto flex min-h-10 w-full max-w-3xl items-center gap-3 border-b py-1 text-sm">
@@ -83,36 +79,7 @@ export function ThreadBar({
             </span>
           ) : null}
         </div>
-        {issueNumber === null ? null : (
-          <LinkButton
-            icon={CircleDot}
-            variant="outline"
-            size="sm"
-            to={issuePath(workspace.id, issueNumber, { view: "all" })}
-          >
-            {issueKey(workspace.issuePrefix, issueNumber)}
-          </LinkButton>
-        )}
-        {routine ? (
-          <LinkButton
-            icon={Clock}
-            variant="outline"
-            size="sm"
-            to={routineLink(workspace.id, routine.id)}
-          >
-            Open routine
-          </LinkButton>
-        ) : null}
-        {sales ? (
-          <LinkButton
-            icon={customerIcon[sales.kind]}
-            variant="outline"
-            size="sm"
-            to={customerPath(workspace.id, sales)}
-          >
-            <span className="max-w-28 truncate sm:max-w-56">{sales.name}</span>
-          </LinkButton>
-        ) : null}
+        <BarLinks thread={thread} />
         {state ? (
           <PendingButton
             icon={place.kind === "snoozed" ? AlarmClockOff : RotateCcw}
@@ -146,5 +113,45 @@ export function ThreadBar({
         />
       ) : null}
     </div>
+  );
+}
+
+/** What the thread belongs to. */
+function BarLinks({ thread: { issueNumber, routine, sales } }: { thread: Thread }) {
+  const { workspace } = useShell();
+  const routineLink = useRoutineLink();
+  return (
+    <>
+      {issueNumber === null ? null : (
+        <LinkButton
+          icon={CircleDot}
+          variant="outline"
+          size="sm"
+          to={issuePath(workspace.id, issueNumber, { view: "all" })}
+        >
+          {issueKey(workspace.issuePrefix, issueNumber)}
+        </LinkButton>
+      )}
+      {routine ? (
+        <LinkButton
+          icon={Clock}
+          variant="outline"
+          size="sm"
+          to={routineLink(workspace.id, routine.id)}
+        >
+          Open routine
+        </LinkButton>
+      ) : null}
+      {sales ? (
+        <LinkButton
+          icon={customerIcon[sales.kind]}
+          variant="outline"
+          size="sm"
+          to={customerPath(workspace.id, sales)}
+        >
+          <span className="max-w-28 truncate sm:max-w-56">{sales.name}</span>
+        </LinkButton>
+      ) : null}
+    </>
   );
 }

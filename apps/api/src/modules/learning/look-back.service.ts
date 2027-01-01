@@ -211,7 +211,6 @@ async function ask(
 ) {
   const { conversationId, runId } = job;
   const kept = withoutOldReasoning(saved, { runId, model: model.picked });
-  const lost = new AbortController();
   const outcome = await requestModel<ThreadModel>({
     ask: model,
     instructions: instructionsFor(agent, skills, {
@@ -232,12 +231,8 @@ async function ask(
       ...looked,
     ],
     tools: whileLookingBack(toolsFor(context, allowed, [], []), onDevice),
-    signal: AbortSignal.any([signal, lost.signal]),
-    onProgress: async () => {
-      if (!(await inRecords(isDue))) {
-        lost.abort();
-      }
-    },
+    signal,
+    isWanted: () => inRecords(isDue),
   });
   const { spent } = "spent" in outcome ? outcome : {};
   if (spent && "connectionId" in spent && "provider" in model) {

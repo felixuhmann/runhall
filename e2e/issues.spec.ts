@@ -10,6 +10,7 @@ import {
   confirm,
   delayAnswer,
   heading,
+  holdRequest,
   test,
   workspaceIn,
 } from "./person.ts";
@@ -312,6 +313,26 @@ test("moving an issue to Trash saves its text first, or leaves it where it is", 
   await expect(ana.getByRole("alert")).toHaveCount(0);
   await mira.goto(address);
   await expect(textOf(mira)).toHaveText("2,000 euros");
+});
+
+test("an issue goes to Trash with what someone just chose for it", async ({
+  solo: { page, workspace },
+}) => {
+  const address = await seed(page, workspace, {});
+  await page.goto(address);
+  const change = await holdRequest(page, "PATCH", "**/issues/1");
+  await open(page, "Status");
+  await pick(page, "Done");
+  await change.sent;
+  await choose(page, "More actions", "Move to Trash");
+  await confirm(page, "Move to Trash");
+  await expect(button(page, "Cancel")).toBeDisabled();
+  change.release();
+  await expect(heading(page, "Active")).toBeVisible();
+  await expect(page.getByText("FOR-1 is in Trash.")).toBeVisible();
+  await page.goto(address);
+  await button(page, "Restore FOR-1").click();
+  await expect(button(page, "Status: Done")).toBeVisible();
 });
 
 test("a text in conflict can bring its issue back from Trash", async ({

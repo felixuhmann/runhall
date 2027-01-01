@@ -39,8 +39,8 @@ interface Request<Picked> {
   /** Whether an answer may have no text. */
   mayBeEmpty?: boolean;
   signal: AbortSignal;
-  /** Gets the reply so far, one call at a time and none after the step ends. */
-  onProgress: (draft: Reply) => Promise<void>;
+  /** Gets the reply so far, one call at a time and none after the step ends. False cancels the request. */
+  isWanted: (draft: Reply) => Promise<boolean>;
 }
 
 export type Spent<Picked = ThreadModel> = Picked & Pick<Step, "tokens" | "cost" | "milliseconds">;
@@ -155,8 +155,10 @@ export async function requestModel<Picked extends ThreadModel>({
   tools,
   mayBeEmpty = false,
   signal,
-  onProgress,
+  isWanted,
 }: Request<Picked>): Promise<Outcome<Picked>> {
+  const unwanted = new AbortController();
+  const cancelled = AbortSignal.any([signal, unwanted.signal]);
   const end = new AbortController();
   const startedAt = Date.now();
   const heard: Heard = { at: startedAt, text: "", size: 0, lookups: new Map() };
@@ -169,13 +171,13 @@ export async function requestModel<Picked extends ThreadModel>({
       ...(tools && { tools }),
       stopWhen: isStepCount(1),
       maxRetries: 0,
-      abortSignal: AbortSignal.any([signal, end.signal]),
+      abortSignal: AbortSignal.any([cancelled, end.signal]),
       // By default the SDK prints errors, which hold the request.
       onError: () => undefined,
     });
     const failure = await hear(reply.stream, heard, (error) => {
       // The SDK reports an abort in several ways. One that nobody asked for means silence.
-      if (signal.aborted) {
+      if (cancelled.aborted) {
         return { kind: "cancelled" };
       }
       return end.signal.aborted ? { kind: "retry", after: 0 } : failureOf(error);
@@ -211,11 +213,12 @@ export async function requestModel<Picked extends ThreadModel>({
     };
   }
 
-  const report = () =>
-    onProgress({
-      text: heard.text,
-      lookups: [...heard.lookups.values()].filter((it) => it !== null),
-    });
+  async function report() {
+    const lookups = [...heard.lookups.values()].filter((it) => it !== null);
+    if (!(await isWanted({ text: heard.text, lookups }))) {
+      unwanted.abort();
+    }
+  }
 
   async function watch() {
     for (;;) {
@@ -245,4 +248,20 @@ export async function requestModel<Picked extends ThreadModel>({
   } finally {
     end.abort();
   }
+}
+
+/** Waits before another request. Returns false as soon as nobody wants it any more. */
+export async function waitWhileWanted(
+  milliseconds: number,
+  signal: AbortSignal,
+  isWanted: () => Promise<boolean>,
+): Promise<boolean> {
+  const until = Date.now() + milliseconds;
+  for (let left = milliseconds; left > 0 && !signal.aborted; left = until - Date.now()) {
+    await sleep(Math.min(TICK_MS, left), undefined, { signal }).catch(() => undefined);
+    if (!(await isWanted())) {
+      return false;
+    }
+  }
+  return true;
 }

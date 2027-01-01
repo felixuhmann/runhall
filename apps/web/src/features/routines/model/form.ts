@@ -174,12 +174,13 @@ export function thenOf(
   }
   const { state, nextAt } = plan;
   const own = zonesOf(starts).some((zone) => zone !== timeZone) ? " your time" : "";
-  const next =
-    state !== "on"
-      ? `It stays ${state}.`
-      : nextAt
-        ? `${routine ? "Next" : "First"} run ${nextAt <= now ? "now" : formatDayWithin(nextAt.toISOString(), now) + own}.`
-        : "";
+  let next = "";
+  if (state !== "on") {
+    next = `It stays ${state}.`;
+  } else if (nextAt) {
+    const day = nextAt <= now ? "now" : formatDayWithin(nextAt.toISOString(), now) + own;
+    next = `${routine ? "Next" : "First"} run ${day}.`;
+  }
   const also = nextAt && canStartAnytime(starts) ? "It also runs each time that this happens." : "";
   return {
     sentence: [`${whensInZones(starts, zoneInWords)}.`, next, also].filter(Boolean).join(" "),

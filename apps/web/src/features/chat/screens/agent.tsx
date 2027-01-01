@@ -74,10 +74,11 @@ export function AgentScreen() {
 export function ThreadScreen() {
   const { workspace } = useShell();
   const { agentId, conversationId = "" } = useParams();
+  const isAlone = agentId === undefined;
   const query = useConversation(workspace.id, conversationId);
   const { data: agent } = useQuery({
     ...agentQuery(workspace.id, agentId ?? ""),
-    enabled: agentId !== undefined,
+    enabled: !isAlone,
   });
   if (codeOf(query.error) === "not_found") {
     // The agent may be out of reach too, so nothing of it stays around this.
@@ -90,8 +91,8 @@ export function ThreadScreen() {
       trail={[{ label: "Agents", to: agentsPath(workspace.id) }]}
       isFilled
       actions={
-        agentId === undefined ? (
-          named && (
+        <>
+          {named && isAlone ? (
             <LinkButton
               icon={ArrowRight}
               to={conversationPath(workspace.id, named.id, conversationId)}
@@ -100,10 +101,9 @@ export function ThreadScreen() {
             >
               Open agent
             </LinkButton>
-          )
-        ) : agent ? (
-          <AgentActions agent={agent} canWrite />
-        ) : null
+          ) : null}
+          {agent && !isAlone ? <AgentActions agent={agent} canWrite /> : null}
+        </>
       }
       tools={
         agent?.yours && agent.isNewer ? (
@@ -113,7 +113,7 @@ export function ThreadScreen() {
     >
       <Loaded query={query} workspace={workspace}>
         {(conversation) =>
-          agentId === undefined || conversation.agent.id === agentId ? (
+          isAlone || conversation.agent.id === agentId ? (
             <RoutineSpace agent={conversation.agent} isShared={conversation.shared}>
               <Thread
                 key={conversation.id}

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { formatLeft, snoozeChoices, toLocalInput } from "./snooze.ts";
+import { formatLeft, snoozeChoices, toLocalInput, whyNotUntil } from "./snooze.ts";
 
 /** Node knows some zones by another name. */
 const nameOf = (timeZone?: string) =>
@@ -114,4 +114,11 @@ it("fills the field for a time with the local one", () => {
   inZone("Europe/Vienna");
   expect(toLocalInput(new Date("2027-07-05T07:00:00Z"))).toBe("2027-07-05T09:00");
   expect(new Date("2027-07-05T09:00").toISOString()).toBe("2027-07-05T07:00:00.000Z");
+});
+
+it("takes only a time that is still to come", () => {
+  const now = new Date("2027-01-08T08:10:00Z");
+  expect(whyNotUntil(new Date(""), now)).toBe("Choose a day and a time.");
+  expect(whyNotUntil(now, now)).toBe("This time has passed. Choose a later one.");
+  expect(whyNotUntil(new Date("2027-01-08T08:11:00Z"), now)).toBeUndefined();
 });

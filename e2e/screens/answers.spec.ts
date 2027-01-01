@@ -8,6 +8,7 @@ import { z } from "zod";
 import { api, FILE_NAME_HEADER } from "../../packages/shared/src/index.ts";
 import { databaseUrl, runSql } from "../../scripts/fresh-database.mts";
 import {
+  MODELS,
   addCompany,
   addContact,
   addDeal,
@@ -16,6 +17,7 @@ import {
   addPage,
   addProject,
   callApi,
+  holdAnswer,
   pickModel,
   test,
   workspaceIn,
@@ -57,7 +59,10 @@ const calls = (...tools: Array<{ name: string; input: object }>) =>
 
 const below = (base: string, ...tails: Array<string>) => tails.map((tail) => base + tail);
 
-/** Everything that a screen can show, made with the API. Returns the addresses of all screens. */
+/**
+ * Everything that a screen can show, made with the API. Returns the addresses of all screens, those
+ * of threads for a message that does not arrive, and what ends the work that is still under way.
+ */
 async function fill(mira: Page, ana: Page, workspace: string) {
   const workspaceId = workspaceIn(workspace);
   const at = { workspaceId };
@@ -389,8 +394,30 @@ async function fill(mira: Page, ana: Page, workspace: string) {
     },
   );
 
+  // An answer that is still on its way, on a model that stops in the middle of it.
+  const slow = { ...at, connectionId: randomUUID() };
+  const connection = { name: "Slow", address: MODELS + "/v1", key: null };
+  await callApi(mira, api.models.saveConnection, slow, connection);
+  await callApi(mira, api.models.add, slow, { name: "slow-researcher" });
+  const held = await holdAnswer("What is slow?", { until: "Thought 3." });
+  const answering = { ...at, conversationId: randomUUID() };
+  await callApi(mira, api.conversations.ask, answering, {
+    agentId,
+    shared: true,
+    question: "What is slow?",
+    files: [],
+    skills: [],
+    model: { connectionId: slow.connectionId, model: "slow-researcher" },
+  });
+  await expect
+    .poll(
+      async () => JSON.stringify(await callApi(mira, api.conversations.read, answering, null)),
+      { timeout: 60_000 },
+    )
+    .toContain("Thought 3.");
+
   const agent = `${workspace}/agents/${agentId}`;
-  return [
+  const paths = [
     "/workspaces",
     "/workspaces/new",
     "/connect/" + deviceRequest,
@@ -474,7 +501,9 @@ async function fill(mira: Page, ana: Page, workspace: string) {
       "?routine=" + returning,
       "/note",
       ...below("/settings", "", "/roles", "/tools", "/versions", "/computer"),
-      ...[thread, handedOver, waiting, cameBack].map((id) => "/threads/" + id),
+      ...[thread, handedOver, waiting, cameBack, answering.conversationId].map(
+        (id) => "/threads/" + id,
+      ),
     ),
     ...below(workspace + "/agents", "", "/threads/" + thread),
     ...below(
@@ -486,6 +515,7 @@ async function fill(mira: Page, ana: Page, workspace: string) {
       ...below("/skills/" + skillId, "", "/agents", "/versions"),
     ),
   ];
+  return { paths, unsent: [`${agent}/threads/${thread}`], held };
 }
 
 /** What someone without an account sees. */
@@ -539,15 +569,16 @@ async function visit(
 
 test("keeps the answers for every screen", async ({ browser, team: { mira, ana, workspace } }) => {
   test.setTimeout(600_000);
-  const paths = await fill(mira, ana, workspace);
+  const { paths, unsent, held } = await fill(mira, ana, workspace);
   mkdirSync(ANSWERS, { recursive: true });
   await visit(browser, "member", paths, await mira.context().storageState());
+  await held.release();
   await visit(browser, "guest", outside(workspace));
   const recorded = {
     at: new Date().toISOString(),
     visits: [
-      { who: "member", paths },
-      { who: "guest", paths: outside(workspace) },
+      { who: "member", paths, unsent },
+      { who: "guest", paths: outside(workspace), unsent: [] },
     ],
   };
   expect(paths.length).toBeGreaterThan(80);

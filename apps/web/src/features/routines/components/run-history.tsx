@@ -81,7 +81,7 @@ export function RunHistory({ routine }: { routine: Routine }) {
 function Run({ run, routine, isMine }: { run: PastRun; routine: Routine; isMine: boolean }) {
   const { workspace } = useShell();
   const { conversationId, happened, news, line, tookSeconds } = run;
-  const began = happened ? happenedInWords(happened) : news ? newsInWords(news) : null;
+  const began = happened ? happenedInWords(happened) : news && newsInWords(news);
   const time = timeOf(run);
   return (
     <li className="relative flex items-center gap-4 px-4 py-3 has-[a]:hover:bg-muted/50">

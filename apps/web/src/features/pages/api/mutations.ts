@@ -8,7 +8,7 @@ import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { call } from "@/lib/api/call";
 import { codeOf } from "@/lib/api/refusal";
 import { sendAndShow } from "@/lib/api/send-and-show";
-import { useChange } from "@/lib/api/use-change";
+import { editsOf, useChange, useConfirmedChange } from "@/lib/api/use-change";
 import { pageQuery, pagesQuery, revisionsQuery } from "./queries.ts";
 
 /** Creates an empty page. It starts with the readers of the page above it, if any. */
@@ -99,12 +99,18 @@ export function useSetPageAccess(workspaceId: string, page: Page) {
       await client.cancelQueries({ queryKey });
       client.setQueryData(queryKey, saved);
     },
-    `access ${page.id}`,
+    editsOf(page.id),
   );
 }
 
+/** Waits for the readers that someone chose before. */
 export const useTrashPage = (workspaceId: string, pageId: string) =>
-  useChange(workspaceId, () => call(api.pages.trash, { param: { workspaceId, pageId } }));
+  useConfirmedChange(
+    workspaceId,
+    (id: string) => call(api.pages.trash, { param: { workspaceId, pageId: id } }),
+    pageId,
+    editsOf(pageId),
+  );
 
 export const useRestorePage = (workspaceId: string, pageId: string) =>
   useChange(workspaceId, () => call(api.pages.restore, { param: { workspaceId, pageId } }));
