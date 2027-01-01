@@ -23,9 +23,9 @@ import {
 import { conversationPath } from "@/features/chat/model/address";
 import { writing } from "@/features/routines/model/routines";
 import { formatUntil, snoozeChoices } from "@/features/threads/model/snooze";
-import type { ThreadForm } from "@/features/threads/parts/thread-forms";
+import { describeOwners } from "@/features/threads/model/wording";
+import type { ThreadForm } from "@/features/threads/parts/thread-dialog";
 import { useShell } from "@/hooks/use-shell";
-import { formatNames } from "@/lib/format/names";
 
 /**
  * What anyone in a thread can do with it, apart from Settle, which only its row in the sidebar has.
@@ -170,22 +170,4 @@ export function SnoozeItems({
       </DropdownMenuItem>
     </>
   );
-}
-
-/** Such as `Owned by you and Jay`. */
-export function describeOwners({ owners }: Thread, userId: string): string {
-  const others = owners.filter((owner) => owner.userId !== userId).map(({ name }) => name);
-  return `Owned by ${formatNames(others.length < owners.length ? ["you", ...others] : others)}`;
-}
-
-/** Who put a thread aside, and until when. Null while it is active. */
-export function describePlace({ place }: Thread): string | null {
-  switch (place.kind) {
-    case "active":
-      return null;
-    case "snoozed":
-      return `Snoozed by ${place.by} until ${formatUntil(place.until)}`;
-    case "settled":
-      return place.by === null ? "Settled after 7 quiet days" : `Settled by ${place.by}`;
-  }
 }

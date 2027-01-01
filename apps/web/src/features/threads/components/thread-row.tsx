@@ -1,42 +1,17 @@
-import { isUnderWay } from "@company/shared";
 import type { Thread } from "@company/shared";
 import { cn } from "cn";
-import {
-  AlarmClock,
-  AlarmClockOff,
-  Check,
-  CircleHelp,
-  CirclePause,
-  Clock,
-  Laptop,
-  Lock,
-  MoreHorizontal,
-  RotateCcw,
-  Users,
-} from "lucide-react";
-import { useId, useLayoutEffect, useRef } from "react";
-import type { FocusEvent, ReactNode } from "react";
+import { Clock, Laptop, Lock, Users } from "lucide-react";
+import { useId } from "react";
 import { Link, useMatch } from "react-router";
-import { Hint } from "@/components/common/hint";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Spinner } from "@/components/ui/spinner";
 import { ModelIcon } from "@/features/models/parts/model-icon";
-import { formatLeft } from "@/features/threads/model/snooze";
+import { ThreadActions } from "@/features/threads/components/thread-actions";
+import { ThreadState } from "@/features/threads/components/thread-state";
+import { useHandOverFocus } from "@/features/threads/hooks/use-hand-over-focus";
 import { nameOfThread } from "@/features/threads/model/threads";
-import type { ThreadForm } from "@/features/threads/parts/thread-forms";
-import {
-  SnoozeItems,
-  ThreadMenuItems,
-  describeOwners,
-  describePlace,
-} from "@/features/threads/parts/thread-menu";
+import { describeOwners, describePlace } from "@/features/threads/model/wording";
+import type { ThreadForm } from "@/features/threads/parts/thread-dialog";
 import { useOrganize } from "@/features/threads/parts/use-organize";
-import { formatAge, formatAgo } from "@/lib/format/time";
+import { formatAgo } from "@/lib/format/time";
 
 /**
  * One thread in a list. An active one has three lines: its agent and its state, its name, and who
@@ -81,7 +56,7 @@ export function ThreadRow({
   ) : null;
   const state = (
     <span className="flex shrink-0 tabular-nums row-used:pointer-events-none row-used:absolute row-used:opacity-0">
-      <State thread={thread} now={now} />
+      <ThreadState thread={thread} now={now} />
     </span>
   );
   return (
@@ -164,7 +139,7 @@ export function ThreadRow({
           </>
         )}
       </Link>
-      <Actions
+      <ThreadActions
         thread={thread}
         userId={userId}
         isPending={organize.isPending}
@@ -194,199 +169,4 @@ function Audience({ thread: { shared, owners } }: { thread: Thread }) {
       <span className="truncate">Only me</span>
     </>
   );
-}
-
-/** What goes on in the thread, or how long ago something last did. */
-function State({ thread, now }: { thread: Thread; now: number }) {
-  const { place, isWaiting, waitsForDevice, device, status, at } = thread;
-  if (place.kind === "snoozed") {
-    return (
-      <Marked className="text-under-way" icon={<AlarmClock aria-hidden />}>
-        <span className="sr-only">Snoozed for </span>
-        {formatLeft(place.until, now)}
-      </Marked>
-    );
-  }
-  if (isWaiting) {
-    return (
-      <Marked className="font-medium text-waiting" icon={<CircleHelp aria-hidden />}>
-        Waiting
-      </Marked>
-    );
-  }
-  if (waitsForDevice) {
-    return (
-      <Marked className="font-medium" icon={<Laptop aria-hidden />}>
-        Waiting<span className="sr-only"> for {device}</span>
-      </Marked>
-    );
-  }
-  if (isUnderWay(status)) {
-    return (
-      <Marked className="font-medium text-under-way" icon={<Spinner aria-hidden />}>
-        Working
-      </Marked>
-    );
-  }
-  if (status === "paused" && place.kind === "active") {
-    return (
-      <Marked className="font-medium" icon={<CirclePause aria-hidden />}>
-        Paused
-      </Marked>
-    );
-  }
-  const since = place.kind === "settled" ? place.at : at;
-  return (
-    <time dateTime={since}>
-      <span aria-hidden>{formatAge(since, now)}</span>
-      <span className="sr-only">{formatAgo(since, now)}</span>
-    </time>
-  );
-}
-
-function Marked({
-  icon,
-  className,
-  children,
-}: {
-  icon: ReactNode;
-  className: string;
-  children: ReactNode;
-}) {
-  return (
-    <span className={cn("inline-flex items-center gap-1 [&>svg]:size-3.5", className)}>
-      {icon}
-      <span>{children}</span>
-    </span>
-  );
-}
-
-const actionClass =
-  "inline-flex items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset aria-expanded:text-foreground pointer-coarse:w-9 pointer-coarse:justify-center [&_svg]:size-3.5";
-
-/** Beside the link and not in it, because a link holds no buttons. */
-function Actions({
-  thread,
-  userId,
-  isPending,
-  change,
-  open,
-}: {
-  thread: Thread;
-  userId: string;
-  isPending: boolean;
-  change: Parameters<typeof ThreadMenuItems>[0]["change"];
-  open: (form: ThreadForm) => void;
-}) {
-  const { place, revision: base } = thread;
-  const name = nameOfThread(thread);
-  const settle = () => {
-    change({ action: "settle", base });
-  };
-  return (
-    <div
-      className={cn(
-        "pointer-events-none absolute right-1 flex items-stretch opacity-0 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 row-used:pointer-events-auto row-used:opacity-100",
-        place.kind === "active" ? "top-2 h-5 pointer-coarse:top-0 pointer-coarse:h-9" : "inset-y-0",
-      )}
-    >
-      {place.kind === "active" ? (
-        <>
-          <DropdownMenu>
-            <Hint label="Snooze">
-              <DropdownMenuTrigger
-                aria-label={`Snooze ${name}`}
-                aria-disabled={isPending}
-                className={cn(actionClass, "pointer-coarse:hidden")}
-              >
-                <AlarmClock aria-hidden />
-              </DropdownMenuTrigger>
-            </Hint>
-            <DropdownMenuContent align="end" className="w-auto min-w-52">
-              <SnoozeItems
-                onChoose={(until) => {
-                  change({ action: "snooze", until: until.toISOString(), base });
-                }}
-                onOther={() => {
-                  open("snooze");
-                }}
-              />
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <button
-            type="button"
-            aria-label={`Settle ${name}`}
-            aria-disabled={isPending}
-            className={actionClass}
-            onClick={settle}
-          >
-            <Check aria-hidden />
-            <span className="pointer-coarse:hidden">Settle</span>
-          </button>
-        </>
-      ) : (
-        <Hint label={place.kind === "snoozed" ? "Wake" : "Reopen"}>
-          <button
-            type="button"
-            aria-label={`${place.kind === "snoozed" ? "Wake" : "Reopen"} ${name}`}
-            aria-disabled={isPending}
-            className={actionClass}
-            onClick={() => {
-              change({ action: "wake", base });
-            }}
-          >
-            {place.kind === "snoozed" ? <AlarmClockOff aria-hidden /> : <RotateCcw aria-hidden />}
-          </button>
-        </Hint>
-      )}
-      <DropdownMenu>
-        <Hint label="Actions">
-          <DropdownMenuTrigger
-            aria-label={`Actions for ${name}`}
-            aria-disabled={isPending}
-            className={actionClass}
-          >
-            <MoreHorizontal aria-hidden />
-          </DropdownMenuTrigger>
-        </Hint>
-        <DropdownMenuContent align="end" className="w-auto min-w-48">
-          {place.kind === "settled" ? null : (
-            <DropdownMenuItem onClick={settle}>
-              <Check />
-              Settle
-            </DropdownMenuItem>
-          )}
-          <ThreadMenuItems thread={thread} userId={userId} change={change} open={open} />
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
-  );
-}
-
-/**
- * When a row with the focus goes away, the one after it gets the focus, or else the one before, or
- * else the whole list. A menu of the row keeps the focus until it has faded out, which can take
- * longer than the change that was chosen in it.
- */
-function useHandOverFocus() {
-  const row = useRef<HTMLLIElement>(null);
-  const focused = useRef<Element>(null);
-  useLayoutEffect(() => {
-    const item = row.current;
-    return () => {
-      const { activeElement } = document;
-      if (item && (item.contains(activeElement) || activeElement === focused.current)) {
-        const links = [...(item.parentElement?.querySelectorAll("a") ?? [])];
-        const at = links.findIndex((link) => item.contains(link));
-        (links[at + 1] ?? links[at - 1] ?? item.closest("nav"))?.focus();
-      }
-    };
-  }, []);
-  return {
-    ref: row,
-    /** Also from its menus, which stand elsewhere on the page. */
-    onFocus: ({ target }: FocusEvent) => {
-      focused.current = target;
-    },
-  };
 }

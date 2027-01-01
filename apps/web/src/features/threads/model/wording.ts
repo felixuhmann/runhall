@@ -1,3 +1,5 @@
+import type { Thread } from "@company/shared";
+import { formatUntil } from "@/features/threads/model/snooze";
 import { explain } from "@/lib/api/explain";
 import { agentsOf, codeOf, peopleOf, requestsOf } from "@/lib/api/refusal";
 import { formatNames } from "@/lib/format/names";
@@ -39,5 +41,23 @@ export function explainShare(error: unknown): string {
       return "A chosen file is no longer there. Leave it out and share again.";
     default:
       return explain(error);
+  }
+}
+
+/** Such as `Owned by you and Jay`. */
+export function describeOwners({ owners }: Thread, userId: string): string {
+  const others = owners.filter((owner) => owner.userId !== userId).map(({ name }) => name);
+  return `Owned by ${formatNames(others.length < owners.length ? ["you", ...others] : others)}`;
+}
+
+/** Who put a thread aside, and until when. Null while it is active. */
+export function describePlace({ place }: Thread): string | null {
+  switch (place.kind) {
+    case "active":
+      return null;
+    case "snoozed":
+      return `Snoozed by ${place.by} until ${formatUntil(place.until)}`;
+    case "settled":
+      return place.by === null ? "Settled after 7 quiet days" : `Settled by ${place.by}`;
   }
 }

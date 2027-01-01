@@ -309,7 +309,7 @@ export const lint: OxlintConfig = {
         "apps/web/src/features/inbox/components/inbox-panel.tsx",
         "apps/web/src/features/models/parts/model-picker.tsx",
         "apps/web/src/features/pages/components/page-item.tsx",
-        "apps/web/src/features/threads/parts/share-dialog.tsx",
+        "apps/web/src/features/threads/parts/share/**/*.tsx",
         ...editor,
       ],
       rules: { "shadcn/no-arbitrary-values": "off", "shadcn/no-restyle": "off" },

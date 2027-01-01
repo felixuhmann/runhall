@@ -14,13 +14,10 @@ import { ComesBack } from "@/features/routines/parts/comes-back";
 import { useRoutineLink } from "@/features/routines/parts/use-routine-at";
 import { threadQuery } from "@/features/threads/api/queries";
 import { nameOfThread } from "@/features/threads/model/threads";
-import { ThreadDialog } from "@/features/threads/parts/thread-forms";
-import type { ThreadForm } from "@/features/threads/parts/thread-forms";
-import {
-  ThreadMenuItems,
-  describeOwners,
-  describePlace,
-} from "@/features/threads/parts/thread-menu";
+import { describeOwners, describePlace } from "@/features/threads/model/wording";
+import { ThreadDialog } from "@/features/threads/parts/thread-dialog";
+import type { ThreadForm } from "@/features/threads/parts/thread-dialog";
+import { ThreadMenuItems } from "@/features/threads/parts/thread-menu";
 import { useShell } from "@/hooks/use-shell";
 import { formatDayAndTime } from "@/lib/format/time";
 import { useOrganize } from "./use-organize.ts";
