@@ -182,6 +182,14 @@ const programs: Array<OxlintOverride> = [
       ],
     },
   },
+  {
+    files: ["apps/{api,runner}/src/**", "packages/*/src/**"],
+    // A repository is a list of short queries. Its file has a limit.
+    excludeFiles: [...tests, "apps/api/src/modules/**/*.repository.ts"],
+    rules: {
+      "max-lines-per-function": ["error", { max: 100, skipBlankLines: true, skipComments: true }],
+    },
+  },
   { files: ["packages/shared/src/index.ts"], rules: { "oxc/no-barrel-file": "off" } },
 ];
 

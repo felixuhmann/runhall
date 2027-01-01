@@ -130,6 +130,15 @@ interface Rules {
   resourceLimit?: number;
 }
 
+/** What the SDK wants to send, where ours count more. */
+function withOurs(given: RequestInit["headers"], ours: Record<string, string>) {
+  const all = new Headers(given);
+  for (const [name, value] of Object.entries(ours)) {
+    all.set(name, value);
+  }
+  return all;
+}
+
 /** The requests of one session, with their limits. They remember what became of the call. */
 function openWire(
   { toolFetch, limits }: Setup,
@@ -209,10 +218,6 @@ function openWire(
     if (new URL(url).href !== address) {
       throw new Problem("server_unavailable");
     }
-    const sent = new Headers(init?.headers);
-    for (const [name, value] of Object.entries(headers)) {
-      sent.set(name, value);
-    }
     const method = methodOf(init?.body);
     const isRead = method === "resources/read";
     if (method === "tools/call") {
@@ -222,7 +227,7 @@ function openWire(
     }
     const response = await toolFetch(url, {
       ...init,
-      headers: sent,
+      headers: withOurs(init?.headers, headers),
       signal: AbortSignal.any([signal, ...(init?.signal ? [init.signal] : [])]),
     });
     await checkStatus(response, method);
