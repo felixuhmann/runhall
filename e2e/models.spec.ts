@@ -1,7 +1,17 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { expect } from "@playwright/test";
 import { MODEL_KEY } from "../apps/api/test/model-server.ts";
-import { MODELS, actOn, choose, confirm, heading, setBudget, test } from "./person.ts";
+import {
+  MODELS,
+  actOn,
+  addAgent,
+  choose,
+  confirm,
+  heading,
+  pickModel,
+  setBudget,
+  test,
+} from "./person.ts";
 
 test("the owner connects, picks, changes and removes a model", async ({
   solo: { page, workspace },
@@ -153,4 +163,14 @@ test("an admin sees no models until the workspace is theirs", async ({
   await expect(heading(ana, "Models")).toBeVisible();
   await mira.goto(workspace + "/settings/models");
   await expect(heading(mira, "This item is unavailable")).toBeVisible();
+});
+
+test("the first model shows on a page that was open before", async ({
+  team: { mira, ana, workspace },
+}) => {
+  await ana.goto(await addAgent(ana, workspace, "Helper", null));
+  await expect(ana.getByText("There is no model yet.")).toBeVisible();
+  await pickModel(mira, workspace, "works");
+  await ana.getByRole("button", { name: "Pick a model" }).click();
+  await expect(ana.getByRole("option", { name: "works" })).toBeVisible();
 });
