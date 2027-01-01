@@ -6,7 +6,7 @@ import { searchSales } from "../customers/search.service.ts";
 import { searchIssues } from "../issues/list.service.ts";
 import { searchPages } from "../pages/pages.service.ts";
 import { searchRoutines } from "../routines/search.service.ts";
-import { namedBy, writerOf } from "../runs/history.rules.ts";
+import { namedBy, writerOf } from "../runs/history.text.ts";
 import { wantedBy } from "./passages.service.ts";
 import { snippetOf } from "./snippet.rules.ts";
 

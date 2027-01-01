@@ -1,22 +1,22 @@
 import { randomUUID } from "node:crypto";
-import { z } from "zod";
-import { handedOver } from "../computers/computers.schemas.ts";
 import { isOnDevice } from "../devices/devices.rules.ts";
 import { fileIdOf } from "../files/files.rules.ts";
 import { sendAsAgent } from "../files/files.service.ts";
 import { modelColumns, pickedModel } from "../models/picked-model.rules.ts";
 import { workOf } from "../tools/tool.ts";
 import type { Call, Outcome } from "../tools/tool.ts";
+import type { Assignments } from "./hand-over.schemas.ts";
+import { handedOver, nextAfter, notUsable, PLAN_OUT } from "./hand-over.text.ts";
+import type { Held } from "./hand-over.text.ts";
 import { HAND_OFFS } from "./limits.rules.ts";
 
-const assignment = z.object({
-  agentId: z.uuid().optional(),
-  title: z.string().trim().min(1).max(200),
-  task: z.string().trim().min(1),
-  files: handedOver,
-});
-export const assignments = z.object({ tasks: z.array(assignment).min(1).max(10) });
-type Assignments = z.infer<typeof assignments>;
+/** Why a task cannot start yet. */
+function heldBy(handOffs: number, hasModel: boolean): Held | null {
+  if (handOffs > HAND_OFFS) {
+    return "too_many_hand_offs";
+  }
+  return hasModel ? null : "model_removed";
+}
 
 /** Uses the agents as they are given and looks nothing up again. */
 export async function handOver(
@@ -25,9 +25,7 @@ export async function handOver(
   agents: Awaited<ReturnType<Call["records"]["agents"]["usable"]>>,
 ): Promise<Outcome> {
   if (await isPlanOut(call)) {
-    const output =
-      "Nothing was handed over, because the plan or key of the person stopped working. Hand it over again if it is still needed.";
-    return { output, isDone: false };
+    return { output: PLAN_OUT, isDone: false };
   }
   const { records, job, reader, run, step, agentId: by } = call;
   const { conversationId: caller, runId } = job;
@@ -41,15 +39,13 @@ export async function handOver(
   for (const [index, { agentId = by, title, task, files: paths }] of input.tasks.entries()) {
     const agent = agents.find((it) => it.id === agentId);
     if (!agent) {
-      receipts.push(
-        `Could not hand over "${title}" to agent ${agentId}. You cannot use that agent.`,
-      );
+      receipts.push(notUsable(title, agentId));
       continue;
     }
     const taskId = randomUUID();
     const conversationId = randomUUID();
     const model = modelFor(agent);
-    const reason = handOffs > HAND_OFFS ? "too_many_hand_offs" : !model ? "model_removed" : null;
+    const reason = heldBy(handOffs, model !== null);
     await tasks.create(
       {
         id: taskId,
@@ -100,18 +96,9 @@ export async function handOver(
       await records.threads.wake(caller);
     }
     accepted += 1;
-    const pause =
-      reason === "too_many_hand_offs"
-        ? " Paused before starting because eight hand-offs have already run. A person can choose Continue."
-        : reason === "model_removed"
-          ? " Paused before starting because there is no model for it. A person needs to choose one."
-          : "";
-    receipts.push(`Handed over "${title}" to ${agent.name} (task ${taskId}).${pause}`);
+    receipts.push(handedOver({ title, taskId }, agent.name, reason));
   }
-  const next = accepted
-    ? "Runhall will bring you the results. Do not send these tasks again. Say what you handed over and end your answer."
-    : "Nothing was handed over. Do what you can yourself and explain what you could not do.";
-  return { output: [...receipts, next].join("\n"), isDone: accepted > 0 };
+  return { output: [...receipts, nextAfter(accepted)].join("\n"), isDone: accepted > 0 };
 }
 
 /**

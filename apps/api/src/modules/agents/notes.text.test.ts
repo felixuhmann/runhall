@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import type { Placed } from "../runs/context.rules.ts";
-import { toMessages } from "../runs/history.rules.ts";
+import { toMessages } from "../runs/history.text.ts";
 import type { RunEvent } from "../runs/runs.schemas.ts";
 import { withNote } from "./notes.text.ts";
 

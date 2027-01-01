@@ -1,6 +1,7 @@
 import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vite-plus/test";
-import { openCalls, toMessages } from "./history.rules.ts";
+import { openCalls } from "./history.rules.ts";
+import { toMessages } from "./history.text.ts";
 import {
   SWITCHED_OFF,
   answersMessage,

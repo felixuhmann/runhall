@@ -6,7 +6,7 @@ import type { ToolSet } from "ai";
 import { enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { TICK_MS } from "../models/request.client.ts";
-import type { Claim } from "../runs/runs.repository.ts";
+import type { Claim } from "../runs/claims.repository.ts";
 import type { Outside, Write } from "../tools/tool.ts";
 import { chosenWith } from "./access.service.ts";
 import { callTool } from "./accounts.service.ts";
@@ -68,7 +68,7 @@ export async function toolsAtStart(records: WorkspaceRecords, claim: Claim, agen
     skills: [...servers.values()].flatMap(skillsOf),
     unavailable: [...new Set(reasons)],
   };
-  await records.runs.pinTools(claim, result);
+  await records.claims.pinTools(claim, result);
   return result;
 }
 
@@ -152,7 +152,7 @@ async function sendWatched(
     while (!until.aborted) {
       await sleep(TICK_MS, undefined, { signal: until });
       const held = await enterAs(runtime.database, workspaceId, reader, ({ records }) =>
-        records.runs.saveDraft(claim, {
+        records.claims.saveDraft(claim, {
           text: "",
           lookups: [],
           doing: { title: titleOf(item), progress },
