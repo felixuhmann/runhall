@@ -126,17 +126,3 @@ tester.run("check-aborted", rules["check-aborted"], {
     },
   ],
 });
-
-tester.run("no-app-clock", rules["no-app-clock"], {
-  valid: [
-    "const day = new Date(row.day);",
-    "const at = new Date(0);",
-    "await tx.$queryRaw`SELECT clock_timestamp()`;",
-    "performance.now();",
-  ],
-  invalid: [
-    { code: "const at = new Date();", errors: errors("clock") },
-    { code: "const at = new Date;", errors: errors("clock") },
-    { code: "const until = Date.now() + 1000;", errors: errors("clock") },
-  ],
-});

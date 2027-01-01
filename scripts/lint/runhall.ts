@@ -280,44 +280,11 @@ const namedIcon = defineRule({
   }),
 });
 
-/** Several processes run with clocks that differ, and a transaction may wait long for its lock. */
-const noAppClock = defineRule({
-  meta: {
-    type: "problem",
-    messages: {
-      clock: "Take the time from the database: a default, now() or clock_timestamp().",
-    },
-  },
-  create: (context) => ({
-    NewExpression(node) {
-      if (
-        node.callee.type === "Identifier" &&
-        node.callee.name === "Date" &&
-        node.arguments.length === 0
-      ) {
-        context.report({ node, messageId: "clock" });
-      }
-    },
-    CallExpression(node) {
-      if (
-        calledName(node) === "now" &&
-        node.callee.type === "MemberExpression" &&
-        node.callee.object.type === "Identifier" &&
-        node.callee.object.name === "Date"
-      ) {
-        context.report({ node, messageId: "clock" });
-      }
-    },
-  }),
-});
-
 export const rules = {
   "explained-disable": explainedDisable,
   "no-lost-callback": noLostCallback,
   "check-aborted": checkAborted,
   "named-icon": namedIcon,
-  // Off until the repositories take their times from the database.
-  "no-app-clock": noAppClock,
 };
 
 export default definePlugin({ meta: { name: "runhall" }, rules });
