@@ -9,12 +9,12 @@ import { KeptRecord } from "@/components/common/shown";
 import { AgentFace } from "@/features/people/parts/names";
 import { useEditRoutine } from "@/features/routines/api/mutations";
 import { routineQuery } from "@/features/routines/api/queries";
-import { FixedField } from "@/features/routines/parts/form/fixed-field";
-import { RoutineForm } from "@/features/routines/parts/form/routine-form";
-import { useInChat } from "@/features/routines/parts/form/use-in-chat";
 import { noDraft, shownWith, withChange, writtenIn } from "@/features/routines/model/draft";
 import { sentOf, valuesOf } from "@/features/routines/model/form";
 import { routinePath } from "@/features/routines/model/routines";
+import { FixedField } from "@/features/routines/parts/form/fixed-field";
+import { RoutineForm } from "@/features/routines/parts/form/routine-form";
+import { useInChat } from "@/features/routines/parts/form/use-in-chat";
 import { useShell } from "@/hooks/use-shell";
 
 interface Props {

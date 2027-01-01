@@ -5,7 +5,6 @@ import { idsIn, prepared } from "../../tools/plan.ts";
 import { workOf, writes } from "../../tools/tool.ts";
 import type { Approvable, Call, Outcome } from "../../tools/tool.ts";
 import {
-  askedInput,
   cardContent,
   chosenIn,
   complete,
@@ -17,6 +16,7 @@ import {
   warningsFor,
 } from "../asked.service.ts";
 import { nextToTell } from "../found-routines.service.ts";
+import { askedInput } from "../routines.schemas.ts";
 import type { ChangedRoutine } from "../routines.schemas.ts";
 import { NO_ROUTINE } from "../routines.text.ts";
 import { planSave } from "../save.service.ts";

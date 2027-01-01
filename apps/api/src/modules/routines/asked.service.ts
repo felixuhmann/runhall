@@ -4,23 +4,23 @@ import {
   inputInWords,
   looksTwice,
   NO_RUN_LEFT,
-  routineChoices,
   runsInWords,
   SAME_LOOK,
   whensInZones,
 } from "@company/shared";
 import type { RequestContent, RoutineChoices, SaveProblem, When } from "@company/shared";
-import { z } from "zod";
+import type { z } from "zod";
 import { chosenWith } from "../connections/access.service.ts";
 import { isOnDevice } from "../devices/devices.rules.ts";
 import { pickedModel } from "../models/picked-model.rules.ts";
 import { refused } from "../tools/plan.ts";
 import type { Bringing, Call } from "../tools/tool.ts";
 import { peopleCalled } from "../workspaces/people-by-name.rules.ts";
-import { calledWhen, oneCalled } from "./events.rules.ts";
+import { oneCalled } from "./events.rules.ts";
 import { startsCalled } from "./events.service.ts";
 import type { RoutineRow } from "./routines.repository.ts";
 import { computerOf } from "./routines.rules.ts";
+import type { askedInput } from "./routines.schemas.ts";
 import { ONLY_THEIRS } from "./routines.text.ts";
 import type { Given } from "./save.service.ts";
 import { changeStartsIn } from "./watches.rules.ts";
@@ -32,21 +32,6 @@ const OTHER_PEOPLE =
 
 const OTHER_PLACE =
   "Where a routine answers is chosen when it is added and never changes. Nothing was saved. Add a new one that answers where the person wants, and delete this one if they want that.";
-
-const settings = routineChoices.shape;
-
-/** What an agent gives, with the names of what it means. */
-export const askedInput = z.object({
-  name: settings.name.optional(),
-  instruction: settings.instruction.optional(),
-  when: z.array(calledWhen).min(1).max(8).optional(),
-  /** Null runs until it is ended. */
-  runs: settings.runsLeft.optional(),
-  answersIn: z.enum(["this_thread", "new_threads"]).optional(),
-  who: z.enum(["only_me", "everyone"]).optional(),
-  where: z.enum(["this_computer", "workspace"]).optional(),
-  alsoHear: z.array(z.string().trim().min(1)).max(50).optional(),
-});
 
 /** What the agent should tell the person, because a run would not say it before it fails. */
 export async function warningsFor(

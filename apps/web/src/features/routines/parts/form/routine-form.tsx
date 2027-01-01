@@ -12,9 +12,6 @@ import { TextField } from "@/components/common/text-field";
 import { localTimeZone } from "@/components/common/time-zone";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { MoreFields } from "@/features/routines/parts/form/more-fields";
-import { WhenField } from "@/features/routines/parts/form/when-field";
-import { useChoices } from "@/features/routines/parts/form/use-choices";
 import {
   inWords,
   refusedIn,
@@ -23,6 +20,9 @@ import {
   wordsAboutStart,
 } from "@/features/routines/model/form";
 import type { RoutineValues } from "@/features/routines/model/form";
+import { MoreFields } from "@/features/routines/parts/form/more-fields";
+import { useChoices } from "@/features/routines/parts/form/use-choices";
+import { WhenField } from "@/features/routines/parts/form/when-field";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";

@@ -10,9 +10,9 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { FieldDescription, FieldError, FieldLegend, FieldSet } from "@/components/ui/field";
 import { sourceIdOf } from "@/features/models/model/sources";
 import { PeopleGroup } from "@/features/people/parts/people-group";
+import type { RoutineValues, RoutineWords } from "@/features/routines/model/form";
 import { FixedField } from "@/features/routines/parts/form/fixed-field";
 import type { Choices } from "@/features/routines/parts/form/use-choices";
-import type { RoutineValues, RoutineWords } from "@/features/routines/model/form";
 import { useShell } from "@/hooks/use-shell";
 
 interface Props {

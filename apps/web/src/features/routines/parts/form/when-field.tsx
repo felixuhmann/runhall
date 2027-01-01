@@ -7,14 +7,14 @@ import { IconButton } from "@/components/common/icon-button";
 import { OptionSelect } from "@/components/common/option-select";
 import { Button } from "@/components/ui/button";
 import { FieldDescription, FieldError, FieldLegend, FieldSet } from "@/components/ui/field";
+import { wordsAboutStart } from "@/features/routines/model/form";
+import { firstOf, kindOf, startKinds } from "@/features/routines/model/starts";
+import type { StartKind } from "@/features/routines/model/starts";
 import { ChangeStartFields } from "@/features/routines/parts/form/starts/change-start";
 import type { ToolsToWatch } from "@/features/routines/parts/form/starts/change-start";
 import { EventStartFields } from "@/features/routines/parts/form/starts/event-start";
 import { OnceStart } from "@/features/routines/parts/form/starts/once-start";
 import { TimeStart } from "@/features/routines/parts/form/starts/time-start";
-import { wordsAboutStart } from "@/features/routines/model/form";
-import { firstOf, kindOf, startKinds } from "@/features/routines/model/starts";
-import type { StartKind } from "@/features/routines/model/starts";
 
 /** Stays the same function for as long as the control is there, so that it gets the focus once. */
 const focus = (control: HTMLElement | null) => control?.focus();

@@ -13,10 +13,6 @@ import { localTimeZone } from "@/components/common/time-zone";
 import { agentQuery, agentsQuery } from "@/features/agents/api/queries";
 import { AgentFace } from "@/features/people/parts/names";
 import { useCreateRoutine } from "@/features/routines/api/mutations";
-import { FixedField } from "@/features/routines/parts/form/fixed-field";
-import { RoutineForm } from "@/features/routines/parts/form/routine-form";
-import { StartFrom } from "@/features/routines/parts/form/start-from";
-import { useInChat } from "@/features/routines/parts/form/use-in-chat";
 import { examples, startOf } from "@/features/routines/model/examples";
 import type { Example } from "@/features/routines/model/examples";
 import {
@@ -29,6 +25,10 @@ import {
 import type { RoutineValues } from "@/features/routines/model/form";
 import { routinePath, routinesPath } from "@/features/routines/model/routines";
 import { isAsSent, valuesIn } from "@/features/routines/model/suggestions";
+import { FixedField } from "@/features/routines/parts/form/fixed-field";
+import { RoutineForm } from "@/features/routines/parts/form/routine-form";
+import { StartFrom } from "@/features/routines/parts/form/start-from";
+import { useInChat } from "@/features/routines/parts/form/use-in-chat";
 import { useCreate } from "@/hooks/use-create";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";

@@ -6,8 +6,8 @@ import { EmptyState, Loaded } from "@/components/common/feedback";
 import { FormSheet } from "@/components/common/form-sheet";
 import { agentsQuery } from "@/features/agents/api/queries";
 import { suggestionQuery } from "@/features/routines/api/queries";
-import { NewRoutine } from "@/features/routines/parts/form/new-routine";
 import { settledText } from "@/features/routines/model/suggestions";
+import { NewRoutine } from "@/features/routines/parts/form/new-routine";
 import { useRoutineLink } from "@/features/routines/parts/use-routine-at";
 import { useShell } from "@/hooks/use-shell";
 
