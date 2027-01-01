@@ -17,6 +17,7 @@ import { describeRoutine } from "./overview.service.ts";
 import type { RoutineRow } from "./routines.repository.ts";
 import { computerOf } from "./routines.rules.ts";
 import { ONLY_THEIRS } from "./routines.text.ts";
+import { placeSuggested } from "./suggestions.service.ts";
 import { firstLooksOf, readerOf, watchesOf, withToolNames } from "./watches.service.ts";
 import type { FirstLook } from "./watches.service.ts";
 
@@ -200,7 +201,7 @@ async function save(
   }
 }
 
-/** Repeating the request finds the one that it added. */
+/** Repeating the request finds the one that it added. With the ID of a suggestion it adds that. */
 export async function createRoutine(
   runtime: Runtime,
   actor: Actor,
@@ -224,6 +225,7 @@ export async function createRoutine(
   const request = { userId: actor.id, workspaceId, lock: "shared" } as const;
   return enter(runtime.database, request, async (entry) => {
     const { records } = entry;
+    const suggested = await placeSuggested(records, actor.id, { id, agentId, isShared });
     if (!(await records.routines.find(id))) {
       const [agent] = await records.agents.usable(agentId);
       if (!agent) {
@@ -232,9 +234,13 @@ export async function createRoutine(
       if (isShared && agent.kind !== "public") {
         throw new Problem("invalid");
       }
-      const fresh = { id, agentId, agentKind: agent.kind, privateTo, ownerId: actor.id };
+      const answersIn = suggested?.answersIn ?? null;
+      const fresh = { id, agentId, agentKind: agent.kind, privateTo, ownerId: actor.id, answersIn };
       await checkComputer(runtime, entry, actor.id, given.computer);
-      await save(records, actor.id, { fresh: { ...fresh, answersIn: null }, given }, looks);
+      await save(records, actor.id, { fresh, given }, looks);
+      if (suggested) {
+        await records.suggestions.settle(id, "added", actor.id, { onlyOpen: false });
+      }
     }
     return describeRoutine(records, actor.id, id);
   });

@@ -343,7 +343,7 @@ export function routineMessage({
           : ["It is the first run."]),
     "When there is something to say, call flag_result with one line and give the whole result in your answer. There is something to say when the instruction asks for a result each time, or when you found or did what its people need to know. Otherwise do not call flag_result, and end with one short sentence. Then nobody is disturbed.",
     isLast
-      ? "This is its last run, so there is something to say in any case, also when nothing changed. You cannot add or change routines here. When someone should look again later, say so in your answer, and a person decides."
-      : "In this run you cannot add or change routines. When the work of this routine is over for good, end it with control_routine and stop.",
+      ? "This is its last run, so there is something to say in any case, also when nothing changed. You cannot add or change routines here. When someone should look again later, suggest it with suggest_routine and say so in your answer, and a person decides."
+      : "In this run you cannot add or change routines, only suggest one with suggest_routine. When the work of this routine is over for good, end it with control_routine and stop.",
   ].join("\n\n");
 }

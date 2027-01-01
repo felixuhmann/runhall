@@ -13,7 +13,7 @@ import { changedIssue, findIssuesTool, readIssueTool } from "../issues/issues.sc
 import { didToIssue, issueLookup, labelChange } from "../issues/issues.text.ts";
 import { searchPagesTool, pageName, written } from "../pages/pages.schemas.ts";
 import { projectChange, projectLookup, projectsInWords } from "../projects/projects.text.ts";
-import { changedRoutine, foundRoutines } from "../routines/routines.schemas.ts";
+import { changedRoutine, foundRoutines, suggested } from "../routines/routines.schemas.ts";
 import { DIFFERS, UNKNOWN } from "../runs/requests.text.ts";
 import { settingsChange } from "../sales-fields/sales-fields.text.ts";
 import { importChange } from "../sales-import/sales-import.text.ts";
@@ -210,6 +210,12 @@ export function changeBy({ tool, output }: { tool: string; output: unknown }): C
     return {
       kind: "routine",
       ...(saved ?? { did: "changed", text: String(output), routine: null }),
+    };
+  }
+  if (tool === "suggest_routine") {
+    return {
+      kind: "suggestion",
+      ...(suggested.safeParse(output).data ?? { text: String(output), suggestion: null }),
     };
   }
   if (tool === "organize_thread") {

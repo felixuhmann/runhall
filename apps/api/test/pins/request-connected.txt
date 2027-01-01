@@ -92,6 +92,7 @@ find_routines
 read_routine
 save_routine
 control_routine
+suggest_routine
 load_skill
 find_skills
 create_skill

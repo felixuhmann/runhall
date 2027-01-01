@@ -10,25 +10,30 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { FieldDescription, FieldError, FieldLegend, FieldSet } from "@/components/ui/field";
 import { sourceIdOf } from "@/features/models/model/sources";
 import { PeopleGroup } from "@/features/people/parts/people-group";
-import { FixedField } from "@/features/routines/components/fixed-field";
-import type { Choices } from "@/features/routines/hooks/use-choices";
 import type { RoutineValues, RoutineWords } from "@/features/routines/model/form";
+import { FixedField } from "@/features/routines/parts/form/fixed-field";
+import type { Choices } from "@/features/routines/parts/form/use-choices";
 import { useShell } from "@/hooks/use-shell";
 
 interface Props {
   /** Null for a new one. */
   routine: Routine | null;
+  /** Whether its runs answer in one thread, which then says where they run. */
+  isInThread: boolean;
   isShared: boolean;
   values: RoutineValues;
   words: RoutineWords;
   choices: Choices;
+  hearers: Routine["alsoHear"];
   onChange: (change: Partial<RoutineValues>) => void;
 }
 
-/** What few people need. It opens by itself when something in it is wrong. */
+/** What few people need. It opens by itself when something in it is wrong, or chosen by an agent. */
 export function MoreFields(props: Props) {
-  const { values, words, onChange } = props;
-  const [isOpen, setIsOpen] = useState(values.computer === "removed");
+  const { routine, values, words, onChange } = props;
+  const { computer, runsLeft, alsoHear } = values;
+  const isSuggested = !routine && (computer !== null || runsLeft !== "" || alsoHear.length > 0);
+  const [isOpen, setIsOpen] = useState(computer === "removed" || isSuggested);
   const isWrong = Boolean(words.computer ?? words.runsLeft ?? words.alsoHear);
   return (
     <Collapsible open={isOpen || isWrong} onOpenChange={setIsOpen}>
@@ -54,9 +59,9 @@ export function MoreFields(props: Props) {
             error={words.runsLeft}
             inputMode="numeric"
             className="max-w-28"
-            value={values.runsLeft}
-            onText={(runsLeft) => {
-              onChange({ runsLeft });
+            value={runsLeft}
+            onText={(typed) => {
+              onChange({ runsLeft: typed });
             }}
           />
           <HearsField {...props} />
@@ -70,8 +75,8 @@ const WORKSPACE = "workspace";
 const REMOVED = "removed";
 
 /** Only one for a single person can use their computer, and one that answers in a thread runs where that does. */
-function WhereField({ routine, isShared, values, words, choices, onChange }: Props) {
-  if (isShared || routine?.answersIn) {
+function WhereField({ routine, isInThread, isShared, values, words, choices, onChange }: Props) {
+  if (isShared || isInThread) {
     return (
       <FixedField label="Where it runs" icon={House}>
         {isShared ? "In the workspace" : "Where the thread runs in which it answers"}
@@ -140,7 +145,8 @@ function WhereField({ routine, isShared, values, words, choices, onChange }: Pro
   );
 }
 
-function HearsField({ routine, isShared, values, words, choices, onChange }: Props) {
+function HearsField(props: Props) {
+  const { routine, isShared, values, words, choices, hearers, onChange } = props;
   const { me } = useShell();
   const noteId = useId();
   if (!isShared) {
@@ -150,12 +156,11 @@ function HearsField({ routine, isShared, values, words, choices, onChange }: Pro
       </FixedField>
     );
   }
-  const known = routine?.alsoHear ?? [];
   const always = routine
-    ? routine.owners.filter(({ id }) => !known.some((it) => it.id === id)).map(({ id }) => id)
+    ? routine.owners.filter(({ id }) => !hearers.some((it) => it.id === id)).map(({ id }) => id)
     : [me.user.id];
   // Also one who cannot use the agent that someone chose since, so that they can be taken off.
-  const lost = [...new Set([...known.map(({ id }) => id), ...values.alsoHear])].filter(
+  const lost = [...new Set([...hearers.map(({ id }) => id), ...values.alsoHear])].filter(
     (id) => !choices.people.some(({ userId }) => userId === id),
   );
   return (
@@ -168,7 +173,8 @@ function HearsField({ routine, isShared, values, words, choices, onChange }: Pro
               ...choices.people,
               ...lost.map((id) => ({
                 userId: id,
-                name: choices.names.get(id) ?? known.find((it) => it.id === id)?.name ?? "Someone",
+                name:
+                  choices.names.get(id) ?? hearers.find((it) => it.id === id)?.name ?? "Someone",
                 email: choices.arePeopleKnown ? "Cannot use this agent" : "",
               })),
             ]}

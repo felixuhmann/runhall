@@ -102,7 +102,8 @@ export function changeName(change: Change, person: string | null, workspace: str
     change.kind === "salesImport" ||
     change.kind === "label" ||
     change.kind === "trash" ||
-    change.kind === "routine"
+    change.kind === "routine" ||
+    change.kind === "suggestion"
   ) {
     return change.text;
   }

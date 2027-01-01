@@ -50,6 +50,8 @@ function isChanged(change: Change): boolean {
       return !!change.item;
     case "routine":
       return !!change.routine;
+    case "suggestion":
+      return !!change.suggestion;
     case "thread":
       return !!change.thread;
     default:
