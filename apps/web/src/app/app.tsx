@@ -37,14 +37,12 @@ import { FollowUpsScreen } from "@/features/deals/screens/follow-ups";
 import { RenewalsScreen } from "@/features/deals/screens/renewals";
 import { ConnectDevice } from "@/features/devices/screens/connect-device";
 import { Devices } from "@/features/devices/screens/devices";
-import {
-  InboxScreen,
-  IssueNewsScreen,
-  NewsScreen,
-  RequestScreen,
-  RoutineNewsScreen,
-  SalesNewsScreen,
-} from "@/features/inbox/screens/inbox";
+import { InboxScreen } from "@/features/inbox/screens/inbox";
+import { IssueNewsScreen } from "@/features/inbox/screens/issue-news";
+import { RequestScreen } from "@/features/inbox/screens/request";
+import { RoutineNewsScreen } from "@/features/inbox/screens/routine-news";
+import { SalesNewsScreen } from "@/features/inbox/screens/sales-news";
+import { NewsScreen } from "@/features/inbox/screens/thread-news";
 import { IssueScreen } from "@/features/issues/screens/issue";
 import { IssuesScreen } from "@/features/issues/screens/issues";
 import { Models } from "@/features/models/screens/models";

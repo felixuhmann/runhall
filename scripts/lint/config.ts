@@ -13,7 +13,7 @@ export const shadcn = [
  * Features where something beside api/ still works with the cache, or model/ still holds hooks and
  * components. Each split removes its line.
  */
-const unsplit = ["chat", "inbox"];
+const unsplit = ["chat"];
 
 /** The limits come here with the last splits of the web app. */
 const unlimited = ["app", "features/{chat,inbox,requests,routines,threads}"].map(

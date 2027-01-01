@@ -1,6 +1,6 @@
 import { api } from "@company/shared";
-import { queryOptions } from "@tanstack/react-query";
-import { withoutSeen, withoutSeenWork } from "@/features/inbox/model/inbox";
+import { queryOptions, useQueryClient } from "@tanstack/react-query";
+import { emptyInbox, withoutSeen, withoutSeenWork } from "@/features/inbox/model/inbox";
 import type { Seen, SeenWork } from "@/features/inbox/model/inbox";
 import { threadsKey } from "@/features/threads/api/queries";
 import { call } from "@/lib/api/call";
@@ -23,3 +23,9 @@ export const inboxQuery = (workspaceId: string) =>
     refetchInterval: 5000,
     refetchIntervalInBackground: true,
   });
+
+/** Reads the list as it is at that moment, for what follows a change. */
+export function useLatestInbox(workspaceId: string) {
+  const client = useQueryClient();
+  return () => client.getQueryData(inboxQuery(workspaceId).queryKey) ?? emptyInbox;
+}
