@@ -244,6 +244,41 @@ test("without Docker, people read why there is no computer", async ({
   await expect(mira.getByText("There are no computers here")).toBeVisible();
 });
 
+test("a computer that wakes up does not look asleep because of an older answer", async ({
+  team: { mira, workspace },
+}) => {
+  const agent = await publicAgent(mira, workspace);
+  let state = "asleep";
+  let isHeld = false;
+  const held: Array<() => void> = [];
+  await mira.route("**/api/workspaces/*/agents/*/computer", async (route) => {
+    const json = { state, problem: null };
+    if (isHeld && state === "asleep") {
+      await new Promise<void>((resolve) => {
+        held.push(resolve);
+      });
+    }
+    await route.fulfill({ json }).catch(() => undefined);
+  });
+  await mira.route("**/api/workspaces/*/agents/*/computer/wake", async (route) => {
+    state = "waking";
+    await route.fulfill({ json: { state, problem: null } });
+  });
+  await mira.goto(agent + "/settings/computer");
+  await expect(mira.getByRole("status")).toHaveText("Asleep");
+  isHeld = true;
+  // The window asks again on its own, and the answer is still on its way.
+  await expect.poll(() => held.length).toBe(1);
+  await mira.getByRole("button", { name: "Wake up" }).click();
+  await expect(mira.getByRole("status")).toHaveText("Waking up");
+  held.forEach((release) => {
+    release();
+  });
+  // Long enough for the older answer, and shorter than until it asks again.
+  await mira.waitForTimeout(1000);
+  await expect(mira.getByRole("status")).toHaveText("Waking up", { timeout: 100 });
+});
+
 const hasImage = () =>
   execFileSync("docker", ["images", "--quiet", process.env.COMPUTER_IMAGE ?? ""], {
     encoding: "utf8",
