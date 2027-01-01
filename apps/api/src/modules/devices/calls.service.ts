@@ -19,7 +19,8 @@ import {
   macWaiting,
   NOT_REPEATED,
 } from "./calls.text.ts";
-import type { deviceTurns, Word } from "./turns.service.ts";
+import type { Word } from "./turns.rules.ts";
+import type { deviceTurns } from "./turns.service.ts";
 
 type Pending = Awaited<ReturnType<WorkspaceRecords["events"]["pending"]>>[number];
 type MacCard = Awaited<ReturnType<WorkspaceRecords["requests"]["onMac"]>>[number];
