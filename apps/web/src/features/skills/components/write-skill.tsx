@@ -37,7 +37,7 @@ export function WriteSkill() {
       values={values}
       isLocked={create.isPending}
       onChange={(change) => {
-        setValues((now) => ({ ...now, ...change }));
+        setValues((now) => ({ ...now, ...change(now) }));
       }}
       onSubmit={() => {
         if (!isChosen(audience)) {

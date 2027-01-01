@@ -55,7 +55,7 @@ export function DraftForm({
         values={values}
         isLocked={save.isPending}
         onChange={(change) => {
-          setValues((now) => ({ ...now, ...change }));
+          setValues((now) => ({ ...now, ...change(now) }));
         }}
         onSubmit={() => {
           if (isChosen(audience)) {

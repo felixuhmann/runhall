@@ -351,11 +351,8 @@ test("knows its own save when the skill loads before the answer", async ({
   await expect(page.getByRole("button", { name: "Edit a.txt" })).toBeVisible();
 });
 
-test("keeps a file that was still being read when the skill was saved", async ({
-  solo: { page, workspace },
-}) => {
-  const { target, path } = await addSkill(page, workspace, "notes", "First");
-  await page.goto(path);
+/** Lets no file be read until the returned function runs. */
+async function holdFiles(page: Page) {
   await page.evaluate(() => {
     const { arrayBuffer } = Blob.prototype;
     Blob.prototype.arrayBuffer = async function read() {
@@ -365,21 +362,42 @@ test("keeps a file that was still being read when the skill was saved", async ({
       return arrayBuffer.call(this);
     };
   });
-  await page.getByLabel("Instructions", { exact: true }).fill("Second");
-  await page
-    .getByLabel("Upload files")
-    .setInputFiles({ name: "late.txt", mimeType: "text/plain", buffer: Buffer.from("Late") });
-  const { arrived, release } = await delayAnswer(page, "PATCH", "**/skills/" + target.skillId);
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await arrived;
-  await page.evaluate(() => window.dispatchEvent(new Event("go-on")));
-  await expect(page.getByText("late.txt")).toBeVisible();
-  release();
-  await expect(page.getByText("Saved as version 2.")).toBeVisible();
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByText("Saved as version 3.")).toBeVisible();
-  await expect(page.getByText("late.txt")).toBeVisible();
-});
+  return () => page.evaluate(() => window.dispatchEvent(new Event("go-on")));
+}
+
+for (const steps of [
+  ["write", "choose"],
+  ["choose", "write"],
+] as const) {
+  test(`keeps a file that is still being read when the skill is saved: ${steps.join(", ")}`, async ({
+    solo: { page, workspace },
+  }) => {
+    const { target, path } = await addSkill(page, workspace, "notes", "First");
+    await page.goto(path);
+    const goOn = await holdFiles(page);
+    const instructions = page.getByLabel("Instructions", { exact: true });
+    const late = { name: "late.txt", mimeType: "text/plain", buffer: Buffer.from("Late") };
+    const does = {
+      write: () => instructions.fill("Second"),
+      choose: () => page.getByLabel("Upload files").setInputFiles(late),
+    };
+    for (const step of steps) {
+      await does[step]();
+    }
+    const { arrived, release } = await delayAnswer(page, "PATCH", "**/skills/" + target.skillId);
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await arrived;
+    await goOn();
+    await expect(page.getByText("late.txt")).toBeVisible();
+    release();
+    await expect(page.getByText("Saved as version 2.")).toBeVisible();
+    await expect(instructions).toHaveValue("Second");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText("Saved as version 3.")).toBeVisible();
+    await expect(page.getByText("late.txt")).toBeVisible();
+    await expect(instructions).toHaveValue("Second");
+  });
+}
 
 test("keeps the text of someone who may no longer change or see the skill", async ({
   team: { mira, ana, workspace },

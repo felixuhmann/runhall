@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useReducer } from "react";
 
 /**
  * What someone writes over the newest version of something, and that thing as it was when they began.
@@ -16,29 +16,39 @@ export function useVersionedDraft<It, Values extends object>({
   /** Whether someone else saved something since they began. */
   isNewer: (now: It, seen: It) => boolean;
 }) {
-  const [written, setWritten] = useState<{ on: It; values: Values } | null>(null);
-  const edit =
-    written && ![written.on, now].some((known) => isSame(written.values, valuesOf(known)))
-      ? written
+  interface Written {
+    on: It;
+    values: Values;
+  }
+  /** Each change gets what is written and the newest version of that moment, also when it comes late. */
+  const [written, change] = useReducer(
+    (later: Written | null, next: (later: Written | null, newest: It) => Written | null) =>
+      next(later, now),
+    null,
+  );
+  const editIn = (draft: Written | null, newest: It) =>
+    draft && ![draft.on, newest].some((known) => isSame(draft.values, valuesOf(known)))
+      ? draft
       : null;
-  const from = edit?.on ?? now;
-  const values = edit?.values ?? valuesOf(now);
+  const edit = editIn(written, now);
   return {
-    from,
-    values,
+    from: edit?.on ?? now,
+    values: edit?.values ?? valuesOf(now),
     isUnsaved: edit !== null,
     isBehind: edit !== null && isNewer(now, edit.on),
-    write: (part: Partial<Values>) => {
-      setWritten({ on: from, values: { ...values, ...part } });
+    /** What comes after a wait, such as a file, needs a function of what is written by then. */
+    write: (part: Partial<Values> | ((values: Values) => Partial<Values>)) => {
+      change((later, newest) => {
+        const { on, values } = editIn(later, newest) ?? { on: newest, values: valuesOf(newest) };
+        return { on, values: { ...values, ...(typeof part === "function" ? part(values) : part) } };
+      });
     },
     forget: () => {
-      setWritten(null);
+      change(() => null);
     },
     /** Forgets what was sent. Something written while it was being saved stays. */
     settle: (saved: It, sent: Values) => {
-      setWritten((later) =>
-        later && !isSame(later.values, sent) ? { ...later, on: saved } : null,
-      );
+      change((later) => (later && !isSame(later.values, sent) ? { ...later, on: saved } : null));
     },
   };
 }

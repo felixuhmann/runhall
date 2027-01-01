@@ -24,7 +24,8 @@ export function FilesField({
   files: Array<SkillFileInput>;
   /** The version they started from, which has the files without `content`. */
   from?: Version | undefined;
-  onChange: (files: Array<SkillFileInput>) => void;
+  /** Gets a function of the files by then, because reading one takes a while. */
+  onChange: (change: (files: Array<SkillFileInput>) => Array<SkillFileInput>) => void;
 }) {
   /** `isSaved` stays as it was when it opened, so that the first key keeps the same text field. */
   const [open, setOpen] = useState<{ path: string; isSaved: boolean } | null>(null);
@@ -39,7 +40,7 @@ export function FilesField({
     };
   };
   const put = (added: Array<{ path: string; content: string }>) => {
-    onChange(withFiles(files, added));
+    onChange((now) => withFiles(now, added));
   };
   const add = () => {
     const name = path.trim();
@@ -96,7 +97,7 @@ export function FilesField({
                 type="button"
                 label={`Remove ${name}`}
                 onClick={() => {
-                  onChange(files.filter((file) => file.path !== name));
+                  onChange((now) => now.filter((file) => file.path !== name));
                 }}
               >
                 <X aria-hidden />

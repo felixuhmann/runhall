@@ -23,7 +23,7 @@ export function SkillForm({
   from?: (SkillVersion & { skillId: string }) | undefined;
   /** Nothing can be written meanwhile. */
   isLocked: boolean;
-  onChange: (change: Partial<SkillValues>) => void;
+  onChange: (change: (now: SkillValues) => Partial<SkillValues>) => void;
   onSubmit: () => void;
   /** More fields, which lock with these. */
   after?: ReactNode;
@@ -57,7 +57,7 @@ export function SkillForm({
           autoCapitalize="none"
           placeholder="weekly-report"
           onText={(typed) => {
-            onChange({ name: typed });
+            onChange(() => ({ name: typed }));
           }}
         />
         <FormField
@@ -72,7 +72,7 @@ export function SkillForm({
               value={values.description}
               placeholder="Writes the weekly report for the team. Use it when someone asks for a report about a week."
               onChange={({ target }) => {
-                onChange({ description: target.value });
+                onChange(() => ({ description: target.value }));
               }}
             />
           )}
@@ -89,7 +89,7 @@ export function SkillForm({
               className="max-h-128 min-h-64"
               value={values.body}
               onChange={({ target }) => {
-                onChange({ body: target.value });
+                onChange(() => ({ body: target.value }));
               }}
             />
           )}
@@ -97,8 +97,8 @@ export function SkillForm({
         <FilesField
           files={values.files}
           from={from}
-          onChange={(files) => {
-            onChange({ files });
+          onChange={(change) => {
+            onChange(({ files }) => ({ files: change(files) }));
           }}
         />
         {after}
