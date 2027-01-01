@@ -4,7 +4,6 @@ import { TrashIssues } from "@/features/issues/components/trash-issues";
 import type { Asked, useIssueItems } from "@/features/issues/hooks/use-issue-items";
 import type { ShownIssues } from "@/features/issues/hooks/use-issue-list";
 import { startIn } from "@/features/issues/model/start";
-import { SaveViewDialog } from "@/features/views/parts/view-dialogs";
 import { useShell } from "@/hooks/use-shell";
 
 /** The dialog over a list of issues for what someone began there. */
@@ -37,8 +36,6 @@ export function IssueDialogs({
           onClose={onClose}
         />
       ) : null;
-    case "save view":
-      return <SaveViewDialog kept={asked.kept} onClose={onClose} />;
     case "change":
       return (
         <ChangeDialog

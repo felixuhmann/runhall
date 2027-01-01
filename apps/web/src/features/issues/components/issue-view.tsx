@@ -77,14 +77,7 @@ export function IssueView({
             {frame?.tabs}
             {isThere ? (
               <Toolbar list={list} isFilterOpen={isFilterOpen} onFilterOpen={setIsFilterOpen}>
-                {isWithinScope(address) ? null : (
-                  <ViewActions
-                    list={list}
-                    onSave={() => {
-                      setAsked({ kind: "save view", kept: list.keep() });
-                    }}
-                  />
-                )}
+                {isWithinScope(address) ? null : <ViewActions list={list} />}
               </Toolbar>
             ) : null}
           </>

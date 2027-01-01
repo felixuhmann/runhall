@@ -28,7 +28,7 @@ import { viewKinds } from "@/features/views/model/kinds";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
-import { RenameDialog } from "./view-dialogs.tsx";
+import { RenameDialog, SaveViewDialog } from "./view-dialogs.tsx";
 
 interface Listed {
   address: { saved: string | null; edit: number | null };
@@ -38,22 +38,41 @@ interface Listed {
   finishUpdate: (revision: number) => void;
 }
 /** Keeps the list as a view, or changes the one that is open for everyone. */
-export function ViewActions({ list, onSave }: { list: Listed; onSave: () => void }) {
+export function ViewActions({ list }: { list: Listed }) {
   const { address, savedView } = list;
-  if (savedView) {
-    // An error goes with the changes it was about.
-    const key = String(address.edit === null);
-    return <SavedViewActions key={key} view={savedView} list={list} onSave={onSave} />;
-  }
+  const [saving, setSaving] = useState<KeptView | null>(null);
+  const save = () => {
+    setSaving(list.keep());
+  };
   return (
     <>
-      <Button variant="ghost" size="sm" onClick={onSave}>
-        <Bookmark aria-hidden data-icon="inline-start" />
-        <Words>{address.saved === null ? "Save view" : "Save as new view"}</Words>
-      </Button>
-      {address.saved === null ? null : (
-        <span className="text-sm text-muted-foreground">Someone deleted this view.</span>
+      {savedView ? (
+        <SavedViewActions
+          // An error goes with the changes it was about.
+          key={String(address.edit === null)}
+          view={savedView}
+          list={list}
+          onSave={save}
+        />
+      ) : (
+        <>
+          <Button variant="ghost" size="sm" onClick={save}>
+            <Bookmark aria-hidden data-icon="inline-start" />
+            <Words>{address.saved === null ? "Save view" : "Save as new view"}</Words>
+          </Button>
+          {address.saved === null ? null : (
+            <span className="text-sm text-muted-foreground">Someone deleted this view.</span>
+          )}
+        </>
       )}
+      {saving ? (
+        <SaveViewDialog
+          kept={saving}
+          onClose={() => {
+            setSaving(null);
+          }}
+        />
+      ) : null}
     </>
   );
 }
