@@ -35,7 +35,7 @@ const NETWORK_TRIES = 50;
 
 /** The computer itself, and not another one that its agent got later. */
 const rowOf = (host: Host, place: Place, id: string) =>
-  atPlace(host, place, async ({ computers }) => {
+  atPlace(host.database, place, async ({ computers }) => {
     const row = await computers.get(id);
     if (!row) {
       throw new Problem("not_found");
@@ -124,7 +124,7 @@ async function start(
   const { homeCreatedAt } = await rowOf(host, place, id);
   const home = homeCreatedAt ?? new Date();
   const lose = async (): Promise<Off> => {
-    await atPlace(host, place, ({ computers }) => computers.saveLost(id, home));
+    await atPlace(host.database, place, ({ computers }) => computers.saveLost(id, home));
     return { problem: "lost" };
   };
   if (homeCreatedAt && !(await hasHome(docker, name, labels))) {
@@ -147,7 +147,7 @@ async function start(
     // It is new, or a person chose to start empty. Nothing with this name holds anything to keep.
     await docker.removeAll(name);
     await docker.createVolume(name, labels);
-    await atPlace(host, place, ({ computers }) => computers.saveHome(id, home));
+    await atPlace(host.database, place, ({ computers }) => computers.saveHome(id, home));
   }
   await prepare(host, docker, id, dockerLabel, image);
   // From here on the container holds on to its volume. Before, someone could still remove it.
@@ -217,12 +217,14 @@ async function wakeUp(
         const port = await untilReady(host, id, signal);
         if (
           port !== null &&
-          (await atPlace(host, place, (records) => records.computers.saveAwake(id, home, port)))
+          (await atPlace(host.database, place, (records) =>
+            records.computers.saveAwake(id, home, port),
+          ))
         ) {
           return { id, port, home };
         }
       } else if (started.problem === "too_many_awake" && Date.now() < giveUpAt) {
-        await atPlace(host, place, (records) =>
+        await atPlace(host.database, place, (records) =>
           records.computers.saveProblem(id, "too_many_awake"),
         );
         await untilRoom(host, id, dockerLabel, giveUpAt, signal);
@@ -251,7 +253,7 @@ const lastSeen = ({
 
 /** Without waking it, so it can be asleep by now. */
 export const findLast = (host: Host, place: Place): Promise<Awake | null> =>
-  atPlace(host, place, async ({ computers }) => {
+  atPlace(host.database, place, async ({ computers }) => {
     const row = await computers.find(place);
     return row && lastSeen(row);
   });
@@ -279,7 +281,7 @@ async function wakeRow(
   });
   if ("problem" in result && result.problem !== "lost") {
     const { problem } = result;
-    await atPlace(host, place, ({ computers }) => computers.saveProblem(id, problem));
+    await atPlace(host.database, place, ({ computers }) => computers.saveProblem(id, problem));
   }
   return result;
 }
@@ -289,7 +291,7 @@ async function wakeRow(
  * when the database does not answer or when the signal aborts.
  */
 export async function wake(host: Host, place: Place, signal: AbortSignal): Promise<Awake | Off> {
-  const row = await atPlace(host, place, ({ computers }) => computers.findOrCreate(place));
+  const row = await atPlace(host.database, place, ({ computers }) => computers.findOrCreate(place));
   return wakeRow(host, place, row, signal);
 }
 
@@ -300,7 +302,9 @@ export async function wakeAsked(host: Host, { id, askedAt, ...place }: Wake, sig
     // Another worker did it, and was lost before it could say so.
     if (row.askedAt?.toISOString() === askedAt) {
       await wakeRow(host, place, row, signal);
-      await atPlace(host, place, ({ computers }) => computers.endAsking(id, new Date(askedAt)));
+      await atPlace(host.database, place, ({ computers }) =>
+        computers.endAsking(id, new Date(askedAt)),
+      );
     }
   } catch (error) {
     // The computer went with its agent, or with the access of its person.

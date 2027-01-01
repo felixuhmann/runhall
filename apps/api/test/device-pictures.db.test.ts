@@ -171,7 +171,7 @@ describe.concurrent("a picture of the screen of the agent", () => {
         tool: "screen_act",
         fileId: file?.id ?? "",
       }));
-      const down = await withPictures(runtime, device, {
+      const down = await withPictures(runtime.database, device, {
         type: "begin",
         turnId,
         begin: { ...begin, instructions, pictures },

@@ -155,12 +155,14 @@ async function bringInputs(
   }
   const { conversationId } = thread;
   const folder = threadFolder(conversationId);
-  const { files, skills } = await inThread(host, thread, async (records) => ({
+  const { files, skills } = await inThread(host.database, thread, async (records) => ({
     files: await records.files.uncopied(conversationId, computer.home),
     skills: await records.runSkills.uncopied(conversationId, computer.home),
   }));
   for (const file of files) {
-    const bytes = await inThread(host, thread, (records) => records.files.content(file.id));
+    const bytes = await inThread(host.database, thread, (records) =>
+      records.files.content(file.id),
+    );
     if (!bytes) {
       continue;
     }
@@ -169,16 +171,18 @@ async function bringInputs(
     if ("failed" in brought) {
       return brought.failed;
     }
-    await inThread(host, thread, (records) => records.files.setCopied(file.id, brought.home));
+    await inThread(host.database, thread, (records) =>
+      records.files.setCopied(file.id, brought.home),
+    );
   }
   for (const skill of skills) {
-    const zip = await inThread(host, thread, (records) => zipOf({ records }, skill));
+    const zip = await inThread(host.database, thread, (records) => zipOf({ records }, skill));
     const query = new URLSearchParams({ path: `${folder}/${skillFolder(skill)}` });
     const brought = await bring(host, place, "/folders?" + query.toString(), zip, signal);
     if ("failed" in brought) {
       return brought.failed;
     }
-    await inThread(host, thread, (records) =>
+    await inThread(host.database, thread, (records) =>
       records.runSkills.setCopied(conversationId, skill, brought.home),
     );
   }
