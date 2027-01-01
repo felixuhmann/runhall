@@ -5,18 +5,9 @@ import { sendAsAgent } from "../files/files.service.ts";
 import { modelColumns, pickedModel } from "../models/picked-model.rules.ts";
 import { workOf } from "../tools/tool.ts";
 import type { Call, Outcome } from "../tools/tool.ts";
+import { heldBy } from "./hand-over.rules.ts";
 import type { Assignments } from "./hand-over.schemas.ts";
 import { handedOver, nextAfter, notUsable, PLAN_OUT } from "./hand-over.text.ts";
-import type { Held } from "./hand-over.text.ts";
-import { HAND_OFFS } from "./limits.rules.ts";
-
-/** Why a task cannot start yet. */
-function heldBy(handOffs: number, hasModel: boolean): Held | null {
-  if (handOffs > HAND_OFFS) {
-    return "too_many_hand_offs";
-  }
-  return hasModel ? null : "model_removed";
-}
 
 /** Uses the agents as they are given and looks nothing up again. */
 export async function handOver(

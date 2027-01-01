@@ -53,10 +53,13 @@ import { changeSalesSettings } from "../modules/sales-fields/tools/change-sales-
 import { importCustomers } from "../modules/sales-import/tools/import-customers.ts";
 import { findSkills } from "../modules/skills/tools/find-skills.ts";
 import { loadSkill } from "../modules/skills/tools/load-skill.ts";
-import { flagTools } from "../modules/threads/tools/flag-result.ts";
-import { threadTools } from "../modules/threads/tools/message-thread.ts";
-import { organizeTools } from "../modules/threads/tools/organize-thread.ts";
+import { findThreads } from "../modules/threads/tools/find-threads.ts";
+import { flagResult } from "../modules/threads/tools/flag-result.ts";
+import { messageThread } from "../modules/threads/tools/message-thread.ts";
+import { organizeThread } from "../modules/threads/tools/organize-thread.ts";
 import { readStep } from "../modules/threads/tools/read-step.ts";
+import { readThread } from "../modules/threads/tools/read-thread.ts";
+import { startThread } from "../modules/threads/tools/start-thread.ts";
 import type { Family } from "../modules/tools/registry.ts";
 import type { ToolSpec } from "../modules/tools/tool.ts";
 import { moveToTrash } from "../modules/workspaces/tools/move-to-trash.ts";
@@ -99,9 +102,12 @@ export const toolFamilies: Array<Family> = [
       edit_page: editPage,
       remember,
       ask_person: askPerson,
-      ...organizeTools,
-      ...threadTools,
-      ...flagTools,
+      organize_thread: organizeThread,
+      find_threads: findThreads,
+      read_thread: readThread,
+      message_thread: messageThread,
+      start_thread: startThread,
+      flag_result: flagResult,
       find_routines: findRoutines,
       read_routine: readRoutine,
       save_routine: saveRoutine,

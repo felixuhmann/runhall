@@ -4,10 +4,8 @@ import type { CreateAgentInput, PickedModel } from "@company/shared";
 import { afterAll, beforeAll, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { createRuntime } from "../src/app/create-runtime.ts";
-import {
-  followConversation,
-  readConversation,
-} from "../src/modules/threads/conversations.service.ts";
+import { readConversation } from "../src/modules/threads/conversations.service.ts";
+import { followConversation } from "../src/modules/threads/follow.service.ts";
 import {
   holdAfter,
   holdAnswer,

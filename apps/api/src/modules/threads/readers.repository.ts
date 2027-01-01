@@ -6,12 +6,14 @@ type Row = { agentId: string } & (
   | { agentKind: "private"; privateTo: string }
 );
 
-const toReader = (row: Row | undefined): Reader | null =>
-  row
-    ? row.agentKind === "public"
-      ? { agentId: row.agentId, privateTo: row.privateTo }
-      : { userId: row.privateTo, signsAs: row.agentId }
-    : null;
+function toReader(row: Row | undefined): Reader | null {
+  if (!row) {
+    return null;
+  }
+  return row.agentKind === "public"
+    ? { agentId: row.agentId, privateTo: row.privateTo }
+    : { userId: row.privateTo, signsAs: row.agentId };
+}
 
 export async function threadReader(
   tx: Transaction,

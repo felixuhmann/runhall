@@ -1,9 +1,9 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
+import { THREAD_NAME_LENGTH } from "@company/shared";
 import { closeToBest, foundIn, ranked, rankedBy } from "../../database/ranking.ts";
 import type { Wanted } from "../../database/ranking.ts";
 import { threadsWhere } from "./threads.repository.ts";
-import { NAME_LENGTH } from "./threads.rules.ts";
 import type { Place } from "./threads.rules.ts";
 import type { ThreadCursor, ThreadStatus } from "./threads.schemas.ts";
 
@@ -107,7 +107,7 @@ export function searchRecords(tx: Transaction, workspaceId: string) {
         ORDER BY ${order} LIMIT ${limit} OFFSET ${skip}
       )
       SELECT page."id", coalesce(page."title", CASE first."kind" WHEN 'task' THEN first."content"->>'title' END,
-          left(first."words", ${NAME_LENGTH})) AS "title",
+          left(first."words", ${THREAD_NAME_LENGTH})) AS "title",
         json_build_object('id', a."id", 'name', a."name", 'face', a."face") AS "agent",
         page."turn" AS "status", page."place", page."at",
         CASE first."kind" WHEN 'task' THEN s."name" END AS "handedOverBy",

@@ -1,13 +1,10 @@
-import type { PauseReason } from "@company/shared";
+import type { Held } from "./hand-over.rules.ts";
 
 export const PLAN_OUT =
   "Nothing was handed over, because the plan or key of the person stopped working. Hand it over again if it is still needed.";
 
 export const notUsable = (title: string, agentId: string) =>
   `Could not hand over "${title}" to agent ${agentId}. You cannot use that agent.`;
-
-/** Why a task waits before it has started. */
-export type Held = Extract<PauseReason, "too_many_hand_offs" | "model_removed">;
 
 const held: Record<Held, string> = {
   too_many_hand_offs:

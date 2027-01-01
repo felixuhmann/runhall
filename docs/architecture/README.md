@@ -30,7 +30,7 @@ The frontend uses React Router, TanStack Query, nuqs, React Hook Form with Zod r
 | `api/`                  | `queries.ts` and `mutations.ts`: requests, and what an answer does to the cache | `api/` and `model/` of every feature           |
 | `model/`                | Plain functions with their tests: rules, wording, addresses                     | `model/` of every feature                      |
 
-Every folder may use the shared ones, which know no feature: `components/ui` from shadcn, `components/common` with our own building blocks, `hooks` and `lib`. `app` starts the web app, holds the routes and the sidebar, and may use everything. Nothing imports `app` or a screen. When another feature needs a private file, move it to `parts/`. A hook takes what it needs as a parameter and never imports a component. Fallow and Oxlint check this. The imports that do not follow it yet stand in `.fallow-baseline.json`, [with the step that ends each](code-structure.md#what-still-breaks-a-layer), and the features whose requests are not in `api` yet in `scripts/lint/config.ts`.
+Every folder may use the shared ones, which know no feature: `components/ui` from shadcn, `components/common` with our own building blocks, `hooks` and `lib`. `app` starts the web app, holds the routes and the sidebar, and may use everything. Nothing imports `app` or a screen. When another feature needs a private file, move it to `parts/`. A hook takes what it needs as a parameter and never imports a component. Fallow and Oxlint check this. The features whose requests are not in `api` yet stand in `scripts/lint/config.ts`.
 
 ## Screens
 
