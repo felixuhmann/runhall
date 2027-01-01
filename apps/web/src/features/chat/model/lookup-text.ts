@@ -1,6 +1,8 @@
 import type { Lookup, ProjectKind } from "@company/shared";
 import { manyCustomers } from "@/features/customers/model/names";
 
+type Of<Kind extends Lookup["kind"]> = Extract<Lookup, { kind: Kind }>;
+
 /** Such as “Looked through issues · Urgent, No assignee”. */
 const withFilter = (what: string, filter: Array<string>) =>
   [what, ...(filter.length > 0 ? [filter.join(", ")] : [])].join(" · ");
@@ -10,6 +12,7 @@ const aKind: Record<ProjectKind, string> = {
   objective: "an objective",
 };
 
+/** What a lookup does, while it goes on. */
 export function nameOfLookup(lookup: Lookup): string {
   switch (lookup.kind) {
     case "search":
@@ -69,92 +72,79 @@ const counted = (count: number | null, one: string, many: string, hasMore = fals
     ? ""
     : ` · ${count === 1 ? `1 ${one}` : `${count || "no"}${hasMore ? " or more" : ""} ${many}`}`;
 
+/** `query` is null when it asked for no words. */
+const searched = (query: string | null, many: string) =>
+  query === null ? `Looked through ${many}` : `Searched ${many} for “${query}”`;
+
+/** `name` is undefined until it opens, and when there is none. */
+function opened(what: string, name: string | undefined, isDone: boolean): string {
+  if (name !== undefined) {
+    return `Read ${name}`;
+  }
+  return isDone ? `Tried ${what} that is not there` : `Opening ${what}`;
+}
+
+function labelOfSearch({ query, found, inSales, inRoutines }: Of<"search">): string {
+  const pages = found === 0 && inSales + inRoutines > 0 ? "" : counted(found, "page", "pages");
+  const sales = inSales > 0 ? ` · ${inSales} in Sales` : "";
+  const routines = inRoutines > 0 ? counted(inRoutines, "routine", "routines") : "";
+  return `Searched for “${query}”${pages}${sales}${routines}`;
+}
+
+function labelOfSkill({ name, file, skill, isDone }: Of<"skill">): string {
+  if (!skill) {
+    return isDone ? `Tried ${file ?? "a skill"} that is not there` : `Loading ${name}`;
+  }
+  const what = file ? `${file} of ${skill.name}` : skill.name;
+  if ("server" in skill) {
+    return `Read ${what} from ${skill.server}`;
+  }
+  return `${file ? "Read" : "Used"} ${what}, version ${skill.version}`;
+}
+
+/** What a lookup was, once it is done. */
 export function labelOfLookup(lookup: Lookup): string {
   switch (lookup.kind) {
-    case "search": {
-      const { query, found, inSales, inRoutines } = lookup;
-      const pages = found === 0 && inSales + inRoutines > 0 ? "" : counted(found, "page", "pages");
-      return `Searched for “${query}”${pages}${inSales > 0 ? ` · ${inSales} in Sales` : ""}${inRoutines > 0 ? counted(inRoutines, "routine", "routines") : ""}`;
-    }
+    case "search":
+      return labelOfSearch(lookup);
     case "read":
-      return lookup.page
-        ? `Read ${lookup.page.title}`
-        : lookup.isDone
-          ? "Tried a page that is not there"
-          : "Opening a page";
+      return opened("a page", lookup.page?.title, lookup.isDone);
     case "step":
       return "Read an earlier step again";
-    case "threads": {
-      const what =
-        lookup.query === null ? "Looked through threads" : `Searched threads for “${lookup.query}”`;
-      return `${what}${counted(lookup.found, "thread", "threads", lookup.hasMore)}`;
-    }
+    case "threads":
+      return `${searched(lookup.query, "threads")}${counted(lookup.found, "thread", "threads", lookup.hasMore)}`;
     case "thread":
-      return lookup.thread
-        ? `Read “${lookup.thread.title}”`
-        : lookup.isDone
-          ? "Tried a thread that is not there"
-          : "Opening a thread";
+      return opened(
+        "a thread",
+        lookup.thread ? `“${lookup.thread.title}”` : undefined,
+        lookup.isDone,
+      );
     case "routines":
       return `Looked through its routines${counted(lookup.found, "routine", "routines")}`;
     case "routine":
-      return lookup.routine
-        ? `Read ${lookup.routine.name}`
-        : lookup.isDone
-          ? "Tried a routine that is not there"
-          : "Opening a routine";
-    case "issues": {
-      const what =
-        lookup.query === null ? "Looked through issues" : `Searched issues for “${lookup.query}”`;
-      return `${withFilter(what, lookup.filter)}${counted(lookup.found, "issue", "issues")}`;
+      return opened("a routine", lookup.routine?.name, lookup.isDone);
+    case "issues":
+      return `${withFilter(searched(lookup.query, "issues"), lookup.filter)}${counted(lookup.found, "issue", "issues")}`;
+    case "issue": {
+      const { issue, isDone } = lookup;
+      return opened("an issue", issue ? `${issue.key} ${issue.title}` : undefined, isDone);
     }
-    case "issue":
-      return lookup.issue
-        ? `Read ${lookup.issue.key} ${lookup.issue.title}`
-        : lookup.isDone
-          ? "Tried an issue that is not there"
-          : "Opening an issue";
     case "projects": {
-      const what =
-        lookup.query === null
-          ? `Looked through ${lookup.of}s`
-          : `Searched ${lookup.of}s for “${lookup.query}”`;
-      return `${withFilter(what, lookup.filter)}${counted(lookup.found, lookup.of, `${lookup.of}s`)}`;
+      const many = `${lookup.of}s`;
+      return `${withFilter(searched(lookup.query, many), lookup.filter)}${counted(lookup.found, lookup.of, many)}`;
     }
     case "project":
-      return lookup.project
-        ? `Read ${lookup.project.name}`
-        : lookup.isDone
-          ? `Tried ${aKind[lookup.of]} that is not there`
-          : `Opening ${aKind[lookup.of]}`;
+      return opened(aKind[lookup.of], lookup.project?.name, lookup.isDone);
     case "customers": {
       const many = manyCustomers[lookup.of];
-      const what =
-        lookup.query === null ? `Looked through ${many}` : `Searched ${many} for “${lookup.query}”`;
-      return `${withFilter(what, lookup.filter)}${counted(lookup.found, lookup.of, many)}`;
+      return `${withFilter(searched(lookup.query, many), lookup.filter)}${counted(lookup.found, lookup.of, many)}`;
     }
     case "customer":
-      return lookup.customer
-        ? `Read ${lookup.customer.name}`
-        : lookup.isDone
-          ? `Tried a ${lookup.of} that is not there`
-          : `Opening a ${lookup.of}`;
+      return opened(`a ${lookup.of}`, lookup.customer?.name, lookup.isDone);
     case "report":
       return withFilter(`${lookup.isDone ? "Read" : "Reading"} the sales report`, lookup.filter);
-    case "skill": {
-      const { name, file, skill, isDone } = lookup;
-      if (!skill) {
-        return isDone ? `Tried ${file ?? "a skill"} that is not there` : `Loading ${name}`;
-      }
-      if ("server" in skill) {
-        return file
-          ? `Read ${file} of ${skill.name} from ${skill.server}`
-          : `Read ${skill.name} from ${skill.server}`;
-      }
-      return file
-        ? `Read ${file} of ${skill.name}, version ${skill.version}`
-        : `Used ${skill.name}, version ${skill.version}`;
-    }
+    case "skill":
+      return labelOfSkill(lookup);
     case "skills":
       return `Looked for skills about “${lookup.query}”${counted(lookup.found, "skill", "skills")}`;
   }

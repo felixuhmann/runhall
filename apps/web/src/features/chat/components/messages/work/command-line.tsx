@@ -14,6 +14,27 @@ import { TaskContext } from "@/features/chat/parts/thread-context";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 
+/** How the command stands now. Only one that its agent left has to be asked for. */
+function useCommand(entry: CommandWork, conversationId: string) {
+  const { workspace } = useShell();
+  const awaited = entry.kind === "running" ? entry.command : null;
+  const { id, command } = entry.kind === "running" ? entry.command : entry.change;
+  const stored = entry.kind === "running" ? null : entry.change.outcome;
+  const isLeft = wasLeft(entry);
+  const query = commandQuery(workspace.id, conversationId, id);
+  const { data: now } = useQuery({ ...query, enabled: isLeft });
+  const outcome = isLeft ? now?.outcome : (stored ?? { kind: "running" as const });
+  return {
+    id,
+    command,
+    awaited,
+    outcome,
+    isRunning: outcome?.kind === "running" && !awaited?.isWaiting,
+    /** What it wrote so far. */
+    latest: awaited ?? (isLeft && now?.outcome.kind !== "unknown" ? now : null),
+  };
+}
+
 /**
  * A command as it stands now. While it runs, anyone in the thread can stop it, also when its agent
  * went on without it. One that opened while it ran stays open once it has ended.
@@ -21,16 +42,9 @@ import { explain } from "@/lib/api/explain";
 export function CommandLine({ entry }: { entry: CommandWork }) {
   const { workspace } = useShell();
   const conversationId = use(TaskContext)?.conversation.id ?? "";
-  const awaited = entry.kind === "running" ? entry.command : null;
-  const { id, command } = entry.kind === "running" ? entry.command : entry.change;
-  const stored = entry.kind === "running" ? null : entry.change.outcome;
-  const isLeft = wasLeft(entry);
-  const query = commandQuery(workspace.id, conversationId, id);
-  const { data: now } = useQuery({ ...query, enabled: isLeft });
+  const { id, command, awaited, outcome, isRunning, latest } = useCommand(entry, conversationId);
   const stop = useStopCommand(workspace.id, conversationId, id);
-  const outcome = isLeft ? now?.outcome : (stored ?? { kind: "running" as const });
-  const isRunning = outcome?.kind === "running" && !awaited?.isWaiting;
-  const latest = awaited ?? (isLeft && now?.outcome.kind !== "unknown" ? now : null);
+  const trouble = outcome ? troubleOf(outcome) : null;
   return (
     <div className="grid grid-cols-1 gap-2">
       <Opens
@@ -63,12 +77,11 @@ export function CommandLine({ entry }: { entry: CommandWork }) {
           >
             {command}
           </pre>
-          {(outcome && troubleOf(outcome)) ??
-            (latest ? (
-              <Output text={latest.output} isRunning={isRunning} />
-            ) : entry.kind === "result" ? (
-              <StepResult position={entry.position} place={0} isOutput />
-            ) : null)}
+          {trouble}
+          {latest && !trouble ? <Output text={latest.output} isRunning={isRunning} /> : null}
+          {entry.kind === "result" && !latest && !trouble ? (
+            <StepResult position={entry.position} place={0} isOutput />
+          ) : null}
         </div>
       </Opens>
       {stop.error ? <ErrorText>{explain(stop.error)}</ErrorText> : null}

@@ -18,7 +18,8 @@ export function StepResult({
 }: {
   position: number;
   place: number;
-  status?: Extract<Change, { kind: "connected" }>["status"];
+  /** How a call to a connected tool ended. Its answer is shown as it came. */
+  status?: Extract<Change, { kind: "connected" }>["status"] | undefined;
   /** Plain text from a command or a browser page. */
   isOutput?: boolean;
 }) {

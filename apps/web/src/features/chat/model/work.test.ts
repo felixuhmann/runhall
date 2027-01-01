@@ -1,8 +1,8 @@
 import type { Change, Conversation } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { mira, search, step, first, second, at, messages } from "./conversations.fixtures.ts";
+import { summaryOf } from "./summary.ts";
 import { changeName } from "./work-text.ts";
-import { summaryOf } from "./work.ts";
 
 const threads = (query: string | null, found: number | null = 2) => ({
   kind: "threads" as const,

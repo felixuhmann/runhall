@@ -13,10 +13,11 @@ import {
   messages,
 } from "./conversations.fixtures.ts";
 import { nameFor, latestAnswer, messagesOf, writerIn } from "./messages.ts";
+import { summaryOf } from "./summary.ts";
 import { interruptionOf } from "./thread-text.ts";
 import { turnsOf } from "./turns.ts";
 import { changeName, commandName, troubleOf } from "./work-text.ts";
-import { attachedIn, summaryOf, withoutOldLooks } from "./work.ts";
+import { attachedIn, withoutOldLooks } from "./work.ts";
 
 const note = (position: number) => ({
   position,
