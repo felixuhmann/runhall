@@ -1,22 +1,17 @@
 import type { RequestCard } from "@company/shared";
-import { useQuery } from "@tanstack/react-query";
 import { use, useRef } from "react";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { PanelEdge } from "@/components/common/panel-edge";
 import { TaskContext } from "@/features/chat/parts/thread-context";
-import { useSetDriver } from "@/features/computers/api/mutations";
-import { desktopQuery } from "@/features/computers/api/queries";
-import { isWatched } from "@/features/computers/model/desktop";
-import { ComputerContext } from "@/features/computers/parts/computer-context";
 import type { View } from "@/features/computers/parts/computer-context";
 import { DesktopHeader } from "@/features/computers/parts/desktop-header";
 import { DesktopScreen } from "@/features/computers/parts/desktop-screen";
+import { useDesktop } from "@/features/computers/parts/use-desktop";
 import { useFullScreen } from "@/features/computers/parts/use-full-screen";
 import { Wake } from "@/features/computers/parts/wake";
 import { WaitingRequests } from "@/features/requests/parts/waiting-requests";
 import { useCover } from "@/hooks/use-cover";
 import type { Panel } from "@/hooks/use-panel";
-import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 
 /**
@@ -33,29 +28,15 @@ export function DesktopView({
   panel: Panel;
   close: () => void;
 }) {
-  const {
-    workspace: { id: workspaceId },
-  } = useShell();
-  const context = use(ComputerContext);
   const thread = use(TaskContext)?.conversation;
   const { hasRoom } = panel;
   const aside = useRef<HTMLElement>(null);
   /** Where the keyboard goes from the picture: Hand back, or Done while recording. */
   const handBack = useRef<HTMLButtonElement>(null);
-  const query = useQuery({
-    ...desktopQuery(workspaceId, conversationId),
-    refetchInterval: ({ state: { data } }) =>
-      data?.state === "awake" && data.recording ? 1000 : 2000,
-  });
-  const change = useSetDriver(workspaceId, conversationId, (shown) => {
-    if (shown.state === "awake" && shown.driver?.isYou) {
-      context?.setWatched(agent.id);
-    }
-  });
-  const desktop = query.data?.state === "awake" ? query.data : null;
-  const driver = desktop?.driver;
-  const control = driver?.isYou === true;
-  const isWatching = desktop !== null && !driver && isWatched(desktop, agent.id, context?.watched);
+  const { query, desktop, driver, control, isWatching, change } = useDesktop(
+    agent.id,
+    conversationId,
+  );
   const size = useFullScreen(control);
   const isCovering = size.isFull || !hasRoom;
   useCover(aside, isCovering);

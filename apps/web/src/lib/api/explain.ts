@@ -90,6 +90,16 @@ const reasons = new Map<string, string>([
   ["EMAIL_NOT_VERIFIED", "Confirm your email address first."],
 ]);
 
+/** Whose budget is used up, when that is why the server refused. */
+function budgetIn(error: unknown): BudgetUsedUp | undefined {
+  const [person] = peopleOf(error);
+  if (codeOf(error) === "weekly_budget_used_up" && person !== undefined) {
+    return { kind: "weekly_budget_used_up", person };
+  }
+  const provider = providerOf(error);
+  return provider === undefined ? undefined : { kind: "budget_used_up", provider };
+}
+
 export function explain(error: unknown): string {
   const agents = agentsOf(error);
   if (codeOf(error) === "role_held" && agents.length > 0) {
@@ -108,13 +118,9 @@ export function explain(error: unknown): string {
   if (codeOf(error) === "not_a_reader" && people.length > 0) {
     return `${formatNames(people)} cannot open this thread, so this was not sent. Write the whole name of someone who can, or leave out the @.`;
   }
-  const [person] = people;
-  if (codeOf(error) === "weekly_budget_used_up" && person !== undefined) {
-    return usedUp({ kind: "weekly_budget_used_up", person });
-  }
-  const provider = providerOf(error);
-  if (provider !== undefined) {
-    return usedUp({ kind: "budget_used_up", provider });
+  const budget = budgetIn(error);
+  if (budget) {
+    return usedUp(budget);
   }
   const triesLeft = triesLeftIn(error);
   if (triesLeft !== undefined) {

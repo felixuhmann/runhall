@@ -82,6 +82,33 @@ export function ProjectTable<It extends Row>({
   );
 }
 
+/** How far it is, and how much of what it consists of is done. */
+function Progress({ row }: { row: Row }) {
+  const { kind, name, progress } = row;
+  const parts = partsOf(row);
+  return (
+    <>
+      {kind === "project" || progress.of > 0 ? (
+        <span className="flex items-center gap-2">
+          <span className="hidden w-24 @lg:block">
+            <ProjectProgress
+              label={`Progress of ${name}`}
+              progress={progress}
+              {...(kind === "objective" ? { words: countProjects(progress) } : null)}
+            />
+          </span>
+          <span className="w-10 text-right text-muted-foreground tabular-nums">
+            {percentOf(progress)} %
+          </span>
+        </span>
+      ) : null}
+      {parts ? (
+        <p className="text-xs whitespace-normal text-muted-foreground tabular-nums">{parts}</p>
+      ) : null}
+    </>
+  );
+}
+
 function ProjectRow({
   row,
   hasCustomer,
@@ -92,15 +119,13 @@ function ProjectRow({
   menu: ReactNode;
 }) {
   const { workspace } = useShell();
-  const { kind, name, summary, status, lead, progress, targetOn, latest } = row;
-  const isCounted = kind === "project" || progress.of > 0;
+  const { kind, name, summary, status, lead, targetOn, latest } = row;
   const below = [
     ...(hasCustomer && kind === "project" && row.company ? [row.company.name] : []),
     lead ? `${leadName[kind]}: ${lead.name}` : noLead[kind],
     ...(targetOn ? [formatDay(targetOn)] : []),
     ...(kind === "project" ? [countIssues(row.issueCount)] : []),
   ];
-  const parts = partsOf(row);
   return (
     <TableRow>
       <NameCell
@@ -145,23 +170,7 @@ function ProjectRow({
         </span>
       </TableCell>
       <TableCell>
-        {isCounted ? (
-          <span className="flex items-center gap-2">
-            <span className="hidden w-24 @lg:block">
-              <ProjectProgress
-                label={`Progress of ${name}`}
-                progress={progress}
-                {...(kind === "objective" ? { words: countProjects(progress) } : null)}
-              />
-            </span>
-            <span className="w-10 text-right text-muted-foreground tabular-nums">
-              {percentOf(progress)} %
-            </span>
-          </span>
-        ) : null}
-        {parts ? (
-          <p className="text-xs whitespace-normal text-muted-foreground tabular-nums">{parts}</p>
-        ) : null}
+        <Progress row={row} />
       </TableCell>
       <TableCell className="hidden @4xl:table-cell">
         {targetOn ? formatDay(targetOn) : "–"}

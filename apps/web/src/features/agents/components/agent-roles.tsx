@@ -13,19 +13,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { accessWith, describeReads } from "@/features/agents/model/roles";
+import { useAccessWith } from "@/features/agents/hooks/use-access-with";
+import { describeReads } from "@/features/agents/model/roles";
 import { useShell } from "@/hooks/use-shell";
 import { formatNames } from "@/lib/format/names";
-
-/** How this person stands to an agent with these roles. */
-export function useAccessWith(roles: AgentRoles, readRoles: Array<ReadRole>) {
-  const { me, workspace } = useShell();
-  return accessWith(roles, readRoles, {
-    userId: me.user.id,
-    isOwner: workspace.role === "owner",
-    isAdmin: workspace.role === "admin",
-  });
-}
 
 const grants = [
   { grant: "reads", label: (role: string) => `Reads with ${role}` },

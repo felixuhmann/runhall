@@ -1,14 +1,14 @@
 import { FormDialog } from "@/components/common/form-dialog";
 import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NewAgentForm } from "@/features/agents/components/new-agent-form";
-import type { NewAgentFormProps } from "@/features/agents/components/new-agent-form";
+import type { NewAgent } from "@/features/agents/hooks/use-new-agent";
 
 /** Closing it asks first once someone wrote something. */
 export function NewAgentDialog({
   isOpen,
   onOpenChange,
   ...props
-}: NewAgentFormProps & { isOpen: boolean; onOpenChange: (isOpen: boolean) => void }) {
+}: NewAgent & { isOpen: boolean; onOpenChange: (isOpen: boolean) => void }) {
   return (
     <FormDialog
       isOpen={isOpen}

@@ -1,7 +1,6 @@
-import { NOTE_LENGTH, saveNoteInput } from "@company/shared";
+import { NOTE_LENGTH } from "@company/shared";
 import type { Agent, PersonNote } from "@company/shared";
 import { Check, Eraser, Save, Undo2 } from "lucide-react";
-import { useState } from "react";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
@@ -11,16 +10,11 @@ import { LeaveGuard } from "@/components/common/leave-guard";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { useClearNote, useSaveNote } from "@/features/agents/api/mutations";
+import { useNoteEdit } from "@/features/agents/hooks/use-note-edit";
 import { Author } from "@/features/people/parts/author";
-import { useFormDraft } from "@/hooks/use-form-draft";
-import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
 import { formatInstant } from "@/lib/format/time";
-
-/** Spaces around the text are not saved, so they are no change. */
-const isSame = (one: string, other: string) => one.trim() === other.trim();
 
 export function NoteForm({
   agent,
@@ -32,59 +26,15 @@ export function NoteForm({
   /** The agent is out of reach, so what is written here can only be copied. */
   isGone: boolean;
 }) {
-  const { workspace } = useShell();
-  /** What someone writes, and the note as it was when they began. */
-  const [written, setWritten] = useState<{ on: PersonNote; text: string } | null>(null);
-  const edit = written && !isSame(written.text, note.text) ? written : null;
-  const text = written?.text ?? note.text;
-  const isUnsaved = edit !== null;
-  /** It changed meanwhile, in another window or in a thread. */
-  const isBehind = edit !== null && !isSame(edit.on.text, note.text);
-  const [problem, setProblem] = useState<string>();
-  /** The note as it was when someone chose to clear it. */
-  const [toClear, setToClear] = useState<PersonNote | null>(null);
-  const change = useSaveNote(workspace.id, agent.id);
-  const draft = useFormDraft(isUnsaved, text);
-  const clear = useClearNote(workspace.id, agent.id, (toClear ?? note).revision);
-  /** The question is about the note that was on screen. Another one has to be looked at first. */
-  const isOther = toClear !== null && !clear.isPending && toClear.revision !== note.revision;
-  const askToClear = () => {
-    clear.reset();
-    setToClear(note);
-  };
-  const save = () => {
-    const checked = saveNoteInput.shape.text.safeParse(text);
-    setProblem(checked.error?.issues[0]?.message);
-    if (!checked.success) {
-      return;
-    }
-    if (checked.data === "" && note.text) {
-      askToClear();
-      return;
-    }
-    change.mutate(
-      { text, baseRevision: note.revision },
-      {
-        onSuccess: () => {
-          setWritten(null);
-          toast.success("Note saved.");
-        },
-      },
-    );
-  };
-  const discard = () => {
-    change.reset();
-    setProblem(undefined);
-    setWritten(null);
-    setToClear(null);
-  };
+  const { text, isUnsaved, isBehind, isOther, problem, change, clear, draft, ...form } =
+    useNoteEdit(agent.id, note);
   return (
     <form
       noValidate
       className="grid grid-cols-1 gap-6"
       onSubmit={(event) => {
         event.preventDefault();
-        save();
+        form.save();
       }}
     >
       <LeaveGuard draft={draft} />
@@ -94,7 +44,12 @@ export function NoteForm({
         </ErrorText>
       ) : null}
       {isBehind && !isGone ? (
-        <NewerNote note={note} pending={change.isPending} onDiscard={discard} onOverwrite={save} />
+        <NewerNote
+          note={note}
+          pending={change.isPending}
+          onDiscard={form.discard}
+          onOverwrite={form.save}
+        />
       ) : null}
       {isOther && !isBehind && !isGone ? (
         <ErrorText>
@@ -115,9 +70,7 @@ export function NoteForm({
               readOnly={isGone}
               placeholder="I like short answers, with the numbers in a table."
               onChange={({ target: { value } }) => {
-                setProblem(undefined);
-                setToClear(null);
-                setWritten({ on: edit?.on ?? note, text: value });
+                form.write(value);
               }}
             />
           )}
@@ -131,7 +84,7 @@ export function NoteForm({
           {isUnsaved ? "Unsaved changes" : <LastEdit edit={note.lastEdit} />}
         </p>
         {note.text && !isUnsaved ? (
-          <Button type="button" variant="outline" onClick={askToClear}>
+          <Button type="button" variant="outline" onClick={form.askToClear}>
             <Eraser aria-hidden data-icon="inline-start" />
             Clear
           </Button>
@@ -143,10 +96,8 @@ export function NoteForm({
         )}
       </div>
       <Confirm
-        isOpen={toClear !== null && !isOther && !isGone}
-        onOpenChange={() => {
-          setToClear(null);
-        }}
+        isOpen={form.isClearing && !isGone}
+        onOpenChange={form.keep}
         icon={Eraser}
         title="Clear this note?"
         body={`${agent.name} forgets what it knows about you. Your threads stay as they are. Nobody can undo this.`}
@@ -154,7 +105,7 @@ export function NoteForm({
         // The screen says that the note changed, not a question that is about to close.
         mutation={{ ...clear, error: isOther ? null : clear.error }}
         onDone={() => {
-          discard();
+          form.discard();
           toast.success("Note cleared.");
         }}
       />

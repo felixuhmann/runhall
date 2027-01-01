@@ -39,6 +39,24 @@ export function describeEnd(endsOn: string, today: string): string {
   return days < 0 ? `${count} ago` : count;
 }
 
+type Line<Kind extends DealActivity["kind"]> = Extract<DealActivity, { kind: Kind }>;
+
+const describeWon = (line: Line<"won">, currency: Currency) =>
+  [
+    `won it on ${formatDay(line.on, true)}`,
+    ...(line.once || line.monthly ? [`for ${formatValue(line, currency)}`] : []),
+    ...(line.project ? [`with the project ${line.project.name}`] : []),
+  ].join(" ");
+
+function describeProject({ from, to }: Line<"project">) {
+  if (!to) {
+    return `removed the project ${from?.name ?? ""}`;
+  }
+  return from
+    ? `changed the project from ${from.name} to ${to.name}`
+    : `linked the project ${to.name}`;
+}
+
 export function describeDealActivity(line: DealActivity, currency: Currency): string {
   const who = line.by.name;
   switch (line.kind) {
@@ -68,22 +86,13 @@ export function describeDealActivity(line: DealActivity, currency: Currency): st
         to: line.to && formatDay(line.to, true),
       })}`;
     case "won":
-      return [
-        `${who} won it on ${formatDay(line.on, true)}`,
-        ...(line.once || line.monthly ? [`for ${formatValue(line, currency)}`] : []),
-        ...(line.project ? [`with the project ${line.project.name}`] : []),
-      ].join(" ");
+      return `${who} ${describeWon(line, currency)}`;
     case "lost":
       return `${who} lost it on ${formatDay(line.on, true)}: ${lostReasonName[line.reason]}${line.note === null ? "" : `, “${line.note}”`}`;
     case "reopened":
       return `${who} opened it again`;
     case "project":
-      if (!line.to) {
-        return `${who} removed the project ${line.from?.name ?? ""}`;
-      }
-      return line.from
-        ? `${who} changed the project from ${line.from.name} to ${line.to.name}`
-        : `${who} linked the project ${line.to.name}`;
+      return `${who} ${describeProject(line)}`;
     case "renewal":
       return `${who} started the renewal ${line.deal.name}`;
     case "willRenew":
