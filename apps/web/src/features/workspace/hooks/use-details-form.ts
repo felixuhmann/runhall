@@ -1,50 +1,53 @@
-import { editWorkspaceInput } from "@company/shared";
 import type { Workspace } from "@company/shared";
-import { zodResolver } from "@hookform/resolvers/zod";
-import type { BaseSyntheticEvent } from "react";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import type { SubmitEvent } from "react";
 import { toast } from "sonner";
 import { useEditWorkspace } from "@/features/workspace/api/mutations";
+import { checked, without } from "@/features/workspace/model/details";
+import type { Written } from "@/features/workspace/model/details";
 
 /** The form over the settings of a workspace. What someone else saves shows in each field that is not changed here. */
 export function useDetailsForm({ id, name, timeZone, issuePrefix }: Workspace) {
-  const now = { name, timeZone, issuePrefix };
+  const saved = { name, timeZone, issuePrefix };
+  const [written, setWritten] = useState<Written>({});
+  // What is wrong shows once someone tried to save it.
+  const [isTried, setIsTried] = useState(false);
+  const edit = useEditWorkspace(id);
   /**
-   * What the form stands on while a save is on its way. Until its answer is here, nobody can tell a
-   * field that was put back from one that nobody touched.
+   * What says the same as the workspace is not a change. While a save is on its way nobody can tell,
+   * because a field that was put back says the same as the workspace until the save is there.
    */
-  const [held, setHeld] = useState<typeof now | null>(null);
-  const form = useForm({
-    resolver: zodResolver(editWorkspaceInput),
-    values: held ?? now,
-    resetOptions: { keepDirtyValues: true },
-  });
-  const edit = useEditWorkspace(id, ({ name, timeZone, issuePrefix }, sent) => {
-    const newest = { name, timeZone, issuePrefix };
-    const written = form.getValues();
-    for (const field of ["name", "timeZone", "issuePrefix"] as const) {
-      // Something written while it was being saved stays.
-      if (written[field] === sent[field]) {
-        form.setValue(field, newest[field]);
-      }
+  const unsaved = edit.isPending ? written : without(written, saved);
+  if (unsaved !== written) {
+    setWritten(unsaved);
+  }
+  const values = { ...saved, ...unsaved };
+  const { input, problems, firstWrong } = checked(values);
+  const save = (event: SubmitEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setIsTried(true);
+    if (firstWrong) {
+      event.currentTarget.querySelector<HTMLInputElement>(`[name="${firstWrong}"]`)?.focus();
     }
-    form.reset(newest, { keepDirtyValues: false, keepValues: true });
-  });
-  const save = (event: BaseSyntheticEvent) =>
-    void form.handleSubmit((input) => {
-      setHeld(now);
-      edit.mutate(
-        { input, sent: form.getValues() },
-        {
-          onSuccess: () => {
-            toast.success("Changes saved.");
-          },
-          onSettled: () => {
-            setHeld(null);
-          },
-        },
-      );
-    })(event);
-  return { form, edit, save };
+    if (!input) {
+      return;
+    }
+    edit.mutate(input, {
+      onSuccess: () => {
+        // Something written while it was being saved stays.
+        setWritten((now) => without(now, values));
+        setIsTried(false);
+        toast.success("Changes saved.");
+      },
+    });
+  };
+  return {
+    values,
+    write: (change: Written) => {
+      setWritten((now) => ({ ...now, ...change }));
+    },
+    problems: isTried ? problems : null,
+    edit,
+    save,
+  };
 }

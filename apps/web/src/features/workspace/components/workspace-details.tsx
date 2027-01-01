@@ -1,6 +1,5 @@
 import { can } from "@company/shared";
 import { Check } from "lucide-react";
-import { Controller } from "react-hook-form";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
@@ -25,8 +24,7 @@ export function WorkspaceDetails() {
   const { workspace } = useShell();
   const isEditor = can(workspace.role, "workspace.edit");
   const { issuePrefix, owner, lastEdit } = workspace;
-  const { form, edit, save } = useDetailsForm(workspace);
-  const { errors } = form.formState;
+  const { values, write, problems, edit, save } = useDetailsForm(workspace);
   return (
     <form noValidate onSubmit={save}>
       <Card>
@@ -41,43 +39,48 @@ export function WorkspaceDetails() {
         <CardContent>
           <FieldSet disabled={!isEditor}>
             <FieldGroup>
-              <FormField label="Name" error={errors.name?.message}>
-                {(control) => <Input {...control} {...form.register("name")} autoComplete="off" />}
+              <FormField label="Name" error={problems?.name}>
+                {(control) => (
+                  <Input
+                    {...control}
+                    name="name"
+                    autoComplete="off"
+                    value={values.name}
+                    onChange={({ target }) => {
+                      write({ name: target.value });
+                    }}
+                  />
+                )}
               </FormField>
               <FormField
                 label="Time zone"
                 hint="Runhall uses it for everyone in this workspace."
-                error={errors.timeZone?.message}
+                error={problems?.timeZone}
               >
                 {(control) => (
-                  <Controller
-                    control={form.control}
-                    name="timeZone"
-                    render={({ field: { value, onChange } }) => (
-                      <TimeZonePicker {...control} value={value} onChange={onChange} />
-                    )}
+                  <TimeZonePicker
+                    {...control}
+                    value={values.timeZone}
+                    onChange={(timeZone) => {
+                      write({ timeZone });
+                    }}
                   />
                 )}
               </FormField>
               <FormField
                 label="Issue prefix"
                 hint={`Issues are numbered ${issuePrefix}-1, ${issuePrefix}-2 and so on. Links stay the same when you change it.`}
-                error={errors.issuePrefix?.message}
+                error={problems?.issuePrefix}
               >
                 {(control) => (
-                  <Controller
-                    control={form.control}
+                  <Input
+                    {...control}
                     name="issuePrefix"
-                    render={({ field }) => (
-                      <Input
-                        {...control}
-                        {...field}
-                        autoComplete="off"
-                        onChange={({ target }) => {
-                          field.onChange(target.value.toUpperCase());
-                        }}
-                      />
-                    )}
+                    autoComplete="off"
+                    value={values.issuePrefix}
+                    onChange={({ target }) => {
+                      write({ issuePrefix: target.value.toUpperCase() });
+                    }}
                   />
                 )}
               </FormField>
