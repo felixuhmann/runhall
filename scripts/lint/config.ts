@@ -18,9 +18,7 @@ const unsplit = ["chat"];
 const sources = ["apps/{api,runner,web}/src/**/*.{ts,tsx}", "packages/*/src/**/*.ts"];
 
 /** The limits come here with the last splits of the web app. */
-const unlimited = ["features/{chat,inbox,routines,threads}"].map(
-  (folder) => `apps/web/src/${folder}/**`,
-);
+const unlimited = ["features/{chat,threads}"].map((folder) => `apps/web/src/${folder}/**`);
 
 /** What no file of a feature imports. */
 const everywhere = [

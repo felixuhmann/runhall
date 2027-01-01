@@ -182,7 +182,7 @@ All of these are on. The lint rules are in [scripts/lint](../../scripts/lint/con
 | No condition inside a condition (`a ? b : c ? d : e`)                                                         | 303             |
 | No pull request takes a function above a cognitive complexity of 25. Until then it is only a note at the line | 5 of the last 8 |
 
-In the API, the runner, the packages, the `app/` of the web app and its feature `requests` all of them are on. A `switch` counts once for the complexity, and blank lines and comments do not count for the length of a function. Repositories have no limit for a function, because one is a list of short queries. In the other features of the web app two are on: no imports in a circle, and 500 lines for a file. Chat, inbox, routines and threads may still have longer files, because they are not split yet.
+In the API, the runner, the packages, the `app/` of the web app and its feature `requests` all of them are on. A `switch` counts once for the complexity, and blank lines and comments do not count for the length of a function. Repositories have no limit for a function, because one is a list of short queries. In the other features of the web app two are on: no imports in a circle, and 500 lines for a file. Chat and threads may still have longer files, because they are not split yet.
 
 The last commit of the move sorts all imports and Tailwind classes. Only the formatter writes it.
 
@@ -211,7 +211,7 @@ A move never changes one of these snapshots. When a change is meant, `pnpm run p
 
 A contract is pinned as a hash of its JSON schema. That schema leaves out what only code does, such as `.trim()`, `.toLowerCase()` and `.refine()`. A change of these does not show there, so a review has to look for it when schemas move.
 
-For the looks, run `pnpm run screens:record before`, make the change, run `pnpm run screens:record after` and then `pnpm run screens:compare before after`. It lists every screen that differs with the number of pixels.
+For the looks, run `pnpm run screens:record before`, make the change, run `pnpm run screens:record after` and then `pnpm run screens:compare before after`. It lists every screen that differs with the number of pixels. Of a chat it has finished work, open requests, an answer on its way and a message that did not arrive.
 
 ## Faults found on the way
 

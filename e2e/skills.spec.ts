@@ -288,6 +288,28 @@ test("starts the one of two skills with one name that someone chose", async ({
   await expect(started.last()).toHaveAttribute("href", linkTo(own.target.skillId));
 });
 
+test("a message that did not arrive still starts the skill that was picked", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const model = await pickModel(mira, workspace, "skilled");
+  await addSkill(ana, workspace, "notes", "Say “Mine”.", "mine");
+  const team = await addSkill(mira, workspace, "notes", "Say “Ours”.");
+  await ana.goto(await addAgent(ana, workspace, "Helper", model));
+  await message(ana).fill("/no");
+  await ana.getByRole("option", { name: /Team/u }).click();
+  await ana.keyboard.type("for June");
+  await ana.route("**/conversations/*", (route) => route.abort(), { times: 1 });
+  await ana.keyboard.press("Enter");
+  // Its name alone would mean the own one.
+  await expect(message(ana)).toHaveValue("/notes for June");
+  await ana.getByRole("button", { name: "Send" }).click();
+  await expect(ana.getByText("Ours", { exact: true })).toBeVisible();
+  await expect(ana.getByRole("link", { name: "Started notes, version 1" })).toHaveAttribute(
+    "href",
+    linkTo(team.target.skillId),
+  );
+});
+
 test("waits for the list of skills before it sends one", async ({ solo: { page, workspace } }) => {
   const helper = await addAgent(
     page,

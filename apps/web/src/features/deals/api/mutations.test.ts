@@ -1,10 +1,19 @@
 import { setTimeout as wait } from "node:timers/promises";
+import type { CloseDealInput } from "@company/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vite-plus/test";
+import { countSentBesideAnEdit } from "@/lib/api/edits.fixtures";
 import { editsOf, useChange } from "@/lib/api/use-change";
-import { changeDeal, useChangeDeal } from "./mutations.ts";
+import {
+  changeDeal,
+  useChangeDeal,
+  useCloseDeal,
+  useReopenDeal,
+  useStartRenewal,
+  useTrashDeal,
+} from "./mutations.ts";
 
 const workspaceId = "forma";
 
@@ -56,4 +65,46 @@ it("sends the changes of a deal one after another, from the list and from the de
   answers[1]?.();
   answers[2]?.();
   await all;
+});
+
+const lumo = { id: "lumo" };
+const lost: CloseDealInput = {
+  to: "lost",
+  id: "request",
+  on: "2027-01-01",
+  reason: "price",
+  note: null,
+  followUps: [],
+};
+it.each([
+  {
+    what: "closes a deal",
+    useChangeOfIt: () => {
+      const { mutateAsync } = useCloseDeal(workspaceId, "lumo");
+      return () => mutateAsync(lost);
+    },
+  },
+  {
+    what: "reopens a deal",
+    useChangeOfIt: () => {
+      const { mutateAsync } = useReopenDeal(workspaceId);
+      return () => mutateAsync(lumo);
+    },
+  },
+  {
+    what: "renews a deal",
+    useChangeOfIt: () => {
+      const { mutateAsync } = useStartRenewal(workspaceId);
+      return () => mutateAsync(lumo);
+    },
+  },
+  {
+    what: "moves a deal to Trash",
+    useChangeOfIt: () => useTrashDeal(workspaceId, "lumo").mutateAsync,
+  },
+])("$what after the changes before", async ({ useChangeOfIt }) => {
+  await expect(countSentBesideAnEdit("lumo", useChangeOfIt)).resolves.toEqual({
+    early: 0,
+    late: 1,
+  });
 });

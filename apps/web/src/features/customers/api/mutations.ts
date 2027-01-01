@@ -12,7 +12,7 @@ import type {
 import { hashKey, useMutation, useQueryClient } from "@tanstack/react-query";
 import { call } from "@/lib/api/call";
 import { meKey, workspaceKey } from "@/lib/api/keys";
-import { useChange } from "@/lib/api/use-change";
+import { editsOf, useChange, useConfirmedChange } from "@/lib/api/use-change";
 import { mergeQuery } from "./queries.ts";
 
 export const changeCompany = (workspaceId: string, companyId: string, input: ChangeCompanyInput) =>
@@ -33,7 +33,12 @@ export const useCreateContact = (workspaceId: string) =>
 
 /** For good, not into Trash. */
 export const useDeleteContact = (workspaceId: string, contactId: string) =>
-  useChange(workspaceId, () => call(api.contacts.delete, { param: { workspaceId, contactId } }));
+  useConfirmedChange(
+    workspaceId,
+    (id: string) => call(api.contacts.delete, { param: { workspaceId, contactId: id } }),
+    contactId,
+    editsOf(contactId),
+  );
 
 /**
  * The other one becomes a part of the one that stays. Then the two cannot be compared any more, so
@@ -70,10 +75,14 @@ export function useMergeCustomers(
 }
 
 export const useTrashCustomer = (workspaceId: string, kind: CustomerKind, id: string) =>
-  useChange(workspaceId, () =>
-    kind === "company"
-      ? call(api.companies.trash, { param: { workspaceId, companyId: id } })
-      : call(api.contacts.trash, { param: { workspaceId, contactId: id } }),
+  useConfirmedChange(
+    workspaceId,
+    (it: { kind: CustomerKind; id: string }) =>
+      it.kind === "company"
+        ? call(api.companies.trash, { param: { workspaceId, companyId: it.id } })
+        : call(api.contacts.trash, { param: { workspaceId, contactId: it.id } }),
+    { kind, id },
+    editsOf(id),
   );
 
 /** Also brings back a deal, because one screen says of all three that they are in Trash. */
