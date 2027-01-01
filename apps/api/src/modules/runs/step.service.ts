@@ -312,7 +312,13 @@ async function makeRequest(
   const { pictures } = session;
   const picture = onDevice
     ? null
-    : await pictureFor(runtime, reader, job.workspaceId, pictures, own.at(-1)?.position ?? 0);
+    : await pictureFor(
+        runtime.database,
+        reader,
+        job.workspaceId,
+        pictures,
+        own.at(-1)?.position ?? 0,
+      );
   if (picture) {
     messages.push(picture);
   }

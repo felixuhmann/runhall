@@ -1,8 +1,8 @@
 import { DEVICE_ENVELOPE, DEVICE_MESSAGE_LIMIT } from "@company/shared";
 import type { ToDevice, TurnPicture } from "@company/shared";
 import type { FilePart, TextPart } from "ai";
-import type { Runtime } from "../../app/runtime.ts";
 import type { Reader } from "../../database/actors.ts";
+import type { Database } from "../../database/database.ts";
 import { enterAs } from "../../database/gate.ts";
 import type { DeviceOfKey } from "../devices/devices.service.ts";
 import type { SavedNews, SavedPicture } from "../devices/turns.schemas.ts";
@@ -15,7 +15,7 @@ import { about } from "./pictures.text.ts";
  * image bytes.
  */
 export async function pictureFor(
-  runtime: Runtime,
+  database: Database,
   reader: Reader,
   workspaceId: string,
   pictures: Array<Seen>,
@@ -24,7 +24,7 @@ export async function pictureFor(
   if (pictures.length === 0) {
     return null;
   }
-  return enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
+  return enterAs(database, workspaceId, reader, async ({ records }) => {
     const content: Array<TextPart | FilePart> = [];
     for (const { fileId, tool } of pictures) {
       const image = await records.files.content(fileId);
@@ -47,7 +47,7 @@ const WORDS = 200;
  * along whole. One line stands for all others, and has its room in the envelope.
  */
 export async function withPictures(
-  { database }: Pick<Runtime, "database">,
+  database: Database,
   { workspaceId, userId }: DeviceOfKey,
   news: SavedNews,
 ): Promise<ToDevice> {
