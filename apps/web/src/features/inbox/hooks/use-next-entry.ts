@@ -1,31 +1,35 @@
-import type { Inbox as Entries } from "@company/shared";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Inbox } from "@company/shared";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { inboxQuery } from "@/features/inbox/api/queries";
-import { nextPath, pathsOf } from "@/features/inbox/model/inbox";
+import { inboxQuery, useLatestInbox } from "@/features/inbox/api/queries";
+import { emptyInbox, nextPath, pathsOf } from "@/features/inbox/model/inbox";
 import { useShell } from "@/hooks/use-shell";
 
-export const nothing: Entries = { waiting: [], news: [], routines: [], issues: [], sales: [] };
-
 /** Leads from the entry at `path` to the one after it, also when a teammate was faster with either. */
-export function useNext(path: string) {
+export function useNextEntry(path: string) {
   const { workspace } = useShell();
-  const client = useQueryClient();
   const navigate = useNavigate();
-  const query = inboxQuery(workspace.id);
-  const { data: inbox = nothing } = useQuery(query);
+  const latest = useLatestInbox(workspace.id);
+  const { data: inbox = emptyInbox } = useQuery(inboxQuery(workspace.id));
   const [saved, setSaved] = useState(inbox);
   if (inbox !== saved && pathsOf(workspace.id, inbox).includes(path)) {
     setSaved(inbox);
   }
-  const nextIn = (current: Entries) =>
+  const nextIn = (current: Inbox) =>
     nextPath(workspace.id, current, path, pathsOf(workspace.id, saved));
+  /** For after a change that has reloaded the inbox. */
+  const goOn = () => {
+    void navigate(nextIn(latest()));
+  };
   return {
     next: nextIn(inbox),
-    /** For after a change that has reloaded the inbox. */
-    goOn: () => {
-      void navigate(nextIn(client.getQueryData(query.queryKey) ?? nothing));
+    goOn,
+    /** The same for news that were read. Something new keeps them in the inbox, and then nothing happens. */
+    goOnIfGone: () => {
+      if (!pathsOf(workspace.id, latest()).includes(path)) {
+        goOn();
+      }
     },
   };
 }

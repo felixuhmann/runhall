@@ -1,18 +1,23 @@
-import type { InboxItem, Inbox as Entries } from "@company/shared";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Inbox, MessageSquareText } from "lucide-react";
+import type { Inbox, InboxItem } from "@company/shared";
+import { useQuery } from "@tanstack/react-query";
+import { MessageSquareText } from "lucide-react";
 import { useParams } from "react-router";
-import { LinkButton, PendingButton } from "@/components/common/buttons";
-import { EmptyState, ErrorText } from "@/components/common/feedback";
+import { LinkButton } from "@/components/common/buttons";
+import { ErrorText } from "@/components/common/feedback";
 import { LoadedScreen } from "@/components/common/loaded-screen";
-import { Screen } from "@/components/common/screen";
 import { conversationPath } from "@/features/chat/model/address";
 import { useReadThreadNews } from "@/features/inbox/api/mutations";
 import { inboxQuery } from "@/features/inbox/api/queries";
+import {
+  EntryScreen,
+  NewsButtons,
+  NewsItem,
+  NewsList,
+  NothingNew,
+} from "@/features/inbox/components/entry";
 import { EntryActions } from "@/features/inbox/components/entry-actions";
-import { useNext, nothing } from "@/features/inbox/hooks/use-next-entry";
-import { describeItem, inboxPath, newsPath } from "@/features/inbox/model/inbox";
-import { AgentFace } from "@/features/people/parts/names";
+import { useNextEntry } from "@/features/inbox/hooks/use-next-entry";
+import { describeItem, newsPath } from "@/features/inbox/model/inbox";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { formatAgo } from "@/lib/format/time";
@@ -29,19 +34,15 @@ export function NewsScreen() {
   );
 }
 
-function News({ inbox, conversationId }: { inbox: Entries; conversationId: string }) {
+function News({ inbox, conversationId }: { inbox: Inbox; conversationId: string }) {
   const { workspace } = useShell();
-  const client = useQueryClient();
-  const { queryKey } = inboxQuery(workspace.id);
-  const { next, goOn } = useNext(newsPath(workspace.id, conversationId));
-  const findIn = ({ news }: Entries) => news.find(({ thread }) => thread.id === conversationId);
+  const { next, goOn, goOnIfGone } = useNextEntry(newsPath(workspace.id, conversationId));
   const read = useReadThreadNews(workspace.id, conversationId);
-  const news = findIn(inbox);
+  const news = inbox.news.find(({ thread }) => thread.id === conversationId);
   const [latest] = news?.items ?? [];
   return (
-    <Screen
-      title={news?.thread.name ?? "News"}
-      trail={[{ label: "Inbox", to: inboxPath(workspace.id) }]}
+    <EntryScreen
+      title={news?.thread.name}
       actions={
         <EntryActions
           next={next}
@@ -53,60 +54,43 @@ function News({ inbox, conversationId }: { inbox: Entries; conversationId: strin
     >
       {news && latest ? (
         <>
-          <ul aria-label="What happened" className="grid gap-4">
+          <NewsList>
             {news.items.map((item, index) => (
-              <NewsItem key={index} item={item} />
+              <ThreadItem key={index} item={item} />
             ))}
-          </ul>
+          </NewsList>
           {read.error ? <ErrorText>{explain(read.error)}</ErrorText> : null}
-          <div className="flex flex-wrap gap-2">
+          <NewsButtons
+            isReading={read.isPending}
+            onRead={() => {
+              read.mutate(latest.at, { onSuccess: goOnIfGone });
+            }}
+          >
             <LinkButton
               icon={MessageSquareText}
               to={conversationPath(workspace.id, news.thread.agentId, conversationId)}
             >
               Open thread
             </LinkButton>
-            <PendingButton
-              icon={Check}
-              variant="outline"
-              pending={read.isPending}
-              onClick={() => {
-                read.mutate(latest.at, {
-                  onSuccess: () => {
-                    // Something can have happened since.
-                    if (!findIn(client.getQueryData(queryKey) ?? nothing)) {
-                      goOn();
-                    }
-                  },
-                });
-              }}
-            >
-              Mark as read
-            </PendingButton>
-          </div>
+          </NewsButtons>
         </>
       ) : (
-        <EmptyState
-          icon={Inbox}
-          title="Nothing new here"
-          body="You have read it, a teammate dealt with it, or you can no longer open the thread."
-        />
+        <NothingNew>
+          You have read it, a teammate dealt with it, or you can no longer open the thread.
+        </NothingNew>
       )}
-    </Screen>
+    </EntryScreen>
   );
 }
 
-function NewsItem({ item }: { item: InboxItem }) {
-  const { name, face } = item.agent;
+function ThreadItem({ item }: { item: InboxItem }) {
+  const { name } = item.agent;
   return (
-    <li className="flex items-start gap-3 rounded-xl border p-4 text-sm leading-relaxed">
-      <AgentFace face={face} />
-      <div className="min-w-0 flex-1 wrap-anywhere">
-        <p className="text-xs text-muted-foreground">
-          {item.kind === "paused" ? `${name} is paused` : name} · {formatAgo(item.at)}
-        </p>
-        <p className="font-medium">{describeItem(item)}</p>
-      </div>
-    </li>
+    <NewsItem by={item.agent}>
+      <p className="text-xs text-muted-foreground">
+        {item.kind === "paused" ? `${name} is paused` : name} · {formatAgo(item.at)}
+      </p>
+      <p className="font-medium">{describeItem(item)}</p>
+    </NewsItem>
   );
 }

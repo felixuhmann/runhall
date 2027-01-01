@@ -1,4 +1,4 @@
-import type { ActivityTarget, Inbox as Entries } from "@company/shared";
+import type { ActivityTarget, Inbox } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import { LinkButton } from "@/components/common/buttons";
@@ -6,7 +6,7 @@ import { LoadedScreen } from "@/components/common/loaded-screen";
 import { customerPath } from "@/features/customers/model/address";
 import { customerIcon } from "@/features/customers/parts/icons";
 import { inboxQuery } from "@/features/inbox/api/queries";
-import { NewsOf } from "@/features/inbox/components/work-news";
+import { WorkNews } from "@/features/inbox/components/work-news";
 import { salesNewsPath } from "@/features/inbox/model/inbox";
 import { useShell } from "@/hooks/use-shell";
 
@@ -22,22 +22,20 @@ export function SalesNewsScreen({ kind }: { kind: ActivityTarget["kind"] }) {
   );
 }
 
-function NewsOfSales({ inbox, target }: { inbox: Entries; target: ActivityTarget }) {
+function NewsOfSales({ inbox, target }: { inbox: Inbox; target: ActivityTarget }) {
   const { workspace } = useShell();
-  const findIn = ({ sales }: Entries) => sales.find(({ about }) => about.id === target.id);
-  const news = findIn(inbox);
+  const news = inbox.sales.find(({ about }) => about.id === target.id);
   return (
-    <NewsOf
+    <WorkNews
       path={salesNewsPath(workspace.id, target)}
       title={news?.about.name}
       items={news?.items}
       target={target}
-      isIn={(entries) => findIn(entries) !== undefined}
       gone={`You have read it, or the ${target.kind} is in Trash.`}
     >
       <LinkButton icon={customerIcon[target.kind]} to={customerPath(workspace.id, target)}>
         Open {target.kind}
       </LinkButton>
-    </NewsOf>
+    </WorkNews>
   );
 }

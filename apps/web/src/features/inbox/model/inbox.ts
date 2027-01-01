@@ -12,6 +12,8 @@ import { pauseText } from "@/features/chat/model/pauses";
 import { manyCustomers } from "@/features/customers/model/names";
 import { describeTrouble } from "@/features/routines/model/routines";
 
+export const emptyInbox: Inbox = { waiting: [], news: [], routines: [], issues: [], sales: [] };
+
 export const inboxPath = (workspaceId: string) => `/w/${workspaceId}/inbox`;
 export const requestPath = (workspaceId: string, requestId: string) =>
   `${inboxPath(workspaceId)}/requests/${requestId}`;

@@ -1,12 +1,12 @@
 import { issueKey } from "@company/shared";
-import type { Inbox as Entries } from "@company/shared";
+import type { Inbox } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { CircleDot } from "lucide-react";
 import { useParams } from "react-router";
 import { LinkButton } from "@/components/common/buttons";
 import { LoadedScreen } from "@/components/common/loaded-screen";
 import { inboxQuery } from "@/features/inbox/api/queries";
-import { NewsOf } from "@/features/inbox/components/work-news";
+import { WorkNews } from "@/features/inbox/components/work-news";
 import { issueNewsPath } from "@/features/inbox/model/inbox";
 import { issuePath } from "@/features/issues/model/address";
 import { useShell } from "@/hooks/use-shell";
@@ -23,22 +23,20 @@ export function IssueNewsScreen() {
   );
 }
 
-function NewsOfIssue({ inbox, number }: { inbox: Entries; number: number }) {
+function NewsOfIssue({ inbox, number }: { inbox: Inbox; number: number }) {
   const { workspace } = useShell();
-  const findIn = ({ issues }: Entries) => issues.find(({ issue }) => issue.number === number);
-  const news = findIn(inbox);
+  const news = inbox.issues.find(({ issue }) => issue.number === number);
   return (
-    <NewsOf
+    <WorkNews
       path={issueNewsPath(workspace.id, number)}
       title={news && `${issueKey(workspace.issuePrefix, number)} ${news.issue.title}`}
       items={news?.items}
       target={news && { kind: "issue", id: news.issue.id, number }}
-      isIn={(entries) => findIn(entries) !== undefined}
       gone="You have read it, or the issue is in Trash."
     >
       <LinkButton icon={CircleDot} to={issuePath(workspace.id, number)}>
         Open issue
       </LinkButton>
-    </NewsOf>
+    </WorkNews>
   );
 }

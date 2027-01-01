@@ -9,7 +9,6 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { useNext } from "@/features/inbox/hooks/use-next-entry";
 import { inboxPath } from "@/features/inbox/model/inbox";
 import { threadQuery } from "@/features/threads/api/queries";
 import { ThreadDialog } from "@/features/threads/parts/thread-forms";
@@ -23,7 +22,12 @@ export function EntryActions({
   goOn,
   threadId,
   canWait,
-}: ReturnType<typeof useNext> & { threadId: string; canWait: boolean }) {
+}: {
+  next: string;
+  goOn: () => void;
+  threadId: string;
+  canWait: boolean;
+}) {
   const { me, workspace } = useShell();
   const { data: thread } = useQuery(threadQuery(workspace.id, threadId));
   const organize = useOrganize(workspace.id);
@@ -83,7 +87,7 @@ export function EntryActions({
   );
 }
 
-export function NextEntry({ next }: Pick<ReturnType<typeof useNext>, "next">) {
+export function NextEntry({ next }: { next: string }) {
   const { workspace } = useShell();
   return next === inboxPath(workspace.id) ? null : (
     <LinkButton icon={ArrowRight} variant="outline" size="sm" to={next}>
