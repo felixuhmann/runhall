@@ -3,13 +3,14 @@ import type { Me } from "@company/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Check, Send } from "lucide-react";
 import { useForm } from "react-hook-form";
-import { useNavigate, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
 import { TextField } from "@/components/common/text-field";
 import { FieldGroup } from "@/components/ui/field";
 import { useResetPassword } from "@/features/account/api/mutations";
 import { AccountCard, StillSignedIn } from "@/features/account/parts/account-frame";
+import { useGoOn } from "@/hooks/use-go-on";
 import { explain } from "@/lib/api/explain";
 import { reasonOf } from "@/lib/api/refusal";
 
@@ -18,8 +19,10 @@ const afterReset = "/sign-in?reset=done";
 export function ResetPassword({ me }: { me: Me | null }) {
   const [search] = useSearchParams();
   const token = search.get("token");
-  const navigate = useNavigate();
-  const reset = useResetPassword(() => void navigate(afterReset, { replace: true }));
+  const goOn = useGoOn();
+  const reset = useResetPassword(() => {
+    goOn(afterReset, { replace: true });
+  });
   const form = useForm({
     resolver: zodResolver(resetPasswordInput),
     defaultValues: { newPassword: "" },
