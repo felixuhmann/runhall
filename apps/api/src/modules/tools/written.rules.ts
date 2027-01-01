@@ -1,5 +1,5 @@
 import { hash, isFields, isItsId, isPlaceId, said, valueOf, valuesOf } from "./answers.rules.ts";
-import type { Json } from "./answers.rules.ts";
+import type { Fields, Json } from "./answers.rules.ts";
 
 /** An ID says something only within its server, or within the workspace for what Runhall has. */
 export const identityOf = (server: string, id: string) => hash(server, id);
@@ -21,16 +21,16 @@ function saidIn(
       : [];
 }
 
+const hasOwnId = (value: Fields) =>
+  Object.entries(value).some(([key, inner]) => isItsId(key, "") && said(inner).length > 0);
 /**
  * The IDs of an entry and of everything in it, without those of what it stands in. None when the entry or
  * one inside it has no ID of its own, because then nobody can say whose work all of it is.
  */
 export function namesOf(entry: Json): Array<string> {
-  const hasOwn = (one: Json): boolean =>
-    isFields(one) && Object.entries(one).some(([key, value]) => isItsId(key, "") && said(value)[0]);
   const areNamed = (value: Json): boolean =>
     Array.isArray(value)
-      ? value.every((one) => (!isFields(one) || hasOwn(one)) && areNamed(one))
+      ? value.every((one) => (!isFields(one) || hasOwnId(one)) && areNamed(one))
       : !isFields(value) || Object.values(value).every(areNamed);
   return areNamed([entry]) ? saidIn(entry, isItsId) : [];
 }
@@ -93,6 +93,6 @@ export function writtenBy(
   const ids = [...made, ...madeIn(input, typeof answer === "string" ? answerOf(answer) : answer)];
   // In one order, so that two calls about the same things wait for each other and not in a circle.
   return [
-    ...new Set(ids.filter((id) => !isCommon(id)).map((id) => identityOf(server, id))),
+    ...new Set(ids.flatMap((id) => (isCommon(id) ? [] : [identityOf(server, id)]))),
   ].toSorted();
 }

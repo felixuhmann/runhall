@@ -100,6 +100,14 @@ const issue = (state: string, labels: Array<Json>, comments: Array<Json> = []) =
   comments,
 });
 
+const notes = (...all: Array<Json>) => [{ id: "t-1", messages: all }];
+const longIssue = (count: number, more: string) => ({
+  key: "A-1",
+  comments: [{ id: `c-${count}`, text: "Hi" }],
+  moreComments: `Older comments that are not here: ${more}.`,
+});
+const talk = (...all: Array<{ id: string; body: string }>) => [{ id: "t-10", messages: all }];
+const event = (summary: string) => [{ id: "evt-1", summary }];
 describe("a mailbox", () => {
   it("has nothing new when the answer is the same", () => {
     expect(between(inbox("m-12", "m-11"), inbox("m-12", "m-11"))).toEqual([]);
@@ -111,10 +119,10 @@ describe("a mailbox", () => {
     ]);
   });
 
-  it("has nothing new when an email was read or moved away", () => {
+  it("has nothing new when an email was read, labeled or moved away", () => {
     const read = email("m-12", {
       unread: false,
-      labels: ["INBOX"],
+      labels: ["INBOX", "Handled"],
       updatedAt: LATER.toISOString(),
     });
     expect(between(inbox("m-12", "m-11"), { total: 2, messages: [read, email("m-11")] })).toEqual(
@@ -310,12 +318,7 @@ it("is the same list in one block and in several", () => {
 describe("what someone adds to a list", () => {
   it("is seen in an entry, also when the same stands there already", () => {
     const note = { body: "Please call" };
-    const notes = (...all: Array<Json>) => [{ id: "t-1", messages: all }];
     expect(between(notes(note), notes(note, note))).toEqual([`t-1\n${inWords(note)}`]);
-    expect(between(notes("Hi"), notes("Hi", "Please call"))).toEqual([
-      "t-1\nmessages: Please call",
-    ]);
-    expect(between(notes("Hi"), notes("Hi", "Hi"))).toEqual(["t-1\nmessages: Hi"]);
     const row = { threadId: "t-1", body: "Hi" };
     expect(between([row], [row, row])).toEqual(["t-1\nbody: Hi"]);
     expect(between(notes(note, note), notes(note))).toEqual([]);
@@ -329,13 +332,8 @@ describe("what someone adds to a list", () => {
   });
 
   it("is not how to read those that are not there", () => {
-    const comments = (count: number, more: string) => ({
-      key: "A-1",
-      comments: [{ id: `c-${count}`, text: "Hi" }],
-      moreComments: `Older comments that are not here: ${more}.`,
-    });
-    expect(between(comments(1, "1"), comments(1, "2"))).toEqual([]);
-    expect(between([comments(1, "1")], [comments(1, "2")])).toEqual([]);
+    expect(between(longIssue(1, "1"), longIssue(1, "2"))).toEqual([]);
+    expect(between([longIssue(1, "1")], [longIssue(1, "2")])).toEqual([]);
     expect(between({ id: 7, more: "One" }, { id: 7, more: "Two" })).toEqual(["more: Two"]);
   });
 });
@@ -398,9 +396,6 @@ describe("what runs made themselves", () => {
   const before = [conversation("t-10", message("m-1"))];
   const own = message("sent-2", "Thanks");
   const reply = { input: { threadId: "t-10", body: "Thanks" }, answer: { id: "sent-2" } };
-  const messagesOf = (...all: Array<{ id: string; body: string }>) => [
-    { id: "t-10", messages: all },
-  ];
 
   it("is an email that it sent, and not one that it only labeled", () => {
     const [first, second] = [inbox("m-11"), inbox("m-14", "m-13", "m-12", "m-11")];
@@ -413,7 +408,7 @@ describe("what runs made themselves", () => {
   });
 
   it("is its message in a conversation, and not the preview that shows it", () => {
-    expect(left(messagesOf(message("m-1")), messagesOf(message("m-1"), own), reply)).toEqual([]);
+    expect(left(talk(message("m-1")), talk(message("m-1"), own), reply)).toEqual([]);
     expect(left(before, [conversation("t-10", message("m-1"), own)], reply)).toEqual([
       "t-10\nsnippet: Thanks",
     ]);
@@ -450,7 +445,7 @@ describe("what runs made themselves", () => {
         [[], [{ id: "sent-2", messageId: "m-3" }]],
         [[], [{ id: "sent-2", latest: call }]],
         [[], [{ id: "sent-2", replies: [{ body: "Please call" }] }]],
-        [messagesOf(own), messagesOf({ ...own, body: "Please call" })],
+        [talk(own), talk({ ...own, body: "Please call" })],
         [[{ issue: "sent-2" }], [{ issue: "sent-2" }, { issue: "sent-2", text: "Please call" }]],
       ]) {
         expect(left(first, second, wrote).join("\n")).toMatch(/Please call|m-3/u);
@@ -459,7 +454,6 @@ describe("what runs made themselves", () => {
   });
 
   it("is none of what someone changed there later", () => {
-    const event = (summary: string) => [{ id: "evt-1", summary }];
     const made = { input: { summary: "Planning" }, answer: { id: "evt-1" } };
     expect(left([], event("Planning"), made)).toEqual([]);
     expect(left(event("Planning"), event("Changed by Ada"), made)).toEqual([

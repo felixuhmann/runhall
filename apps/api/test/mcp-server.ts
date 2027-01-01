@@ -16,7 +16,9 @@ export interface Mailbox {
   /** Whether an email that it sends is there too, and the answer has its ID. */
   keepsSent: boolean;
   /** What it answers to sending, in place of the ID alone. */
-  afterSending: null | ((id: string) => Mailbox["messages"][number]);
+  afterSending: null | ((id: string, text: string) => object);
+  /** What it answers to reading, in place of its messages. */
+  onReading?: (asked: string) => object;
   answer: "ok" | "refuse" | "down" | "silent" | "clock" | "limited";
   /** Before it answers, once the call has arrived. */
   before: null | ((subject: string) => Promise<void>);
@@ -382,6 +384,9 @@ export function mailServer() {
         return "Delivered";
       }
       if (params?.name === "read") {
+        if (mailbox.onReading) {
+          return JSON.stringify(mailbox.onReading(params.arguments?.subject ?? ""));
+        }
         const { messages } = mailbox;
         if (mailbox.answer === "limited") {
           return JSON.stringify({ error: "Rate limited" });
@@ -395,7 +400,7 @@ export function mailServer() {
         const subject = params?.arguments?.subject ?? "";
         mailbox.messages.unshift({ id, from: "Cleo", subject });
       }
-      return JSON.stringify(mailbox.afterSending?.(id) ?? { id });
+      return JSON.stringify(mailbox.afterSending?.(id, params?.arguments?.subject ?? "") ?? { id });
     };
     const result = { content: [{ type: "text", text: inMailbox() }] };
     switch (state.answer) {

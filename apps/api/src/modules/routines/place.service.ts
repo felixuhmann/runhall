@@ -15,7 +15,7 @@ export interface Place {
  * Whether this start of the routine is still its own. Once a person continued it in the thread where the
  * routine answers, it is other work there, whether it is paused, waits for a computer or works.
  */
-export const isItsOwn = async (
+const isItsOwn = async (
   { events }: WorkspaceRecords,
   { answersIn }: Pick<RoutineRow, "answersIn">,
   start: { id: string; conversationId: string },

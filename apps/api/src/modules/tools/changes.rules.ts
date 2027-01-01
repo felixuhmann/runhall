@@ -134,7 +134,8 @@ function rankOf(fields: Fields, [id = ""]: Array<string>): number | null {
 
 /**
  * What can be new in an entry with an ID: its texts, its numbers, and the entries inside it, such as the
- * emails of a thread. Someone who reads an email changes a yes, a count or a time, so these say nothing.
+ * emails of a thread. Someone who reads an email or sorts it changes a yes, a count, a time or a label,
+ * which is a plain text in a list, so these say nothing.
  */
 function partsOf(fields: Fields, path: string, ids: Array<string> = []): Array<Part> {
   return fieldsIn(fields).flatMap(([key, value]): Array<Part> => {
@@ -146,21 +147,19 @@ function partsOf(fields: Fields, path: string, ids: Array<string> = []): Array<P
     if (isFields(value)) {
       return partsOf(value, at);
     }
-    return (Array.isArray(value) ? value : [value]).flatMap((one) => {
-      if (isFields(one)) {
-        return innerOf(one, at);
-      }
-      const isKnown =
-        one === null ||
-        typeof one === "boolean" ||
-        one === "" ||
-        momentOf(one) !== null ||
-        (typeof one === "number" && (isTime(key) || isCounter(key, one)));
-      const text = textIn(one);
-      const mark = hash(at, steady(withoutQuery(text)));
-      const part = { mark, text: `${key}: ${text}`, names: [], within: null, isQuiet: false };
-      return isKnown ? [] : [part];
-    });
+    if (Array.isArray(value)) {
+      return value.flatMap((entry) => (isFields(entry) ? innerOf(entry, at) : []));
+    }
+    const isKnown =
+      value === null ||
+      typeof value === "boolean" ||
+      value === "" ||
+      momentOf(value) !== null ||
+      (typeof value === "number" && (isTime(key) || isCounter(key, value)));
+    const text = textIn(value);
+    const mark = hash(at, steady(withoutQuery(text)));
+    const part = { mark, text: `${key}: ${text}`, names: [], within: null, isQuiet: false };
+    return isKnown ? [] : [part];
   });
 }
 /** An entry inside another one, and what can be new in it. */

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { api } from "@company/shared";
 import type { ChangeStart, CreateRoutineInput, Routine, When } from "@company/shared";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
@@ -31,6 +32,7 @@ import {
   FRIDAY,
   loseModel,
   office,
+  on,
   question,
   remove,
   routineOf,
@@ -483,6 +485,49 @@ describe.concurrent("nothing is lost and nothing comes twice", () => {
     expect(minutes).toBeLessThan(31);
   });
 
+  it("does not call a look missed that was not due before someone chose a shorter interval", async () => {
+    const at = await postOffice();
+    const id = await addFor(at.mira, at, [at.watching(1440)]);
+    await unrestricted((tx) =>
+      tx.routineWatch.updateMany({ where: { routineId: id }, data: { seenAt: ago(240) } }),
+    );
+    await unrestricted((tx) =>
+      tx.routine.updateMany({ where: { id }, data: { stateAt: ago(600) } }),
+    );
+    await expect(troubleOf(at.mira, at, id)).resolves.toEqual([]);
+    await tell(at.mira, at, [save({ routineId: id, when: [at.watching(15)] })]);
+    await expect(troubleOf(at.mira, at, id)).resolves.toEqual([]);
+    const [watch] = await watches(id);
+    expect(watch?.nextAt.getTime()).toBeLessThan(Date.now() + 16 * 60_000);
+  });
+
+  it("is not late while an older run works behind one that is done", async () => {
+    const at = await postOffice();
+    const words = `Held ${randomUUID()}.`;
+    const instruct = (instruction: string) =>
+      unrestricted((tx) => tx.routine.updateMany({ where: { id }, data: { instruction } }));
+    const id = await addFor(at.mira, at, [at.watching(), on("issue_added")]);
+    await instruct(words);
+    const held = holdAnswer(words);
+    await addIssue(at.jay, at.workspaceId);
+    await untilRuns(at.mira, at, id, ["working"]);
+    await instruct("Look.");
+    await addIssue(at.jay, at.workspaceId);
+    await untilRuns(at.mira, at, id, ["done", "working"]);
+    await unrestricted((tx) =>
+      tx.routineWatch.updateMany({ where: { routineId: id }, data: { seenAt: ago(240) } }),
+    );
+    await unrestricted((tx) =>
+      tx.routine.updateMany({ where: { id }, data: { stateAt: ago(600) } }),
+    );
+    await expect(troubleOf(at.mira, at, id)).resolves.toEqual([]);
+    held.release();
+    await settled(at.mira, at, id, 2);
+    await expect(troubleOf(at.mira, at, id)).resolves.toMatchObject([
+      { kind: "overdue", waitsFor: "worker" },
+    ]);
+  });
+
   it("keeps what it saw when only its instruction changes, and begins anew with another input", async () => {
     const at = await postOffice();
     const id = await addFor(at.mira, at, [at.watching(60)]);
@@ -648,7 +693,7 @@ describe.concurrent("no loop", () => {
     await unrestricted((tx) =>
       tx.routineWrite.updateMany({
         where: { workspaceId: at.workspaceId },
-        data: { at: new Date(Date.now() - 24 * 60 * 60_000) },
+        data: { at: ago(24 * 60) },
       }),
     );
     await comeToLook(at, id);
@@ -667,12 +712,9 @@ describe.concurrent("no loop", () => {
     const id = await addFor(at.mira, at, [
       { on: "change", tool: "read_issue", input: { issue }, every: 15 },
     ]);
-    const calls: Array<ToolCall> = [
-      { name: "comment_on_issue", input: { issue, text: "Thanks!" } },
-      { name: "change_issue", input: { issue, status: "done" } },
-    ];
+    const call = { name: "comment_on_issue", input: { issue, text: "Thanks!" } };
     await unrestricted((tx) =>
-      tx.routine.updateMany({ where: { id }, data: { instruction: doing(...calls) } }),
+      tx.routine.updateMany({ where: { id }, data: { instruction: doing(call) } }),
     );
     await addComment(at.jay, { workspaceId, number }, "Please check this.");
     await comeToLook(at, id);
@@ -686,6 +728,28 @@ describe.concurrent("no loop", () => {
     expect(JSON.parse(second)).toMatchObject({
       news: { entries: [expect.stringContaining("And this.")], more: 0 },
     });
+  });
+
+  it("tells of a field that its own run changed, once", async () => {
+    const at = await postOffice();
+    const { number } = await addIssue(at.jay, at.workspaceId);
+    const issue = String(number);
+    const id = await addFor(at.mira, at, [
+      { on: "change", tool: "read_issue", input: { issue }, every: 15 },
+    ]);
+    const call = { name: "change_issue", input: { issue, status: "done" } };
+    await unrestricted((tx) =>
+      tx.routine.updateMany({ where: { id }, data: { instruction: doing(call) } }),
+    );
+    await addComment(at.jay, { workspaceId: at.workspaceId, number }, "Please close it.");
+    await comeToLook(at, id);
+    await settled(at.mira, at, id, 1);
+    await comeToLook(at, id);
+    const [, second = ""] = await heard(at, await settled(at.mira, at, id, 2));
+    expect(JSON.parse(second)).toMatchObject({ news: { entries: ["status: done"], more: 0 } });
+    // The second time it changed nothing, so the chain ends there.
+    await comeToLook(at, id);
+    await expect(saved(id)).resolves.toHaveLength(2);
   });
 
   it("knows IDs only as IDs, so a word in what a run wrote hides nothing", async () => {
@@ -861,6 +925,31 @@ describe.concurrent("never without a word", () => {
     const trouble = await troubleOf(at.mira, at, id);
     expect(trouble).toMatchObject([{ kind: "unavailable", cannotLook: true }]);
     expect(JSON.stringify(trouble)).not.toContain("Salary");
+    await expect(saved(id)).resolves.toEqual([]);
+  });
+
+  it("uses no answer while someone changes the rule of its tool", async () => {
+    const at = await postOffice();
+    const id = await addFor(at.mira, at, [at.watching()]);
+    const { workspaceId, agentId, tool } = at;
+    at.comes("mail-2");
+    const answered = Promise.withResolvers<void>();
+    at.mailbox.before = () => {
+      answered.resolve();
+      return Promise.resolve();
+    };
+    const look = await unrestricted(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`tools:${workspaceId}:${agentId}`}, 0))`;
+      const looking = comeToLook(at, id);
+      await answered.promise;
+      // Long enough for a look that does not wait.
+      await sleep(1000);
+      await expect(saved(id)).resolves.toEqual([]);
+      const { userId: setBy } = await tx.membership.findFirstOrThrow({ where: { workspaceId } });
+      await tx.agentToolRule.create({ data: { workspaceId, agentId, tool, rule: "ask", setBy } });
+      return { looking };
+    });
+    await expect(look.looking).resolves.toMatchObject([{ failures: 1 }]);
     await expect(saved(id)).resolves.toEqual([]);
   });
 
