@@ -25,8 +25,8 @@ export default function PageEditor({
   /** The newest version this window knows. */
   page: Page;
   description: ReactNode;
-  /** What can be done with the page. Its menu begins with the items of the editor. */
-  actions: (items: ReactNode) => ReactNode;
+  /** What can be done with the page. Its menu begins with the items of the editor. `save` saves at once. */
+  actions: (items: ReactNode, save: () => Promise<boolean>) => ReactNode;
   /** Where the screen has room for the actions. */
   bar: HTMLElement | null;
   /** Where it has room for the tools of the text. */
@@ -53,7 +53,7 @@ export default function PageEditor({
         actions={(controls) => (
           <>
             <SaveStatus state={state} />
-            {actions(<EditorItems controls={controls} />)}
+            {actions(<EditorItems controls={controls} />, autosave.flush)}
           </>
         )}
         notice={

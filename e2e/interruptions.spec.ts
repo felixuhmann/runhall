@@ -91,7 +91,9 @@ test("a question stays open until what someone confirmed is done", async ({
   await page.keyboard.press("Escape");
   await expect(question).toHaveAttribute("data-open", "");
   leaving.release();
-  await expect(heading(page, "Your workspaces")).toBeVisible();
+  await expect(question).toHaveCount(0);
+  // Where that leads depends on the workspaces she still has from other tests.
+  await expect(page).not.toHaveURL((url) => url.pathname.startsWith(workspace));
 });
 
 test("the owner deletes a workspace after typing its name", async ({ browser }) => {
