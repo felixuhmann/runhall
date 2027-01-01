@@ -34,7 +34,10 @@ export function AgentRoutines({ agentId }: { agentId: string }) {
             >
               <span className="block truncate text-sm font-medium">{routine.name}</span>
               <span className="block truncate text-xs text-muted-foreground">
-                {routine.state === "on" ? whensInWords(routine.when) : routineStates[routine.state]}
+                {[
+                  ...(routine.state === "on" ? [] : [routineStates[routine.state]]),
+                  whensInWords(routine.when),
+                ].join(" · ")}
               </span>
             </Link>
             {canRun(routine) ? (
