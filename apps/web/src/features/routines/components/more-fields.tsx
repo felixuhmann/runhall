@@ -27,10 +27,12 @@ interface Props {
   onChange: (change: Partial<RoutineValues>) => void;
 }
 
-/** What few people need. It opens by itself when something in it is wrong. */
+/** What few people need. It opens by itself when something in it is wrong, or chosen by an agent. */
 export function MoreFields(props: Props) {
-  const { values, words, onChange } = props;
-  const [isOpen, setIsOpen] = useState(values.computer === "removed");
+  const { routine, values, words, onChange } = props;
+  const { computer, runsLeft, alsoHear } = values;
+  const isSuggested = !routine && (computer !== null || runsLeft !== "" || alsoHear.length > 0);
+  const [isOpen, setIsOpen] = useState(computer === "removed" || isSuggested);
   const isWrong = Boolean(words.computer ?? words.runsLeft ?? words.alsoHear);
   return (
     <Collapsible open={isOpen || isWrong} onOpenChange={setIsOpen}>
@@ -56,9 +58,9 @@ export function MoreFields(props: Props) {
             error={words.runsLeft}
             inputMode="numeric"
             className="max-w-28"
-            value={values.runsLeft}
-            onText={(runsLeft) => {
-              onChange({ runsLeft });
+            value={runsLeft}
+            onText={(typed) => {
+              onChange({ runsLeft: typed });
             }}
           />
           <HearsField {...props} />

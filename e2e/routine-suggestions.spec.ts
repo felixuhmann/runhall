@@ -7,13 +7,19 @@ import { act, calls, connectMail, row, WEEKLY } from "./routines.ts";
 // Its end is what a short row would leave out.
 const INSTRUCTION = `List the deals that moved, were won or were lost. ${"Say what changed. ".repeat(20)}Write to nobody else.`;
 /** Asks the agent for something, and it suggests these routines beside its answer. */
-async function propose(page: Page, path: string, names: Array<string>, when: object = WEEKLY) {
+async function propose(
+  page: Page,
+  path: string,
+  names: Array<string>,
+  when: object = WEEKLY,
+  more: object = {},
+) {
   await page.goto(path);
   await messageBox(page).fill(
     calls(
       names.map((name) => ({
         name: "suggest_routine",
-        input: { name, instruction: INSTRUCTION, when: [when] },
+        input: { name, instruction: INSTRUCTION, when: [when], ...more },
       })),
     ),
   );
@@ -37,7 +43,8 @@ for (const width of [1440, 390]) {
     for (const page of [mira, ana]) {
       await page.setViewportSize({ width, height: 900 });
     }
-    await propose(mira, path, ["Deals of the week", "Mail", "Reports"]);
+    const alsoHear = ["Ana Rivera"];
+    await propose(mira, path, ["Deals of the week", "Mail", "Reports"], WEEKLY, { alsoHear });
     const deals = card(mira, "Deals of the week");
     // It says all that it would do, and who gets it.
     await expect(deals).toContainText(INSTRUCTION);
@@ -70,6 +77,14 @@ for (const width of [1440, 390]) {
     await expect(group(ana, "Scheduled")).toContainText("Reports of June");
     await expect(card(mira, "Reports")).toContainText("Added by Ana");
 
+    // Who else would hear of it stands in the form without a click. The card says it too.
+    await expect(deals).toContainText("Also hears about it");
+    await deals.getByRole("link", { name: "Edit" }).click();
+    await expect(form(mira).getByRole("option", { name: /Ana Rivera/u })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await mira.keyboard.press("Escape");
     await deals.getByRole("button", { name: "Add", exact: true }).click();
     await expect(deals).toContainText("Added by you");
     await expect(deals).toBeFocused();
