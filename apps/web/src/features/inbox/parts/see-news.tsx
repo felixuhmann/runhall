@@ -1,7 +1,6 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent } from "react";
-import { markNewsSeen } from "@/features/inbox/api/mark-seen";
 import type { NewsTarget } from "@/features/inbox/api/mark-seen";
+import { useMarkNewsSeen } from "@/features/inbox/api/mutations";
 import { useShell } from "@/hooks/use-shell";
 
 /**
@@ -20,11 +19,11 @@ export function SeeNews({
   loadedAt: number;
 }) {
   const { workspace } = useShell();
-  const client = useQueryClient();
+  const markNewsSeen = useMarkNewsSeen(workspace.id);
   const isNew = seen !== null && seen < news;
   const look = useEffectEvent(() => {
     if (document.visibilityState === "visible") {
-      markNewsSeen(client, workspace.id, target, news).catch(() => undefined);
+      markNewsSeen(target, news).catch(() => undefined);
     }
   });
   useEffect(() => {

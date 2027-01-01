@@ -35,5 +35,7 @@ export function useChoices(agentId: string | null) {
     tools: watchable.data,
     toolsError: watchable.error,
     computers: models.data ? devicesOf(models.data) : [],
+    /** What to load again when nobody can say which computers there are. */
+    failedComputers: models.isError && !models.data ? models : null,
   };
 }

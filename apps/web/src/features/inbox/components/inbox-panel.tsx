@@ -1,17 +1,7 @@
-import { NEWS_LIMIT, issueKey } from "@company/shared";
-import type {
-  Inbox,
-  InboxNews,
-  InboxRequest,
-  IssueNews,
-  Me,
-  RoutineNews,
-  SalesNews,
-  Workspace,
-} from "@company/shared";
+import { NEWS_LIMIT } from "@company/shared";
+import type { Inbox, InboxRequest, Me, Workspace } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Bell, BellOff } from "lucide-react";
-import type { ReactNode } from "react";
 import { Link, useMatch } from "react-router";
 import { ErrorText } from "@/components/common/feedback";
 import { PanelGroup } from "@/components/common/panel-nav";
@@ -26,19 +16,9 @@ import {
 } from "@/components/ui/sidebar";
 import { inboxQuery } from "@/features/inbox/api/queries";
 import { turnOff, turnOn, useNotifyState } from "@/features/inbox/hooks/notifications";
-import {
-  describeNewsItem,
-  describeItem,
-  issueNewsPath,
-  newsIn,
-  newsPath,
-  requestPath,
-  routineNewsPath,
-  salesNewsPath,
-} from "@/features/inbox/model/inbox";
+import { newsIn, pathOfNews, requestPath, rowOf } from "@/features/inbox/model/inbox";
+import type { News } from "@/features/inbox/model/inbox";
 import { AuthorFace } from "@/features/people/parts/author";
-import { AgentFace } from "@/features/people/parts/names";
-import { describeTrouble } from "@/features/routines/model/routines";
 import { explain } from "@/lib/api/explain";
 import { formatAgo } from "@/lib/format/time";
 
@@ -48,6 +28,7 @@ const hasMore = ({ news, routines, issues, sales }: Inbox) =>
 /** Everything in the inbox of this person. The open entry stands beside it. */
 export function InboxPanel({ me, workspace }: { me: Me; workspace: Workspace }) {
   const { data, error, isPending } = useQuery(inboxQuery(workspace.id));
+  const news = data ? newsIn(data) : [];
   return (
     <>
       <SidebarContent>
@@ -61,7 +42,7 @@ export function InboxPanel({ me, workspace }: { me: Me; workspace: Workspace }) 
             <ErrorText>{explain(error)}</ErrorText>
           </div>
         ) : null}
-        {data && data.waiting.length + newsIn(data).length === 0 ? (
+        {data && data.waiting.length + news.length === 0 ? (
           <p className="px-4 text-sm text-muted-foreground">Nothing new.</p>
         ) : null}
         {data && data.waiting.length > 0 ? (
@@ -71,19 +52,11 @@ export function InboxPanel({ me, workspace }: { me: Me; workspace: Workspace }) 
             ))}
           </PanelGroup>
         ) : null}
-        {data && newsIn(data).length > 0 ? (
+        {data && news.length > 0 ? (
           <PanelGroup title="News" aria-label="News">
-            {newsIn(data).map((news) =>
-              news.kind === "thread" ? (
-                <NewsRow key={news.thread.id} workspaceId={workspace.id} news={news} />
-              ) : news.kind === "routine" ? (
-                <RoutineRow key={news.routine.id} workspaceId={workspace.id} news={news} />
-              ) : news.kind === "issue" ? (
-                <IssueRow key={news.issue.id} workspace={workspace} news={news} />
-              ) : (
-                <SalesRow key={news.about.id} workspaceId={workspace.id} news={news} />
-              ),
-            )}
+            {news.map((it) => (
+              <NewsRow key={pathOfNews(workspace.id, it)} workspace={workspace} news={it} />
+            ))}
             {hasMore(data) ? (
               <li className="px-2 py-1 text-xs text-sidebar-foreground/60">
                 These are the newest. Older news follow once you have read some.
@@ -107,7 +80,7 @@ function WaitingRow({
   return (
     <Row
       to={requestPath(workspaceId, card.id)}
-      face={<AgentFace face={card.agent.face} />}
+      by={card.agent}
       title={card.title}
       about={`${card.agent.name} · ${thread.name}`}
       at={card.since}
@@ -115,103 +88,20 @@ function WaitingRow({
   );
 }
 
-function NewsRow({
-  workspaceId,
-  news: { thread, items },
-}: {
-  workspaceId: string;
-  news: InboxNews;
-}) {
-  const [latest] = items;
-  if (!latest) {
-    return null;
-  }
-  return (
-    <Row
-      to={newsPath(workspaceId, thread.id)}
-      face={<AgentFace face={latest.agent.face} />}
-      title={describeItem(latest)}
-      about={`${latest.agent.name} · ${thread.name}`}
-      at={latest.at}
-    />
-  );
-}
-
-function RoutineRow({
-  workspaceId,
-  news: { routine, agent, items },
-}: {
-  workspaceId: string;
-  news: RoutineNews;
-}) {
-  const [latest] = items;
-  if (!latest) {
-    return null;
-  }
-  return (
-    <Row
-      to={routineNewsPath(workspaceId, routine.id)}
-      face={<AgentFace face={agent.face} />}
-      title={describeTrouble(latest).line}
-      about={`${agent.name} · ${routine.name}`}
-      at={latest.at}
-    />
-  );
-}
-
-function IssueRow({
-  workspace,
-  news: { issue, items },
-}: {
-  workspace: Workspace;
-  news: IssueNews;
-}) {
-  const [latest] = items;
-  if (!latest) {
-    return null;
-  }
-  return (
-    <Row
-      to={issueNewsPath(workspace.id, issue.number)}
-      face={<AuthorFace by={latest.by} />}
-      title={describeNewsItem(latest)}
-      about={`${issueKey(workspace.issuePrefix, issue.number)} · ${issue.title}`}
-      at={latest.at}
-    />
-  );
-}
-
-function SalesRow({
-  workspaceId,
-  news: { about, items },
-}: {
-  workspaceId: string;
-  news: SalesNews;
-}) {
-  const [latest] = items;
-  if (!latest) {
-    return null;
-  }
-  return (
-    <Row
-      to={salesNewsPath(workspaceId, about)}
-      face={<AuthorFace by={latest.by} />}
-      title={describeNewsItem(latest)}
-      about={about.name}
-      at={latest.at}
-    />
-  );
+function NewsRow({ workspace, news }: { workspace: Workspace; news: News }) {
+  const row = rowOf(news, workspace.issuePrefix);
+  return row ? <Row to={pathOfNews(workspace.id, news)} {...row} /> : null;
 }
 
 function Row({
   to,
-  face,
+  by,
   title,
   about,
   at,
 }: {
   to: string;
-  face: ReactNode;
+  by: { name: string; face: string | null };
   title: string;
   about: string;
   at: string;
@@ -230,7 +120,7 @@ function Row({
           />
         }
       >
-        {face}
+        <AuthorFace by={by} />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate">{title}</span>
           <span className="flex gap-2 text-xs text-sidebar-foreground/60">

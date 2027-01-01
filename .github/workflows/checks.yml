@@ -116,11 +116,11 @@ jobs:
     name: Browser journeys
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    # Each part takes a third of the tests.
+    # Each part takes a quarter of the tests.
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -133,7 +133,7 @@ jobs:
       - run: pnpm run stack
       # The image has the libraries that Chromium needs. Fetching them with --with-deps once took seven minutes.
       - run: pnpm exec playwright install --only-shell chromium
-      - run: pnpm run test:e2e --shard=${{ matrix.part }}/3
+      - run: pnpm run test:e2e --shard=${{ matrix.part }}/4
       - name: Keep the traces of failed tests
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

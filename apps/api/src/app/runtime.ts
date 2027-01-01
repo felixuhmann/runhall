@@ -6,7 +6,8 @@ import type { ComputerOptions } from "../modules/computers/docker.rules.ts";
 import type { ModelFetch } from "../modules/models/endpoint.client.ts";
 import type { openPrices } from "../modules/models/prices.client.ts";
 import type { RUN_LIMITS } from "../modules/runs/limits.rules.ts";
-import type { AgentTools } from "../modules/tools/registry.ts";
+// oxlint-disable-next-line import/no-cycle -- The runtime lists the tools, and a tool gets the runtime.
+import type { AgentTools } from "../modules/tools/tool.ts";
 import type { Docker } from "../platform/docker.ts";
 import type { Embed } from "../platform/embedder.ts";
 import type { Mailer } from "../platform/mail.ts";

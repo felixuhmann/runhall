@@ -70,6 +70,19 @@ const isOpenFrom = (conversationId: string) => Prisma.sql`(
   )
 )`;
 
+/**
+ * What people find leaves out the runs of routines that had nothing to say, with the tasks below them,
+ * like every list. Only the history of a routine leads there. Worked out once, not for each thread.
+ */
+const isHeard = (workspaceId: string) => Prisma.sql`c."id" NOT IN (
+  WITH RECURSIVE quiet AS (
+    SELECT q."id" FROM "conversation" q WHERE q."workspace_id" = ${workspaceId}::uuid AND q."is_quiet"
+    UNION SELECT t."conversation_id" FROM quiet
+    JOIN "task" t ON t."workspace_id" = ${workspaceId}::uuid AND t."caller_conversation_id" = quiet."id"
+    WHERE t."conversation_id" IS NOT NULL
+  ) SELECT "id" FROM quiet
+)`;
+
 /** Finds and reads threads, as far as row-level security shows them to whoever acts. */
 export function searchRecords(tx: Transaction, workspaceId: string) {
   /**
@@ -136,8 +149,9 @@ export function searchRecords(tx: Transaction, workspaceId: string) {
   };
 
   return {
-    /** Among every thread. */
-    threads: (wanted: Wanted, limit: number) => find({}, wanted, limit),
+    /** What a person finds. */
+    threads: (wanted: Wanted, limit: number) =>
+      find({ which: isHeard(workspaceId) }, wanted, limit),
 
     /** What an agent finds from the thread it works in, without that thread. */
     threadsFrom: (

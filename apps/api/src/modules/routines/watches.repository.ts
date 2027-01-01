@@ -52,9 +52,20 @@ export function watchRecords(tx: Transaction, workspaceId: string) {
       }
     },
 
+    /**
+     * The next look only remembers what is there, like the first one. For a routine that goes to Trash,
+     * where nothing is caught up.
+     */
+    forget: async (routineId: string) => {
+      await tx.routineWatch.updateMany({
+        where: { workspaceId, routineId },
+        data: { seen: Prisma.JsonNull },
+      });
+    },
+
     /** Undefined when another worker has it, and once it is no longer due. */
     lockDue: async (routineId: string, start: string, at: Date) => {
-      const [watch] = await tx.$queryRaw<Array<Pick<Saw, "seen">>>`
+      const [watch] = await tx.$queryRaw<Array<{ seen: unknown }>>`
         SELECT "seen" FROM "routine_watch"
         WHERE "workspace_id" = ${workspaceId}::uuid AND "routine_id" = ${routineId}::uuid
           AND "start" = ${start} AND "next_at" <= ${at} FOR UPDATE SKIP LOCKED`;
