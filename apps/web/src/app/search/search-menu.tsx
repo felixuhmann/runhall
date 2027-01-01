@@ -22,9 +22,11 @@ export function SearchMenu({
   // Here, because the panel is gone before the page is there.
   const { create } = useNewPage(workspaceId);
   const { me } = useShell();
-  const [making, setMaking] = useState<SalesKind | null>(null);
-  const stop = () => {
-    setMaking(null);
+  // More than one, because someone can begin a contact while they write a company. The one that
+  // opened last is in front.
+  const [making, setMaking] = useState<Array<SalesKind>>([]);
+  const stop = (kind: SalesKind) => () => {
+    setMaking((open) => open.filter((each) => each !== kind));
   };
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -52,7 +54,7 @@ export function SearchMenu({
             if (kind === "page") {
               create(null);
             } else {
-              setMaking(kind);
+              setMaking((open) => (open.includes(kind) ? open : [...open, kind]));
             }
           }}
           onDone={() => {
@@ -60,13 +62,13 @@ export function SearchMenu({
           }}
         />
       </CommandDialog>
-      {making === "company" ? <NewCompanyDialog onClose={stop} /> : null}
-      {making === "contact" ? <NewContactDialog onClose={stop} /> : null}
-      {making === "deal" ? (
+      {making.includes("company") ? <NewCompanyDialog onClose={stop("company")} /> : null}
+      {making.includes("contact") ? <NewContactDialog onClose={stop("contact")} /> : null}
+      {making.includes("deal") ? (
         <NewDealDialog
           start={{ stageId: null, companyId: null, ownerId: me.user.id }}
           pathOf={({ id }) => dealPath(workspaceId, id)}
-          onClose={stop}
+          onClose={stop("deal")}
         />
       ) : null}
     </>
