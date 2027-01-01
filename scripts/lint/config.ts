@@ -93,8 +93,7 @@ const tests = ["**/*.{test,spec}.{ts,tsx,mjs}", "**/test/**", "e2e/**", "scripts
 const limited = [
   "apps/{api,runner}/src/**",
   "apps/web/src/app/**",
-  "apps/web/src/features/{requests,threads}/**",
-  "apps/web/src/features/chat/{api,model,parts,components/messages/work}/**",
+  "apps/web/src/features/{chat,requests,threads}/**",
   "packages/*/src/**",
 ];
 

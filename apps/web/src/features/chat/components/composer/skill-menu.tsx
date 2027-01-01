@@ -15,6 +15,13 @@ export interface Offer {
   picked: Map<string, string>;
 }
 
+function whoseIs({ isMine, owner }: SkillSummary) {
+  if (isMine) {
+    return "Mine";
+  }
+  return owner ? "This agent" : "Team";
+}
+
 /** Offers skills while someone types `/` and a name. */
 export function useSkillMenu(
   { skills, isPending, picked }: Offer,
@@ -33,9 +40,7 @@ export function useSkillMenu(
       <>
         <span className="flex justify-between gap-2">
           <span className="truncate font-medium">/{skill.name}</span>
-          <span className="text-xs text-muted-foreground">
-            {skill.isMine ? "Mine" : skill.owner ? "This agent" : "Team"}
-          </span>
+          <span className="text-xs text-muted-foreground">{whoseIs(skill)}</span>
         </span>
         <span className="truncate text-muted-foreground">{skill.description}</span>
       </>

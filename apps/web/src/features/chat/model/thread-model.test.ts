@@ -2,7 +2,7 @@ import type { Conversation, DeviceModel, PauseReason } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import type { ModelSource } from "@/features/models/model/sources";
 import { conversation, first, mira, question } from "./conversations.fixtures.ts";
-import { modelOfThread, usesPlan } from "./thread-model.ts";
+import { modelOfNewThread, modelOfThread, usesPlan } from "./thread-model.ts";
 
 const paid = { connectionId: "endpoint", model: "large" };
 const other = { connectionId: "endpoint", model: "small" };
@@ -119,5 +119,30 @@ describe("a thread on the computer of its person", () => {
       sources: [source("endpoint", [paid]), laptop],
     });
     expect(modelOfThread(thread({ status: "running" }, back), offered).mayPick).toBe(false);
+  });
+});
+
+describe("the model of a first message", () => {
+  const agent = { lastPicked: own, yours: { model: paid } };
+
+  it("is the last one that the person picked, or else that of the agent", () => {
+    expect(modelOfNewThread(agent, null, offered, false).model).toEqual(own);
+    expect(modelOfNewThread(agent, null, [workspaceModels], false).model).toEqual(paid);
+    expect(modelOfNewThread({ lastPicked: null, yours: null }, null, offered, false).model).toBe(
+      null,
+    );
+  });
+
+  it("leaves the computer of the person out of a shared thread", () => {
+    expect(modelOfNewThread(agent, null, offered, true).model).toEqual(paid);
+    expect(modelOfNewThread(agent, own, offered, true)).toEqual({ model: paid, kept: null });
+    expect(modelOfNewThread(agent, other, offered, true)).toEqual({ model: other, kept: other });
+  });
+
+  it("takes no other one once the picked one is gone", () => {
+    expect(modelOfNewThread(agent, own, [workspaceModels], false)).toEqual({
+      model: null,
+      kept: own,
+    });
   });
 });

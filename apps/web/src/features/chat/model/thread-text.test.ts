@@ -9,7 +9,7 @@ import {
   threadOf,
   at,
 } from "./conversations.fixtures.ts";
-import { interruptionOf } from "./thread-text.ts";
+import { howItBegan, interruptionOf } from "./thread-text.ts";
 import { turnsOf } from "./turns.ts";
 
 describe("a long thread", () => {
@@ -105,6 +105,46 @@ describe("the activity", () => {
     expect(at({ ...empty, command: running })).toBe("Running make test…");
     expect(at({ ...empty, command: { ...running, isWaiting: true } })).toBe(
       "Waiting until another computer is asleep",
+    );
+  });
+});
+
+describe("what a run of a routine began with", () => {
+  const began = {
+    position: 1,
+    kind: "routine" as const,
+    routine: { id: "77777777-6f0c-4d0e-9d3b-0a4a3c1f7e11", name: "Late issues" },
+    text: "Tell which issues are late.",
+    at: "2027-01-08T15:00:00.000Z",
+    startedBy: "time" as const,
+    isBack: false,
+    happened: null,
+    news: null,
+    lateAt: null,
+  };
+  const happened = {
+    event: "deal_won" as const,
+    at: "2020-01-08T11:59:00.000Z",
+    by: "Mira",
+    subject: { kind: "deal" as const, id: "88888888-6f0c-4d0e-9d3b-0a4a3c1f7e11", name: "Fair" },
+    from: null,
+    to: null,
+    text: null,
+  };
+
+  it("is its time, a person or what happened", () => {
+    expect(howItBegan(began)).toBe("Started by itself");
+    expect(howItBegan({ ...began, isBack: true })).toBe("Came back by itself");
+    expect(howItBegan({ ...began, startedBy: "hand" })).toBe("Started by hand");
+    expect(howItBegan({ ...began, happened })).toBe("Started when Mira won the deal Fair");
+    expect(howItBegan({ ...began, news: 2 })).toBe("Started because 2 things are new");
+  });
+
+  it("says when it is late, before what happened", () => {
+    const late = { ...began, lateAt: "2020-01-08T12:00:00.000Z" };
+    expect(howItBegan(late)).toMatch(/^Started late · Wed 8 Jan, \d\d:\d\d$/u);
+    expect(howItBegan({ ...late, happened })).toMatch(
+      /^Started late · Wed 8 Jan, \d\d:\d\d · Mira won the deal Fair$/u,
     );
   });
 });

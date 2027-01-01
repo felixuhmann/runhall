@@ -6,6 +6,7 @@ import type {
   ThreadFile,
 } from "@company/shared";
 import type { RunBegan } from "@/features/routines/model/routines";
+import { formatNames } from "@/lib/format/names";
 import type { Entry, Started, Copied, Turn } from "./turns.ts";
 
 export type Work = Extract<Entry, { kind: "step" | "summary" | "result" | "running" }>;
@@ -142,6 +143,24 @@ export const writerIn = (
 /** Who did something, for one reader. Only a shared thread has names. */
 export const nameFor = (by: string, authors: Authors | undefined) =>
   !authors || by === authors.me ? "You" : (authors.names[by] ?? "Someone");
+
+/** Whether the reader wrote a message, and what stands above it. */
+export function headOf(
+  { by, for: person, to }: Pick<Extract<ChatMessage, { role: "user" }>, "by" | "for" | "to">,
+  authors: Authors | undefined,
+): { isMine: boolean; isNote: boolean; head: string | undefined } {
+  const isMine = !authors || by === undefined || by === authors.me;
+  const author = authors?.names[by ?? authors.me];
+  const name = person
+    ? `${author ?? "Someone"}, working for ${authors?.names[person] ?? "someone"}`
+    : author;
+  if (to === undefined) {
+    return { isMine, isNote: false, head: name };
+  }
+  const readers = formatNames(to.flatMap((id) => authors?.names[id] ?? []));
+  const receivers = person ? "" : ` to ${readers || "a teammate"}`;
+  return { isMine, isNote: true, head: `${name ?? "You"}${receivers} · starts no work` };
+}
 
 const said = (
   run: Run,

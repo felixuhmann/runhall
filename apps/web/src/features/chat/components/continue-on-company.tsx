@@ -89,7 +89,7 @@ export function ContinueOnCompany({
             </ul>
           </div>
         ) : null}
-        {!sources ? null : sources.length > 0 ? (
+        {sources && sources.length > 0 ? (
           <ModelPicker
             sources={sources}
             preferred={choices.data.default}
@@ -104,11 +104,12 @@ export function ContinueOnCompany({
               }
             }}
           />
-        ) : (
+        ) : null}
+        {sources?.length === 0 ? (
           <p className="text-sm">
             <NoModels />
           </p>
-        )}
+        ) : null}
         {(go.error ?? choices.error) ? (
           <ErrorText>
             {codeOf(go.error) === "changed_elsewhere"
