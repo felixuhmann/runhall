@@ -1,5 +1,5 @@
 import type { PageTextInput } from "@company/shared";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode, Ref } from "react";
 import { createPortal } from "react-dom";
 import type { Controls, Panel } from "@/features/editor/parts/command";
@@ -54,6 +54,14 @@ export function DocumentEditor({
     caret,
     start.title === NEW_PAGE_TITLE,
   );
+
+  // Another text to edit brings its own buttons and takes away the one someone may have been on. The
+  // title of the screen, which comes first, takes the focus then, so that it does not get lost.
+  useEffect(() => {
+    if (document.activeElement === document.body) {
+      document.querySelector<HTMLElement>("h1")?.focus();
+    }
+  }, []);
 
   const controls: Controls = { view, changeView: change, open: setPanel };
   return (
