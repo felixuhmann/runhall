@@ -1,7 +1,11 @@
 import type { ChangeProjectInput, ProjectActivity } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { Refusal } from "@/lib/api/refusal";
-import { describeProjectActivity, describeProjectRefusal } from "./wording.ts";
+import {
+  describeProjectActivity,
+  describeProjectRefusal,
+  describeUpdateRefusal,
+} from "./wording.ts";
 
 const by = (name: string) => ({
   by: { name, face: null },
@@ -141,5 +145,19 @@ describe("a change of a project that was refused", () => {
       "This person is no longer in the workspace. Your change was not saved.",
     );
     expect(why("invalid", link)).toBe("This page is no longer there. The link was not added.");
+  });
+});
+
+describe("why an update was not posted", () => {
+  it("says so when the project is in Trash", () => {
+    expect(describeUpdateRefusal(new Refusal("not_found"), "objective")).toBe(
+      "Someone moved this objective to Trash. Your update was not posted.",
+    );
+  });
+
+  it("asks to post again when no answer came", () => {
+    expect(describeUpdateRefusal(new TypeError("Failed to fetch"), "project")).toContain(
+      "Post again with the same words",
+    );
   });
 });
