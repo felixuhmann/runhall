@@ -13,6 +13,7 @@ export function ProjectLinks({ project }: { project: Project }) {
       links={links}
       otherPages={home ? [home.id] : []}
       edit={useProjectEdit(project)}
+      titleEdit={useProjectEdit(project)}
       unlink={(id) => changeProject(workspace.id, projectId, { property: "unlink", id })}
     />
   );
