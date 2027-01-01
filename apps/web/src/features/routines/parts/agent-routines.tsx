@@ -1,4 +1,5 @@
 import { whensInWords } from "@company/shared";
+import type { RoutineSummary } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { agentRoutinesQuery } from "@/features/routines/api/queries";
@@ -6,6 +7,10 @@ import { canRun, routineStates } from "@/features/routines/model/routines";
 import { RoutineSwitch } from "@/features/routines/parts/routine-switch";
 import { useShell } from "@/hooks/use-shell";
 import { useRoutineLink } from "./use-routine-at.ts";
+
+/** When it runs, also while it is paused. */
+const timesOf = ({ state, when }: RoutineSummary) =>
+  state === "on" ? whensInWords(when) : `${routineStates[state]} · ${whensInWords(when)}`;
 
 /** Above the threads of an agent. Nothing while it has none that can run. */
 export function AgentRoutines({ agentId }: { agentId: string }) {
@@ -34,10 +39,7 @@ export function AgentRoutines({ agentId }: { agentId: string }) {
             >
               <span className="block truncate text-sm font-medium">{routine.name}</span>
               <span className="block truncate text-xs text-muted-foreground">
-                {[
-                  ...(routine.state === "on" ? [] : [routineStates[routine.state]]),
-                  whensInWords(routine.when),
-                ].join(" · ")}
+                {timesOf(routine)}
               </span>
             </Link>
             {canRun(routine) ? (
