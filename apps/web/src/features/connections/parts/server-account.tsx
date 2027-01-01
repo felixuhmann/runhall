@@ -53,32 +53,13 @@ export function Account({
   const { workspace } = useShell();
   const heading = useId();
   const account = server.accounts.find((item) => item.owner.kind === owner.kind);
-  const inherited = server.fallback;
-  const options = { revision: account?.revision ?? "", owner };
   const refresh = useChangeAccount(workspace.id, server.id, {
-    ...options,
+    revision: account?.revision ?? "",
+    owner,
     action: { kind: "refresh" },
   });
-  const [confirmation, setConfirmation] = useState<{
-    account: ToolAccount;
-    inherit: boolean;
-    fallback: McpServer["fallback"];
-  }>();
-  const change = useChangeAccount(
-    workspace.id,
-    server.id,
-    confirmation
-      ? {
-          ...options,
-          revision: confirmation.account.revision,
-          action: confirmation.inherit
-            ? { kind: "inherit", workspaceRevision: confirmation.fallback?.revision ?? null }
-            : { kind: "revoke" },
-        }
-      : null,
-  );
+  const [asked, setAsked] = useState<Asked>();
   const ready = account?.status === "ready";
-  const inherit = confirmation?.inherit;
   return (
     <div className="grid min-w-0 gap-2">
       <h3 id={heading} className="font-medium wrap-anywhere">
@@ -120,7 +101,7 @@ export function Account({
               variant="ghost"
               size="sm"
               disabled={refresh.isPending}
-              onClick={() => setConfirmation({ account, inherit: false, fallback: inherited })}
+              onClick={() => setAsked({ kind: "revoke", account })}
             >
               <Unplug data-icon="inline-start" />
               Revoke
@@ -132,7 +113,7 @@ export function Account({
             size="sm"
             variant="outline"
             disabled={refresh.isPending}
-            onClick={() => setConfirmation({ account, inherit: true, fallback: inherited })}
+            onClick={() => setAsked({ kind: "inherit", account, fallback: server.fallback })}
           >
             <Users data-icon="inline-start" />
             Use workspace default
@@ -140,35 +121,80 @@ export function Account({
         ) : null}
       </div>
       {refresh.error ? <ErrorText>{explain(refresh.error)}</ErrorText> : null}
-      {confirmation ? (
-        <Confirm
-          title={inherit ? "Use workspace default?" : "Revoke access?"}
-          body={
-            inherit
-              ? "Remove " +
-                confirmation.account.label +
-                ". " +
-                (confirmation.fallback
-                  ? confirmation.fallback.status === "ready"
-                    ? "The agent will use " + confirmation.fallback.label + "."
-                    : "The workspace account needs to be reconnected."
-                  : "No workspace account is connected yet.")
-              : "Runhall will forget the credentials for " +
-                confirmation.account.label +
-                ". Sign in again to restore access."
-          }
-          icon={inherit ? Users : Unplug}
-          isOpen
-          onOpenChange={(open) => {
-            if (!open && !change.isPending) {
-              setConfirmation(undefined);
-            }
+      {asked ? (
+        <GiveUpAccount
+          serverId={server.id}
+          owner={owner}
+          asked={asked}
+          close={() => {
+            setAsked(undefined);
           }}
-          action={inherit ? "Use workspace default" : "Revoke"}
-          mutation={change}
-          onDone={() => setConfirmation(undefined)}
         />
       ) : null}
     </div>
+  );
+}
+
+/** The account as it was when someone asked, so that they give up what they saw. */
+type Asked =
+  | { kind: "revoke"; account: ToolAccount }
+  | { kind: "inherit"; account: ToolAccount; fallback: McpServer["fallback"] };
+
+const questionOf = (asked: Asked) =>
+  asked.kind === "inherit"
+    ? {
+        title: "Use workspace default?",
+        body: `Remove ${asked.account.label}. ${describeFallback(asked.fallback)}`,
+        icon: Users,
+        action: "Use workspace default",
+      }
+    : {
+        title: "Revoke access?",
+        body: `Runhall will forget the credentials for ${asked.account.label}. Sign in again to restore access.`,
+        icon: Unplug,
+        action: "Revoke",
+      };
+
+function describeFallback(fallback: McpServer["fallback"]) {
+  if (!fallback) {
+    return "No workspace account is connected yet.";
+  }
+  return fallback.status === "ready"
+    ? `The agent will use ${fallback.label}.`
+    : "The workspace account needs to be reconnected.";
+}
+
+function GiveUpAccount({
+  serverId,
+  owner,
+  asked,
+  close,
+}: {
+  serverId: string;
+  owner: ToolOwner;
+  asked: Asked;
+  close: () => void;
+}) {
+  const { workspace } = useShell();
+  const change = useChangeAccount(workspace.id, serverId, {
+    revision: asked.account.revision,
+    owner,
+    action:
+      asked.kind === "inherit"
+        ? { kind: "inherit", workspaceRevision: asked.fallback?.revision ?? null }
+        : { kind: "revoke" },
+  });
+  return (
+    <Confirm
+      {...questionOf(asked)}
+      isOpen
+      onOpenChange={(open) => {
+        if (!open && !change.isPending) {
+          close();
+        }
+      }}
+      mutation={change}
+      onDone={close}
+    />
   );
 }
