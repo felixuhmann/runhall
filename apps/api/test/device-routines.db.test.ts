@@ -304,7 +304,7 @@ describe.concurrent("a routine that someone asks for on their own computer", () 
     const { mira, workspaceId, thread, line } = at;
     await say(mira, thread, "Which deals are quiet?");
     const turn = await line.begin();
-    const input = { name: "Quiet deals", instruction: PLAIN, when: [FRIDAY] };
+    const input = { name: "Quiet deals", instruction: PLAIN, when: [WEEKLY] };
     turn.say(2, stepOf("", { callId: "b", tool: "suggest_routine", input }));
     await line.next("result");
     turn.say(3, stepOf("Two of them."));
