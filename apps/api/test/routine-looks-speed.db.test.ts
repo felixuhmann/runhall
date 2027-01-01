@@ -94,11 +94,11 @@ it(`knows ${NEW} new things among ${WRITTEN} that runs wrote`, { timeout: 180_00
   try {
     await unrestricted(
       (tx) => tx.$executeRaw`
-        INSERT INTO "routine_write" ("workspace_id", "identity", "is_made", "at")
-        SELECT ${workspaceId}::uuid, 'old-' || n, n % 2 = 0, now() - n * interval '1 second'
+        INSERT INTO "routine_write" ("workspace_id", "identity", "at")
+        SELECT ${workspaceId}::uuid, 'old-' || n, now() - n * interval '1 second'
         FROM generate_series(1, ${WRITTEN}::int) n`,
     );
-    const identities = Array.from({ length: NEW }, () => identityOf("mail", [randomUUID()]));
+    const identities = Array.from({ length: NEW }, () => identityOf("mail", randomUUID()));
     const [own = ""] = identities;
     const took: Array<number> = [];
     await enterAs(
@@ -106,12 +106,10 @@ it(`knows ${NEW} new things among ${WRITTEN} that runs wrote`, { timeout: 180_00
       workspaceId,
       { agentId, privateTo: null },
       async ({ records: { watches } }) => {
-        const now = new Date();
-        await watches.note([{ identity: own, isMade: true }], now);
-        const since = new Date(now.getTime() - 24 * 60 * 60_000);
+        await watches.note([own], new Date());
         for (let count = 0; count < 5; count += 1) {
           const start = performance.now();
-          const written = await watches.written(identities, since);
+          const written = await watches.written(identities);
           took.push(performance.now() - start);
           expect(written).toEqual([own]);
         }

@@ -54,7 +54,7 @@ async function lookTwice(
     if (answer.kind === "not_read") {
       return { tool, reason: answer.reason };
     }
-    const contents = contentsOf(answer.text, new Date());
+    const contents = contentsOf(answer.shown, new Date());
     if (!contents) {
       const reason = `${answer.name}. It shows too much to be compared. Ask it for less.`;
       return { tool, reason };

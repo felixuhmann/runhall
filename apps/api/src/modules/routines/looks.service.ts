@@ -9,16 +9,15 @@ import type { WorkspaceRecords } from "../../database/records.ts";
 import { logFailure } from "../../platform/failure-log.ts";
 import { changesIn, contentsOf, isFailed, seen, seenOf } from "../tools/changes.rules.ts";
 import type { Contents, Seen } from "../tools/changes.rules.ts";
-import { newsIn, proofsIn, toTell } from "../tools/news.rules.ts";
+import { namesIn, newsIn, toTell } from "../tools/news.rules.ts";
 import type { News } from "../tools/news.rules.ts";
 import { hasPerson, readFor } from "../tools/reading.service.ts";
 import type { Answer } from "../tools/reading.service.ts";
 import { identityOf } from "../tools/written.rules.ts";
-import type { Proof } from "../tools/written.rules.ts";
 import { heldBackNow } from "./events.service.ts";
-import { holdPlace, isTaken, placeNow } from "./place.service.ts";
+import { holdPlace, isAtWork, isTaken, placeNow } from "./place.service.ts";
 import type { RoutineRow } from "./routines.repository.ts";
-import { beginRun, isAtWork, makeRoom } from "./routines.service.ts";
+import { beginRun, makeRoom } from "./routines.service.ts";
 import {
   afterFailure,
   changeStartsIn,
@@ -30,8 +29,6 @@ import {
 const WAIT_MS = 10_000;
 /** So many servers are asked at once, and each of them one thing at a time. */
 const SERVERS_AT_ONCE = 8;
-/** What a run wrote can be found by a server some time after it was saved. */
-const SHOWS_WITHIN_MINUTES = 5;
 
 interface Target {
   workspaceId: string;
@@ -44,7 +41,6 @@ interface Held {
   change: ChangeStart;
   agentId: string;
   seen: Seen;
-  seenAt: Date;
   /** When another worker looks if this one is lost. It also tells the two apart. */
   until: Date;
 }
@@ -95,28 +91,25 @@ async function take(
           change,
           agentId: routine.agentId,
           seen: seen.parse(watch.seen),
-          seenAt: watch.seenAt,
           until,
         },
   };
 }
 
-/** What is new, without what runs of routines wrote since the last look. */
+/** What is new, without the entries that runs of routines made. */
 async function othersNews(
   { watches }: WorkspaceRecords,
   contents: Contents,
   server: string,
-  { seen: before, seenAt }: Held,
+  before: Seen,
 ): Promise<Array<News>> {
   const changes = changesIn(contents, before);
   if (changes.length === 0) {
     return [];
   }
-  const keyOf = (proof: Proof) => identityOf(server, proof);
-  const since = minutesAfter(seenAt, -SHOWS_WITHIN_MINUTES);
-  const asked = new Set(proofsIn(changes).map(keyOf));
-  const written = new Set(await watches.written([...asked], since));
-  return newsIn(changes, (proof) => written.has(keyOf(proof)));
+  const asked = new Set(namesIn(changes).map((id) => identityOf(server, id)));
+  const written = new Set(await watches.written([...asked]));
+  return newsIn(changes, (id) => written.has(identityOf(server, id)));
 }
 
 /** What the answer shows, or why it says nothing about what is there. */
@@ -124,7 +117,7 @@ function readIn(answer: Answer, before: Seen, now: Date) {
   if (answer.kind === "not_read") {
     return answer;
   }
-  const contents = contentsOf(answer.text, now);
+  const contents = contentsOf(answer.shown, now);
   if (!contents) {
     return {
       because: "too_much",
@@ -155,6 +148,8 @@ async function keep(
   }: { held: Held; reader: Reader; answer: Answer; began: Date; now: Date; isAlone: boolean },
 ): Promise<boolean> {
   const { routines, watches } = records;
+  // So that nobody takes the tool away between the last check and the end of this.
+  await records.toolRules.lockShared(held.agentId);
   const found = await routines.find(routineId);
   const place = found && (await holdPlace(records, found));
   const routine = place && (await routines.lock(routineId));
@@ -186,7 +181,7 @@ async function keep(
     return true;
   }
   const { contents, serverId } = read;
-  const news = await othersNews(records, contents, serverId ?? workspaceId, held);
+  const news = await othersNews(records, contents, serverId ?? workspaceId, held.seen);
   if (news.length > 0 && isTaken(place)) {
     return true;
   }

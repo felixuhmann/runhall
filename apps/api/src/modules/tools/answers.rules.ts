@@ -35,64 +35,62 @@ export function momentOf(value: Json): number | null {
 }
 
 /** Where the next page begins and how often the server was asked says nothing about what is there. */
-export const isAboutAnswer = (key: string) =>
+const isAboutAnswer = (key: string) =>
   /(?:token|cursor|etag|(?:request|trace|history)_?id)$/iu.test(key);
 /** Who wrote last says nothing beside what they wrote. */
-export const isAboutEdit = (key: string) =>
+const isAboutEdit = (key: string) =>
   /^last_?edit(?:ed)?(?:_?by|or)?$|(?:updated|modified|edited|changed)_?by$/iu.test(key);
 export const isOwnId = (key: string) => /^(?:_?id|uid|uuid|guid|key|issue)$/iu.test(key);
 /** Such as threadId, which can also be that of something else. */
 export const isOtherId = (key: string) =>
   /(?:[a-z]I[dD]|_id)$/u.test(key) && !isOwnId(key) && !isAboutAnswer(key);
 export const isAddress = (key: string) => /^(?:url|link|href|uri|path)$/iu.test(key);
-/** Where something is, and not what it is. */
-export const isPlace = (key: string) =>
-  /^(?:thread|conversation|chat|channel|parent|calendar|folder|project|user|account|team|workspace)_?id$/iu.test(
+/** What something stands in or belongs to, and not what it is. */
+const isPlace = (key: string) =>
+  /^(?:thread|conversation|chat|channel|parent|calendar|event|issue|folder|project|user|account|team|workspace)(?:_?id)?$/iu.test(
     key,
   );
-
-/** Of an issue, or of what it is about, such as a comment. */
-export const isIssue = (key: string) => /^issue$/iu.test(key);
+/** Whether a field has the ID of the thing itself. `around` is the field in which that thing stands. */
+export const isItsId = (key: string, around: string) =>
+  !isPlace(key) && (isOwnId(key) ? !isPlace(around) : isOtherId(key));
+/** Whether it has the ID of what the thing stands in. */
+export const isPlaceId = (key: string, around: string) =>
+  (isOwnId(key) || isOtherId(key)) && !isItsId(key, around);
 
 /** A text or a number in words, and nothing for anything else. */
 export const said = (value: Json): Array<string> => {
   const text = typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
   return text ? [text] : [];
 };
-interface Name {
-  key: string;
-  id: string;
-}
-/**
- * The IDs that name the thing itself. An email also says in which conversation it is, and a comment on
- * which issue, so these only count when there is no other. More than one leaves open which it is.
- */
-export function namesOf(fields: Fields): Array<Name> {
-  const ids = Object.entries(fields).flatMap(([key, value]) =>
-    said(value).map((id) => ({ key, id })),
-  );
-  const kinds = [
-    ids.filter(({ key }) => isOwnId(key) && !isIssue(key)).slice(0, 1),
-    ids.filter(({ key }) => isIssue(key)),
-    ids.filter(({ key }) => isOtherId(key) && !isPlace(key)),
-    ids.filter(({ key }) => isOtherId(key)),
-    ids.filter(({ key }) => isAddress(key)).slice(0, 1),
-  ];
-  return kinds.find((some) => some.length > 0) ?? [];
-}
-
-export const wordsIn = (key: string) =>
+const wordsIn = (key: string) =>
   key
     .split(/(?=[A-Z])|[_\- ]/u)
     .filter(Boolean)
     .map((word) => word.toLowerCase());
-const PUT_ON =
-  /^(?:label|tag|categor|assignee|member|attendee|participant|recipient|follower|watcher|subscriber|reviewer|owner|relation|dependenc|link|milestone|reaction|attachment)/u;
-/** What someone puts on a thing, such as `label` for addLabelIds. It is nothing that happens in it. */
-export const putOn = (key: string): string | undefined =>
-  wordsIn(key).flatMap((word) => PUT_ON.exec(word) ?? [])[0];
-/** The same for a field that a call is given and that the thing has afterwards. */
-export const fieldNamed = (key: string) => putOn(key) ?? wordsIn(key).join("");
+
+const COUNTS = new Set(
+  "count items limit offset page remaining results size total unread".split(" "),
+);
+/** Such as unreadCount or total, which say again how many entries there are, or hasMore. */
+export function isCounter(key: string, value: Json): boolean {
+  const words = wordsIn(key);
+  return typeof value === "boolean"
+    ? words.includes("more") || words.includes("next")
+    : typeof value === "number" &&
+        // Gmail says resultSizeEstimate.
+        (COUNTS.has(words.at(-1) ?? "") || key.endsWith("SizeEstimate"));
+}
+/** What can be new in a thing. Who wrote last, and that there are more comments than these, cannot. */
+export const fieldsIn = (fields: Fields) => {
+  const lists = new Set(
+    Object.entries(fields).flatMap(([key, value]) =>
+      Array.isArray(value) ? [`more${wordsIn(key).join("")}`] : [],
+    ),
+  );
+  return Object.entries(fields).filter(
+    ([key]) => !isAboutAnswer(key) && !isAboutEdit(key) && !lists.has(wordsIn(key).join("")),
+  );
+};
 
 const parsed = (text: string): Json | undefined => {
   try {
@@ -102,54 +100,22 @@ const parsed = (text: string): Json | undefined => {
   }
 };
 
-/** The fields of a block, and everything in them except its lists. */
-const shape = (block: Fields) =>
-  JSON.stringify(
-    Object.entries(block).map(([key, inner]) => [key, Array.isArray(inner) ? "list" : inner]),
-  );
-/** One list in several blocks is the same as in one, also when it stands in the same field of each. */
-function joined(blocks: Array<Json>): Json {
-  if (!blocks.every(isFields)) {
-    return blocks.flatMap((block) => (Array.isArray(block) ? block : [block]));
-  }
-  const [first = {}] = blocks;
-  const areLists =
-    blocks.every((block) => shape(block) === shape(first)) &&
-    Object.values(first).some(Array.isArray) &&
-    // Rows with a text and a list in them stay rows.
-    blocks.every((block) =>
-      Object.values(block).every((inner) =>
-        Array.isArray(inner) ? inner.every(isFields) : typeof inner !== "string",
-      ),
-    );
-  return areLists
-    ? Object.fromEntries(
-        Object.entries(first).map(([key, inner]) => [
-          key,
-          Array.isArray(inner) ? blocks.flatMap((block) => block[key] ?? []) : inner,
-        ]),
-      )
-    : blocks;
+/** What a tool answered: its data, and blocks that can say the same again or something else. */
+export interface Shown {
+  data: string | null;
+  blocks: Array<string>;
 }
-
-/**
- * What an answer says. A server gives its data and the same again as text, or one text for each entry,
- * and all of that comes as one text with a line break between.
- */
-export function valueOf(text: string): Json {
-  const one = parsed(text);
-  if (one !== undefined) {
-    return one;
+/** What a text says: its data, or else the text. */
+export const valueOf = (text: string): Json => parsed(text) ?? text;
+/** Each block for itself. Only one that stands in the data already is left out. */
+export function valuesOf({ data, blocks }: Shown): Array<Json> {
+  const values = blocks.map(valueOf);
+  if (data === null) {
+    return values;
   }
-  const many = parsed(`[${text.replaceAll(/([}\]])\n(?=[{[])/gu, "$1,")}]`);
-  const blocks = Array.isArray(many) ? many : [parsed(text.split("\n", 1)[0] ?? "") ?? null];
-  const [first = null, ...others] = blocks;
-  if (!isFields(first) && !Array.isArray(first)) {
-    return text;
-  }
-  const inFirst = JSON.stringify(first);
-  const isRepeated = others.every((other) => inFirst.includes(JSON.stringify(other)));
-  return isRepeated ? first : joined([first, ...others]);
+  const first = valueOf(data);
+  const inData = JSON.stringify(first);
+  return [first, ...values.filter((value) => !inData.includes(JSON.stringify(value)))];
 }
 
 const ONE_LINE_ERROR = /^\s*error\b.*$/iu;
@@ -164,13 +130,14 @@ const isEmpty = (value: Json): boolean =>
  * Whether the answer says that something went wrong, though the server calls it an answer. `alone` is one
  * that shows nothing else. A job that failed has an error too, beside its other values.
  */
-export function errorIn(value: Json): "alone" | "beside" | null {
+export function errorIn(values: Array<Json>): "alone" | "beside" | null {
+  const errors = values.map(errorOf);
+  const isAlone = values.every((value, index) => isEmpty(value) || errors[index] === "alone");
+  return errors.every((error) => error === null) ? null : isAlone ? "alone" : "beside";
+}
+function errorOf(value: Json): "alone" | "beside" | null {
   if (typeof value === "string") {
     return ONE_LINE_ERROR.test(value) ? "alone" : null;
-  }
-  if (Array.isArray(value)) {
-    const isAlone = value.every((one) => isEmpty(one) || errorIn(one) === "alone");
-    return isAlone && !isEmpty(value) ? "alone" : null;
   }
   if (!isFields(value)) {
     return null;
@@ -183,6 +150,7 @@ export function errorIn(value: Json): "alone" | "beside" | null {
       isAboutSuccess(key) ||
       ABOUT_ERRORS.test(key) ||
       isAboutAnswer(key) ||
+      isCounter(key, inner) ||
       isEmpty(inner) ||
       (/^status$/iu.test(key) && (typeof inner === "number" || inner === "error")),
   );

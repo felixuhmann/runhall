@@ -756,7 +756,7 @@ beforeAll(async () => {
     await tx.routineRead.createMany({ data: readNews(juniper, routineId, jay) });
     await tx.routineWatch.createMany({ data: watch(juniper, routineId) });
     await tx.routineWrite.createMany({
-      data: { workspaceId: juniper, identity: randomUUID(), isMade: true, at: new Date() },
+      data: { workspaceId: juniper, identity: randomUUID(), at: new Date() },
     });
     await tx.routineOwner.createMany({ data: { workspaceId: juniper, routineId, userId: jay } });
   });
@@ -5508,7 +5508,7 @@ describe("a routine", () => {
     const note = (scope: Parameters<typeof inScope>[1], data: object = {}) =>
       inScope(db, scope, (tx) =>
         tx.routineWrite.createMany({
-          data: { workspaceId: forma, identity, isMade: true, at, ...data },
+          data: { workspaceId: forma, identity, at, ...data },
         }),
       );
     await expect(note(inJuniper())).rejects.toThrow(/row-level security/u);

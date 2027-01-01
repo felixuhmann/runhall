@@ -1,7 +1,6 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import type { Seen } from "../tools/changes.rules.ts";
-import type { Written } from "../tools/written.rules.ts";
 
 interface Saw {
   seen: Seen;
@@ -42,15 +41,16 @@ export function watchRecords(tx: Transaction, workspaceId: string) {
         }
         await tx.routineWatch.updateMany({
           where: { ...one(routineId, start), nextAt: { gt: nextAt } },
-          data: { nextAt },
+          // No look was due before, so none is late.
+          data: { nextAt, seenAt: now },
         });
       }
     },
 
     /** Undefined when another worker has it, and once it is no longer due. */
     lockDue: async (routineId: string, start: string, at: Date) => {
-      const [watch] = await tx.$queryRaw<Array<Saw>>`
-        SELECT "seen", "seen_at" AS "seenAt" FROM "routine_watch"
+      const [watch] = await tx.$queryRaw<Array<Pick<Saw, "seen">>>`
+        SELECT "seen" FROM "routine_watch"
         WHERE "workspace_id" = ${workspaceId}::uuid AND "routine_id" = ${routineId}::uuid
           AND "start" = ${start} AND "next_at" <= ${at} FOR UPDATE SKIP LOCKED`;
       return watch;
@@ -90,32 +90,22 @@ export function watchRecords(tx: Transaction, workspaceId: string) {
     },
 
     /**
-     * What a call of a run wrote. It stays for the looks of all routines here, with no word about
+     * What a call of a run made, as hashes. It stays for the looks of all routines here, with no word about
      * which run that was.
      */
-    note: async (written: Array<Written>, at: Date) => {
-      const [identities, made] = [
-        written.map(({ identity }) => identity),
-        written.map(({ isMade }) => isMade),
-      ];
-      await tx.$executeRaw`
-        INSERT INTO "routine_write" ("workspace_id", "identity", "is_made", "at")
-        SELECT ${workspaceId}::uuid, "identity", "is_made", ${at}
-        FROM unnest(${identities}::text[], ${made}::boolean[]) AS given("identity", "is_made")
-        ON CONFLICT ("workspace_id", "identity", "is_made")
-          DO UPDATE SET "at" = greatest("routine_write"."at", excluded."at")`;
+    note: async (identities: Array<string>, at: Date) => {
+      await tx.routineWrite.createMany({
+        data: identities.map((identity) => ({ workspaceId, identity, at })),
+        skipDuplicates: true,
+      });
     },
 
-    /**
-     * Those of these that runs of any routine here wrote. A server can list an email long after it was sent,
-     * so what a run made is its own for as long as we know of it. A value that it put on something counts
-     * only since then, because someone else can have put the same there again.
-     */
-    written: async (identities: Array<string>, since: Date) => {
-      const rows = await tx.$queryRaw<Array<Pick<Written, "identity">>>`
-        SELECT DISTINCT "identity" FROM "routine_write"
-        WHERE "workspace_id" = ${workspaceId}::uuid AND "identity" = ANY(${identities}::text[])
-          AND ("is_made" OR "at" > ${since})`;
+    /** Those of these that runs of any routine here made. A server can list an email long after it was sent. */
+    written: async (identities: Array<string>) => {
+      const rows = await tx.routineWrite.findMany({
+        where: { workspaceId, identity: { in: identities } },
+        select: { identity: true },
+      });
       return rows.map(({ identity }) => identity);
     },
   };

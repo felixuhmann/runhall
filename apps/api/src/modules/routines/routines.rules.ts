@@ -147,6 +147,7 @@ export function troubleOf(
     looksAt,
     isHeldUp,
     isTaken,
+    isAtWork,
     readAt,
   }: {
     state: RoutineState;
@@ -162,6 +163,8 @@ export function troubleOf(
     isHeldUp: boolean;
     /** The same for something new, which also leaves a run alone that waits there for its computer. */
     isTaken: boolean;
+    /** Whether one of its runs works, in any thread. It looks at nothing meanwhile. */
+    isAtWork: boolean;
     readAt: Date | null;
   },
   runs: ReadonlyArray<Went>,
@@ -204,8 +207,8 @@ export function troubleOf(
       at: newestAt,
     });
   }
-  // While a run works it looks at nothing, and what holds all runs back has its line already.
-  const canLook = !runs.some((run) => run.state === "working") && !heldBack(failures, now);
+  // What holds all runs back has its line already.
+  const canLook = !isAtWork && !heldBack(failures, now);
   const isOverdue = looksAt && now.getTime() - looksAt.getTime() > LOOKED_WITHIN_MS;
   if (isOverdue && state === "on" && canLook) {
     const at = new Date(looksAt.getTime() + LOOKED_WITHIN_MS).toISOString();

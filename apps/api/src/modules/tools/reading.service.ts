@@ -11,6 +11,7 @@ import { chosenWith } from "../connections/access.service.ts";
 import { callTool } from "../connections/accounts.service.ts";
 import { aliasOf, invalidInput } from "../connections/connected-tools.rules.ts";
 import { schema } from "../connections/connections.schemas.ts";
+import type { Shown } from "./answers.rules.ts";
 import type { NoAnswer, NotRead } from "./changes.rules.ts";
 import { ruleOf } from "./registry.ts";
 import type { AgentTools } from "./registry.ts";
@@ -39,7 +40,7 @@ export interface Reads {
 export type Answer =
   | {
       kind: "read";
-      text: string;
+      shown: Shown;
       /** Of the tool, as people know it. */
       name: string;
       /** Null for a tool of Runhall. */
@@ -154,7 +155,7 @@ async function readConnected(runtime: Runtime, reads: Reads, signal: AbortSignal
       ? notRead("too_much", `${title}. Its answer is too long to be compared.`)
       : {
           kind: "read",
-          text: outcome.text,
+          shown: outcome.shown,
           name: title,
           serverId,
           lostNow: async (records) => {
@@ -242,7 +243,13 @@ async function readOwn(
   // A sentence in place of an answer says why there is none.
   return typeof output === "string"
     ? notRead("refused", `${title}. It found nothing to look at.`)
-    : { kind: "read", text: JSON.stringify(output), name: title, serverId: null, lostNow };
+    : {
+        kind: "read",
+        shown: { data: JSON.stringify(output), blocks: [] },
+        name: title,
+        serverId: null,
+        lostNow,
+      };
 }
 
 /**

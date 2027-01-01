@@ -22,6 +22,24 @@ export const isItsOwn = async (
 ) =>
   start.conversationId !== answersIn || !(await events.isContinued(start.conversationId, start.id));
 
+/**
+ * Whether one of its open runs works, so that no other begins by time or by hand. Those that stand aside
+ * count only with `withAside`.
+ */
+export async function isAtWork(
+  records: WorkspaceRecords,
+  routine: RoutineRow,
+  open: Awaited<ReturnType<WorkspaceRecords["routines"]["open"]>>,
+  { withAside = false } = {},
+) {
+  for (const run of open) {
+    if (run.isWorking && (withAside || !run.isAside) && (await isItsOwn(records, routine, run))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** How a routine stands in the thread where it answers, if it has one, by the latest run there. */
 async function placeOf(
   records: WorkspaceRecords,

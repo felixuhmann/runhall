@@ -26,10 +26,9 @@ ALTER TABLE "routine_watch" ADD CONSTRAINT "routine_watch_workspace_id_routine_i
 CREATE TABLE "routine_write" (
     "workspace_id" UUID NOT NULL,
     "identity" TEXT NOT NULL,
-    "is_made" BOOLEAN NOT NULL,
     "at" TIMESTAMPTZ(3) NOT NULL,
 
-    CONSTRAINT "routine_write_pkey" PRIMARY KEY ("workspace_id","identity","is_made")
+    CONSTRAINT "routine_write_pkey" PRIMARY KEY ("workspace_id","identity")
 );
 
 -- CreateIndex
@@ -60,7 +59,7 @@ CREATE POLICY visible ON "routine_watch" USING (
 
 -- A run in a private thread writes what a routine for everyone sees too, so all here know of each other's
 -- writes. That is only a hash and when it was.
-GRANT SELECT, INSERT, UPDATE ("at") ON "routine_write" TO company_app;
+GRANT SELECT, INSERT ON "routine_write" TO company_app;
 ALTER TABLE "routine_write" ENABLE ROW LEVEL SECURITY;
 CREATE POLICY everyone ON "routine_write" USING (workspace_id = scope_workspace());
 

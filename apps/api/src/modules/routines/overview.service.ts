@@ -12,7 +12,7 @@ import type { Actor, Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
-import { isKept, isTaken, placeNow } from "./place.service.ts";
+import { isAtWork, isKept, isTaken, placeNow } from "./place.service.ts";
 import type { RoutineRow, RunRow, SeenRoutine } from "./routines.repository.ts";
 import { areFailures, computerOf, isLate, troubleOf } from "./routines.rules.ts";
 import { looksDue } from "./watches.rules.ts";
@@ -93,18 +93,23 @@ export async function standingOf<Seen extends SeenRoutine>(
     row,
     looksAt: looksDue(whens.parse(row.when), row.looked, row.stateAt),
   }));
-  const places = new Map<string, Awaited<ReturnType<typeof placeNow>>>();
+  const waiting = new Map<string, { isHeldUp: boolean; isTaken: boolean; isAtWork: boolean }>();
   for (const { row, looksAt } of standing) {
     if ([row.nextAt, looksAt].some((at) => at && isLate(at, now))) {
-      places.set(row.id, await placeNow(records, row));
+      const place = await placeNow(records, row);
+      const open = await records.routines.open(row.id);
+      waiting.set(row.id, {
+        isHeldUp: place.isBusy,
+        isTaken: isTaken(place),
+        isAtWork: await isAtWork(records, row, open, { withAside: true }),
+      });
     }
   }
   return standing.map(({ row, looksAt }) => {
     const recent = runs.get(row.id) ?? [];
     const [last] = recent;
-    const place = places.get(row.id) ?? { isBusy: false, left: null };
-    const thread = { isHeldUp: place.isBusy, isTaken: isTaken(place) };
-    const trouble = troubleOf({ ...row, ...thread, looksAt }, recent, now);
+    const waits = waiting.get(row.id) ?? { isHeldUp: false, isTaken: false, isAtWork: false };
+    const trouble = troubleOf({ ...row, ...waits, looksAt }, recent, now);
     return { row, trouble, last: last ? toRun(last) : null };
   });
 }

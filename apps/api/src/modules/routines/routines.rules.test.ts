@@ -180,6 +180,7 @@ it("tells each trouble once, from when it began until a person has seen it", () 
     looksAt: null,
     isHeldUp: false,
     isTaken: false,
+    isAtWork: false,
   };
   const now = hour(0);
   expect(troubleOf(on, went("done", "missed"), now)).toMatchObject([{ kind: "missed" }]);
@@ -244,6 +245,7 @@ it("says once that it cannot look, with its other tools that do not work, and wh
     looksAt: hour(0),
     isHeldUp: false,
     isTaken: false,
+    isAtWork: false,
   };
   const now = hour(0);
   const both = {
@@ -265,7 +267,8 @@ it("says once that it cannot look, with its other tools that do not work, and wh
   expect(troubleOf({ ...late, nextAt: hour(-1) }, [], now)).toHaveLength(1);
   const busy = { ...late, nextAt: hour(-1), isHeldUp: true, isTaken: true };
   expect(troubleOf(busy, [], now)).toMatchObject([{ kind: "overdue", waitsFor: "thread", dueAt }]);
-  expect(troubleOf(late, went("working"), now)).toEqual([]);
+  // Also one that works behind a newer one that is done.
+  expect(troubleOf({ ...late, isAtWork: true }, went("done"), now)).toEqual([]);
 });
 
 it("tells what is new as data, with the tool that showed it, and what the last run was", () => {
