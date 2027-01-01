@@ -233,6 +233,7 @@ export const lint: OxlintConfig = {
       rules: {
         ...reactDoctor,
         "runhall/no-lost-callback": "error",
+        "runhall/register-in-order": "error",
         "@tanstack/query/exhaustive-deps": "error",
         "@tanstack/query/no-unstable-deps": "error",
         "@tanstack/query/no-rest-destructuring": "error",

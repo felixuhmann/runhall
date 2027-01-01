@@ -17,6 +17,7 @@ test("the owner connects, picks, changes and removes a model", async ({
   await expect(page.getByLabel("Name", { exact: true })).toHaveAccessibleDescription(
     "Enter a name.",
   );
+  await expect(page.getByLabel("Name", { exact: true })).toBeFocused();
   await page.getByLabel("Name", { exact: true }).fill("Hosted");
   await page.getByLabel("Endpoint").fill("https://10.0.0.1/v1");
   await page.getByLabel("API key").fill(MODEL_KEY);
