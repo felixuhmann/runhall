@@ -80,7 +80,7 @@ function ConnectionForm({
       className="grid gap-4"
       onSubmit={(event) =>
         void form.handleSubmit((input) => {
-          save.mutate(() => input, {
+          save.mutate(input, {
             onSuccess: (result) => {
               if (result.saved) {
                 toast.success(`${result.connection.name} is saved.`);

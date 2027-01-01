@@ -2,15 +2,12 @@ import { api } from "@company/shared";
 import type { ModelSettings, saveConnectionInput } from "@company/shared";
 import type { z } from "zod";
 import { call } from "@/lib/api/call";
-import { useChange } from "@/lib/api/use-change";
+import { useChange, useSecretChange } from "@/lib/api/use-change";
 
-/**
- * Adds a connection or changes it. It is tested before it is saved. Takes a function, because the
- * cache keeps what a change is called with, and the key is secret.
- */
+/** Adds a connection or changes it. It is tested before it is saved. */
 export const useSaveConnection = (workspaceId: string, connectionId: string) =>
-  useChange(workspaceId, (input: () => z.infer<typeof saveConnectionInput>) =>
-    call(api.models.saveConnection, { param: { workspaceId, connectionId }, json: input() }),
+  useSecretChange(workspaceId, (input: z.infer<typeof saveConnectionInput>) =>
+    call(api.models.saveConnection, { param: { workspaceId, connectionId }, json: input }),
   );
 
 export const useRemoveConnection = (workspaceId: string, connectionId: string) =>

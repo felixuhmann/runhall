@@ -2,6 +2,15 @@ import type { QueryClient } from "@tanstack/react-query";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { workspaceKey, meKey } from "./keys.ts";
 
+/** Loads the workspace again once a change to it is over. */
+const reloadsAfter = (client: QueryClient, workspaceId: string) => ({
+  onSettled: () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: workspaceKey(workspaceId) }),
+      client.invalidateQueries({ queryKey: meKey }),
+    ]),
+});
+
 /**
  * A change to one workspace. Reloads it afterwards, also on failure: `mail_failed` saves first.
  * Changes in the same `queue` run one after another.
@@ -15,12 +24,23 @@ export function useChange<Output, Input = void>(
   return useMutation({
     mutationFn,
     ...(queue ? { scope: { id: queue } } : null),
-    onSettled: () =>
-      Promise.all([
-        client.invalidateQueries({ queryKey: workspaceKey(workspaceId) }),
-        client.invalidateQueries({ queryKey: meKey }),
-      ]),
+    ...reloadsAfter(client, workspaceId),
   });
+}
+
+/**
+ * For every change that sends a key, a token, a header, a password or a code. The cache keeps what a
+ * change is called with for five minutes. This one it drops once the form is gone and the change is over.
+ */
+export const secretInput = { gcTime: 0 };
+
+/** A change to one workspace that sends something secret. */
+export function useSecretChange<Output, Input>(
+  workspaceId: string,
+  mutationFn: (input: Input) => Promise<Output>,
+) {
+  const client = useQueryClient();
+  return useMutation({ mutationFn, ...secretInput, ...reloadsAfter(client, workspaceId) });
 }
 
 /**
