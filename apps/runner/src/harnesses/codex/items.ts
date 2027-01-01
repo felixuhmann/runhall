@@ -131,12 +131,14 @@ export function toolOf(
 }
 
 /** All that makes a call the same as one that someone allowed. The reason can be worded anew. */
-export const exactly = (its: OwnItem, asks: CommandAsks | null): object =>
-  its.type === "fileChange"
-    ? { changes: its.changes }
-    : its.type === "commandExecution"
-      ? { command: its.command, ...(asks && reachOf(asks)) }
-      : its;
+export function exactly(its: OwnItem, asks: CommandAsks | null): object {
+  if (its.type === "fileChange") {
+    return { changes: its.changes };
+  }
+  return its.type === "commandExecution"
+    ? { command: its.command, ...(asks && reachOf(asks)) }
+    : its;
+}
 
 /** Every file that a call changes. */
 export const changedBy = (its: OwnItem): Array<string> =>

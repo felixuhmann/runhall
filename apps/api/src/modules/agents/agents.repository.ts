@@ -179,7 +179,11 @@ export function agentRecords(tx: Transaction, workspaceId: string) {
           SELECT false FROM "request" q
           WHERE q."workspace_id" = ${workspaceId}::uuid AND q."agent_id" = ${id}::uuid AND q."state" = 'open'
         ) work`;
-      return work?.isWorking ? "working" : work?.isWorking === false ? "waiting" : "idle";
+      const isWorking = work?.isWorking ?? null;
+      if (isWorking === null) {
+        return "idle";
+      }
+      return isWorking ? "working" : "waiting";
     },
 
     /** Whether the acting person or agent can see it. An agent sees itself until it is deleted. */

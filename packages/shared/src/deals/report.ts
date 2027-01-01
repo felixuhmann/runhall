@@ -93,15 +93,15 @@ export function salesReport(
   });
 
   const thisMonth = daysOf("month", today).from;
-  const expected = open.toSorted(byClosingDay).map((deal) => ({
-    deal,
-    closes:
-      deal.closesOn === null
-        ? "none"
-        : deal.closesOn < thisMonth
-          ? "earlier"
-          : writeDays(daysOfMonth(deal.closesOn.slice(0, 7))),
-  }));
+  const monthOf = (day: string | null) => {
+    if (day === null) {
+      return "none";
+    }
+    return day < thisMonth ? "earlier" : writeDays(daysOfMonth(day.slice(0, 7)));
+  };
+  const expected = open
+    .toSorted(byClosingDay)
+    .map((deal) => ({ deal, closes: monthOf(deal.closesOn) }));
   return {
     days,
     won: { deals: won.length, once: sumOfDeals(won).once },

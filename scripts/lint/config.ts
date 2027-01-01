@@ -93,6 +93,9 @@ const confusing = [
 
 const tests = ["**/*.{test,spec}.{ts,tsx,mjs}", "**/test/**", "e2e/**", "scripts/**"];
 
+/** What has to hold in the API, the program for devices and the packages. The web app comes later. */
+const limited = ["apps/{api,runner}/src/**", "packages/*/src/**"];
+
 /** Only for what runs at people, not for its tests. */
 const programs: Array<OxlintOverride> = [
   {
@@ -132,6 +135,18 @@ const programs: Array<OxlintOverride> = [
         },
       ],
     },
+  },
+  {
+    files: limited,
+    excludeFiles: [
+      ...tests,
+      // Open pull requests change these. Each goes with the next change of its file.
+      "apps/api/src/database/records.ts",
+      "apps/api/src/modules/routines/**",
+      "apps/api/src/modules/tools/tool.ts",
+      "packages/shared/src/routines/time.ts",
+    ],
+    rules: { "no-nested-ternary": "error" },
   },
   {
     files: [

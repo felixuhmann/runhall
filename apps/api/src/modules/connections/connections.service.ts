@@ -129,7 +129,8 @@ export function installedServer(
   if (!server) {
     return null;
   }
-  const state = !server.plugin ? "manual" : address === server.address ? "same" : "changed";
+  const brought = address === server.address ? "same" : "changed";
+  const state = server.plugin ? brought : "manual";
   return { id: server.id, address: server.address, state } as const;
 }
 /** The plugin that a server comes with, and the agent of both. */

@@ -1,3 +1,4 @@
+import { compare } from "../compare.ts";
 import { dayAfter } from "../days.ts";
 import type { ProjectChoice } from "../projects/project.ts";
 import { customerOf } from "./customer.ts";
@@ -94,8 +95,6 @@ const newestFirst = (number: number) => 6_000_000_000 - number;
 export const manualKey = ({ position, number }: IssueSummary) =>
   `${position ?? ""}${newestFirst(number)}`;
 
-export const compare = <Value extends string | number>(one: Value, other: Value) =>
-  one < other ? -1 : one > other ? 1 : 0;
 const byNumber = (one: IssueSummary, other: IssueSummary) => other.number - one.number;
 const ORDERS: Record<IssueOrder, (one: IssueSummary, other: IssueSummary) => number> = {
   priority: (one, other) =>
