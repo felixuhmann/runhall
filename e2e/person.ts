@@ -287,8 +287,11 @@ export async function addAgent(
   return `${workspace}/agents/${target.agentId}`;
 }
 
-/** Tells what one test writes from the same words in another. Too short to be what a model searches for. */
-export const newMark = () => randomUUID().slice(0, 4);
+/**
+ * Tells what one test writes from the same words in another. Two groups of four letters, because the
+ * scripted researcher looks for the longest word, and takes a whole UUID for the ID of a page.
+ */
+export const newMark = () => randomUUID().slice(4, 13);
 
 /**
  * Keeps a scripted answer from ending until `release`, like `holdAnswer` in the tests of the API. It is
@@ -351,6 +354,21 @@ export async function delayAnswer(page: Page, method: string, url: string) {
   return { arrived, release, delivered };
 }
 
+/** Keeps requests of this kind from the server until `release`. `sent` ends when the first is here. */
+export async function holdRequest(page: Page, method: string, url: string) {
+  const signals = new EventEmitter();
+  const sent = once(signals, "sent");
+  const released = once(signals, "released");
+  await page.route(url, async (route) => {
+    if (route.request().method() === method) {
+      signals.emit("sent");
+      await released;
+    }
+    await route.fallback();
+  });
+  return { sent, release: () => signals.emit("released") };
+}
+
 /** Lets nothing of this address load any more, while changes still arrive. */
 export const loseReloads = (page: Page, url: string) =>
   page.route(url, (route) =>
@@ -360,6 +378,15 @@ export const loseReloads = (page: Page, url: string) =>
 /** Where someone writes to an agent. The link "New message" has the word in its name too. */
 export const messageBox = (within: Page | Locator) =>
   within.getByRole("textbox", { name: "Message", exact: true });
+
+/** Chooses a teammate from the list that typing @ opens, and writes to them. */
+export async function writeTo(page: Page, name: string, words: string) {
+  const box = messageBox(page);
+  await box.fill("@" + name.slice(0, 3));
+  await page.getByRole("option", { name: new RegExp(name, "u") }).click();
+  await expect(box).toHaveValue(`@${name} `);
+  await page.keyboard.insertText(words);
+}
 
 /** Adds a page at the top level, or below another one, and returns its address. */
 export async function addPage(page: Page, title: string, text: string, parent?: string) {

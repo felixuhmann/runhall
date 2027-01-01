@@ -152,6 +152,57 @@ function WaitingNotice({ routine }: { routine: Routine }) {
   );
 }
 
+/** What someone can do about it: give the agent its tool, change the routine, or run it again. */
+function WayOut({
+  item,
+  routine,
+  onEdit,
+}: {
+  item: RoutineTrouble;
+  routine: ListedRoutine;
+  onEdit: () => void;
+}) {
+  const { workspace } = useShell();
+  const retry = useRetry(routine);
+  const start = useStart(routine.id);
+  const { agent } = routine;
+  const isRetry = hasFailed({ trouble: [item] });
+  const again = isRetry ? retry : start;
+  if (item.kind === "unavailable") {
+    return (
+      <LinkButton
+        icon={Plug}
+        variant="outline"
+        size="sm"
+        to={`${agentSettingsPath(workspace.id, agent.id)}/tools`}
+      >
+        Tools of {agent.name}
+      </LinkButton>
+    );
+  }
+  if (item.kind === "paused" && !isRetry) {
+    return (
+      <Button variant="outline" size="sm" onClick={onEdit}>
+        <Pencil aria-hidden data-icon="inline-start" />
+        Edit
+      </Button>
+    );
+  }
+  return (
+    <PendingButton
+      icon={isRetry ? RotateCcw : Play}
+      variant="outline"
+      size="sm"
+      pending={again.isPending}
+      onClick={() => {
+        again.mutate(undefined, { onError: showError });
+      }}
+    >
+      {isRetry ? "Try again" : "Run now"}
+    </PendingButton>
+  );
+}
+
 function TroubleNotice({
   item,
   routine,
@@ -164,42 +215,12 @@ function TroubleNotice({
   children: ReactNode;
 }) {
   const { workspace } = useShell();
-  const retry = useRetry(routine);
-  const start = useStart(routine.id);
   const { line, why } = describeTrouble(item);
   const { agent } = routine;
   const threadId = "conversationId" in item ? item.conversationId : null;
-  const isRetry = hasFailed({ trouble: [item] });
-  const again = isRetry ? retry : start;
   return (
     <Notice icon={CircleAlert} tone="text-destructive" title={line} why={why}>
-      {item.kind === "unavailable" ? (
-        <LinkButton
-          icon={Plug}
-          variant="outline"
-          size="sm"
-          to={`${agentSettingsPath(workspace.id, agent.id)}/tools`}
-        >
-          Tools of {agent.name}
-        </LinkButton>
-      ) : item.kind === "paused" && !isRetry ? (
-        <Button variant="outline" size="sm" onClick={onEdit}>
-          <Pencil aria-hidden data-icon="inline-start" />
-          Edit
-        </Button>
-      ) : (
-        <PendingButton
-          icon={isRetry ? RotateCcw : Play}
-          variant="outline"
-          size="sm"
-          pending={again.isPending}
-          onClick={() => {
-            again.mutate(undefined, { onError: showError });
-          }}
-        >
-          {isRetry ? "Try again" : "Run now"}
-        </PendingButton>
-      )}
+      <WayOut item={item} routine={routine} onEdit={onEdit} />
       {threadId ? <OpenThread to={conversationPath(workspace.id, agent.id, threadId)} /> : null}
       {children}
     </Notice>

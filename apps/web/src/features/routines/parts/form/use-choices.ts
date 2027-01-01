@@ -37,5 +37,7 @@ export function useChoices(agentId: string | null) {
     computers: models.data ? devicesOf(models.data) : [],
     /** What to load again when nobody can say which computers there are. */
     failedComputers: models.isError && !models.data ? models : null,
+    /** The same for the people who can use this agent. */
+    failedPeople: mentions.isError && !mentions.data ? mentions : null,
   };
 }

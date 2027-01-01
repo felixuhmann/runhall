@@ -89,20 +89,27 @@ export function ContinueOnCompany({
             </ul>
           </div>
         ) : null}
-        {!sources ? null : sources.length > 0 ? (
+        {sources && sources.length > 0 ? (
           <ModelPicker
             sources={sources}
             preferred={choices.data.default}
             value={model}
             isField
             onOpen={() => void choices.refetch()}
-            onChange={setModel}
+            onChange={(next) => {
+              setModel(next);
+              // It was about the one before.
+              if (go.isError) {
+                go.reset();
+              }
+            }}
           />
-        ) : (
+        ) : null}
+        {sources?.length === 0 ? (
           <p className="text-sm">
             <NoModels />
           </p>
-        )}
+        ) : null}
         {(go.error ?? choices.error) ? (
           <ErrorText>
             {codeOf(go.error) === "changed_elsewhere"

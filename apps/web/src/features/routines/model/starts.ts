@@ -42,7 +42,10 @@ export function kindOf(start: When): StartKind {
   }
   const has = (all: ReadonlyArray<Weekday>) =>
     new Set(days.week).size === all.length && all.every((day) => days.week.includes(day));
-  return has(WEEK) ? "daily" : has(WEEKDAYS) ? "weekdays" : "week";
+  if (has(WEEK)) {
+    return "daily";
+  }
+  return has(WEEKDAYS) ? "weekdays" : "week";
 }
 
 const MORNING = "09:00";

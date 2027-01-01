@@ -154,6 +154,50 @@ test("whoever wins a deal hears of a change meanwhile, and keeps what they typed
   });
 });
 
+test("a deal is won after a change to it that takes long, with its new amount", async ({
+  team: { mira, workspace },
+}) => {
+  const { id: companyId } = await addCompany(mira, workspace);
+  const deal = await addDeal(mira, workspace, { companyId, once: 1_000_000 });
+  await mira.goto(pageOf(workspace, deal));
+  const signals = new EventEmitter();
+  const released = once(signals, "released");
+  await mira.route(`**/deals/${deal.id}`, async (route) => {
+    if (route.request().method() === "PATCH") {
+      await released;
+    }
+    await route.fallback();
+  });
+  const closings: Array<string> = [];
+  mira.on("request", (request) => {
+    if (request.url().endsWith("/closing")) {
+      closings.push(request.url());
+    }
+  });
+  await button(mira, "Once: €10,000").click();
+  await mira.getByRole("textbox", { name: "Once in" }).fill("18500");
+  const changing = mira.waitForRequest((request) => request.method() === "PATCH");
+  await mira.keyboard.press("Enter");
+  await changing;
+  await button(mira, "Won").click();
+  const form = dialog(mira);
+  const amount = form.getByLabel("Once in EUR");
+  await button(mira, "Mark as won").click();
+  await expect(amount).toBeDisabled();
+  expect(closings).toEqual([]);
+  signals.emit("released");
+  // The dialog still had the old amount, so it asks her to look at the new one.
+  await expect(form.getByRole("alert")).toContainText("from €10,000 to €18,500");
+  await expect(amount).toHaveValue("18500");
+  await button(mira, "Mark as won").click();
+  await expect(form).toHaveCount(0);
+  const target = { workspaceId: workspaceIn(workspace), dealId: deal.id };
+  await expect(callApi(mira, api.deals.read, target, null)).resolves.toMatchObject({
+    state: "won",
+    once: 1_850_000,
+  });
+});
+
 test("what somebody chooses while the changed deal still loads stays chosen", async ({
   team: { mira, ana, workspace },
 }) => {

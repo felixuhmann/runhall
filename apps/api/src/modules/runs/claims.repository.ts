@@ -161,10 +161,10 @@ export function claimRecords(tx: Transaction, workspaceId: string) {
       if (await requests.isCallDue(claim.conversationId)) {
         return "due";
       }
-      await tx.run.updateMany({
-        where: held(claim),
-        data: { status: "paused", reason, pausedAt: new Date() },
-      });
+      // The time of the database, because the inbox compares it with when someone read the thread.
+      await tx.$executeRaw`
+        UPDATE "run" SET "status" = 'paused', "reason" = ${JSON.stringify(reason)}::jsonb, "paused_at" = clock_timestamp()
+        WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${claim.runId}::uuid`;
       await threads.wake(claim.conversationId);
       return "paused";
     },

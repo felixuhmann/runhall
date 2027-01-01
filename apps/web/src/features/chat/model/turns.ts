@@ -40,6 +40,14 @@ export function turnsOf({ events, earlier, run }: Conversation) {
   });
 }
 
+/** What the model is at now. */
+function underWay(draft: Run["draft"]) {
+  if (draft?.command) {
+    return [{ kind: "running" as const, command: draft.command }];
+  }
+  return draft && draft.lookups.length > 0 ? [{ ...draft, kind: "step" as const }] : [];
+}
+
 function turnOf(happened: Array<ConversationEvent>, run: Run, all: Array<ConversationEvent>) {
   const own = happened.filter(isSaid);
   const { draft } = run;
@@ -75,7 +83,6 @@ function turnOf(happened: Array<ConversationEvent>, run: Run, all: Array<Convers
       : event;
   });
   const isDraftWork = draft !== null && draft.lookups.length > 0;
-  const command = draft?.command;
   return {
     /** What came along from a private thread, before anything was said here. */
     history: own.filter((event) => event.kind === "copied"),
@@ -98,11 +105,7 @@ function turnOf(happened: Array<ConversationEvent>, run: Run, all: Array<Convers
       const undone = all.find((it) => it.kind === "undone" && it.lesson === event.position);
       return [{ ...event, undoneBy: undone?.kind === "undone" ? undone.by : null }];
     }),
-    entries: command
-      ? [...entries, { kind: "running" as const, command }]
-      : isDraftWork
-        ? [...entries, { ...draft, kind: "step" as const }]
-        : entries,
+    entries: [...entries, ...underWay(draft)],
     answer: answer?.text,
     partial:
       (isDraftWork ? null : draft?.text) ?? own.find((event) => event.kind === "stopped")?.text,

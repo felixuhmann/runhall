@@ -15,14 +15,17 @@ import { AgentFace } from "@/features/people/parts/names";
 import { useShell } from "@/hooks/use-shell";
 import { formatAgo, formatInstant } from "@/lib/format/time";
 
-const stateOf = ({ isWaiting, waitsForDevice, status }: WorkThread) =>
-  isWaiting
-    ? "Waits for an answer"
-    : waitsForDevice
-      ? "Waits for your computer"
-      : isUnderWay(status)
-        ? "Working"
-        : { paused: "Paused", stopped: "Stopped", complete: "Finished" }[status];
+function stateOf({ isWaiting, waitsForDevice, status }: WorkThread) {
+  if (isWaiting) {
+    return "Waits for an answer";
+  }
+  if (waitsForDevice) {
+    return "Waits for your computer";
+  }
+  return isUnderWay(status)
+    ? "Working"
+    : { paused: "Paused", stopped: "Stopped", complete: "Finished" }[status];
+}
 
 /** Where agents work on something. Everyone sees only the threads that they can open. */
 export function WorkThreads({ threads }: { threads: Array<WorkThread> }) {

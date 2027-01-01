@@ -234,6 +234,27 @@ test("news leave the screen of someone who can no longer open the thread", async
   await expect(ana.getByText("Report for May")).toHaveCount(0);
 });
 
+test("news that could not be read are news again", async ({ solo: { page, workspace } }) => {
+  const { ask } = await research(page, workspace);
+  const { path } = await ask(flag("The report is ready"));
+  await page.route("**/conversations/*/read", (route) => route.abort());
+  const failed = page.waitForEvent("requestfailed", (it) => it.url().endsWith("/read"));
+  await page.goto(path);
+  await failed;
+  await page.getByRole("link", { name: "Company brain", exact: true }).click();
+  await expect(page).toHaveURL(/\/brain/u);
+  await page.waitForResponse("**/inbox");
+  await rail(page, 0).click();
+  await expect(list(page, "What happened")).toContainText("The report is ready");
+
+  await page.unroute("**/conversations/*/read");
+  const read = page.waitForResponse("**/conversations/*/read");
+  await page.getByRole("link", { name: "Open thread" }).click();
+  await read;
+  await rail(page, 0).click();
+  await expect(page.getByText("You are all caught up")).toBeVisible();
+});
+
 test("a result that comes in after the list was loaded is not read with the others", async ({
   solo: { page, workspace },
 }) => {
