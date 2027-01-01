@@ -173,14 +173,14 @@ All of these are on. The lint rules are in [scripts/lint](../../scripts/lint/con
 
 **At the end, when the large files are split**
 
-| Limit                                                                                                         | Above it today  |
-| ------------------------------------------------------------------------------------------------------------- | --------------- |
-| 100 lines for a function                                                                                      | 149             |
-| 500 lines for a file, without tests, generated files and `components/ui`                                      | 36              |
-| Complexity of 20                                                                                              | 91              |
-| No imports in a circle, also of types                                                                         | 86              |
-| No condition inside a condition (`a ? b : c ? d : e`)                                                         | 303             |
-| No pull request takes a function above a cognitive complexity of 25. Until then it is only a note at the line | 5 of the last 8 |
+| Limit                                                                                      | Above it today  |
+| ------------------------------------------------------------------------------------------ | --------------- |
+| 100 lines for a function                                                                   | 149             |
+| 500 lines for a file, without tests, generated files and `components/ui`                   | 36              |
+| Complexity of 20                                                                           | 91              |
+| No imports in a circle, also of types                                                      | 86              |
+| No condition inside a condition (`a ? b : c ? d : e`)                                      | 303             |
+| No function above a cognitive complexity of 25, without tests, scripts and `components/ui` | 5 of the last 8 |
 
 They hold for all sources: the API, the runner, the packages and the web app. A `switch` counts once for the complexity, and blank lines and comments do not count for the length of a function. Repositories have no limit for a function, because one is a list of short queries.
 
@@ -250,7 +250,7 @@ Moves and changes are separate commits. A move commit holds only what a script w
 | 10   | The limits from "At the end"                                                                                 | Open  |
 | 11   | AGENTS.md and these documents describe only the new structure                                                | Open  |
 
-**Step 4.** Dead code is gone, and `pnpm run verify` fails when new comes in, also for what our own packages export. In a pull request, a function that is new or got harder to read gets a note at its line from a cognitive complexity of 25. The lint rules are on, with their findings fixed.
+**Step 4.** Dead code is gone, and `pnpm run verify` fails when new comes in, also for what our own packages export. So it does for a function above a cognitive complexity of 25. The lint rules are on, with their findings fixed.
 
 **Step 6.** Each area has its schemas and its `endpoints.ts`, and `packages/shared/src/endpoints.ts` puts them together. `api` there holds the contracts by what they are about, so the API and the web app both say `api.issues.read`. A contract has the method, the path, and a schema for `param`, `json` and `response`. A stream has `event` instead of `response`. One without either answers with something else than JSON, such as a file or a socket.
 

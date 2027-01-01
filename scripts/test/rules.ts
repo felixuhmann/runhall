@@ -123,6 +123,19 @@ const unused = {
   code: "export const probe = 1",
 };
 
+/** Seven conditions, one in the other, which is a cognitive complexity of 28. */
+const hard = `export function probe(value: number) {
+${"if (value > 0) {\n".repeat(7)}return value;
+${"}\n".repeat(7)}return 0;
+}
+`;
+const hardToRead = { file: `${web}/lib/hard-${id}.ts`, code: hard };
+/** Tests and what shadcn ships may be it. */
+const unlimited = [`${web}/components/ui`, "apps/api/test", "scripts"].map((dir) => ({
+  file: `${dir}/hard-${id}.ts`,
+  code: hard,
+}));
+
 /** Imports that a file which is there already may not get. */
 const added = [
   {
@@ -201,6 +214,8 @@ try {
     ...forbiddenPackages,
     ...unclean,
     ...clean,
+    hardToRead,
+    ...unlimited,
   ]) {
     writeFileSync(file, code, { flag: "wx" });
     written.push(file);
@@ -244,6 +259,13 @@ try {
     )
   ) {
     throw new Error("An export that nobody uses passes:\n" + stdout + stderr);
+  }
+  const limited = run("node", "scripts/test/layers.ts");
+  // Before it stand the files that nothing uses, which these are too.
+  const [, limits = ""] = limited.stdout.split("● High complexity");
+  const said = ({ file }: { file: string }) => limits.includes(file);
+  if (limited.status === 0 || !said(hardToRead) || unlimited.some(said)) {
+    throw new Error("The limits do not hold:\n" + limited.stdout + limited.stderr);
   }
   mkdirSync(`${web}/${a}/helpers`);
   writeFileSync(stray.file, stray.code);

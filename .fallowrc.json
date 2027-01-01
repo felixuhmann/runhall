@@ -45,17 +45,32 @@
     "duplicate-prop-shape": "error",
     "unused-return-key": "error",
     "missing-suppression-reason": "error",
+    "high-cognitive-complexity": "error",
     // Oxlint says it, also about types.
     "circular-dependency": "off",
+    "high-cyclomatic-complexity": "off",
     // The same word means different things in the API and the web app.
     "duplicate-export": "off",
     "low-signal-test": "off",
     "high-crap-score": "off",
     "dropped-mapped-column": "off"
   },
-  "overrides": [{ "files": ["e2e/**", "**/*.fixtures.ts"], "rules": { "test-only-file": "off" } }],
-  // The second is off, because it guesses what tests cover.
-  "health": { "maxCognitive": 25, "maxCrap": 1000000 },
+  "overrides": [
+    { "files": ["e2e/**", "**/*.fixtures.ts"], "rules": { "test-only-file": "off" } },
+    // Only code that runs at people has a limit, without what shadcn ships.
+    {
+      "files": [
+        "**/test/**",
+        "**/*.test.*",
+        "e2e/**",
+        "scripts/**",
+        "apps/web/src/components/ui/**"
+      ],
+      "rules": { "high-cognitive-complexity": "off" }
+    }
+  ],
+  // The others are off. One guesses what tests cover, and oxlint counts the lines of a function.
+  "health": { "maxCognitive": 25, "maxCrap": 1000000, "maxUnitSize": 1000000 },
   "audit": { "css": false },
   "bannedDependencies": {
     // The type of a schema is fine. The schema itself belongs in `.schemas`.
