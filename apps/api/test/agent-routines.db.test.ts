@@ -190,7 +190,7 @@ describe.concurrent("an agent that is asked for a routine", () => {
   it("finds only its own, and opens every one that its reader sees", async () => {
     const at = await office();
     const other = await at.hire("Otto");
-    const id = await addRoutine(at.jay, at);
+    const id = await addRoutine(at.jay, at, { when: [FRIDAY] });
     const foreign = await addRoutine(
       at.jay,
       { ...at, agentId: other },
