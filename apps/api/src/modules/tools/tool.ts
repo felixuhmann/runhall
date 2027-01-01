@@ -1,7 +1,8 @@
-import type { RequestContent } from "@company/shared";
+import type { RequestContent, ToolRule } from "@company/shared";
 import { tool } from "ai";
 import type { Tool } from "ai";
 import type { z } from "zod";
+// oxlint-disable-next-line import/no-cycle -- A tool gets the runtime, and the runtime lists the tools.
 import type { Runtime } from "../../app/runtime.ts";
 import type { Reader } from "../../database/actors.ts";
 import { enterAs } from "../../database/gate.ts";
@@ -160,6 +161,20 @@ export type ToolSpec = {
     }
   | { effect: "write" | "outside"; tool: Tool; prepare: (input: unknown) => Write | Outside }
 );
+
+/** Tools that share the rule that holds until an editor chooses another. */
+export interface Family {
+  rule: ToolRule;
+  /** Whether an agent has them only where there are computers for agents. */
+  needsComputer?: true;
+  tools: Record<string, ToolSpec>;
+}
+
+/** Every tool that Runhall itself brings, by its name and in the order in which a model gets them. */
+export type AgentTools = ReadonlyMap<
+  string,
+  Pick<Family, "rule" | "needsComputer"> & { spec: ToolSpec }
+>;
 
 interface Definition<Input> {
   description: string;

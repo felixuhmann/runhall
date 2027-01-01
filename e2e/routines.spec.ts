@@ -60,7 +60,7 @@ for (const width of [1440, 390]) {
     await expect(listed.getByText("Fridays at 16:00")).toBeVisible();
     await routine.getByRole("switch", { name: "Weekly summary" }).click();
     await expect(routine.getByText("Paused by you", { exact: true })).toBeVisible();
-    await expect(listed.getByText("Paused", { exact: true })).toBeVisible();
+    await expect(listed.getByText("Paused · Fridays at 16:00", { exact: true })).toBeVisible();
     await listed.getByRole("switch", { name: "Weekly summary" }).click();
     await expect(routine.getByText(/^Next run /u)).toBeVisible();
 
@@ -164,7 +164,7 @@ test("an agent comes back to the thread at its time, answers once and is finishe
   // One that is paused when its time passes has nothing left to switch on.
   const listed = threads(mira).getByRole("region", { name: "Routines" });
   await listed.getByRole("switch", { name: other.name }).click();
-  await expect(listed.getByText("Paused", { exact: true })).toBeVisible();
+  await expect(listed.getByText(/^Paused · Once, on /u)).toBeVisible();
   await expect(mira.getByText("Nothing is late.")).toBeVisible({ timeout: 120_000 });
   await expect(bar(mira)).toHaveCount(0);
   await mira.getByRole("button", { name: "Came back by itself" }).click();
@@ -178,7 +178,7 @@ test("an agent comes back to the thread at its time, answers once and is finishe
   await routine.getByRole("button", { name: "Close routine" }).click();
   // One that is over is not among those that still run.
   await expect(listed.getByRole("listitem")).toHaveCount(1);
-  await expect(listed.getByText("Paused", { exact: true })).toBeVisible();
+  await expect(listed.getByText(/^Paused · Once, on /u)).toBeVisible();
   await expect(listed.getByRole("switch")).toHaveCount(0);
 });
 

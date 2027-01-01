@@ -61,8 +61,7 @@ import { organizeThread } from "../modules/threads/tools/organize-thread.ts";
 import { readStep } from "../modules/threads/tools/read-step.ts";
 import { readThread } from "../modules/threads/tools/read-thread.ts";
 import { startThread } from "../modules/threads/tools/start-thread.ts";
-import type { Family } from "../modules/tools/registry.ts";
-import type { ToolSpec } from "../modules/tools/tool.ts";
+import type { Family, ToolSpec } from "../modules/tools/tool.ts";
 import { moveToTrash } from "../modules/workspaces/tools/move-to-trash.ts";
 import { restore } from "../modules/workspaces/tools/restore.ts";
 

@@ -5,9 +5,8 @@ import { Problem } from "../../platform/problem.ts";
 import { openKey } from "../../platform/sealed-key.ts";
 import type { ServerAccess } from "../skills/loaded-skill.text.ts";
 import { requiredServers } from "../skills/markdown.rules.ts";
-import type { Grant, Server } from "./connections.repository.ts";
+import type { Grant, Server, WithAccounts } from "./connections.repository.ts";
 import { catalog, toolSummaries } from "./connections.schemas.ts";
-import type { WithAccounts } from "./connections.service.ts";
 import { storedCredentials } from "./oauth.schemas.ts";
 
 /** An agent as far as its servers and accounts go. */

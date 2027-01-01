@@ -9,7 +9,7 @@ import { visibleRequests } from "../runs/requests.service.ts";
 import { namedIn } from "../runs/runs.schemas.ts";
 import { visibleTasks } from "../runs/tasks.service.ts";
 import { resultsIn, toScreen } from "../runs/timeline.rules.ts";
-import type { AgentTools } from "../tools/registry.ts";
+import type { AgentTools } from "../tools/tool.ts";
 import type { Target } from "./threads.rules.ts";
 
 const beginsRun = new Set(["question", "routine", "results", "decided", "company"]);

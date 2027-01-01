@@ -150,6 +150,36 @@ function missedIn(runs: ReadonlyArray<Went>): Array<RoutineTrouble> {
   ];
 }
 
+/** The tools that its last run missed, and why Runhall cannot look for what is new. */
+function unavailableIn(
+  {
+    isOn,
+    stateAt,
+    unavailable,
+    blind,
+  }: { isOn: boolean; stateAt: Date; unavailable: unknown; blind: unknown },
+  runs: ReadonlyArray<Went>,
+): Array<RoutineTrouble> {
+  // A run also finds this when it was the last one of all, or when someone ran a paused routine.
+  const hasRun = isOn || runs.some(({ at }) => at >= stateAt);
+  const missing = hasRun ? unavailableTools.nullable().parse(unavailable) : null;
+  const problems = isOn ? watchProblem.array().parse(blind) : [];
+  const since = [...problems.map(({ at }) => at), ...(missing ? [missing.at] : [])].toSorted();
+  const [newestAt] = since.slice(-1);
+  if (!newestAt) {
+    return [];
+  }
+  const reasons = [...problems.map(({ reason }) => reason), ...(missing?.reasons ?? [])];
+  return [
+    {
+      kind: "unavailable",
+      reasons: [...new Set(reasons)],
+      cannotLook: problems.length > 0,
+      at: newestAt,
+    },
+  ];
+}
+
 /**
  * What keeps a routine from its work, the newest first, without what someone has seen by `readAt`. The
  * same trouble in the next run is not news again.
@@ -190,6 +220,7 @@ export function troubleOf(
 ): Array<RoutineTrouble> {
   const failures = failuresIn(runs, stateAt);
   const [newest] = failures;
+  const isOn = state === "on";
   const found: Array<RoutineTrouble> = [];
   if (pausedBecause !== null) {
     const reason = routinePause.parse(pausedBecause);
@@ -200,24 +231,11 @@ export function troubleOf(
     const at = (failures.at(-1) ?? newest).at.toISOString();
     found.push({ kind: "failed", conversationId, reason, at });
   }
-  found.push(...missedIn(runs));
-  const missing = unavailableTools.nullable().parse(unavailable);
-  const problems = watchProblem.array().parse(blind);
-  const since = [...problems.map(({ at }) => at), ...(missing ? [missing.at] : [])].toSorted();
-  const [newestAt] = since.slice(-1);
-  if (newestAt && state === "on") {
-    const reasons = [...problems.map(({ reason }) => reason), ...(missing?.reasons ?? [])];
-    found.push({
-      kind: "unavailable",
-      reasons: [...new Set(reasons)],
-      cannotLook: problems.length > 0,
-      at: newestAt,
-    });
-  }
+  found.push(...missedIn(runs), ...unavailableIn({ isOn, stateAt, unavailable, blind }, runs));
   // What holds all runs back has its line already.
   const canLook = !isAtWork && !heldBack(failures, now);
   const isOverdue = looksAt && now.getTime() - looksAt.getTime() > LOOKED_WITHIN_MS;
-  if (isOverdue && state === "on" && canLook) {
+  if (isOverdue && isOn && canLook) {
     const at = new Date(looksAt.getTime() + LOOKED_WITHIN_MS).toISOString();
     const waitsFor = isTaken ? "thread" : "worker";
     found.push({ kind: "overdue", waitsFor, dueAt: looksAt.toISOString(), at });
