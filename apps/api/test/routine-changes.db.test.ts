@@ -18,6 +18,7 @@ import {
   requestsAbout,
   say,
   unrestricted,
+  untilBlocked,
   untilRun,
   work,
 } from "./harness.ts";
@@ -501,6 +502,20 @@ describe.concurrent("nothing is lost and nothing comes twice", () => {
     expect(watch?.nextAt.getTime()).toBeLessThan(Date.now() + 16 * 60_000);
   });
 
+  it("leaves a look that comes sooner than the shorter interval where it is", async () => {
+    const at = await postOffice();
+    const id = await addFor(at.mira, at, [at.watching(1440)]);
+    const nextAt = ago(-10);
+    await unrestricted(async (tx) => {
+      const data = { seenAt: ago(1430), nextAt };
+      await tx.routineWatch.updateMany({ where: { routineId: id }, data });
+      await tx.routine.updateMany({ where: { id }, data: { stateAt: ago(1500) } });
+    });
+    await tell(at.mira, at, [save({ routineId: id, when: [at.watching(15)] })]);
+    await expect(troubleOf(at.mira, at, id)).resolves.toEqual([]);
+    await expect(watches(id)).resolves.toMatchObject([{ nextAt }]);
+  });
+
   it("is not late while an older run works behind one that is done", async () => {
     const at = await postOffice();
     const words = `Held ${randomUUID()}.`;
@@ -951,6 +966,42 @@ describe.concurrent("never without a word", () => {
     });
     await expect(look.looking).resolves.toMatchObject([{ failures: 1 }]);
     await expect(saved(id)).resolves.toEqual([]);
+  });
+
+  it("looks while someone allows a tool in the thread where it answers", async () => {
+    const at = await postOffice();
+    const { mira, workspaceId } = at;
+    const routine = { name: "Mailbox", instruction: "Look.", when: [at.watching()] };
+    const target = await ask(mira, at, [save({ ...routine, answersIn: "this_thread" })]);
+    await untilRun(mira, target, "complete");
+    const [mailbox] = await mira.ask(api.routines.list, { workspaceId }, null);
+    const id = mailbox?.id ?? "";
+    const [answered, finish] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    at.mailbox.before = () => {
+      at.mailbox.before = null;
+      answered.resolve();
+      return finish.promise;
+    };
+    at.comes("mail-2");
+    const looking = comeToLook(at, id);
+    await answered.promise;
+    await say(mira, target, doing({ name: at.sending, input: { subject: "Other" } }));
+    const requestId = await vi.waitFor(async () => {
+      const [card] = (await read(mira, target)).requests;
+      return card?.id ?? Promise.reject(new Error("No card"));
+    });
+    // The decision holds the thread and waits here, until the look waits for the thread.
+    const { deciding } = await unrestricted(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "request" WHERE id = ${requestId}::uuid FOR UPDATE`;
+      const allow = { decision: "allow", allowance: "thread" } as const;
+      const input = { ...allow, conversationId: target.conversationId };
+      const decided = mira.ask(api.requests.decide, { workspaceId, requestId }, input);
+      await untilBlocked(tx, 1);
+      finish.resolve();
+      await untilBlocked(tx, 2);
+      return { deciding: decided };
+    });
+    await expect(Promise.all([looking, deciding])).resolves.toHaveLength(2);
   });
 
   it("pauses after runs that failed, and still tells afterwards what came meanwhile", async () => {

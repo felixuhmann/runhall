@@ -9,6 +9,8 @@ interface Saw {
 export interface Watch {
   start: string;
   every: number;
+  /** Whether it looked less often before. */
+  isShorter: boolean;
   /** What it saw when it was saved. Null when it was there before, and then it keeps what it saw. */
   first: (Saw & { server: string }) | null;
 }
@@ -31,7 +33,7 @@ export function watchRecords(tx: Transaction, workspaceId: string) {
       await tx.routineWatch.deleteMany({
         where: { workspaceId, routineId, start: { notIn: watches.map(({ start }) => start) } },
       });
-      for (const { start, every, first } of watches) {
+      for (const { start, every, isShorter, first } of watches) {
         const nextAt = new Date(now.getTime() + every * 60_000);
         if (first) {
           await tx.routineWatch.createMany({
@@ -39,10 +41,13 @@ export function watchRecords(tx: Transaction, workspaceId: string) {
             skipDuplicates: true,
           });
         }
+        if (isShorter) {
+          // No look was due so soon before, so none is late.
+          await tx.routineWatch.updateMany({ where: one(routineId, start), data: { seenAt: now } });
+        }
         await tx.routineWatch.updateMany({
           where: { ...one(routineId, start), nextAt: { gt: nextAt } },
-          // No look was due before, so none is late.
-          data: { nextAt, seenAt: now },
+          data: { nextAt },
         });
       }
     },

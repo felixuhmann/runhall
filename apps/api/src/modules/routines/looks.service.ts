@@ -148,10 +148,11 @@ async function keep(
   }: { held: Held; reader: Reader; answer: Answer; began: Date; now: Date; isAlone: boolean },
 ): Promise<boolean> {
   const { routines, watches } = records;
-  // So that nobody takes the tool away between the last check and the end of this.
-  await records.toolRules.lockShared(held.agentId);
   const found = await routines.find(routineId);
   const place = found && (await holdPlace(records, found));
+  // So that nobody takes the tool away between the last check and the end of this. Whoever decides about a
+  // request holds its thread first too.
+  await records.toolRules.lockShared(held.agentId);
   const routine = place && (await routines.lock(routineId));
   const watch = routine && (await watches.lockHeld(routineId, start, held.until));
   // Someone paused it or gave it another start meanwhile, or another worker looks.

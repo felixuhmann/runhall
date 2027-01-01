@@ -1,13 +1,13 @@
-import { z } from "zod";
 import { connectedResult } from "../connections/connected-tools.text.ts";
 import type { Connected } from "../connections/connections.schemas.ts";
+import type { Json } from "../tools/answers.rules.ts";
 import { routineOf } from "../tools/tool.ts";
 import type { Call, Outcome } from "../tools/tool.ts";
 import { writtenBy } from "../tools/written.rules.ts";
 
 /**
- * Keeps which IDs a call wrote when it works for a routine, so that no look takes that for something new.
- * It commits together with the result of the call.
+ * Keeps the ID of what a call made when it works for a routine, so that no look takes that for something
+ * new. It commits together with the result of the call.
  */
 export async function noteWritten(
   call: Pick<Call, "records" | "job" | "step">,
@@ -18,7 +18,7 @@ export async function noteWritten(
   }: {
     connected: Connected | undefined;
     input: unknown;
-    answer: Pick<Outcome, "made"> & { output: z.core.util.JSONType };
+    answer: Pick<Outcome, "made"> & { output: Json };
   },
 ) {
   if (connected?.readOnly || !(await routineOf(call))) {
@@ -26,7 +26,7 @@ export async function noteWritten(
   }
   const said = connected && connectedResult.safeParse(output).data?.text;
   const written = writtenBy(connected?.serverId ?? call.job.workspaceId, {
-    input: z.json().parse(input),
+    input,
     answer: said ?? output,
     made,
   });

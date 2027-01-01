@@ -34,6 +34,7 @@ it("made nothing that it was given, that its answer only shows, or that others s
   const ids = ["m-1", "m-3", "own-1", "t-1", "99887766", "A-12", "contact-9", "12"];
   const calls: Array<Call> = [
     { input: { messageId: "m-1" }, answer: { id: "m-1", threadId: "t-1" } },
+    { input: { url: "https://mail.example/M-1", flag: true }, answer: { id: "m-1" } },
     { input: { issue_number: 12 }, answer: { id: 99_887_766, number: 12, user: { id: 5 } } },
     // The tools of Runhall name an issue by its number or its key.
     { input: { issue: "12" }, answer: { issue: { number: 12, key: "A-12" } } },

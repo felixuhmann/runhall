@@ -19,7 +19,7 @@ export const namesIn = (changes: ReadonlyArray<Change>): Array<string> =>
 
 /**
  * What is new, in words for the model. Left out is only a new entry that a call of a run made, by its own
- * ID. Everything else is news, so a message of someone else is never lost.
+ * ID. Everything else is news.
  */
 export function newsIn(
   changes: ReadonlyArray<Change>,

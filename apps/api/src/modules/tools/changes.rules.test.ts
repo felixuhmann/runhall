@@ -38,6 +38,10 @@ function through(...answers: Array<unknown>) {
   const found = [];
   for (const answer of answers) {
     const contents = read(answer);
+    if (isFailed(contents, seen)) {
+      found.push([]);
+      continue;
+    }
     if (seen) {
       found.push(newIn(contents, seen).map(({ ids, text }) => ids[0] ?? text));
     }
@@ -107,6 +111,7 @@ const longIssue = (count: number, more: string) => ({
   moreComments: `Older comments that are not here: ${more}.`,
 });
 const talk = (...all: Array<{ id: string; body: string }>) => [{ id: "t-10", messages: all }];
+const withMore = (key: string, ...all: Array<Json>) => ({ messages: [{ id: "m-1" }], [key]: all });
 const event = (summary: string) => [{ id: "evt-1", summary }];
 describe("a mailbox", () => {
   it("has nothing new when the answer is the same", () => {
@@ -313,6 +318,11 @@ it("is the same list in one block and in several", () => {
   const note = { body: "Please call" };
   expect(between([a], sent([[a], [b], "Two messages."]))).toEqual(['{"id":"b"}', "Two messages."]);
   expect(between([note], sent([[note], [note]]))).toEqual([inWords(note)]);
+  const call = "Ada: Please call";
+  expect(between(texts(a, b), texts(a, call))).toEqual([call]);
+  expect(between([], texts(a, call))).toEqual(['{"id":"a"}', call]);
+  expect(between([a], call)).toEqual([call]);
+  expect(between([a], "No, please call")).toEqual(["No, please call"]);
 });
 
 describe("what someone adds to a list", () => {
@@ -329,6 +339,12 @@ describe("what someone adds to a list", () => {
     expect(between({ inbox: [one], sent: [two] }, { inbox: [one, three], sent: [] })).toEqual([
       '{"id":"m-3"}',
     ]);
+  });
+
+  it("is seen in a list whose name sounds like paging", () => {
+    for (const key of ["moreMessages", "messageCursor"]) {
+      expect(between(withMore(key), withMore(key, { id: "m-3" }))).toEqual(['{"id":"m-3"}']);
+    }
   });
 
   it("is not how to read those that are not there", () => {
@@ -354,6 +370,7 @@ describe("an answer that says that something went wrong", () => {
       { ...empty, limit: 10, ...limited, message: "Try later" },
       { ...empty, success: false },
       texts(empty, limited),
+      texts({ ...empty, limit: 10 }, { ...limited, message: "Try later" }),
       texts([], limited),
     ]) {
       expect(fails(answer, empty)).toBe(true);

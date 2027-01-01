@@ -80,7 +80,10 @@ export function isCounter(key: string, value: Json): boolean {
         // Gmail says resultSizeEstimate.
         (COUNTS.has(words.at(-1) ?? "") || key.endsWith("SizeEstimate"));
 }
-/** What can be new in a thing. Who wrote last, and that there are more comments than these, cannot. */
+/**
+ * What can be new in a thing. Who wrote last, and that there are more comments than these, cannot. A list
+ * is never such a hint, whatever its name.
+ */
 export const fieldsIn = (fields: Fields) => {
   const lists = new Set(
     Object.entries(fields).flatMap(([key, value]) =>
@@ -88,7 +91,10 @@ export const fieldsIn = (fields: Fields) => {
     ),
   );
   return Object.entries(fields).filter(
-    ([key]) => !isAboutAnswer(key) && !isAboutEdit(key) && !lists.has(wordsIn(key).join("")),
+    ([key, value]) =>
+      !isAboutEdit(key) &&
+      (Array.isArray(value) ||
+        (!isAboutAnswer(key) && (isFields(value) || !lists.has(wordsIn(key).join(""))))),
   );
 };
 
@@ -123,9 +129,11 @@ const isError = (key: string) => /^errors?$/iu.test(key);
 const isSuccess = (key: string) => /^(?:success|ok)$/iu.test(key);
 export const isAboutSuccess = (key: string) => isError(key) || isSuccess(key);
 const ABOUT_ERRORS = /^(?:message|details?|(?:status_?|error_?)?code)$/iu;
-/** Such as a list without entries, its count and that there is no next page. */
+/** Such as a list without entries, its count, its limit and that there is no next page. */
 const isEmpty = (value: Json): boolean =>
-  !value || (typeof value === "object" && Object.values(value).every(isEmpty));
+  !value ||
+  (typeof value === "object" &&
+    Object.entries(value).every(([key, inner]) => isEmpty(inner) || isCounter(key, inner)));
 /**
  * Whether the answer says that something went wrong, though the server calls it an answer. `alone` is one
  * that shows nothing else. A job that failed has an error too, beside its other values.

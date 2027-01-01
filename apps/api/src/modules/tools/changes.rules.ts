@@ -79,6 +79,10 @@ export interface Contents {
   items: ReadonlyArray<Item>;
   /** One thing alone, as if it stood in a list. A server that gives one text for each email does that. */
   asRow: Item | null;
+  /** What the server sent beside that one thing. */
+  beside: Array<Item>;
+  /** Whether all of it is a sentence such as “No emails found”, or values without an entry. */
+  saysNone: boolean;
   /** Whether it is a list, and whether there is one anywhere in it. */
   isList: boolean;
   hasList: boolean;
@@ -254,6 +258,8 @@ function counted(items: Array<Item>): Array<Item> {
   }));
 }
 
+const NONE = /^\W*(?:no|none|nothing|zero|0)\b[\w ]*[.!]?$/iu;
+
 /** Null when it is too much to be watched. */
 export function contentsOf(shown: Shown, now: Date): Contents | null {
   const values = valuesOf(shown);
@@ -268,11 +274,22 @@ export function contentsOf(shown: Shown, now: Date): Contents | null {
     values.flatMap((value) => (isRow(value) ? [rowOf(value, "")] : itemsOf(value, "", around))),
   );
   const [asRow = null] = counted(alone ? [rowOf(alone, "")] : []);
+  const others = alone ? values.filter((value) => value !== alone) : [];
+  const beside = counted(others.flatMap((value) => itemsOf(value, "", around)));
+  const saysNone = values.every((value) => typeof value !== "string" || NONE.test(value.trim()));
   const all = asRow ? [...items, asRow] : items;
   const marks = all.reduce((sum, { parts }) => sum + parts.length + 1, 0);
   return marks > MOST_MARKS
     ? null
-    : { items, asRow, isList, hasList: around.hasList, error: errorIn(values) };
+    : {
+        items,
+        asRow,
+        beside,
+        saysNone,
+        isList,
+        hasList: around.hasList,
+        error: errorIn(values),
+      };
 }
 
 /** That a look saw a list which stands in nothing. One of its entries can come alone later. */
@@ -344,17 +361,17 @@ function movedUp(contents: Contents, before: Seen): Set<string> {
 
 /** What is there and was not at the last look. What is gone never counts. */
 export function changesIn(contents: Contents, before: Seen): Array<Change> {
-  const { items, asRow, hasList: isListed } = contents;
+  const { items, asRow, beside, saysNone, hasList: isListed } = contents;
   const known = new Set([...Object.values(before.lists).flat(), ...before.marks]);
   const isRow =
     asRow !== null &&
     (known.has(WAS_LIST) || (asRow.entry !== null && !known.has(asRow.entry.mark)));
   // “No emails found” in place of a list only says that all are gone.
-  if (hadEntries(before) && !isListed && !asRow?.entry) {
+  if (hadEntries(before) && saysNone && !isListed && !asRow?.entry) {
     return [];
   }
   const moved = movedUp(contents, before);
-  return (isRow ? [asRow] : items).flatMap((item) => {
+  return (isRow ? [asRow, ...beside] : items).flatMap((item) => {
     const isAdded = item.entry !== null && !known.has(item.entry.mark);
     if (isAdded && moved.has(item.entry?.mark ?? "")) {
       return [];

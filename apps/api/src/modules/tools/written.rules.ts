@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { hash, isFields, isItsId, isPlaceId, said, valueOf, valuesOf } from "./answers.rules.ts";
 import type { Fields, Json } from "./answers.rules.ts";
 
@@ -52,8 +53,8 @@ const inWords = (text: string) =>
 const isCommon = (id: string) => /^\d{1,6}$/u.test(id);
 
 /**
- * The one thing that a call made, if its answer names one. It is none that the call was given, and none
- * that has others in it. Everything else is news at the next look. A run that starts once too often does
+ * The one thing that a call made, if its answer names one. It is none whose ID stands anywhere in what the
+ * call was given, such as in an address, and none that has others in it. Everything else is news at the next look. A run that starts once too often does
  * less harm than a message of which nobody hears.
  */
 function madeIn(input: Json, answer: Json): Array<string> {
@@ -66,10 +67,10 @@ function madeIn(input: Json, answer: Json): Array<string> {
     ...words.flatMap(({ key, id }) => (counts(key, "") ? [id] : [])),
   ];
   const [id, ...others] = new Set(idsWhere(isItsId));
-  const given = new Set(saidIn(input, () => true).map((text) => text.toLowerCase()));
-  const wasThere = [id ?? "", ...saidIn(answer, isNumber)].some((one) =>
-    given.has(one.toLowerCase()),
-  );
+  const given = saidIn(input, () => true).map((text) => text.toLowerCase());
+  const wasThere =
+    given.some((text) => text.includes((id ?? "").toLowerCase())) ||
+    saidIn(answer, isNumber).some((number) => given.includes(number.toLowerCase()));
   // The first message of a conversation can have the same ID as the conversation.
   const isOfPlace = idsWhere(isPlaceId).some((place) => place === id);
   return id && others.length === 0 && !isOfPlace && !wasThere ? [id] : [];
@@ -88,9 +89,10 @@ function answerOf(text: string): Json {
  */
 export function writtenBy(
   server: string,
-  { input, answer, made = [] }: { input: Json; answer: Json; made?: Array<string> | undefined },
+  { input, answer, made = [] }: { input: unknown; answer: Json; made?: Array<string> | undefined },
 ): Array<string> {
-  const ids = [...made, ...madeIn(input, typeof answer === "string" ? answerOf(answer) : answer)];
+  const asked = z.json().parse(input);
+  const ids = [...made, ...madeIn(asked, typeof answer === "string" ? answerOf(answer) : answer)];
   // In one order, so that two calls about the same things wait for each other and not in a circle.
   return [
     ...new Set(ids.flatMap((id) => (isCommon(id) ? [] : [identityOf(server, id)]))),

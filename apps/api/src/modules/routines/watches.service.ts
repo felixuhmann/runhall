@@ -178,12 +178,19 @@ export function withToolNames(
 }
 
 /** The starts of a routine that wait for something new, as they are kept. */
-export const watchesOf = (when: Array<When>, looks: Array<FirstLook>): Array<Watch> =>
-  changeStartsIn(when).map((one) => {
+export function watchesOf(
+  when: Array<When>,
+  old: Array<When>,
+  looks: Array<FirstLook>,
+): Array<Watch> {
+  const before = new Map(changeStartsIn(old).map((one) => [startKey(one), one.every]));
+  return changeStartsIn(when).map((one) => {
     const start = startKey(one);
     return {
       start,
       every: one.every,
+      isShorter: one.every < (before.get(start) ?? 0),
       first: looks.find((look) => look.start === start)?.first ?? null,
     };
   });
+}
