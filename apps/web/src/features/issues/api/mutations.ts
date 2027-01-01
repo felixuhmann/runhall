@@ -17,11 +17,19 @@ import { sendAndShow } from "@/lib/api/send-and-show";
 import { useChange } from "@/lib/api/use-change";
 import { issuesQuery, issueQuery, issueKeyOf } from "./queries.ts";
 
-/** Done as soon as the issue is in Trash, so nobody waits on its screen until everything has loaded again. */
+/** The queue of all changes of properties, which `useIssueEdits` sends. */
+const editsKeyOf = (workspaceId: string) => [...workspaceKey(workspaceId), "issue-edits"];
+const editsScopeOf = (workspaceId: string) => ({ id: editsKeyOf(workspaceId).join(" ") });
+
+/**
+ * Waits for the changes of properties before. Done as soon as the issue is in Trash, so nobody waits on
+ * its screen until everything has loaded again.
+ */
 export function useTrashIssue(workspaceId: string, number: number) {
   const client = useQueryClient();
   const list = issuesQuery(workspaceId);
   return useMutation({
+    scope: editsScopeOf(workspaceId),
     mutationFn: () => call(api.issues.trash, { param: { workspaceId, number: String(number) } }),
     onSuccess: async () => {
       await client.cancelQueries(list);
@@ -100,7 +108,7 @@ const EDITS_AT_ONCE = 6;
  */
 export function useIssueEdits({ id: workspaceId, issuePrefix }: Workspace) {
   const client = useQueryClient();
-  const mutationKey = [...workspaceKey(workspaceId), "issue-edits"];
+  const mutationKey = editsKeyOf(workspaceId);
   const send = async ({ issue: { number }, input }: IssueEdit): Promise<string | null> => {
     const target = { workspaceId, number: String(number) };
     const attempt = () =>
@@ -133,7 +141,7 @@ export function useIssueEdits({ id: workspaceId, issuePrefix }: Workspace) {
   };
   const edits = useMutation({
     mutationKey,
-    scope: { id: mutationKey.join(" ") },
+    scope: editsScopeOf(workspaceId),
     mutationFn: async (asked: Array<IssueEdit>): Promise<Array<RefusedEdit>> => {
       const waiting = asked.values();
       const refused: Array<RefusedEdit> = [];

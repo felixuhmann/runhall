@@ -59,7 +59,16 @@ function PageView({ page }: { page: Page }) {
       {describeReaders(page.access, workspace)} · Edited by <Edit edit={page.lastEdit} />
     </>
   );
-  const actions = (items?: ReactNode) => (
+  // What someone just wrote goes to Trash with the page, so that restoring it brings that back.
+  const askToTrash = async (save?: () => Promise<boolean>) => {
+    setOpen(null);
+    if (!save || (await save())) {
+      setOpen("trash");
+    } else {
+      toast.error(`${page.title} stays here, because its text is not saved.`);
+    }
+  };
+  const actions = (items?: ReactNode, save?: () => Promise<boolean>) => (
     <>
       {page.canManageAccess ? (
         <VisibilityMenu
@@ -70,7 +79,7 @@ function PageView({ page }: { page: Page }) {
           }}
         />
       ) : null}
-      <PageMenu page={page} open={open} onOpen={setOpen}>
+      <PageMenu page={page} open={open} onOpen={setOpen} onTrash={() => void askToTrash(save)}>
         {items}
       </PageMenu>
     </>

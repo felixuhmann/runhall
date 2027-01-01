@@ -354,6 +354,21 @@ export async function delayAnswer(page: Page, method: string, url: string) {
   return { arrived, release, delivered };
 }
 
+/** Keeps requests of this kind from the server until `release`. `sent` ends when the first is here. */
+export async function holdRequest(page: Page, method: string, url: string) {
+  const signals = new EventEmitter();
+  const sent = once(signals, "sent");
+  const released = once(signals, "released");
+  await page.route(url, async (route) => {
+    if (route.request().method() === method) {
+      signals.emit("sent");
+      await released;
+    }
+    await route.fallback();
+  });
+  return { sent, release: () => signals.emit("released") };
+}
+
 /** Lets nothing of this address load any more, while changes still arrive. */
 export const loseReloads = (page: Page, url: string) =>
   page.route(url, (route) =>

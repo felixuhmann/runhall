@@ -21,11 +21,13 @@ export function PageMenu({
   page,
   open,
   onOpen,
+  onTrash,
   children,
 }: {
   page: Page;
   open: Open;
   onOpen: (open: Open) => void;
+  onTrash: () => void;
   children: ReactNode;
 }) {
   const { workspace } = useShell();
@@ -68,13 +70,7 @@ export function PageMenu({
               Move to…
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem
-              variant="destructive"
-              closeOnClick={false}
-              onClick={() => {
-                onOpen("trash");
-              }}
-            >
+            <DropdownMenuItem variant="destructive" closeOnClick={false} onClick={onTrash}>
               <Trash2 />
               Move to Trash
             </DropdownMenuItem>
