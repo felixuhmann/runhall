@@ -193,11 +193,14 @@ export function troubleOf(
       at: at.toISOString(),
     });
   }
-  const missing = unavailableTools.nullable().parse(unavailable);
-  const problems = watchProblem.array().parse(blind);
+  // Its last run also finds this when it was the last one of all, or when someone ran a paused routine.
+  const isOn = state === "on";
+  const hasRun = isOn || runs.some(({ at }) => at >= stateAt);
+  const missing = hasRun ? unavailableTools.nullable().parse(unavailable) : null;
+  const problems = isOn ? watchProblem.array().parse(blind) : [];
   const since = [...problems.map(({ at }) => at), ...(missing ? [missing.at] : [])].toSorted();
   const [newestAt] = since.slice(-1);
-  if (newestAt && state === "on") {
+  if (newestAt) {
     const reasons = [...problems.map(({ reason }) => reason), ...(missing?.reasons ?? [])];
     found.push({
       kind: "unavailable",
@@ -209,7 +212,7 @@ export function troubleOf(
   // What holds all runs back has its line already.
   const canLook = !isAtWork && !heldBack(failures, now);
   const isOverdue = looksAt && now.getTime() - looksAt.getTime() > LOOKED_WITHIN_MS;
-  if (isOverdue && state === "on" && canLook) {
+  if (isOverdue && isOn && canLook) {
     const at = new Date(looksAt.getTime() + LOOKED_WITHIN_MS).toISOString();
     const waitsFor = isTaken ? "thread" : "worker";
     found.push({ kind: "overdue", waitsFor, dueAt: looksAt.toISOString(), at });
