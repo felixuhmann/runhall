@@ -29,14 +29,18 @@ export interface NewDeal {
   onClose: () => void;
 }
 
+/** What is chosen, while the list with its name is not here. */
+const unnamed = (id: string | null | undefined, list: string, error: Error | null) =>
+  id ? { id, name: error ? `The ${list} did not load` : `Loading ${list}…` } : null;
+
 /** The form of a new deal: what it holds, what it offers, and what sends it. */
 export function useNewDeal({ start, pathOf, onClose }: NewDeal) {
   const { workspace } = useShell();
   const navigate = useNavigate();
   const { data: { stages } = { stages: [] } } = useQuery(dealsQuery(workspace.id));
   const { data: labels } = useQuery(labelsQuery(workspace.id));
-  const { data: companies } = useQuery(companiesQuery(workspace.id));
-  const { data: contacts } = useQuery(contactsQuery(workspace.id));
+  const { data: companies, error: noCompanies } = useQuery(companiesQuery(workspace.id));
+  const { data: contacts, error: noContacts } = useQuery(contactsQuery(workspace.id));
   const [text, setText] = useState({ name: "", description: "" });
   const [chosen, setChosen] = useState(() => newDeal({ ...start, stageId: "", companyId: "" }));
   const [stageId, setStageId] = useState(start.stageId);
@@ -66,13 +70,14 @@ export function useNewDeal({ start, pathOf, onClose }: NewDeal) {
   });
   const written = Object.values(text).join("\n\n");
   const draft = useFormDraft(written.trim() !== "", written, create.isPending);
+  // Only the companies have to be here, because they say who the main contact is. The other lists
+  // give names, and the server refuses whatever is gone.
   const company = companies?.find(({ id }) => id === companyId) ?? null;
   const stage = stages.find(({ id }) => id === stageId) ?? stages[0];
   const mainId = contactId === undefined ? company?.mainContact?.id : contactId;
-  const contact = contacts?.find(({ id }) => id === mainId) ?? null;
-  const isCompanyLoading = companyId !== null && !companies;
-  const isContactLoading = typeof mainId === "string" && !contacts;
-  const areLabelsLoading = chosen.labelIds.length > 0 && !labels;
+  const contact = contacts
+    ? contacts.find(({ id }) => id === mainId)
+    : unnamed(mainId, "contacts", noContacts);
   const chooseCompany = (id: string | null) => {
     setCompanyId(id);
     setContactId(undefined);
@@ -92,7 +97,7 @@ export function useNewDeal({ start, pathOf, onClose }: NewDeal) {
     stages,
     stage,
     setStageId,
-    company: isCompanyLoading ? { id: companyId, name: "Loading companies…" } : company,
+    company: companies ? company : unnamed(companyId, "companies", noCompanies),
     companyId,
     chooseCompany,
     addCompany: (name: string) => {
@@ -106,7 +111,7 @@ export function useNewDeal({ start, pathOf, onClose }: NewDeal) {
       );
     },
     companyError: createCompany.error,
-    contact: isContactLoading ? { id: mainId, name: "Loading contacts…" } : contact,
+    contact: contact ?? null,
     setContactId,
     labels: labels ?? [],
     isPending: create.isPending || createCompany.isPending,
@@ -114,9 +119,12 @@ export function useNewDeal({ start, pathOf, onClose }: NewDeal) {
       if (createCompany.isPending) {
         return;
       }
-      if (!stage || isCompanyLoading || isContactLoading || areLabelsLoading) {
+      if (!stage || !companies) {
         create.setProblem({
-          form: "What you can choose from is still loading. Try again in a moment.",
+          form:
+            !companies && noCompanies
+              ? "The companies did not load, and a deal needs its customer. Try again in a moment."
+              : "What you can choose from is still loading. Try again in a moment.",
         });
         return;
       }
@@ -134,7 +142,9 @@ export function useNewDeal({ start, pathOf, onClose }: NewDeal) {
         companyId: company.id,
         contactIds: contact ? [contact.id] : [],
         // Someone can delete a label while this is open.
-        labelIds: chosen.labelIds.filter((id) => labels?.some((label) => label.id === id)),
+        labelIds: labels
+          ? chosen.labelIds.filter((id) => labels.some((label) => label.id === id))
+          : chosen.labelIds,
       });
     },
   };

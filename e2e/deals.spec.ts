@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { api } from "../packages/shared/src/index.ts";
@@ -13,6 +14,7 @@ import {
   delayAnswer,
   heading,
   loseAnswer,
+  loseReloads,
   test,
   workspaceIn,
 } from "./person.ts";
@@ -246,6 +248,39 @@ test("a new deal says that its customer still loads, and does not ask for anothe
   await expect(
     page.getByRole("link", { name: "Northstar Mira Klein Customer portal", exact: false }),
   ).toHaveCount(1);
+});
+
+test("a new deal needs no list that only gives names", async ({ solo: { page, workspace } }) => {
+  const workspaceId = workspaceIn(workspace);
+  const { id } = await addCompany(page, workspace);
+  const ren = await addContact(page, workspace, { company: { kind: "known", id } });
+  await callApi(
+    page,
+    api.companies.change,
+    { workspaceId, companyId: id },
+    { property: "mainContact", from: null, to: ren.id },
+  );
+  const label = { id: randomUUID(), name: "Partner" };
+  await callApi(page, api.labels.create, { workspaceId }, label);
+  await loseReloads(page, "**/contacts");
+  await loseReloads(page, "**/labels");
+  await loseReloads(page, "**/companies");
+  await page.goto(`${workspace}/sales/deals?company=${id}&label=${label.id}`);
+  await button(page, "New deal").first().click();
+  await dialog(page).getByLabel("Name").fill("Customer portal");
+  await expect(button(page, "Customer: The companies did not load")).toBeVisible();
+  await button(page, "Create deal").click();
+  await expect(dialog(page).getByRole("alert")).toContainText("The companies did not load");
+  await page.unroute("**/companies");
+  await expect(button(page, "Customer: Northstar")).toBeVisible();
+  await expect(button(page, "Main contact: The contacts did not load")).toBeVisible();
+  await button(page, "Create deal").click();
+  await expect(dialog(page)).toHaveCount(0);
+  const { deals } = await callApi(page, api.deals.list, { workspaceId }, null);
+  expect(deals).toMatchObject([{ name: "Customer portal", labels: [label] }]);
+  const made = { workspaceId, dealId: deals[0]?.id ?? "" };
+  const { mainContact } = await callApi(page, api.deals.read, made, null);
+  expect(mainContact?.id).toBe(ren.id);
 });
 
 test("an amount that someone types stays when somebody else moves the deal to Trash", async ({
