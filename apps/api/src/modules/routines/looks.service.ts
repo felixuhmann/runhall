@@ -40,7 +40,8 @@ interface Target {
 interface Held {
   change: ChangeStart;
   agentId: string;
-  seen: Seen;
+  /** Null when this look only remembers what is there. */
+  seen: Seen | null;
   /** When another worker looks if this one is lost. It also tells the two apart. */
   until: Date;
 }
@@ -90,20 +91,20 @@ async function take(
       : {
           change,
           agentId: routine.agentId,
-          seen: seen.parse(watch.seen),
+          seen: seen.nullable().parse(watch.seen),
           until,
         },
   };
 }
 
-/** What is new, without the entries that runs of routines made. */
+/** What is new since `before`, without the entries that runs of routines made. */
 async function othersNews(
   { watches }: WorkspaceRecords,
   contents: Contents,
   server: string,
-  before: Seen,
+  before: Seen | null,
 ): Promise<Array<News>> {
-  const changes = changesIn(contents, before);
+  const changes = before ? changesIn(contents, before) : [];
   if (changes.length === 0) {
     return [];
   }
@@ -113,7 +114,7 @@ async function othersNews(
 }
 
 /** What the answer shows, or why it says nothing about what is there. */
-function readIn(answer: Answer, before: Seen, now: Date) {
+function readIn(answer: Answer, before: Seen | null, now: Date) {
   if (answer.kind === "not_read") {
     return answer;
   }
@@ -130,7 +131,7 @@ function readIn(answer: Answer, before: Seen, now: Date) {
 }
 
 /** What a server sent is nobody's any more once the account or the tool was taken away. */
-async function readNow(records: WorkspaceRecords, answer: Answer, before: Seen, now: Date) {
+async function readNow(records: WorkspaceRecords, answer: Answer, before: Seen | null, now: Date) {
   const lost = answer.kind === "read" ? await answer.lostNow(records) : null;
   return readIn(lost ?? answer, before, now);
 }

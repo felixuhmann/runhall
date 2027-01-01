@@ -170,6 +170,14 @@ describe.concurrent("a routine that someone asks for on their own computer", () 
     });
     const { events } = await read(mira, run);
     expect(events.at(-1)).toMatchObject({ kind: "step", text: "Nothing is late." });
+    // Both the job that found the computer away and the one that it got then let people go first.
+    await expect(
+      unrestricted(
+        (tx) => tx.$queryRaw`
+          SELECT "priority" FROM pgboss.job
+          WHERE "name" = 'ask' AND "data"->>'conversationId' = ${run.conversationId}`,
+      ),
+    ).resolves.toEqual([{ priority: -1 }, { priority: -1 }]);
   });
 
   it("misses a run whose computer stays away until the next time, and says so once", async () => {

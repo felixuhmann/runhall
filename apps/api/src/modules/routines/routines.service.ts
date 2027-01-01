@@ -160,7 +160,7 @@ export async function beginRun(
           last,
         },
       },
-      { requestId: id, handOffs: 0, isUnwatched: startedBy !== "hand" },
+      { requestId: id, handOffs: 0 },
     );
   });
 }
