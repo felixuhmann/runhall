@@ -19,6 +19,8 @@ const rowsOf = (faces: Array<string>) =>
     faces.slice(row * COLUMNS, (row + 1) * COLUMNS),
   );
 
+const restingLook = (isChosen: boolean) => (isChosen ? "outline" : "ghost");
+
 /** Any emoji works. The search finds the listed ones by a word, and takes another one as it is. */
 export function FacePicker({
   id,
@@ -74,7 +76,7 @@ export function FacePicker({
                   render={(props, { highlighted, selected }) => (
                     <Button
                       {...props}
-                      variant={highlighted ? "secondary" : selected ? "outline" : "ghost"}
+                      variant={highlighted ? "secondary" : restingLook(selected)}
                       // oxlint-disable-next-line runhall/named-icon -- An option of a list, which names itself.
                       size="icon"
                     />

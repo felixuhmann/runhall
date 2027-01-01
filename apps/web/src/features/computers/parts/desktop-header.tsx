@@ -29,14 +29,13 @@ export function DesktopHeader({
 }) {
   const driver = desktop?.driver;
   const control = driver?.isYou === true;
+  const watching = isWatching ? "You are watching" : null;
   return (
     <div className="flex flex-wrap items-center gap-2 px-4 py-3">
       <div className="min-w-0 flex-1 basis-40">
         <h2 className="font-medium">{title}</h2>
         <p className="text-muted-foreground">
-          <span role="status">
-            {control ? "You have control" : isWatching ? "You are watching" : null}
-          </span>
+          <span role="status">{control ? "You have control" : watching}</span>
           {control ? `. Goes back in ${minutesLeft(driver)} min without input` : null}
         </p>
       </div>

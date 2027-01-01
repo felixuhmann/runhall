@@ -16,6 +16,20 @@ const Named = ({ agent: { face, name } }: { agent: AgentSummary }) => (
   </>
 );
 
+const EVERY_HINT = "Every agent can work with it, once someone chooses its tools for that agent.";
+
+function hintOf(what: "server" | "skill", agent: AgentSummary | undefined) {
+  if (!agent) {
+    return "Choose one of the agents you can edit.";
+  }
+  if (what === "skill") {
+    return undefined;
+  }
+  const account =
+    agent.access.kind === "public" ? "an account of its own" : "the account of whoever talks to it";
+  return `Only ${agent.name} can work with it, with ${account}.`;
+}
+
 /**
  * Asks which agent something new is for. Null is every agent, which is offered here only for an MCP
  * server, and undefined is not chosen yet.
@@ -41,19 +55,7 @@ export function AgentChoice({
   return (
     <FormField
       label={what === "server" ? "Who it is for" : "Agent"}
-      hint={
-        value === null
-          ? "Every agent can work with it, once someone chooses its tools for that agent."
-          : !agent
-            ? "Choose one of the agents you can edit."
-            : what === "skill"
-              ? undefined
-              : `Only ${agent.name} can work with it, ${
-                  agent.access.kind === "public"
-                    ? "with an account of its own"
-                    : "with the account of whoever talks to it"
-                }.`
-      }
+      hint={value === null ? EVERY_HINT : hintOf(what, agent)}
     >
       {(control) => (
         <OptionSelect

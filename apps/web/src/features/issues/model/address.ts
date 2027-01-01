@@ -54,19 +54,22 @@ export type Whose = Pick<IssueAddress, "fromProject" | "fromCompany" | "fromSale
 export const isWithinScope = ({ fromProject, fromCompany, fromSales }: Partial<Whose>) =>
   fromSales === true || Boolean(fromProject ?? fromCompany);
 
+function scopePath({ fromProject, fromCompany, fromSales }: Partial<Whose>) {
+  if (fromSales) {
+    return "sales/follow-ups";
+  }
+  return fromProject
+    ? `projects/${fromProject}/issues`
+    : `sales/companies/${fromCompany ?? ""}/issues`;
+}
+
 export function issuesPath(workspaceId: string, shown: Partial<IssueAddress> = {}) {
-  const { fromProject, fromCompany, fromSales } = shown;
   if (!isWithinScope(shown)) {
     return withAddress(`/w/${workspaceId}/issues`, linked(shown));
   }
-  const where = fromSales
-    ? "sales/follow-ups"
-    : fromProject
-      ? `projects/${fromProject}/issues`
-      : `sales/companies/${fromCompany ?? ""}/issues`;
-  return withAddress(`/w/${workspaceId}/${where}`, {
+  return withAddress(`/w/${workspaceId}/${scopePath(shown)}`, {
     ...shown,
-    ...(fromSales ? null : { view: null }),
+    ...(shown.fromSales ? null : { view: null }),
     fromProject: null,
     fromCompany: null,
     fromSales: null,

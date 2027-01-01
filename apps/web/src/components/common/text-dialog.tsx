@@ -13,6 +13,13 @@ import { Textarea } from "@/components/ui/textarea";
 import type { Answer, EditState } from "@/hooks/use-edit";
 import { useFormDraft } from "@/hooks/use-form-draft";
 
+function whatStandsThere(text: string, isLong: boolean) {
+  if (isLong) {
+    return "Save again to replace the new text, or cancel to read it.";
+  }
+  return text ? `It is now “${text}”.` : "It is empty now.";
+}
+
 /**
  * Asks for a text, which is one line unless `isLong`. It stays open with what someone wrote until
  * that is saved. After somebody else was faster it shows what stands there now, and only that can be
@@ -117,11 +124,7 @@ export function TextDialog<Value>({
         {refusal ? (
           <ErrorText>
             {refusal}
-            {isReplaced
-              ? isLong
-                ? " Save again to replace the new text, or cancel to read it."
-                : ` ${seen ? `It is now “${seen}”.` : "It is empty now."}`
-              : null}
+            {isReplaced ? ` ${whatStandsThere(seen, isLong)}` : null}
           </ErrorText>
         ) : null}
         <DialogFooter>

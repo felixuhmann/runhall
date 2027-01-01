@@ -13,8 +13,10 @@ export const keyNames = (keys: string) => partsOf(keys).map((key) => printed[key
 
 export const keyText = (keys: string) => keyNames(keys).join(isMac ? "" : "+");
 
+const spokenMod = isMac ? "Meta" : "Control";
+
 /** The same for `aria-keyshortcuts`, which has names of its own, such as `Meta+Shift+K`. */
 export const spokenKeys = (keys: string) =>
   partsOf(keys)
-    .map((key) => (key === "Mod" ? (isMac ? "Meta" : "Control") : key))
+    .map((key) => (key === "Mod" ? spokenMod : key))
     .join("+");

@@ -151,25 +151,30 @@ function describePlace(from: Placement, to: Placement, isShort: boolean): string
 }
 
 /** What somebody did with the customer of a project or an issue. */
-export const describeCustomer = (
+export function describeCustomer(
   from: CustomerName | null,
   to: CustomerName | null,
   isShort = false,
-) =>
-  !to
-    ? `removed the customer ${from?.name ?? ""}`
-    : isShort || !from
-      ? `set the customer to ${to.name}`
-      : `changed the customer from ${from.name} to ${to.name}`;
+): string {
+  if (!to) {
+    return `removed the customer ${from?.name ?? ""}`;
+  }
+  return isShort || !from
+    ? `set the customer to ${to.name}`
+    : `changed the customer from ${from.name} to ${to.name}`;
+}
 
-const describeDeal = (from: CustomerName | null, to: CustomerName | null, isShort: boolean) =>
-  !to
-    ? `took it out of the deal ${from?.name ?? ""}`
-    : !from
-      ? `added it to the deal ${to.name}`
-      : isShort
-        ? `moved it to the deal ${to.name}`
-        : `moved it from the deal ${from.name} to ${to.name}`;
+function describeDeal(from: CustomerName | null, to: CustomerName | null, isShort: boolean) {
+  if (!to) {
+    return `took it out of the deal ${from?.name ?? ""}`;
+  }
+  if (!from) {
+    return `added it to the deal ${to.name}`;
+  }
+  return isShort
+    ? `moved it to the deal ${to.name}`
+    : `moved it from the deal ${from.name} to ${to.name}`;
+}
 
 /** With `isShort` only what a property became, and not what it was. */
 export function describeActivity(line: IssueEvent, prefix: string, isShort = false): string {

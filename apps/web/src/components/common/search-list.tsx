@@ -128,6 +128,26 @@ export function SearchPicker({
   );
 }
 
+function NoData({
+  query: { error, isFetching, refetch },
+  failed,
+}: {
+  query: Pick<UseQueryResult, "error" | "isFetching" | "refetch">;
+  failed: string;
+}) {
+  if (!error) {
+    return <Loading />;
+  }
+  return (
+    <div className="grid justify-items-start gap-3 p-4">
+      <ErrorText>{failed}</ErrorText>
+      <PendingButton icon={RotateCcw} pending={isFetching} onClick={() => void refetch()}>
+        Try again
+      </PendingButton>
+    </div>
+  );
+}
+
 /** A dialog around such a list, which says when what it chooses from did not load. */
 export const SearchDialog = <Data,>({
   title,
@@ -145,17 +165,6 @@ export const SearchDialog = <Data,>({
   children: (data: Data) => ReactNode;
 }) => (
   <CommandDialog open onOpenChange={onClose} title={title} description={description}>
-    {data ? (
-      children(data)
-    ) : error ? (
-      <div className="grid justify-items-start gap-3 p-4">
-        <ErrorText>{failed}</ErrorText>
-        <PendingButton icon={RotateCcw} pending={isFetching} onClick={() => void refetch()}>
-          Try again
-        </PendingButton>
-      </div>
-    ) : (
-      <Loading />
-    )}
+    {data ? children(data) : <NoData query={{ error, isFetching, refetch }} failed={failed} />}
   </CommandDialog>
 );

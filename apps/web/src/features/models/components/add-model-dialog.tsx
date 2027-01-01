@@ -81,6 +81,9 @@ function OfferedModels({
     const label = `${title ?? ""} ${name}`.toLowerCase();
     return words.every((word) => label.includes(word));
   });
+  const whyNone = offered.error
+    ? explain(offered.error)
+    : "This endpoint lists no models. Type the name of one.";
   const typed = modelInput.safeParse({ name: text }).data?.name;
   const isNew = typed !== undefined && !list.some(({ name }) => name === typed);
   const testing = add.isPending ? add.variables : null;
@@ -100,10 +103,8 @@ function OfferedModels({
           <CommandEmpty>
             {offered.isPending ? (
               <Spinner className="mx-auto" aria-label="Loading models" />
-            ) : offered.error ? (
-              explain(offered.error)
             ) : (
-              "This endpoint lists no models. Type the name of one."
+              whyNone
             )}
           </CommandEmpty>
           {found.map(({ name, title }) => {

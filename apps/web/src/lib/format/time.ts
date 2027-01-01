@@ -10,7 +10,8 @@ const withYear = new Intl.DateTimeFormat("en-GB", {
 /** Such as 5 Jan, or 5 January when `isLong`. Another year than this one is named. */
 export function formatDay(day: string, isLong = false, now = new Date()): string {
   const isThisYear = day.startsWith(`${now.getFullYear()}-`);
-  return (isThisYear ? (isLong ? long : short) : withYear).format(new Date(day));
+  const thisYear = isLong ? long : short;
+  return (isThisYear ? thisYear : withYear).format(new Date(day));
 }
 
 const when = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
@@ -73,7 +74,8 @@ export function formatAge(instant: string, now: number): string {
   if (passed < MINUTE) {
     return "now";
   }
-  const [length, unit] =
-    passed < 60 * MINUTE ? [MINUTE, "m"] : passed < DAY ? [60 * MINUTE, "h"] : [DAY, "d"];
-  return `${Math.floor(passed / length)}${unit}`;
+  if (passed < 60 * MINUTE) {
+    return `${Math.floor(passed / MINUTE)}m`;
+  }
+  return passed < DAY ? `${Math.floor(passed / (60 * MINUTE))}h` : `${Math.floor(passed / DAY)}d`;
 }

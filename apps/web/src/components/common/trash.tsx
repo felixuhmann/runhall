@@ -62,21 +62,18 @@ export function InTrash<It>({
   const { workspace } = useShell();
   const found = data?.find(isIt);
   const shown = found === undefined ? null : children(found);
+  if (!shown) {
+    return <Screen>{isPending ? <Loading /> : <Unavailable workspace={workspace} />}</Screen>;
+  }
   return (
     <Screen>
-      {shown ? (
-        <EmptyState
-          icon={Trash2}
-          title={<Heading title={`${shown.name} is in Trash`} />}
-          body={shown.body}
-        >
-          {shown.restore}
-        </EmptyState>
-      ) : isPending ? (
-        <Loading />
-      ) : (
-        <Unavailable workspace={workspace} />
-      )}
+      <EmptyState
+        icon={Trash2}
+        title={<Heading title={`${shown.name} is in Trash`} />}
+        body={shown.body}
+      >
+        {shown.restore}
+      </EmptyState>
     </Screen>
   );
 }

@@ -164,6 +164,14 @@ function formatResetAt(reset: number, now: number): string {
 /** How far from even spending still counts as even, in percent of the whole. */
 const EVEN = 5;
 
+/** `ahead` is how much more than evenly is used, in percent of the whole. */
+function paceOf(ahead: number) {
+  if (ahead > EVEN) {
+    return "Faster than even";
+  }
+  return ahead < -EVEN ? "Slower than even" : "Even";
+}
+
 /**
  * What is left of a limit now, in percent, and where that would be if it were spent evenly. Null once it
  * has reset, because nobody has read it since.
@@ -184,8 +192,7 @@ export function limitLeft({ used, minutes, resetsAt }: LimitWindow, now: number)
   }
   const even = Math.min(100, (100 * remaining) / (minutes * MINUTE_MS));
   const ahead = used - (100 - even);
-  const pace = ahead > EVEN ? "Faster than even" : ahead < -EVEN ? "Slower than even" : "Even";
-  return { left, even, text: `${resets} · ${pace}` };
+  return { left, even, text: `${resets} · ${paceOf(ahead)}` };
 }
 
 /** One entry for each plan, with every computer that says something about it. The one to show comes first. */

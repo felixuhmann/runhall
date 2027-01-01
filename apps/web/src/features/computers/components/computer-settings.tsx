@@ -91,6 +91,9 @@ function State({ agent, computer }: { agent: Agent; computer: Working }) {
   const { workspace } = useShell();
   const wake = useWakeComputer(workspace.id, agent.id);
   const { icon: Icon, title } = looks[computer.state];
+  const keptAsleep =
+    computer.state === "asleep" && computer.problem ? wakeProblems[computer.problem] : null;
+  const problem = wake.error ? explain(wake.error) : keptAsleep;
   return (
     <>
       <Card>
@@ -118,11 +121,7 @@ function State({ agent, computer }: { agent: Agent; computer: Working }) {
           )}
         </CardHeader>
       </Card>
-      {wake.error ? (
-        <ErrorText>{explain(wake.error)}</ErrorText>
-      ) : computer.state === "asleep" && computer.problem ? (
-        <ErrorText>{wakeProblems[computer.problem]}</ErrorText>
-      ) : null}
+      {problem ? <ErrorText>{problem}</ErrorText> : null}
     </>
   );
 }

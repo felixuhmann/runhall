@@ -44,6 +44,7 @@ export function AgentPicker({
   const { data, error } = useQuery(agentsQuery(workspace.id));
   const usable = (data ?? []).filter(({ canUse }) => canUse);
   const shown = [...usable, ...(current ? [current] : [])].find(({ id }) => id === value);
+  const none = data ? "No agents found." : "Loading agents…";
   return (
     <SearchPicker
       label="Agent"
@@ -60,9 +61,7 @@ export function AgentPicker({
       >
         <CommandInput placeholder="Find an agent" />
         <CommandList>
-          <CommandEmpty>
-            {error ? explain(error) : data ? "No agents found." : "Loading agents…"}
-          </CommandEmpty>
+          <CommandEmpty>{error ? explain(error) : none}</CommandEmpty>
           {GROUPS.map(({ name: heading, kind }) => {
             const agents = usable.filter(({ access }) => access.kind === kind);
             return agents.length > 0 ? (

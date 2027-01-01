@@ -94,7 +94,8 @@ export function Teach({
             </PendingButton>
           </div>
         </div>
-      ) : canStart ? (
+      ) : null}
+      {canStart && !recording ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="min-w-0 flex-1 basis-80 text-muted-foreground">
             Show a task once in the browser and get a draft skill from it. Done sends the pages you

@@ -50,20 +50,12 @@ export function TypedPicker<Value>({
   });
   // Closed it holds nothing, so that a click on a link beside it asks no question.
   const draft = useFormDraft(isOpen && text !== (seen === null ? "" : start(seen)), text);
+  const look = isLong ? "line-clamp-2 text-left wrap-anywhere whitespace-normal" : "tabular-nums";
   return (
     <Popover open={isOpen} onOpenChange={onOpenChange}>
       <PopoverTrigger render={<Button {...pickerTrigger(label, name, isPlain)} />}>
         {isPlain ? null : icon}
-        <span
-          title={name}
-          className={
-            value === null
-              ? "text-muted-foreground"
-              : isLong
-                ? "line-clamp-2 text-left wrap-anywhere whitespace-normal"
-                : "tabular-nums"
-          }
-        >
+        <span title={name} className={value === null ? "text-muted-foreground" : look}>
           {isPlain ? name : `${label}: ${name}`}
         </span>
       </PopoverTrigger>

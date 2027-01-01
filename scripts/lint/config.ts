@@ -254,7 +254,10 @@ export const lint: OxlintConfig = {
     {
       files: ["apps/web/src/**/*.{ts,tsx}"],
       excludeFiles: [...tests, ...unlimited],
-      rules: { "max-lines": ["error", { max: 500 }] },
+      rules: {
+        "max-lines": ["error", { max: 500 }],
+        "no-nested-ternary": "error",
+      },
     },
     {
       files: ["apps/web/**/*.tsx"],

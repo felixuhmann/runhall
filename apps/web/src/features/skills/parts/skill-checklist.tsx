@@ -11,6 +11,26 @@ import { audienceSearch, pluginsPath, skillsPath } from "@/features/skills/model
 import { SkillNeeds } from "@/features/skills/parts/skill-needs";
 import { useShell } from "@/hooks/use-shell";
 
+/** Why it is on or not used, or what it does when there is nothing to say about that. */
+function noteOn(
+  { isArchived, owner, forAll, isMine, description }: SkillSummary,
+  isLearned: boolean,
+): string {
+  if (isArchived) {
+    return "Archived, so it is not used";
+  }
+  if (isLearned) {
+    return "Learned it, so it always has it";
+  }
+  if (owner) {
+    return "Only for this agent, so it always has it";
+  }
+  if (forAll) {
+    return "On for every agent";
+  }
+  return isMine ? "Yours, so it works only in your own threads" : description;
+}
+
 /** The skills that an agent knows from the start. */
 export function SkillChecklist({
   agentId,
@@ -49,7 +69,7 @@ export function SkillChecklist({
         <Checklist label="Skills" placeholder="Find a skill">
           <CommandGroup>
             {shown.map((skill) => {
-              const { id, name, description, isArchived, isMine, forAll, maker, owner } = skill;
+              const { id, name, description } = skill;
               return (
                 <ChecklistItem
                   key={id}
@@ -65,17 +85,7 @@ export function SkillChecklist({
                   <span className="grid min-w-0">
                     <span className="truncate">{name}</span>
                     <span className="truncate text-xs text-muted-foreground">
-                      {isArchived
-                        ? "Archived, so it is not used"
-                        : isMaker(maker)
-                          ? "Learned it, so it always has it"
-                          : owner
-                            ? "Only for this agent, so it always has it"
-                            : forAll
-                              ? "On for every agent"
-                              : isMine
-                                ? "Yours, so it works only in your own threads"
-                                : description}
+                      {noteOn(skill, isMaker(skill.maker))}
                     </span>
                   </span>
                 </ChecklistItem>
