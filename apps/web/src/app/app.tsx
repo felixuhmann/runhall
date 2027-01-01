@@ -1,8 +1,9 @@
 import type { Me } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { lazy, useEffect } from "react";
+import { useEffect } from "react";
 import { Navigate, Outlet, Route, Routes } from "react-router";
 import { Continue, OutsideWorkspaces, SignInFirst } from "@/app/outside-workspaces";
+import { AgentScreen, SalesReportsScreen, Spending, ThreadScreen, YourUsage } from "@/app/screens";
 import { WorkspaceRoute } from "@/app/shell/shell";
 import { Loaded, Unavailable } from "@/components/common/feedback";
 import { LeaveBlocker } from "@/components/common/leave-guard";
@@ -70,22 +71,6 @@ import { Members } from "@/features/workspace/screens/members";
 import { Roles } from "@/features/workspace/screens/roles";
 import { GeneralSettings } from "@/features/workspace/screens/settings";
 import { Welcome } from "./welcome.tsx";
-
-const AgentScreen = lazy(async () => ({
-  default: (await import("@/features/chat/screens/agent")).AgentScreen,
-}));
-const ThreadScreen = lazy(async () => ({
-  default: (await import("@/features/chat/screens/agent")).ThreadScreen,
-}));
-const SalesReportsScreen = lazy(async () => ({
-  default: (await import("@/features/sales-reports/screens/sales-reports")).SalesReportsScreen,
-}));
-const Spending = lazy(async () => ({
-  default: (await import("@/features/usage/screens/spending")).Spending,
-}));
-const YourUsage = lazy(async () => ({
-  default: (await import("@/features/usage/screens/your-usage")).YourUsage,
-}));
 
 export function App() {
   const client = useQueryClient();
