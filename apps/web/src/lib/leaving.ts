@@ -15,10 +15,10 @@ export interface Draft {
 interface Place {
   /** The keys of the records around it. They stay on the screen when they are gone. */
   records: ReadonlyArray<string>;
-  /** The dialog it stands in, which asks before it closes. */
-  dialog: string | null;
+  /** The dialogs around it, the outermost first. Each asks before it closes. */
+  dialogs: ReadonlyArray<string>;
 }
-export const NOWHERE: Place = { records: [], dialog: null };
+export const NOWHERE: Place = { records: [], dialogs: [] };
 
 /** What someone wanted to do when words were not saved. */
 interface Question {
@@ -40,9 +40,9 @@ const known = (isIn: (place: Place) => boolean = () => true) =>
  * dialog to close. For leaving it is one in the dialog that opened last, if there is any.
  */
 function asker() {
-  const guards = [...drafts].map(([id, { place }]) => ({ id, dialog: place.dialog }));
-  const inFront = guards.findLast(({ dialog }) =>
-    question?.dialog ? dialog === question.dialog : dialog !== null,
+  const guards = [...drafts].map(([id, { place }]) => ({ id, dialogs: place.dialogs }));
+  const inFront = guards.findLast(({ dialogs }) =>
+    question?.dialog ? dialogs.includes(question.dialog) : dialogs.length > 0,
   );
   return (inFront ?? (question?.dialog ? undefined : guards.at(-1)))?.id;
 }
@@ -76,9 +76,9 @@ export function dropGuard(guard: string) {
   ask(asker() === undefined ? null : question);
 }
 
-/** Whether this dialog saves, so that it has to stay open. */
+/** Whether this dialog or one inside it saves, so that it has to stay open. */
 export const isSavingIn = (dialog: string) =>
-  known((place) => place.dialog === dialog).some((draft) => draft.isSaving());
+  known((place) => place.dialogs.includes(dialog)).some((draft) => draft.isSaving());
 
 export const isUnsaved = () => known().some((draft) => draft.isUnsaved());
 
@@ -137,7 +137,7 @@ export function askToLeave(leave: () => void, stay: () => void = () => undefined
 
 /** Runs `close` for this dialog, after asking if its own words are not saved. */
 export function askToClose(dialog: string, close: () => void) {
-  const own = known((place) => place.dialog === dialog);
+  const own = known((place) => place.dialogs.includes(dialog));
   void saveOrAsk(own, { dialog, leave: close, stay: () => undefined });
 }
 

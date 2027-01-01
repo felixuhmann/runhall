@@ -103,13 +103,11 @@ function once(
       clearTimeout(silence);
       signal.removeEventListener("abort", stop);
       turns.disconnected();
-      resolve(
-        code === DEVICE_CLOSED.gone
-          ? { kind: "gone" }
-          : code === DEVICE_CLOSED.replaced
-            ? { kind: "replaced" }
-            : end,
-      );
+      if (code === DEVICE_CLOSED.gone) {
+        resolve({ kind: "gone" });
+        return;
+      }
+      resolve(code === DEVICE_CLOSED.replaced ? { kind: "replaced" } : end);
     });
   });
 }

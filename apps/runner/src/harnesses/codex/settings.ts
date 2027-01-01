@@ -13,14 +13,16 @@ export const COMMAND_MS = 10 * 60_000;
 export const homeIn = (device: string) => resolve(device, "codex");
 
 /** A value of a setting, as Codex reads it from the command line. */
-const toml = (value: Setting): string =>
-  Array.isArray(value)
-    ? `[${value.map(toml).join(",")}]`
-    : typeof value === "object"
-      ? `{${Object.entries(value)
-          .map(([name, it]) => `${JSON.stringify(name)}=${toml(it)}`)
-          .join(",")}}`
-      : JSON.stringify(value);
+function toml(value: Setting): string {
+  if (Array.isArray(value)) {
+    return `[${value.map((it) => toml(it)).join(",")}]`;
+  }
+  if (typeof value !== "object") {
+    return JSON.stringify(value);
+  }
+  const pairs = Object.entries(value).map(([name, it]) => `${JSON.stringify(name)}=${toml(it)}`);
+  return `{${pairs.join(",")}}`;
+}
 type Setting = string | number | boolean | Array<Setting> | { [name: string]: Setting };
 
 /** Where Codex is. What npm installs only starts the program in a package beside it. */

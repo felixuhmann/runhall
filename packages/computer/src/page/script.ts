@@ -72,15 +72,19 @@ export function pageScript({ id, pattern }: { id: string; pattern: string }) {
     void send({ field, password, isWhole });
   };
 
-  const ownLabels = (element: Element) =>
-    element instanceof HTMLInputElement ||
-    element instanceof HTMLTextAreaElement ||
-    element instanceof HTMLSelectElement
-      ? [...(element.labels ?? [])]
-      : // A label around a text that can be edited does not know it.
-        element instanceof HTMLElement && element.isContentEditable
-        ? [element.closest("label")]
-        : [];
+  const ownLabels = (element: Element) => {
+    if (
+      element instanceof HTMLInputElement ||
+      element instanceof HTMLTextAreaElement ||
+      element instanceof HTMLSelectElement
+    ) {
+      return [...(element.labels ?? [])];
+    }
+    // A label around a text that can be edited does not know it.
+    return element instanceof HTMLElement && element.isContentEditable
+      ? [element.closest("label")]
+      : [];
+  };
 
   /** The words that a page gives an element, without what is typed into it. */
   const labelOf = (element: HTMLElement) => {

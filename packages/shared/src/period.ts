@@ -100,6 +100,9 @@ export function daysInWords({ from, to }: Days): string {
 }
 export function periodInWords(of: Period): string {
   const { data: name } = namedPeriod.safeParse(of);
+  if (name) {
+    return periodName[name];
+  }
   const days = readDays(of);
-  return name ? periodName[name] : days ? daysInWords(days) : of;
+  return days ? daysInWords(days) : of;
 }

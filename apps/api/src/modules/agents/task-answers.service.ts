@@ -48,9 +48,10 @@ export async function answerTask(
     const words = { by, for: personId, routineId, decision: told };
     return carryOn(records, latest, found, { ...words, handOffs });
   });
-  return waits === null
-    ? "The question is closed already, because someone answered or stopped it. Your answer was not sent."
-    : waits
-      ? "Answered, but the task is paused until a person continues it. Its result comes to you by itself."
-      : "Answered. The task goes on, and its result comes to you by itself. End your answer.";
+  if (waits === null) {
+    return "The question is closed already, because someone answered or stopped it. Your answer was not sent.";
+  }
+  return waits
+    ? "Answered, but the task is paused until a person continues it. Its result comes to you by itself."
+    : "Answered. The task goes on, and its result comes to you by itself. End your answer.";
 }

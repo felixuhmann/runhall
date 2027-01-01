@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { compare } from "../compare.ts";
 import { id } from "../primitives.ts";
 import type { SalesField } from "../sales-fields/field.ts";
 import { fieldFilter, fieldTexts, fieldsMatch } from "../sales-fields/filter.ts";
@@ -72,10 +73,9 @@ export const customersInOrder = <Row extends Pick<CompanySummary, "lastContact">
 ): Array<Row> =>
   order === "name"
     ? rows
-    : rows.toSorted((one, other) => {
-        const [day, otherDay] = [one.lastContact?.day ?? "", other.lastContact?.day ?? ""];
-        return day > otherDay ? -1 : day < otherDay ? 1 : 0;
-      });
+    : rows.toSorted((one, other) =>
+        compare(other.lastContact?.day ?? "", one.lastContact?.day ?? ""),
+      );
 
 /** Whether every word is somewhere in it, also in what `own` fields say. */
 export const companyHasWords = (
