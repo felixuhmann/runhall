@@ -1,0 +1,22 @@
+import { lateScreen } from "./late-screen.tsx";
+
+export const AgentScreen = lateScreen(
+  "Agent",
+  async () => (await import("@/features/chat/screens/agent")).AgentScreen,
+);
+export const ThreadScreen = lateScreen(
+  "Thread",
+  async () => (await import("@/features/chat/screens/agent")).ThreadScreen,
+);
+export const SalesReportsScreen = lateScreen(
+  "Reports",
+  async () => (await import("@/features/sales-reports/screens/sales-reports")).SalesReportsScreen,
+);
+export const Spending = lateScreen(
+  "Spending",
+  async () => (await import("@/features/usage/screens/spending")).Spending,
+);
+export const YourUsage = lateScreen(
+  "Your usage",
+  async () => (await import("@/features/usage/screens/spending")).YourUsage,
+);
