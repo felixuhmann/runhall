@@ -73,6 +73,54 @@ function BudgetRow({ connection: { models, budget, used } }: { connection: Model
   );
 }
 
+/** Edits or removes the connection. */
+function ConnectionMenu({
+  connection: { id, name },
+  defaultModel,
+  onEdit,
+}: {
+  connection: ModelConnection;
+  defaultModel: string | null;
+  onEdit: () => void;
+}) {
+  const { workspace } = useShell();
+  const [isRemoving, setIsRemoving] = useState(false);
+  const remove = useRemoveConnection(workspace.id, id);
+  return (
+    <>
+      <RowMenu name={name}>
+        <DropdownMenuItem onClick={onEdit}>
+          <Pencil />
+          Edit
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          variant="destructive"
+          onClick={() => {
+            setIsRemoving(true);
+          }}
+        >
+          <Trash2 />
+          Remove
+        </DropdownMenuItem>
+      </RowMenu>
+      <Confirm
+        isOpen={isRemoving}
+        onOpenChange={setIsRemoving}
+        icon={Trash2}
+        title={`Remove ${name}?`}
+        body={
+          defaultModel === null
+            ? "Its models and its stored key are deleted."
+            : `New agents start on ${defaultModel} from this connection, until you choose another default. Threads and agents on its models need another one. Its stored key is deleted.`
+        }
+        action="Remove connection"
+        mutation={remove}
+        onDone={() => toast.success(`${name} was removed.`)}
+      />
+    </>
+  );
+}
+
 export function ConnectionCard({
   connection,
   defaultModel,
@@ -86,10 +134,7 @@ export function ConnectionCard({
   onAddModel: () => void;
 }) {
   const { id: connectionId, name, address, hasKey, models } = connection;
-  const { workspace } = useShell();
-  const [isRemoving, setIsRemoving] = useState(false);
   const [isBudgeting, setIsBudgeting] = useState(false);
-  const remove = useRemoveConnection(workspace.id, connectionId);
   return (
     <Card>
       <CardHeader>
@@ -100,21 +145,7 @@ export function ConnectionCard({
           {address} · {hasKey ? "API key stored" : "No API key"}
         </CardDescription>
         <CardAction>
-          <RowMenu name={name}>
-            <DropdownMenuItem onClick={onEdit}>
-              <Pencil />
-              Edit
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              variant="destructive"
-              onClick={() => {
-                setIsRemoving(true);
-              }}
-            >
-              <Trash2 />
-              Remove
-            </DropdownMenuItem>
-          </RowMenu>
+          <ConnectionMenu connection={connection} defaultModel={defaultModel} onEdit={onEdit} />
         </CardAction>
       </CardHeader>
       {models.length > 0 ? (
@@ -160,20 +191,6 @@ export function ConnectionCard({
         isOpen={isBudgeting}
         onOpenChange={setIsBudgeting}
         connection={connection}
-      />
-      <Confirm
-        isOpen={isRemoving}
-        onOpenChange={setIsRemoving}
-        icon={Trash2}
-        title={`Remove ${name}?`}
-        body={
-          defaultModel === null
-            ? "Its models and its stored key are deleted."
-            : `New agents start on ${defaultModel} from this connection, until you choose another default. Threads and agents on its models need another one. Its stored key is deleted.`
-        }
-        action="Remove connection"
-        mutation={remove}
-        onDone={() => toast.success(`${name} was removed.`)}
       />
     </Card>
   );

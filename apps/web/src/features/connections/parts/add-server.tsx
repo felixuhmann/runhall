@@ -11,6 +11,78 @@ import { useAddServer } from "@/features/connections/api/mutations";
 import { useShell } from "@/hooks/use-shell";
 import { SetupDialog } from "./setup-dialog.tsx";
 
+interface Header {
+  id: string;
+  name: string;
+  value: string;
+}
+
+/** What every request to the server carries, such as a key. */
+const HeaderFields = ({
+  headers,
+  areValid,
+  onChange,
+}: {
+  headers: Array<Header>;
+  areValid: boolean;
+  onChange: (headers: Array<Header>) => void;
+}) => (
+  <>
+    {headers.map((header, index) => {
+      const update = (patch: Partial<typeof header>) => {
+        onChange(headers.map((row) => (row === header ? { ...row, ...patch } : row)));
+      };
+      return (
+        <div key={header.id} className="flex items-end gap-2">
+          <TextField
+            label="Header name"
+            required
+            placeholder="X-API-Key"
+            value={header.name}
+            onText={(text) => {
+              update({ name: text });
+            }}
+          />
+          <TextField
+            label="Value"
+            type="password"
+            autoComplete="new-password"
+            required
+            value={header.value}
+            onText={(value) => {
+              update({ value });
+            }}
+          />
+          <IconButton
+            type="button"
+            size="icon"
+            label={"Remove header " + (header.name || String(index + 1))}
+            onClick={() => {
+              onChange(headers.filter((row) => row !== header));
+            }}
+          >
+            <X />
+          </IconButton>
+        </div>
+      );
+    })}
+    {!areValid && headers.every((row) => row.name && row.value) ? (
+      <ErrorText>Check for duplicate or reserved header names and invalid values.</ErrorText>
+    ) : null}
+    <Button
+      type="button"
+      variant="outline"
+      disabled={headers.length >= 8}
+      onClick={() => {
+        onChange([...headers, { id: crypto.randomUUID(), name: "", value: "" }]);
+      }}
+    >
+      <Plus data-icon="inline-start" />
+      Add header
+    </Button>
+  </>
+);
+
 export function AddServer({
   name: given = "",
   agentId: chosen,
@@ -26,7 +98,7 @@ export function AddServer({
   const [agentId, setAgentId] = useState(chosen);
   const [name, setName] = useState(given);
   const [address, setAddress] = useState("");
-  const [headers, setHeaders] = useState<Array<{ id: string; name: string; value: string }>>([]);
+  const [headers, setHeaders] = useState<Array<Header>>([]);
   const add = useAddServer(workspace.id, id);
   const sent = Object.fromEntries(
     headers.map((header) => [header.name.trim().toLowerCase(), header.value]),
@@ -68,58 +140,7 @@ export function AddServer({
         value={address}
         onText={setAddress}
       />
-      {headers.map((header, index) => {
-        const update = (patch: Partial<typeof header>) => {
-          setHeaders(headers.map((row) => (row === header ? { ...row, ...patch } : row)));
-        };
-        return (
-          <div key={header.id} className="flex items-end gap-2">
-            <TextField
-              label="Header name"
-              required
-              placeholder="X-API-Key"
-              value={header.name}
-              onText={(text) => {
-                update({ name: text });
-              }}
-            />
-            <TextField
-              label="Value"
-              type="password"
-              autoComplete="new-password"
-              required
-              value={header.value}
-              onText={(value) => {
-                update({ value });
-              }}
-            />
-            <IconButton
-              type="button"
-              size="icon"
-              label={"Remove header " + (header.name || String(index + 1))}
-              onClick={() => {
-                setHeaders(headers.filter((row) => row !== header));
-              }}
-            >
-              <X />
-            </IconButton>
-          </div>
-        );
-      })}
-      {!areHeadersValid && headers.every((row) => row.name && row.value) ? (
-        <ErrorText>Check for duplicate or reserved header names and invalid values.</ErrorText>
-      ) : null}
-      <Button
-        type="button"
-        variant="outline"
-        disabled={headers.length >= 8}
-        onClick={() => {
-          setHeaders([...headers, { id: crypto.randomUUID(), name: "", value: "" }]);
-        }}
-      >
-        <Plus data-icon="inline-start" />
-        Add header
-      </Button>
+      <HeaderFields headers={headers} areValid={areHeadersValid} onChange={setHeaders} />
     </SetupDialog>
   );
 }

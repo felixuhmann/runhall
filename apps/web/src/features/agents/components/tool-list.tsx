@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Package, Plug, Plus, Save, Server, X } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { toast } from "sonner";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { EmptyState, ErrorText, Loaded } from "@/components/common/feedback";
 import { LeaveGuard } from "@/components/common/leave-guard";
@@ -27,14 +26,13 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
-import { useSetAgentTools } from "@/features/agents/api/mutations";
+import { useToolsEdit } from "@/features/agents/hooks/use-tools-edit";
 import { describeServer, isOffered } from "@/features/agents/model/tools";
 import { serversQuery } from "@/features/connections/api/queries";
 import { Account, RemoveServer } from "@/features/connections/parts/server-account";
 import { ToolSignIn } from "@/features/connections/parts/tool-sign-in";
 import type { Setup } from "@/features/connections/parts/tool-sign-in";
 import { audienceSearch, pluginsPath } from "@/features/skills/model/address";
-import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 
@@ -44,15 +42,8 @@ export function ToolList({ agent }: { agent: Agent }) {
   const query = useQuery(serversQuery(workspaceId, agent.id));
   const [setup, setSetup] = useState<Setup>();
   const [filter, setFilter] = useState("");
-  const [edit, setEdit] = useState<{ base: number; tools: ChosenTools }>();
-  const tools = edit?.tools ?? agent.newest.tools;
-  const save = useSetAgentTools(workspaceId, agent.id, () => {
-    setEdit(undefined);
-  });
-  const draft = useFormDraft(edit !== undefined, "");
+  const { tools, isEditing, change, save, submit, discard, draft } = useToolsEdit(agent);
   const isPublic = agent.access.kind === "public";
-  const change = (next: ChosenTools) =>
-    setEdit({ base: edit?.base ?? agent.newest.number, tools: next });
   return (
     <div className="grid gap-4">
       <LeaveGuard draft={draft} />
@@ -80,27 +71,20 @@ export function ToolList({ agent }: { agent: Agent }) {
                   body="Add one for this agent here, or one for every agent under Connections."
                 />
               )}
-              {tools.map((tool) => {
-                const account = accounts.get(tool.serverId);
-                return isOffered(tool, account) ? null : (
-                  <LostTool
-                    key={tool.serverId + tool.name}
-                    name={tool.name}
-                    account={account}
-                    isLocked={save.isPending}
-                    onRemove={() => {
-                      change(
-                        tools.filter(
-                          ({ serverId, name }) => serverId !== tool.serverId || name !== tool.name,
-                        ),
-                      );
-                    }}
-                  />
-                );
-              })}
+              <LostTools
+                tools={tools}
+                accounts={accounts}
+                isLocked={save.isPending}
+                onChange={change}
+              />
               {servers.map((server) => (
-                <ServerCard key={server.id} server={server} isPublic={isPublic} isEditing={!!edit}>
-                  {edit ? null : (
+                <ServerCard
+                  key={server.id}
+                  server={server}
+                  isPublic={isPublic}
+                  isEditing={isEditing}
+                >
+                  {isEditing ? null : (
                     <Account
                       server={server}
                       owner={isPublic ? { kind: "agent", agentId: agent.id } : { kind: "me" }}
@@ -123,57 +107,18 @@ export function ToolList({ agent }: { agent: Agent }) {
       </Loaded>
       {save.error ? <ErrorText>{explain(save.error)}</ErrorText> : null}
       <div className="flex flex-wrap gap-2">
-        <PendingButton
-          icon={Save}
-          pending={save.isPending}
-          disabled={!edit}
-          onClick={() => {
-            if (edit) {
-              save.mutate(edit, {
-                onSuccess: () => {
-                  toast.success("Tools saved.");
-                },
-              });
-            }
-          }}
-        >
+        <PendingButton icon={Save} pending={save.isPending} disabled={!isEditing} onClick={submit}>
           Save tools
         </PendingButton>
-        {edit ? (
-          <Button
-            variant="outline"
-            disabled={save.isPending}
-            onClick={() => {
-              setEdit(undefined);
-              save.reset();
-            }}
-          >
+        {isEditing ? (
+          <Button variant="outline" disabled={save.isPending} onClick={discard}>
             Discard changes
           </Button>
         ) : (
-          <>
-            <Button
-              variant="outline"
-              onClick={() => setSetup({ kind: "server", agentId: agent.id })}
-            >
-              <Plus data-icon="inline-start" />
-              Add MCP server
-            </Button>
-            <LinkButton
-              icon={Package}
-              variant="outline"
-              to={`${pluginsPath(workspaceId)}/new${audienceSearch({ kind: "agent", agentId: agent.id })}`}
-            >
-              Add plugin
-            </LinkButton>
-            <LinkButton
-              icon={Plug}
-              variant="outline"
-              to={`/w/${workspaceId}/connections/mcp-servers`}
-            >
-              Connections
-            </LinkButton>
-          </>
+          <AddTools
+            agentId={agent.id}
+            onAddServer={() => setSetup({ kind: "server", agentId: agent.id })}
+          />
         )}
       </div>
       {setup ? <ToolSignIn setup={setup} close={() => setSetup(undefined)} /> : null}
@@ -181,34 +126,68 @@ export function ToolList({ agent }: { agent: Agent }) {
   );
 }
 
-/** A chosen tool that the agent cannot use now. */
-const LostTool = ({
-  name,
-  account,
+/** Where the tools of this agent come from. */
+function AddTools({ agentId, onAddServer }: { agentId: string; onAddServer: () => void }) {
+  const { workspace } = useShell();
+  return (
+    <>
+      <Button variant="outline" onClick={onAddServer}>
+        <Plus data-icon="inline-start" />
+        Add MCP server
+      </Button>
+      <LinkButton
+        icon={Package}
+        variant="outline"
+        to={`${pluginsPath(workspace.id)}/new${audienceSearch({ kind: "agent", agentId })}`}
+      >
+        Add plugin
+      </LinkButton>
+      <LinkButton icon={Plug} variant="outline" to={`/w/${workspace.id}/connections/mcp-servers`}>
+        Connections
+      </LinkButton>
+    </>
+  );
+}
+
+/** The chosen tools that the agent cannot use now. */
+const LostTools = ({
+  tools,
+  accounts,
   isLocked,
-  onRemove,
+  onChange,
 }: {
-  name: string;
-  account: ToolAccount | undefined;
+  tools: ChosenTools;
+  /** The account of each server. */
+  accounts: ReadonlyMap<string, ToolAccount | undefined>;
   isLocked: boolean;
-  onRemove: () => void;
-}) => (
-  <div className="flex items-center justify-between gap-2 text-sm wrap-anywhere">
-    {account?.status === "reconnect"
-      ? `Reconnect ${account.label} to use ${name}`
-      : `${name} · Changed or unavailable`}
-    <Button
-      variant="outline"
-      size="sm"
-      disabled={isLocked}
-      aria-label={"Remove " + name}
-      onClick={onRemove}
-    >
-      <X data-icon="inline-start" />
-      Remove
-    </Button>
-  </div>
-);
+  onChange: (tools: ChosenTools) => void;
+}) =>
+  tools.map((tool) => {
+    const { serverId, name } = tool;
+    const account = accounts.get(serverId);
+    return isOffered(tool, account) ? null : (
+      <div
+        key={serverId + name}
+        className="flex items-center justify-between gap-2 text-sm wrap-anywhere"
+      >
+        {account?.status === "reconnect"
+          ? `Reconnect ${account.label} to use ${name}`
+          : `${name} · Changed or unavailable`}
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={isLocked}
+          aria-label={"Remove " + name}
+          onClick={() => {
+            onChange(tools.filter((other) => other !== tool));
+          }}
+        >
+          <X data-icon="inline-start" />
+          Remove
+        </Button>
+      </div>
+    );
+  });
 
 const ServerCard = ({
   server,
