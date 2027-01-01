@@ -83,15 +83,24 @@ export async function whyNotSuggest(
   return whyNot(name, { routines: await routines.of(agentId), before, waiting });
 }
 
-/** The ID of the open suggestion that a person says yes to in words, while it is still open. */
-export async function saidYesTo(
-  { suggestions }: WorkspaceRecords,
+/**
+ * The suggestion that a person says yes to in words, also one that was dismissed before. Nobody else
+ * decides about it until the transaction ends. `isAdded` is whether its routine is there already.
+ */
+export async function agreedTo(
+  { routines, suggestions }: WorkspaceRecords,
   agentId: string,
   { name, privateTo }: { name: string; privateTo: string | null },
-): Promise<string | null> {
+): Promise<{ id: string; isAdded: boolean } | null> {
   const row = (await suggestions.called(agentId, name)).find((it) => it.privateTo === privateTo);
   const locked = row && (await suggestions.lock(row.id));
-  return locked?.state === "open" ? locked.id : null;
+  if (!locked) {
+    return null;
+  }
+  const { id, state } = locked;
+  const isAdded = state === "added";
+  // A new one can follow after someone deleted its routine.
+  return isAdded && !(await routines.find(id)) ? null : { id, isAdded };
 }
 
 /**

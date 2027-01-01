@@ -20,7 +20,7 @@ import { nextToTell } from "../found-routines.service.ts";
 import type { ChangedRoutine } from "../routines.schemas.ts";
 import { NO_ROUTINE } from "../routines.text.ts";
 import { planSave } from "../save.service.ts";
-import { saidYesTo } from "../suggestions.service.ts";
+import { agreedTo } from "../suggestions.service.ts";
 import type { FirstLook } from "../watches.service.ts";
 
 const saveInput = askedInput.extend({ routineId: z.uuid().toLowerCase().optional() });
@@ -46,11 +46,14 @@ async function prepareSave(
     return chosen;
   }
   const { given, privateTo, answersIn, isOnComputer } = chosen;
-  const suggestionId =
+  const suggested =
     given.name && !old
-      ? await saidYesTo(records, agentId, { name: given.name, privateTo: onlyReaderOf(call) })
+      ? await agreedTo(records, agentId, { name: given.name, privateTo: onlyReaderOf(call) })
       : null;
-  const id = old?.id ?? suggestionId ?? randomUUID();
+  if (suggested?.isAdded) {
+    return `Someone added this suggestion of yours already, so the routine is there: <routine:${suggested.id}>. Tell the person, with this link. To change it, give its routineId. Nothing was saved.`;
+  }
+  const id = old?.id ?? suggested?.id ?? randomUUID();
   const agentKind = "userId" in call.reader ? ("private" as const) : ("public" as const);
   const all = complete(given);
   const fresh = { id, agentId, agentKind, privateTo, ownerId: personId, answersIn };
@@ -69,11 +72,11 @@ async function prepareSave(
   return {
     title: old ? "Change a routine" : "Add a routine",
     content: cardContent(plan.settings, { place, who, others, isOnComputer }),
-    plan: { ids: idsIn([old?.id, given]) },
+    plan: { ids: idsIn([old?.id, suggested?.id, given]) },
     run: async (): Promise<Outcome> => {
       await plan.write();
-      if (suggestionId) {
-        await records.suggestions.settle(suggestionId, "added", personId, { onlyOpen: false });
+      if (suggested) {
+        await records.suggestions.settle(id, "added", personId, { onlyOpen: false });
       }
       const text = [
         `${old ? "Changed" : "Created"} the routine “${name}”.`,

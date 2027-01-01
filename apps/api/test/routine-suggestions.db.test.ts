@@ -383,6 +383,69 @@ describe.concurrent("an agent with an idea", () => {
     });
   });
 
+  const YES = save({ name: NAME, instruction: PLAIN, when: [FRIDAY] });
+
+  it("adds nothing twice when someone presses Add while a yes in words waits for approval", async () => {
+    const at = await office();
+    await askFirst(at, "save_routine");
+    const { id, target } = await propose(at.jay, at);
+    await say(at.jay, target, `Yes.\nCalls: ${JSON.stringify([YES])}`);
+    await untilRun(at.jay, target, "complete");
+    const card = await cardOf(at.jay, target);
+    await add(at.jay, at, id);
+    await allow(at.jay, at, card.id);
+    await untilRun(at.jay, target, "complete");
+    const { log } = await stored(at.workspaceId);
+    expect(JSON.stringify(log)).toContain(`so the routine is there: <routine:${id}>`);
+    await expect(routinesOf(at.jay, at)).resolves.toMatchObject([{ id }]);
+  });
+
+  it("saves nothing for an approval whose suggestion was added and deleted meanwhile", async () => {
+    const at = await office();
+    await askFirst(at, "save_routine");
+    const { id, target } = await propose(at.jay, at);
+    await say(at.jay, target, `Yes.\nCalls: ${JSON.stringify([YES])}`);
+    await untilRun(at.jay, target, "complete");
+    const card = await cardOf(at.jay, target);
+    await add(at.jay, at, id);
+    await remove(at.jay, at, id);
+    await allow(at.jay, at, card.id);
+    await untilRun(at.jay, target, "complete");
+    await expect(routinesOf(at.jay, at)).resolves.toEqual([]);
+  });
+
+  it("adds what someone allows, also when it was dismissed while that waited", async () => {
+    const at = await office();
+    await askFirst(at, "save_routine");
+    const { id, target } = await propose(at.jay, at);
+    await say(at.jay, target, `Yes.\nCalls: ${JSON.stringify([YES])}`);
+    await untilRun(at.jay, target, "complete");
+    const card = await cardOf(at.jay, target);
+    await dismiss(at.jay, at, id);
+    await allow(at.jay, at, card.id);
+    await untilRun(at.jay, target, "complete");
+    await expect(routinesOf(at.jay, at)).resolves.toMatchObject([{ id }]);
+    await expect(suggestion(at.jay, at, id)).resolves.toMatchObject({ state: "added" });
+  });
+
+  it("adds nothing twice when Add comes just before a yes in words, or with it", async () => {
+    const at = await office();
+    const { id } = await propose(at.jay, at);
+    await add(at.jay, at, id);
+    const [late] = await tell(at.jay, at, [YES]);
+    expect(late).toMatchObject({ routine: null });
+    expect(late?.text).toContain(`so the routine is there: <routine:${id}>`);
+    await expect(routinesOf(at.jay, at)).resolves.toMatchObject([{ id }]);
+    // After it was deleted, the same words add a new one.
+    await remove(at.jay, at, id);
+    const [anew] = await tell(at.jay, at, [YES]);
+    expect(anew?.routine?.id).not.toBe(id);
+    const other = await office();
+    const both = await propose(other.jay, other);
+    await Promise.all([add(other.jay, other, both.id), tell(other.jay, other, [YES])]);
+    await expect(routinesOf(other.jay, other)).resolves.toMatchObject([{ id: both.id }]);
+  });
+
   it("only suggests in a run, in new threads, and without a line in the inbox", async () => {
     const at = await office();
     const calls = [
