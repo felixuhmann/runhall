@@ -20,7 +20,6 @@ import { useEdits } from "@/features/issues/parts/use-edits";
 import { useIssueForm } from "@/features/issues/parts/use-issue-form";
 import { AgentFace } from "@/features/people/parts/names";
 import { AssigneePicker } from "@/features/people/parts/person-picker";
-import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell, useToday } from "@/hooks/use-shell";
 
 /** What to do next on a deal: its issues. */
@@ -154,8 +153,9 @@ function NewFollowUp({ dealId }: { dealId: string }) {
   const [dueOn, setDueOn] = useState("");
   const [assigneeId, setAssigneeId] = useState<string | null>(me.user.id);
   const titleBox = useRef<HTMLInputElement>(null);
-  const { send, isPending, problem } = useIssueForm({
+  const { send, isPending, problem, draft } = useIssueForm({
     action: "Add",
+    text: { title },
     onCreated: () => {
       setTitle("");
       setDueOn("");
@@ -192,7 +192,7 @@ function NewFollowUp({ dealId }: { dealId: string }) {
         }
       }}
     >
-      <LeaveGuard draft={useFormDraft(title !== "", title, isPending)} />
+      <LeaveGuard draft={draft} />
       <div className="flex flex-wrap items-center gap-2">
         <Input
           ref={titleBox}

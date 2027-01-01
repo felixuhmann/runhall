@@ -26,7 +26,7 @@ function NewDealFields(props: NewDeal) {
   const form = useNewDeal(props);
   const { create, text, write, companyError } = form;
   return (
-    <CreateForm create={create} draft={form.draft} onSubmit={form.submit}>
+    <CreateForm create={create} onSubmit={form.submit}>
       <TextField
         label="Name"
         hint="What you sell, such as Customer portal."
