@@ -1,21 +1,19 @@
 import { dealsInOrder, toRenew } from "@company/shared";
-import type { DealState, DealSummary, IssueSummary, SalesKind } from "@company/shared";
+import type { DealList, DealState, DealSummary, IssueSummary, SalesKind } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { companiesQuery, contactsQuery } from "@/features/customers/api/queries";
 import { customersIn } from "@/features/customers/model/address";
 import type { View } from "@/features/customers/model/address";
-import { dealsQuery } from "@/features/deals/api/queries";
 import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
 import { dealFiltersOf } from "@/features/deals/model/address";
 import { useShell, useToday } from "@/hooks/use-shell";
 
 /** How many each list of the sales panel holds, or undefined while that is not known. */
-export function useSalesCounts() {
+export function useSalesCounts({ deals, views }: Partial<DealList> = {}) {
   const { me, workspace } = useShell();
   const today = useToday();
   const { data: company } = useQuery(companiesQuery(workspace.id));
   const { data: contact } = useQuery(contactsQuery(workspace.id));
-  const { data: { deals, views } = {} } = useQuery(dealsQuery(workspace.id));
   const { followUps } = useFollowUps();
   const openFollowUps = [...followUps.values()].flat();
   const isMine = ({ assignee }: Pick<IssueSummary, "assignee">) => assignee?.userId === me.user.id;
