@@ -1,7 +1,6 @@
 import type { Agent, ReadRole } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Check } from "lucide-react";
-import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Confirm } from "@/components/common/confirm";
 import { ErrorText, Loaded } from "@/components/common/feedback";
@@ -13,8 +12,9 @@ import { RolesConflict } from "@/features/agents/components/roles-conflict";
 import { useRolesDraft } from "@/features/agents/hooks/use-roles-draft";
 import { useTabDraft } from "@/features/agents/hooks/use-tab-draft";
 import type { TabProps } from "@/features/agents/hooks/use-tab-draft";
-import { agentPath, agentSettingsPath, agentsPath } from "@/features/agents/model/address";
+import { agentPath, agentsPath } from "@/features/agents/model/address";
 import { peopleQuery } from "@/features/workspace/api/queries";
+import { useGoOn } from "@/hooks/use-go-on";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
@@ -35,7 +35,7 @@ function RolesForm({
   readRoles,
 }: TabProps & { readRoles: Array<ReadRole> }) {
   const { workspace } = useShell();
-  const navigate = useNavigate();
+  const goOn = useGoOn();
   const choice = useRolesDraft(agent);
   const { saved, roles, isUnsaved, isBehind, isAsking } = choice;
   const { isOutOfReach } = useAccessWith(roles, readRoles);
@@ -43,14 +43,10 @@ function RolesForm({
   const onSaved = (changed: Agent) => {
     choice.forget();
     draft.set(false);
-    // This form goes away by itself with the right to edit. Someone who left meanwhile stays there.
-    if (!window.location.pathname.startsWith(agentSettingsPath(workspace.id, agent.id))) {
-      return;
-    }
     toast.success("Roles saved. They count from now on, also for what the agent is doing.");
     if (!changed.canEdit) {
       const next = changed.canUse ? agentPath(workspace.id, agent.id) : agentsPath(workspace.id);
-      void navigate(next, { replace: true });
+      goOn(next, { replace: true });
     }
   };
   const change = useSetAgentRoles(workspace.id, agent.id, choice.toSave, onSaved);
