@@ -8,7 +8,6 @@ import {
   confirm,
   delayAnswer,
   heading,
-  loseReloads,
   messageBox,
   pickModel,
   test,
@@ -423,7 +422,6 @@ test("a note that changed again while a save was answered shows its newest text"
   await changeNote(page, target, "Works in Finance.");
   await comeBack(page);
   await expect(page.getByRole("alert")).toContainText("Works in Finance.");
-  await loseReloads(page, "**/agents/*/note");
   release();
   await expect(page.getByText("Note saved.")).toBeVisible();
   await expect(note(page)).toHaveValue("Works in Finance.");

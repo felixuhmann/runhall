@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { api } from "../packages/shared/src/index.ts";
@@ -10,8 +11,10 @@ import {
   callApi,
   choose,
   confirm,
+  delayAnswer,
   heading,
   loseAnswer,
+  loseReloads,
   test,
   workspaceIn,
 } from "./person.ts";
@@ -213,6 +216,170 @@ test("everything about a deal is changed on its page", async ({
   await expect(heading(ana, "Customer portal is in Trash")).toBeVisible();
   await button(ana, "Restore Customer portal").click();
   await expect(heading(ana, "Customer portal")).toBeVisible();
+});
+
+test("a new deal says that its customer still loads, and does not ask for another", async ({
+  solo: { page, workspace },
+}) => {
+  const { id } = await addCompany(page, workspace);
+  const ren = await addContact(page, workspace, { company: { kind: "known", id } });
+  await callApi(
+    page,
+    api.companies.change,
+    { workspaceId: workspaceIn(workspace), companyId: id },
+    { property: "mainContact", from: null, to: ren.id },
+  );
+  await page.goto(`${workspace}/settings`);
+  const companies = await delayAnswer(page, "GET", "**/companies");
+  const contacts = await delayAnswer(page, "GET", "**/contacts");
+  await page.goto(`${workspace}/sales/deals?company=${id}`);
+  await button(page, "New deal").first().click();
+  await dialog(page).getByLabel("Name").fill("Customer portal");
+  await expect(button(page, "Customer: Loading companies…")).toBeVisible();
+  await button(page, "Create deal").click();
+  await expect(dialog(page).getByRole("alert")).toContainText("still loading");
+  companies.release();
+  await expect(button(page, "Customer: Northstar")).toBeVisible();
+  await expect(button(page, "Main contact: Loading contacts…")).toBeVisible();
+  contacts.release();
+  await expect(button(page, "Main contact: Ren Ito")).toBeVisible();
+  await button(page, "Create deal").click();
+  // The message about it is an entry of a list too.
+  await expect(
+    page.getByRole("link", { name: "Northstar Mira Klein Customer portal", exact: false }),
+  ).toHaveCount(1);
+});
+
+test("a new deal without a customer asks for it, also while the companies load", async ({
+  solo: { page, workspace },
+}) => {
+  const companies = await delayAnswer(page, "GET", "**/companies");
+  await page.goto(`${workspace}/sales/deals`);
+  await companies.arrived;
+  await button(page, "New deal").first().click();
+  await dialog(page).getByLabel("Name").fill("Customer portal");
+  await button(page, "Create deal").click();
+  await expect(dialog(page).getByRole("alert")).toHaveText(
+    "Choose the customer. A deal always has one.",
+  );
+});
+
+test("a new deal needs no list that only gives names", async ({ solo: { page, workspace } }) => {
+  const workspaceId = workspaceIn(workspace);
+  const { id } = await addCompany(page, workspace);
+  const ren = await addContact(page, workspace, { company: { kind: "known", id } });
+  await callApi(
+    page,
+    api.companies.change,
+    { workspaceId, companyId: id },
+    { property: "mainContact", from: null, to: ren.id },
+  );
+  const label = { id: randomUUID(), name: "Partner" };
+  await callApi(page, api.labels.create, { workspaceId }, label);
+  await loseReloads(page, "**/contacts");
+  await loseReloads(page, "**/labels");
+  await loseReloads(page, "**/companies");
+  await page.goto(`${workspace}/sales/deals?company=${id}&label=${label.id}`);
+  await button(page, "New deal").first().click();
+  await dialog(page).getByLabel("Name").fill("Customer portal");
+  await expect(button(page, "Customer: The companies did not load")).toBeVisible();
+  await button(page, "Create deal").click();
+  await expect(dialog(page).getByRole("alert")).toContainText("The companies did not load");
+  await page.unroute("**/companies");
+  await expect(button(page, "Customer: Northstar")).toBeVisible();
+  await expect(button(page, "Main contact: The contacts did not load")).toBeVisible();
+  await button(page, "Create deal").click();
+  await expect(dialog(page)).toHaveCount(0);
+  const { deals } = await callApi(page, api.deals.list, { workspaceId }, null);
+  expect(deals).toMatchObject([{ name: "Customer portal", labels: [label] }]);
+  const made = { workspaceId, dealId: deals[0]?.id ?? "" };
+  const { mainContact } = await callApi(page, api.deals.read, made, null);
+  expect(mainContact?.id).toBe(ren.id);
+});
+
+test("an amount that someone types stays when somebody else moves the deal to Trash", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const { id: companyId } = await addCompany(mira, workspace);
+  const { id: dealId } = await addDeal(mira, workspace, { companyId, once: 100_000 });
+  await ana.goto(`${workspace}/sales/deals/${dealId}`);
+  await button(ana, "Once: €1,000").click();
+  const amount = ana.getByRole("textbox", { name: "Once in" });
+  await amount.fill("2,500");
+  let refusals = 0;
+  ana.on("response", (answer) => {
+    refusals += answer.url().endsWith(`/deals/${dealId}`) && answer.status() === 404 ? 1 : 0;
+  });
+  await callApi(mira, api.deals.trash, { workspaceId: workspaceIn(workspace), dealId }, null);
+  // The page asks again some seconds after it has shown what the first refusal means.
+  await expect.poll(() => refusals).toBeGreaterThan(1);
+  await expect(amount).toHaveValue("2,500");
+  await ana.keyboard.press("Escape");
+  await expect(heading(ana, "Customer portal is in Trash")).toBeVisible();
+});
+
+test("whoever goes on while a deal is saved stays where they are", async ({
+  solo: { page, workspace },
+}) => {
+  const { id: companyId } = await addCompany(page, workspace);
+  const { id: dealId } = await addDeal(page, workspace, { companyId });
+  const customer = `${workspace}/sales/companies/${companyId}`;
+  await page.goto(customer);
+  // Going back to it later stays in the app, where the deletion goes on.
+  await page.getByRole("region", { name: "Deals" }).getByRole("link").first().click();
+  await expect(heading(page, "Customer portal")).toBeVisible();
+
+  const title = page.getByRole("textbox", { name: "What to do next" });
+  const added = await delayAnswer(page, "POST", "**/issues");
+  await title.fill("Ask Ren about the board");
+  await page.keyboard.press("Enter");
+  await added.arrived;
+  await button(page, "Add description").focus();
+  added.release();
+  await expect(title).toHaveValue("");
+  await expect(button(page, "Add description")).toBeFocused();
+
+  const trashed = await delayAnswer(page, "DELETE", `**/deals/${dealId}`);
+  await choose(page, "More actions", "Move to Trash");
+  await confirm(page, "Move to Trash");
+  await trashed.arrived;
+  await page.goBack();
+  await expect(page).toHaveURL(customer);
+  trashed.release();
+  await expect(page.getByText("Customer portal is in Trash.")).toBeVisible();
+  await expect(page).toHaveURL(customer);
+});
+
+test("removing a link waits for the change before it", async ({ solo: { page, workspace } }) => {
+  const { id: companyId } = await addCompany(page, workspace);
+  const { id: dealId } = await addDeal(page, workspace, { companyId });
+  await callApi(
+    page,
+    api.deals.change,
+    { workspaceId: workspaceIn(workspace), dealId },
+    { property: "link", to: { kind: "web", url: "https://northstar.example", title: "Brief" } },
+  );
+  await page.goto(`${workspace}/sales/deals/${dealId}`);
+  const sent: Array<unknown> = [];
+  page.on("request", (request) => {
+    if (request.method() === "PATCH" && request.url().endsWith(`/deals/${dealId}`)) {
+      sent.push(request.postDataJSON());
+    }
+  });
+  const answer = await delayAnswer(page, "PATCH", `**/deals/${dealId}`);
+  await setAmount(page, "Once", "None", "100");
+  await answer.arrived;
+  await button(page, "Remove the link Brief").click();
+  await confirm(page, "Remove link");
+  await expect(
+    page.getByRole("alertdialog").getByRole("button", { name: "Remove link" }),
+  ).toBeDisabled();
+  expect(sent).toHaveLength(1);
+  answer.release();
+  // Behind the dialog nothing has a role, so the link is looked for once it is closed.
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(link(page, "Brief")).toHaveCount(0);
+  expect(sent).toHaveLength(2);
 });
 
 test("board and table show the same deals and the same sum, with the keyboard too", async ({

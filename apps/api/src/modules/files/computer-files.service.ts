@@ -103,7 +103,7 @@ export function saveComputerFile(
 ): Promise<{ file: ThreadFile }> {
   const { agentId, conversationId } = thread;
   const { home, ...kept } = file;
-  return inThread(host, thread, async (records) => {
+  return inThread(host.database, thread, async (records) => {
     await records.signingAs(agentId, () =>
       records.files.add({ ...kept, by: agentId, copiedTo: home }),
     );
@@ -128,7 +128,9 @@ async function keepFile(
 ): Promise<string | null> {
   const { agentId } = thread;
   const inFiles = <T>(work: (files: WorkspaceRecords["files"]) => Promise<T>) =>
-    inThread(host, thread, (records) => records.signingAs(agentId, () => work(records.files)));
+    inThread(host.database, thread, (records) =>
+      records.signingAs(agentId, () => work(records.files)),
+    );
   if (await inFiles((files) => files.find(id))) {
     return null;
   }

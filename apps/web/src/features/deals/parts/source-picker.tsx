@@ -2,7 +2,7 @@ import { dealSource, dealSourceName } from "@company/shared";
 import type { DealSource } from "@company/shared";
 import { Picker } from "@/components/common/picker";
 import type { PickerProps } from "@/components/common/picker";
-import { SourceIcon } from "@/features/deals/parts/icons";
+import { SourceIcon } from "./icons.tsx";
 
 export const NO_SOURCE = "No source";
 export const sourceOptions = dealSource.options.map((value) => ({
