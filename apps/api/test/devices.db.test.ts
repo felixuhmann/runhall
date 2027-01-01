@@ -127,13 +127,17 @@ describe.concurrent("connecting a computer", () => {
     expect(await isWaiting(mira)).toBe(false);
     await line.hangUp();
     expect(await isWaiting(sam)).toBe(false);
-    const back = await it.dial([], null);
-    await untilOnline(sam, workspaceId, it.requestId);
-    back.send({ type: "report", harnesses: [{ state: "missing", harness: "claude" }] });
-    await vi.waitFor(async () => {
-      expect(await isWaiting(sam)).toBe(false);
-    });
-    await back.hangUp();
+    // Nothing but this connection counts, neither an earlier report nor how much is in it.
+    for (const offered of [[], ["bare"], []]) {
+      const back = await it.dial([], null);
+      await untilOnline(sam, workspaceId, it.requestId);
+      expect(await isWaiting(sam)).toBe(true);
+      back.offer(offered);
+      await vi.waitFor(async () => {
+        expect(await isWaiting(sam)).toBe(false);
+      });
+      await back.hangUp();
+    }
   });
 
   it("keeps the key in a file of this person and only its hash on the server", async () => {
