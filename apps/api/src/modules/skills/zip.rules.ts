@@ -29,7 +29,8 @@ function directoryOf(zip: Buffer) {
   return { start, end, count, comment: zip.toString("utf8", end + 22) };
 }
 
-function fileAt(zip: Buffer, offset: number, start: number, end: number) {
+/** What the list at the end of a zip says about one file, and where the next one begins. */
+function entryAt(zip: Buffer, offset: number, end: number) {
   if (offset + 46 > end || zip.readUInt32LE(offset) !== 0x02_01_4b_50) {
     throw invalid();
   }
@@ -47,19 +48,51 @@ function fileAt(zip: Buffer, offset: number, start: number, end: number) {
     throw invalid();
   }
   const raw = zip.subarray(offset + 46, offset + 46 + nameLength);
-  let name;
+  const version = zip.readUInt16LE(offset + 6);
+  return { version, flags, method, checksum, length, size, mode, local, raw, next };
+}
+type Entry = ReturnType<typeof entryAt>;
+
+function nameOf({ raw }: Entry) {
   try {
-    name = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(raw);
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(raw);
   } catch {
     throw new SkillError("The zip needs UTF-8 file names.");
   }
+}
+
+/** Whether the words in front of a file say the same as the list. Otherwise two programs could read two files. */
+function isConsistent(zip: Buffer, entry: Entry, start: number) {
+  const { flags, method, checksum, length, size, local, raw } = entry;
+  if (local + 30 > start || zip.readUInt32LE(local) !== 0x04_03_4b_50) {
+    return false;
+  }
+  // With this flag the sizes stand behind the file.
+  const hasSizes = !(flags & 8);
+  const areSizesSame =
+    zip.readUInt32LE(local + 14) === checksum &&
+    zip.readUInt32LE(local + 18) === length &&
+    zip.readUInt32LE(local + 22) === size;
+  return (
+    zip.readUInt16LE(local + 6) === flags &&
+    zip.readUInt16LE(local + 8) === method &&
+    (!hasSizes || areSizesSame) &&
+    zip.readUInt16LE(local + 26) === raw.length &&
+    zip.subarray(local + 30, local + 30 + raw.length).equals(raw)
+  );
+}
+
+function fileAt(zip: Buffer, offset: number, start: number, end: number) {
+  const entry = entryAt(zip, offset, end);
+  const { version, flags, method, checksum, length, size, mode, local, raw, next } = entry;
+  const name = nameOf(entry);
   const directory = name.endsWith("/");
   const path = skillPath(directory ? name.slice(0, -1) : name, limits.archivePath);
   const kind = mode & 0o17_0000;
   if (kind && kind !== 0o12_0000 && kind !== (directory ? 0o04_0000 : 0o10_0000)) {
     throw new SkillError(`${path} is a link or a special file. Use only regular files.`);
   }
-  if (flags & 1 || (method !== 0 && method !== 8) || zip.readUInt16LE(offset + 6) >= 45) {
+  if (flags & 1 || (method !== 0 && method !== 8) || version >= 45) {
     throw new SkillError(
       `Use a standard, unencrypted zip with stored or deflated files for ${path}.`,
     );
@@ -69,21 +102,10 @@ function fileAt(zip: Buffer, offset: number, start: number, end: number) {
       `${path} exceeds the compression ratio limit of ${limits.compressionRatio}.`,
     );
   }
-  if (
-    local + 30 > start ||
-    zip.readUInt32LE(local) !== 0x04_03_4b_50 ||
-    zip.readUInt16LE(local + 6) !== flags ||
-    zip.readUInt16LE(local + 8) !== method ||
-    (!(flags & 8) &&
-      (zip.readUInt32LE(local + 14) !== checksum ||
-        zip.readUInt32LE(local + 18) !== length ||
-        zip.readUInt32LE(local + 22) !== size)) ||
-    zip.readUInt16LE(local + 26) !== nameLength ||
-    !zip.subarray(local + 30, local + 30 + nameLength).equals(raw)
-  ) {
+  if (!isConsistent(zip, entry, start)) {
     throw new SkillError(`The zip has inconsistent headers for ${path}.`);
   }
-  const data = local + 30 + nameLength + zip.readUInt16LE(local + 28);
+  const data = local + 30 + raw.length + zip.readUInt16LE(local + 28);
   if (data + length > start || (directory && size !== 0) || (method === 0 && size !== length)) {
     throw new SkillError(`The zip has the wrong size for ${path}.`);
   }

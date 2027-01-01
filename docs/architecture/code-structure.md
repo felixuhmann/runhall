@@ -183,6 +183,8 @@ All of these are on. The lint rules are in [scripts/lint](../../scripts/lint/con
 | No condition inside a condition (`a ? b : c ? d : e`)                                                         | 303             |
 | No pull request takes a function above a cognitive complexity of 25. Until then it is only a note at the line | 5 of the last 8 |
 
+In the web app two of them are on: no imports in a circle everywhere, and 500 lines for a file outside `app/` and the features chat, inbox, requests, routines and threads, which are not split yet.
+
 The last commit of the move sorts all imports and Tailwind classes. Only the formatter writes it.
 
 **Left out on purpose.** Rules whose findings were mostly fine code: conditions that need a real boolean, `await` in a loop, the index as a key in lists that nobody sorts, the number of parameters, and lists of rules about style. Tools that repeat others: squawk, splinter, sonarjs, `eslint-plugin-security`, `eslint-plugin-zod`, hadolint. A check at each commit: it would have stopped none of the last 25 failed runs. Coverage: tests that such a number does not count cover most of the behaviour.

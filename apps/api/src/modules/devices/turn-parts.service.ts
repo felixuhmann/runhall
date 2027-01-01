@@ -30,18 +30,34 @@ export async function close(
   return false;
 }
 
+/** Tells the device to end the turn. False when the run is not this worker's any more. */
+async function askToClose(state: TurnState, open: Turn) {
+  open.isClosing = true;
+  const part = { number: open.told + 1, result: { isClosing: true as const } };
+  const isTold = await whileHeld(state, (turns) => turns.answer(state.claim, open.id, [part]));
+  open.told += isTold ? 1 : 0;
+  return Boolean(isTold);
+}
+
+/** Whether nothing more comes from a turn that ends, or nobody may wait for it. */
+async function isSilent(state: TurnState, news: Awaited<ReturnType<typeof nextNews>>) {
+  if (news?.part) {
+    const { part } = news;
+    return part.kind === "failed" || (part.kind === "refused" && part.isOver);
+  }
+  if (!news || news.isAway || news.isLost) {
+    return true;
+  }
+  return !(await whileHeld(state, () => Promise.resolve(true)));
+}
+
 async function hasStep(
   state: TurnState,
   open: Turn,
   signal: AbortSignal | undefined,
 ): Promise<boolean> {
-  if (!open.isClosing) {
-    open.isClosing = true;
-    const part = { number: open.told + 1, result: { isClosing: true as const } };
-    if (!(await whileHeld(state, (turns) => turns.answer(state.claim, open.id, [part])))) {
-      return false;
-    }
-    open.told += 1;
+  if (!open.isClosing && !(await askToClose(state, open))) {
+    return false;
   }
   let wait = SOONEST_MS;
   for (;;) {
@@ -56,15 +72,7 @@ async function hasStep(
     } else if (part?.kind === "refused") {
       state.isRefused = true;
     }
-    if (
-      part?.kind === "failed" ||
-      (part?.kind === "refused" && part.isOver) ||
-      (!part &&
-        (!news ||
-          news.isAway ||
-          news.isLost ||
-          !(await whileHeld(state, () => Promise.resolve(true)))))
-    ) {
+    if (await isSilent(state, news)) {
       return false;
     }
     if (!part) {

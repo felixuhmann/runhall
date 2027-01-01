@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { can } from "@company/shared";
-import type { AccountTarget } from "@company/shared";
+import type { AccountTarget, ToolOwner } from "@company/shared";
 import type { Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
 import type { Entry } from "../../database/gate.ts";
@@ -129,7 +129,8 @@ export function installedServer(
   if (!server) {
     return null;
   }
-  const state = !server.plugin ? "manual" : address === server.address ? "same" : "changed";
+  const brought = address === server.address ? "same" : "changed";
+  const state = server.plugin ? brought : "manual";
   return { id: server.id, address: server.address, state } as const;
 }
 /** The plugin that a server comes with, and the agent of both. */
@@ -185,12 +186,7 @@ export function removeServer(runtime: Runtime, userId: string, { workspaceId, se
   });
 }
 
-export async function checked(
-  { records, role }: Entry,
-  serverId: string,
-  { owner, revision }: AccountTarget,
-  request?: { runtime: Runtime; requestId: string },
-) {
+async function checkMayUse({ records, role }: Entry, owner: ToolOwner) {
   if (owner.kind === "workspace" && !can(role, "servers.manage")) {
     throw new Problem("forbidden");
   }
@@ -200,17 +196,30 @@ export async function checked(
       throw new Problem("forbidden");
     }
   }
-  const server = await records.connections.server(serverId);
+}
+
+/** The server of one agent takes its own account when it is public, and that of the person when it is private. */
+async function checkTakes({ records }: Entry, agentId: string, owner: ToolOwner) {
+  const agent = await records.agents.find(agentId);
+  const only = agent && ownerIn(agent);
+  if (only?.kind !== owner.kind || (owner.kind === "agent" && owner.agentId !== agent?.id)) {
+    throw new Problem("forbidden");
+  }
+}
+
+export async function checked(
+  entry: Entry,
+  serverId: string,
+  { owner, revision }: AccountTarget,
+  request?: { runtime: Runtime; requestId: string },
+) {
+  await checkMayUse(entry, owner);
+  const server = await entry.records.connections.server(serverId);
   if (!server) {
     throw new Problem("not_found");
   }
   if (server.agentId) {
-    // Its own account when it is public, and that of the person when it is private.
-    const agent = await records.agents.find(server.agentId);
-    const only = agent && ownerIn(agent);
-    if (only?.kind !== owner.kind || (owner.kind === "agent" && owner.agentId !== agent?.id)) {
-      throw new Problem("forbidden");
-    }
+    await checkTakes(entry, server.agentId, owner);
   }
   const row = accountOf(server, owner);
   const repeated = !!(

@@ -33,10 +33,36 @@ const OTHER_PEOPLE =
 const OTHER_PLACE =
   "Where a routine answers is chosen when it is added and never changes. Nothing was saved. Add a new one that answers where the person wants, and delete this one if they want that.";
 
+type Usable = Awaited<ReturnType<Call["records"]["agents"]["usable"]>>[number];
+
+/** What its runs work with, when the person may not expect that. */
+function aboutModel(
+  agent: Usable | undefined,
+  { answersIn, isOnComputer }: { answersIn: string | null; isOnComputer: boolean },
+  onDevice: boolean,
+): Array<string> {
+  if (isOnComputer) {
+    return [
+      "Its runs use the computer of this person and their plan. While it is off, a run waits for it, and a run that still waits when the next time comes is missed.",
+    ];
+  }
+  if (answersIn) {
+    return [];
+  }
+  if (agent && !pickedModel(agent)) {
+    return [
+      "This agent has no model in the workspace, so each run fails until someone chooses one.",
+    ];
+  }
+  return onDevice
+    ? ["Its runs use the model of this agent in the workspace, and not this computer."]
+    : [];
+}
+
 /** What the agent should tell the person, because a run would not say it before it fails. */
 export async function warningsFor(
   call: Call,
-  { answersIn, isOnComputer }: { answersIn: string | null; isOnComputer: boolean },
+  place: { answersIn: string | null; isOnComputer: boolean },
 ): Promise<Array<string>> {
   const { records, job, onDevice } = call;
   const agent = await records.agents.agentOf(job.runId);
@@ -49,15 +75,7 @@ export async function warningsFor(
     ...(signedOut.length > 0
       ? [`Not signed in, so its runs cannot use them: ${signedOut.join(", ")}.`]
       : []),
-    ...(isOnComputer
-      ? [
-          "Its runs use the computer of this person and their plan. While it is off, a run waits for it, and a run that still waits when the next time comes is missed.",
-        ]
-      : usable && !answersIn && !pickedModel(usable)
-        ? ["This agent has no model in the workspace, so each run fails until someone chooses one."]
-        : onDevice && !answersIn
-          ? ["Its runs use the model of this agent in the workspace, and not this computer."]
-          : []),
+    ...aboutModel(usable, place, onDevice),
   ];
 }
 
@@ -98,7 +116,8 @@ function privateToOf(
   answersIn: string | null,
 ): { privateTo: string | null } | string {
   const person = onlyReaderOf(call);
-  const isShared = old ? old.privateTo === null : who ? who === "everyone" : person === null;
+  const isWanted = who ? who === "everyone" : person === null;
+  const isShared = old ? old.privateTo === null : isWanted;
   if (who && isShared !== (who === "everyone")) {
     return OTHER_PEOPLE;
   }
@@ -140,12 +159,12 @@ async function calledPeople(
 }
 
 /** Where its runs answer, for a card and for the agent. */
-export const placeInWords = (answersIn: string | null, job: Call["job"]) =>
-  answersIn === null
-    ? "A new thread for each run"
-    : answersIn === job.conversationId
-      ? "This thread"
-      : "The same thread as before";
+export function placeInWords(answersIn: string | null, job: Call["job"]) {
+  if (answersIn === null) {
+    return "A new thread for each run";
+  }
+  return answersIn === job.conversationId ? "This thread" : "The same thread as before";
+}
 
 /**
  * The computer that the new threads of its runs use, undefined where it stays, or why they cannot use
@@ -186,13 +205,13 @@ async function threadIsOnComputer({ records }: Call, answersIn: string, where: A
     : isOnComputer;
 }
 
+const MISSING = new Map([
+  [GONE_START, "Give when too."],
+  [NO_RUN_LEFT, "Give runs too."],
+]);
 /** The same words as in the form, and what an agent has to give. */
 export const problemInWords = ({ text }: SaveProblem) =>
-  [
-    text,
-    ...(text === GONE_START ? ["Give when too."] : text === NO_RUN_LEFT ? ["Give runs too."] : []),
-    "Nothing was saved.",
-  ].join(" ");
+  [text, MISSING.get(text) ?? [], "Nothing was saved."].flat().join(" ");
 
 /** What the person chose, with IDs and with what follows from this thread, or why it cannot be. */
 export async function chosenIn(

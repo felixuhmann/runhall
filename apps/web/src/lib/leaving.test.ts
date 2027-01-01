@@ -22,7 +22,7 @@ const draft = (text: string, savesItself = false) => ({
   isSaving: () => false,
 });
 /** A guard and a dialog of the same name. */
-const inDialog = { ...NOWHERE, dialog: "dialog" };
+const inDialog = { ...NOWHERE, dialogs: ["dialog"] };
 const on = (...records: Array<string>) => ({ ...NOWHERE, records });
 const guards = ["comment", "text", "dialog"];
 const asking = () => guards.find((guard) => questionFor(guard));
@@ -81,6 +81,24 @@ it("asks about nothing but its own words when a dialog closes", async () => {
   askToClose("dialog", close);
   await answered();
   expect(asking()).toBe("dialog");
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it("counts the words of a dialog inside another one for both", async () => {
+  const close = vi.fn();
+  const inBoth = { ...NOWHERE, dialogs: ["dialog", "inner"] };
+  guardDraft("dialog", draft(""), inDialog);
+  guardDraft("comment", draft("A key"), inBoth);
+  askToClose("dialog", close);
+  await answered();
+  // The one in front shows the question.
+  expect(asking()).toBe("comment");
+  questionFor("comment")?.stay();
+  expect(close).not.toHaveBeenCalled();
+  guardDraft("comment", draft(""), inBoth);
+  guardDraft("dialog", draft("A title"), inDialog);
+  askToClose("inner", close);
+  await answered();
   expect(close).toHaveBeenCalledOnce();
 });
 
@@ -144,7 +162,7 @@ it("tells the drafts on a record from those that stand elsewhere", () => {
   expect([isUnsavedOn("page"), isUnsavedOn("agent")]).toEqual([true, true]);
   dropGuard("text");
   expect(isUnsavedOn("page")).toBe(false);
-  guardDraft("dialog", draft("A name"), { ...on("page"), dialog: "dialog" });
+  guardDraft("dialog", draft("A name"), { ...on("page"), dialogs: ["dialog"] });
   expect(isUnsavedOn("page")).toBe(true);
 });
 

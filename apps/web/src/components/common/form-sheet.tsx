@@ -26,13 +26,13 @@ export function FormSheet({
   onClose: () => void;
   children: ReactNode;
 }) {
-  const place = useDialogPlace();
-  const isSaving = useSyncExternalStore(subscribe, () => isSavingIn(place.dialog));
+  const { id, place } = useDialogPlace();
+  const isSaving = useSyncExternalStore(subscribe, () => isSavingIn(id));
   return (
     <Sheet
       open
       onOpenChange={() => {
-        askToClose(place.dialog, onClose);
+        askToClose(id, onClose);
       }}
     >
       <SheetContent

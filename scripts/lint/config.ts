@@ -15,6 +15,11 @@ export const shadcn = [
  */
 const unsplit = ["chat", "inbox"];
 
+/** The limits come here with the last splits of the web app. */
+const unlimited = ["app", "features/{chat,inbox,requests,routines,threads}"].map(
+  (folder) => `apps/web/src/${folder}/**`,
+);
+
 /** What no file of a feature imports. */
 const everywhere = [
   {
@@ -93,6 +98,9 @@ const confusing = [
 
 const tests = ["**/*.{test,spec}.{ts,tsx,mjs}", "**/test/**", "e2e/**", "scripts/**"];
 
+/** What has to hold in the API, the program for devices and the packages. The web app comes later. */
+const limited = ["apps/{api,runner}/src/**", "packages/*/src/**"];
+
 /** Only for what runs at people, not for its tests. */
 const programs: Array<OxlintOverride> = [
   {
@@ -134,12 +142,23 @@ const programs: Array<OxlintOverride> = [
     },
   },
   {
+    files: limited,
+    excludeFiles: tests,
+    rules: { "no-nested-ternary": "error" },
+  },
+  {
     files: [
       "apps/api/src/{index,worker}.ts",
       "apps/runner/src/system/host.ts",
       "packages/computer/src/settings.ts",
     ],
     rules: { "no-restricted-properties": "off" },
+  },
+  {
+    files: ["apps/{api,runner}/src/**", "packages/*/src/**"],
+    excludeFiles: tests,
+    // A list of cases counts once, because it is one decision however many kinds there are.
+    rules: { complexity: ["error", { max: 20, variant: "modified" }] },
   },
   {
     // An error can hold private text. Only this file knows what may be printed.
@@ -240,6 +259,16 @@ export const lint: OxlintConfig = {
           },
         ],
       },
+    },
+    {
+      // Also of types, because such files can only be understood together.
+      files: ["apps/web/src/**/*.{ts,tsx}"],
+      rules: { "import/no-cycle": ["error", { ignoreTypes: false }] },
+    },
+    {
+      files: ["apps/web/src/**/*.{ts,tsx}"],
+      excludeFiles: [...tests, ...unlimited],
+      rules: { "max-lines": ["error", { max: 500 }] },
     },
     {
       files: ["apps/web/**/*.tsx"],

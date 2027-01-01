@@ -49,8 +49,11 @@ export function everyInWords(minutes: number): string {
   if (minutes === DAY_MINUTES) {
     return "every day";
   }
+  if (minutes === 60) {
+    return "every hour";
+  }
   const hours = minutes / 60;
-  return `every ${hours === 1 ? "hour" : Number.isInteger(hours) ? `${hours} hours` : `${minutes} minutes`}`;
+  return Number.isInteger(hours) ? `every ${hours} hours` : `every ${minutes} minutes`;
 }
 
 /** Such as When Mail · search_emails shows something new, every 15 minutes. */
