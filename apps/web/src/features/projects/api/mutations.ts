@@ -34,10 +34,14 @@ export const useCreateProject = (workspaceId: string, kind: ProjectKind) =>
   );
 
 export const useTrashProject = (workspaceId: string, kind: ProjectKind, id: string) =>
-  useChange(workspaceId, () =>
-    kind === "project"
-      ? call(api.projects.trash, { param: { workspaceId, projectId: id } })
-      : call(api.objectives.trash, { param: { workspaceId, objectiveId: id } }),
+  useConfirmedChange(
+    workspaceId,
+    (it: { kind: ProjectKind; id: string }) =>
+      it.kind === "project"
+        ? call(api.projects.trash, { param: { workspaceId, projectId: it.id } })
+        : call(api.objectives.trash, { param: { workspaceId, objectiveId: it.id } }),
+    { kind, id },
+    editsOf(id),
   );
 
 export const useRestoreProject = (workspaceId: string, kind: ProjectKind, id: string) =>
