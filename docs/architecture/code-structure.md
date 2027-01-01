@@ -218,8 +218,10 @@ Each is reproduced first and fixed in a commit of its own, with a test.
 | "Version n is in use" never shows after a skill is updated                                                            | Skills                       |
 | The word "undefined" can get into eight texts                                                                         | Fixed                        |
 | Switching a skill saves a version of the agent without telling open screens                                           | Agents in the API            |
-| Sales reports load their charts with every page                                                                       | The routes of the web app    |
-| All screens but four load at the start                                                                                | The routes of the web app    |
+| Sales reports load their charts with every page                                                                       | Fixed                        |
+| All screens but five load at the start                                                                                | Stays so, see below          |
+
+Only the screens in `app/screens.ts` load when someone opens them, because they bring the charts or the chat. With all of them there, the first screen got 128 kB less of 665 kB, but in 180 more files, and it asked for its own file only after the API had answered. It came half a second later at 1.6 Mbit/s and no sooner at 10 Mbit/s or without a limit.
 
 ## Order of the work
 
