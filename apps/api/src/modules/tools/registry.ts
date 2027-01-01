@@ -7,23 +7,9 @@ import { CLEARED, isLeftOut } from "../agents/notes.rules.ts";
 import { isConnected } from "../connections/connected-tools.rules.ts";
 import { connectedTools } from "../connections/connected-tools.service.ts";
 import type { Connected } from "../connections/connections.schemas.ts";
-import type { Outside, RunContext, ToolSpec, Write } from "./tool.ts";
+import type { AgentTools, Family, Outside, RunContext, ToolSpec, Write } from "./tool.ts";
 import { effectiveRule } from "./tools.rules.ts";
 import type { Grant, Place, SavedRule } from "./tools.rules.ts";
-
-/** Tools that share the rule that holds until an editor chooses another. */
-export interface Family {
-  rule: ToolRule;
-  /** Whether an agent has them only where there are computers for agents. */
-  needsComputer?: true;
-  tools: Record<string, ToolSpec>;
-}
-
-/** Every tool that Runhall itself brings, by its name and in the order in which a model gets them. */
-export type AgentTools = ReadonlyMap<
-  string,
-  Pick<Family, "rule" | "needsComputer"> & { spec: ToolSpec }
->;
 
 export function toolsIn(families: Array<Family>): AgentTools {
   const tools = new Map<string, Pick<Family, "rule" | "needsComputer"> & { spec: ToolSpec }>();
