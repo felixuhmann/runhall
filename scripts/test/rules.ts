@@ -49,9 +49,53 @@ const mayNotImport: Array<[string, string]> = [
   ["lib", `${a}/model`],
 ];
 
+/** Each code in each place, told apart by `kind`. */
+const misuse = (
+  kind: string,
+  places: Array<{ dir: string; role?: string }>,
+  ...codes: Array<string>
+) =>
+  places.flatMap(({ dir, role = "" }) =>
+    codes.map((code, index) => ({ file: `${dir}/${kind}-${index}-${id}${role}.ts`, code })),
+  );
+const agents = "apps/api/src/modules/agents";
+const services = [issues, agents].map((dir) => ({ dir, role: ".service" }));
+const pure = [".rules", ".schemas", ".text"].map((role) => ({ dir: issues, role }));
+const opens = ["enter()", "enterAs()", "database.inWorkspace()"].map(
+  (call) => `export const probe = ({ database, enter, enterAs }) => ${call}`,
+);
+const asks = "export const probe = () => fetch('/')";
+/** Only a service opens a transaction, and what is pure asks nobody. */
+const forbiddenCalls = [
+  ...misuse(
+    "opens",
+    [
+      { dir: issues, role: ".routes" },
+      { dir: `${issues}/tools` },
+      { dir: `${agents}/tools` },
+      ...pure,
+    ],
+    ...opens,
+  ),
+  ...misuse("asks", pure, asks),
+];
+/** A service knows neither Zod nor HTTP. */
+const forbiddenPackages = misuse(
+  "package",
+  services,
+  "export { z } from 'zod'",
+  "export { Hono } from 'hono'",
+  "export type { Context } from 'hono'",
+  "export { html } from 'hono/html'",
+);
+
 const allowed = [
   ...[{ dir: issues, role: ".repository" }, { dir: "apps/api/src/database" }].flatMap(probesIn),
   ...mayImport.map(importing),
+  ...misuse("fine", services, ...opens, "export type { ZodType } from 'zod'"),
+  ...misuse("fine", [{ dir: issues, role: ".client" }], asks),
+  ...misuse("fine", [{ dir: issues, role: ".schemas" }], "export { z } from 'zod'"),
+  ...misuse("fine", [{ dir: issues, role: ".routes" }], "export { Hono } from 'hono'"),
 ];
 const forbidden = [
   ...[
@@ -149,7 +193,15 @@ try {
       mkdirSync(`${web}/${feature}/${layer}`, { recursive: true });
     }
   }
-  for (const { file, code } of [...targets, ...allowed, ...forbidden, ...unclean, ...clean]) {
+  for (const { file, code } of [
+    ...targets,
+    ...allowed,
+    ...forbidden,
+    ...forbiddenCalls,
+    ...forbiddenPackages,
+    ...unclean,
+    ...clean,
+  ]) {
     writeFileSync(file, code, { flag: "wx" });
     written.push(file);
   }
@@ -169,9 +221,16 @@ try {
   const { architecture, dead_code: dead } = z
     .object({ architecture: findings, dead_code: findings })
     .parse(JSON.parse(stdout));
-  const found = new Set(architecture.findings.map(({ location }) => location.path));
-  const missed = [...forbidden, ...added].filter(({ file }) => !found.has(file));
-  const refused = allowed.filter(({ file }) => found.has(file));
+  const found = (rule: string, { file }: { file: string }) =>
+    architecture.findings.some((it) => it.rule === rule && it.location.path === file);
+  const missed = [
+    ...[...forbidden, ...added].filter((it) => !found("boundary-violation", it)),
+    ...forbiddenCalls.filter((it) => !found("boundary-call-violation", it)),
+    ...forbiddenPackages.filter((it) => !found("policy-violation", it)),
+  ];
+  const refused = allowed.filter(({ file }) =>
+    architecture.findings.some(({ location }) => location.path === file),
+  );
   if (missed.length > 0 || refused.length > 0) {
     throw new Error(
       JSON.stringify({ missed: missed.map(({ file }) => file), refused }, null, 2) +

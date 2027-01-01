@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { chosenTools, goesOn, isStuck, nextStart, whens } from "@company/shared";
+import { chosenTools, goesOn, isStuck, isTimed, nextStart, whens } from "@company/shared";
 import type { ReadInput, Routine, RoutineChange, RoutineStart } from "@company/shared";
 import type { Actor, Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
@@ -12,7 +12,7 @@ import { OPEN } from "../runs/runs.rules.ts";
 import { stopTree } from "../runs/stop.service.ts";
 import { replyOf } from "../runs/timeline.rules.ts";
 import { describeRoutine } from "./overview.service.ts";
-import { holdPlace, isItsOwn, isKept } from "./place.service.ts";
+import { holdPlace, isAtWork, isKept } from "./place.service.ts";
 import type { Place } from "./place.service.ts";
 import type { RoutineRow } from "./routines.repository.ts";
 import {
@@ -81,19 +81,6 @@ const modelOf = (routine: RoutineRow, agent: UsableAgent) => {
 };
 
 /**
- * Whether one of its open runs works, so that no other begins by time or by hand. Those that events
- * started never count.
- */
-export async function isAtWork(records: WorkspaceRecords, routine: RoutineRow, open: Open) {
-  for (const run of open) {
-    if (run.isWorking && !run.isByEvent && (await isItsOwn(records, routine, run))) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/**
  * Lets the agent begin, in a new thread or in the one where the routine answers. Needs the lock on the
  * routine, so that a time gets one run, and room. The thread is an ordinary one from here on. When
  * whoever asked for a shared routine no longer owns its thread or can no longer use the agent, it works
@@ -108,11 +95,12 @@ export async function beginRun(
     startedBy,
     eventId,
     happened,
+    news,
     late,
     isLast,
   }: { id: string; dueAt: Date; startedBy: RoutineStart; eventId: string | null } & Pick<
     RoutineStarted,
-    "happened" | "late" | "isLast"
+    "happened" | "news" | "late" | "isLast"
   >,
 ) {
   const { agents, members, routines, runs, threads } = records;
@@ -120,7 +108,7 @@ export async function beginRun(
   if (!agent) {
     throw new Problem("not_found");
   }
-  const timed = whens.parse(routine.when).find((when) => when.on !== "event");
+  const timed = whens.parse(routine.when).find(isTimed);
   const { timeZone } = timed ?? (await members.clockOf(routine.ownerId));
   const isBack = routine.answersIn !== null;
   const last = isBack || happened ? null : await lastOf(records, routine.id);
@@ -161,6 +149,7 @@ export async function beginRun(
           timeZone,
           startedBy,
           happened,
+          news,
           isBack,
           isLast,
           late,
@@ -190,6 +179,7 @@ export async function beginByHand(records: WorkspaceRecords, routine: RoutineRow
     startedBy: "hand",
     eventId: null,
     happened: null,
+    news: null,
     late: null,
     isLast: false,
   });
@@ -237,6 +227,9 @@ export async function moveOn(
     nextAt,
   };
   await records.routines.change(routine.id, next);
+  if (state === "on") {
+    await records.watches.lookNow(routine.id, now);
+  }
   return { ...routine, ...next };
 }
 
@@ -274,7 +267,7 @@ async function endRuns(records: WorkspaceRecords, routine: RoutineRow, open: Ope
 }
 
 /**
- * Makes room for the next run. Those that events started stay. A thread has one run at a time, so where
+ * Makes room for the next run. Those that stand aside stay. A thread has one run at a time, so where
  * the routine answers, its own last run that failed or waits for a computer ends. All else in that thread
  * stays, also the cards and tasks of that run. Needs the workspace alone and `holdPlace`.
  */
@@ -286,7 +279,7 @@ export async function makeRoom(
   await endRuns(
     records,
     routine,
-    open.filter(({ isByEvent }) => !isByEvent),
+    open.filter(({ isAside }) => !isAside),
   );
   if (routine.answersIn && left?.routineRunId) {
     const save = await saveOutcome(records, left.routineRunId);

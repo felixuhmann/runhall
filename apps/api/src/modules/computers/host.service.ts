@@ -1,6 +1,7 @@
 import { defaultLimits } from "@company/computer/container";
 import type { Runtime } from "../../app/runtime.ts";
 import type { Reader } from "../../database/actors.ts";
+import type { Database } from "../../database/database.ts";
 import { enter, enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import type { Docker } from "../../platform/docker.ts";
@@ -53,7 +54,7 @@ export const placeOf = ({ workspaceId, agentId, reader }: AgentThread): Place =>
 
 /** Every transaction about a computer enters as whoever works on it, while they can use the agent. */
 export const atPlace = <T>(
-  { database }: Pick<Runtime, "database">,
+  database: Database,
   { workspaceId, agentId, userId }: Place,
   work: (records: WorkspaceRecords) => Promise<T>,
 ): Promise<T> =>
@@ -66,13 +67,13 @@ export const atPlace = <T>(
 
 /** For what belongs to the thread, such as its files. Nobody but its reader sees an Only me thread. */
 export const inThread = <T>(
-  runtime: Pick<Runtime, "database">,
+  database: Database,
   thread: AgentThread,
   work: (records: WorkspaceRecords) => Promise<T>,
 ): Promise<T> =>
   "userId" in thread.reader
-    ? atPlace(runtime, placeOf(thread), work)
-    : enterAs(runtime.database, thread.workspaceId, thread.reader, ({ records }) => work(records));
+    ? atPlace(database, placeOf(thread), work)
+    : enterAs(database, thread.workspaceId, thread.reader, ({ records }) => work(records));
 
 /**
  * Removes what is left in Docker of computers that no longer exist. It compares with the database

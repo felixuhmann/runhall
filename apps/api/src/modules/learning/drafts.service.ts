@@ -6,7 +6,8 @@ import type { Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import type { DraftJob } from "../../platform/queue.ts";
-import { ASIDE, deviceTurns } from "../devices/turns.service.ts";
+import { ASIDE } from "../devices/turns.rules.ts";
+import { deviceTurns } from "../devices/turns.service.ts";
 import { findPlace } from "../models/open-model.service.ts";
 import { requestModel, TICK_MS } from "../models/request.client.ts";
 import type { ModelInUse } from "../models/request.client.ts";
@@ -46,7 +47,7 @@ export async function writeDraft(runtime: Runtime, job: DraftJob, signal: AbortS
     return;
   }
   const turns = deviceTurns({
-    runtime,
+    database: runtime.database,
     workspaceId,
     reader: { userId },
     claim: { conversationId: begun.conversationId, recordingId },

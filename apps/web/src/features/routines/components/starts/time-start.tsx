@@ -1,13 +1,13 @@
-import { everyInWords, weekday } from "@company/shared";
+import { weekday } from "@company/shared";
 import type { Repeated, StartDays, Times } from "@company/shared";
 import { Plus, Repeat, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { IconButton } from "@/components/common/icon-button";
-import { OptionSelect } from "@/components/common/option-select";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { daysFrom, hourAfter, STEPS, timesOf } from "@/features/routines/model/starts";
 import type { StartProps } from "./start-props.ts";
+import { StepSelect } from "./step-select.tsx";
 import { TimeInput } from "./time-input.tsx";
 import { ZoneButton } from "./zone-button.tsx";
 
@@ -136,23 +136,13 @@ function Through({
   times: Extract<Times, { every: number }>;
   onChange: (times: Times) => void;
 }) {
-  // An agent can choose another step than these.
-  const steps = [...new Set([...STEPS, times.every])].toSorted((one, other) => one - other);
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <OptionSelect
-        aria-label="How often"
-        className="min-w-36 flex-1"
-        value={String(times.every)}
-        options={steps.map((minutes) => {
-          const words = everyInWords(minutes);
-          return {
-            value: String(minutes),
-            label: words.slice(0, 1).toUpperCase() + words.slice(1),
-          };
-        })}
+      <StepSelect
+        value={times.every}
+        steps={STEPS}
         onChange={(every) => {
-          onChange({ ...times, every: Number(every) });
+          onChange({ ...times, every });
         }}
       />
       <div className="flex items-center gap-2">

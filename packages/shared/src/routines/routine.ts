@@ -5,6 +5,7 @@ import { instantOf } from "../local-time.ts";
 import { namedAgent } from "../names.ts";
 import { instant, id, timeZone } from "../primitives.ts";
 import { pauseReason } from "../threads/run.ts";
+import { changeStart, LEAST_MINUTES } from "./change-start.ts";
 import { eventStart } from "./event-start.ts";
 import { happened } from "./happened.ts";
 import { routineRef, routineStart } from "./ref.ts";
@@ -21,8 +22,6 @@ export const weekday = z.enum([
 export type Weekday = z.infer<typeof weekday>;
 
 export const MOST_STARTS = 8;
-/** Minutes from one start by time to the next. Whoever needs an answer sooner asks for it. */
-export const LEAST_MINUTES = 15;
 const TOO_CLOSE = `Leave at least ${LEAST_MINUTES} minutes between two starts.`;
 const NO_DAY = "Choose a day.";
 const DAY_MINUTES = 24 * 60;
@@ -97,8 +96,11 @@ export const when = z.discriminatedUnion("on", [
   z.strictObject({ on: z.literal("time"), days: startDays, times, timeZone }),
   z.strictObject({ on: z.literal("once"), at: clockDate, timeZone }),
   eventStart,
+  changeStart,
 ]);
 export type When = z.infer<typeof when>;
+/** A start at a time that clocks show. */
+export type Timed = Extract<When, { timeZone: string }>;
 /** One that comes again and again. */
 export type Repeated = Extract<When, { on: "time" }>;
 
@@ -192,6 +194,8 @@ const routineRun = z.object({
   startedBy: routineStart,
   /** What started it. Null for a time or a person, and without a run. */
   happened: happened.nullable(),
+  /** How many things were new. What they say is only for its agent. Null unless that started it. */
+  news: z.int().nullable(),
   state: routineRunState,
   /** Why it failed, or why the plan of its person did not work when it was skipped. */
   reason: pauseReason.nullable(),
@@ -226,9 +230,23 @@ const routineTrouble = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("failed"), conversationId: id, reason: pauseReason, at: instant }),
   z.object({ kind: z.literal("paused"), reason: routinePause, at: instant }),
   /** Tools that its agent cannot use now, such as those of an account that is signed out. */
-  z.object({ kind: z.literal("unavailable"), reasons: z.array(z.string()).min(1), at: instant }),
-  /** Its time passed and no run began, because no worker looks at the clock. */
-  z.object({ kind: z.literal("overdue"), dueAt: instant, at: instant }),
+  z.object({
+    kind: z.literal("unavailable"),
+    reasons: z.array(z.string()).min(1),
+    /** Whether one of them should look for what is new, so that nothing starts it until then. */
+    cannotLook: z.boolean(),
+    at: instant,
+  }),
+  /**
+   * Its time passed and no run began, or nobody looked for what is new. That is because no worker does it, or
+   * because other work in the thread where it answers does not end.
+   */
+  z.object({
+    kind: z.literal("overdue"),
+    waitsFor: z.enum(["worker", "thread"]),
+    dueAt: instant,
+    at: instant,
+  }),
 ]);
 export type RoutineTrouble = z.infer<typeof routineTrouble>;
 /** What the caller has not seen yet, the newest first. Each trouble is one item, however long it lasts. */

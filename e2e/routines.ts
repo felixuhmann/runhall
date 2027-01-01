@@ -1,5 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { api } from "../packages/shared/src/index.ts";
+import { callApi, MODELS, workspaceIn } from "./person.ts";
 
 /** Every Friday at 16:00. */
 export const WEEKLY = {
@@ -26,6 +29,39 @@ export async function add(
   for (const { name } of routines) {
     await expect(page.getByRole("link", { name, exact: true }).first()).toBeVisible();
   }
+}
+
+/** Gives the agent a tool that reads a mailbox of its own, in which there are these emails. */
+export async function connectMail(
+  page: Page,
+  { workspace, agentId }: { workspace: string; agentId: string },
+  messages: Array<{ id: string; from: string; subject: string }>,
+) {
+  const key = randomUUID();
+  await fetch(`${MODELS}/mail/box/${key}`, { method: "PUT", body: JSON.stringify(messages) });
+  const place = { workspaceId: workspaceIn(workspace), agentId };
+  const server = { workspaceId: place.workspaceId, serverId: randomUUID() };
+  await callApi(page, api.toolServers.add, server, {
+    name: "Mail",
+    address: `${MODELS}/mail/key`,
+    agentId: null,
+    headers: {},
+  });
+  await callApi(page, api.toolServers.connect, server, {
+    owner: { kind: "workspace" },
+    returnTo: `${workspace}/connections/mcp-servers`,
+    revision: null,
+    label: "Company mail",
+    requestId: randomUUID(),
+    method: { kind: "key", key },
+  });
+  const servers = await callApi(page, api.toolServers.listOfAgent, place, null);
+  const tools = servers.flatMap(({ accounts }) => accounts.flatMap((account) => account.tools));
+  const { newest } = await callApi(page, api.agents.read, place, null);
+  await callApi(page, api.toolServers.setToolsOfAgent, place, {
+    base: newest.number,
+    tools: tools.map((tool) => ({ ...tool, serverId: server.serverId })),
+  });
 }
 
 /** The row of one in a list of routines. */

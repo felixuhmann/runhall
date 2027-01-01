@@ -6,6 +6,7 @@ import {
   callApi,
   choose,
   confirm,
+  delayAnswer,
   heading,
   messageBox,
   pickModel,
@@ -407,4 +408,21 @@ test("restoring a version asks again when someone saved a newer one meanwhile", 
   await button(ana, "Restore over version 4").click();
   await expect(ana.getByText("Version 1 is back as version 5.")).toBeVisible();
   await expect(textOf(ana)).toHaveText("First");
+});
+
+test("a note that changed again while a save was answered shows its newest text", async ({
+  solo: { page, workspace },
+}) => {
+  const target = await withDesk(page, workspace);
+  await page.goto(`${workspace}/agents/${target.agentId}/note`);
+  await note(page).fill("Likes tables.");
+  const { arrived, release } = await delayAnswer(page, "PUT", "**/agents/*/note");
+  await button(page, "Save").click();
+  await arrived;
+  await changeNote(page, target, "Works in Finance.");
+  await comeBack(page);
+  await expect(page.getByRole("alert")).toContainText("Works in Finance.");
+  release();
+  await expect(page.getByText("Note saved.")).toBeVisible();
+  await expect(note(page)).toHaveValue("Works in Finance.");
 });

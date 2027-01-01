@@ -1,11 +1,13 @@
 import { dealStateName, formatValue } from "@company/shared";
 import type {
   ChangeDealInput,
+  Currency,
   DealLooker,
   DealStage,
   DealSummary,
   SalesField,
 } from "@company/shared";
+import type { ReactNode } from "react";
 import { NameCell } from "@/components/common/name-cell";
 import { DayPicker } from "@/components/common/picker";
 import {
@@ -81,6 +83,55 @@ export const DealTable = ({ deals, ...rest }: Props & { deals: Array<DealSummary
   </div>
 );
 
+/** What finds no column on a narrow screen. */
+function below({ state, closedOn, closesOn, owner, ...deal }: DealSummary, currency: Currency) {
+  const closing = closesOn ? [`closes ${formatDay(closesOn)}`] : [];
+  return [
+    formatValue(deal, currency),
+    ...(closedOn ? [`${state} on ${formatDay(closedOn)}`] : closing),
+    ...(owner ? [owner.name] : []),
+  ].join(" · ");
+}
+
+/** The name, with what tells the deal apart. `next` is its next follow-up. */
+function DealName({
+  deal,
+  fields,
+  path,
+  isBusy,
+  isOfCompany,
+  next,
+}: Pick<Props, "fields" | "isOfCompany"> & {
+  deal: DealSummary;
+  path: string;
+  isBusy: boolean;
+  next: ReactNode;
+}) {
+  const { currency } = useShell().workspace;
+  const { name, company, labels } = deal;
+  return (
+    <NameCell to={path} name={name} isBusy={isBusy}>
+      <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+        {isOfCompany ? null : (
+          <span title={company.name} className="truncate">
+            {company.name}
+          </span>
+        )}
+        {labels.length > 0 ? (
+          <span className="hidden min-w-0 gap-1 @2xl:flex">
+            <LabelChips names={labels.map((label) => label.name)} most={2} />
+          </span>
+        ) : null}
+      </span>
+      <p className="text-xs wrap-anywhere whitespace-normal text-muted-foreground @2xl:hidden">
+        {below(deal, currency)}
+      </p>
+      <div className="mt-1 flex min-w-0 text-xs @4xl:hidden">{next}</div>
+      <FieldsBelow fields={fields} values={deal.fields} />
+    </NameCell>
+  );
+}
+
 function DealRow({
   deal,
   stages,
@@ -91,45 +142,23 @@ function DealRow({
   pathOf,
   isOfCompany = false,
 }: Props & { deal: DealSummary }) {
-  const { currency } = useShell().workspace;
-  const { id, name, company, stage, state, once, monthly, closesOn, closedOn, owner, labels } =
-    deal;
+  const { id, stage, state, once, monthly, closesOn, closedOn, owner } = deal;
   const isOpen = state === "open";
   const isBusy = running.has(id);
   const followUp = followUps.get(id)?.[0];
   const next = isOpen || followUp ? <NextFollowUp next={followUp} /> : null;
   const path = pathOf(deal);
   const change = (input: ChangeDealInput) => void edit(deal, input);
-  const below = [
-    formatValue(deal, currency),
-    ...(closedOn
-      ? [`${state} on ${formatDay(closedOn)}`]
-      : closesOn
-        ? [`closes ${formatDay(closesOn)}`]
-        : []),
-    ...(owner ? [owner.name] : []),
-  ];
   return (
     <TableRow data-row={id} aria-busy={isBusy}>
-      <NameCell to={path} name={name} isBusy={isBusy}>
-        <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-          {isOfCompany ? null : (
-            <span title={company.name} className="truncate">
-              {company.name}
-            </span>
-          )}
-          {labels.length > 0 ? (
-            <span className="hidden min-w-0 gap-1 @2xl:flex">
-              <LabelChips names={labels.map((label) => label.name)} most={2} />
-            </span>
-          ) : null}
-        </span>
-        <p className="text-xs wrap-anywhere whitespace-normal text-muted-foreground @2xl:hidden">
-          {below.join(" · ")}
-        </p>
-        <div className="mt-1 flex min-w-0 text-xs @4xl:hidden">{next}</div>
-        <FieldsBelow fields={fields} values={deal.fields} />
-      </NameCell>
+      <DealName
+        deal={deal}
+        fields={fields}
+        path={path}
+        isBusy={isBusy}
+        isOfCompany={isOfCompany}
+        next={next}
+      />
       <TableCell className="max-w-40">
         {isOpen ? (
           <StagePicker

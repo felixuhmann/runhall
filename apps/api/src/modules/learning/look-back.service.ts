@@ -6,7 +6,8 @@ import type { Reader } from "../../database/actors.ts";
 import { enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import type { LookBack } from "../../platform/queue.ts";
-import { ASIDE, deviceTurns } from "../devices/turns.service.ts";
+import { ASIDE } from "../devices/turns.rules.ts";
+import { deviceTurns } from "../devices/turns.service.ts";
 import { findPlace } from "../models/open-model.service.ts";
 import { requestModel } from "../models/request.client.ts";
 import { placeOf, ruleFor } from "../runs/calls.service.ts";
@@ -65,7 +66,7 @@ export async function lookBack(runtime: Runtime, job: LookBack, signal: AbortSig
     lookBacks.isLookingBack(job, upTo, runtime.limits.lookBackSteps);
   const { workspaceId, conversationId, runId, attempt } = job;
   const turns = deviceTurns({
-    runtime,
+    database,
     workspaceId,
     reader,
     claim: { conversationId, runId, claim: -attempt },

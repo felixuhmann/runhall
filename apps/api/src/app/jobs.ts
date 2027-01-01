@@ -1,6 +1,7 @@
 import { workOnComputers } from "../modules/computers/computers.jobs.ts";
 import { workOnDrafts } from "../modules/learning/drafts.jobs.ts";
 import { watchClock } from "../modules/routines/clock.service.ts";
+import { watchChanges } from "../modules/routines/looks.service.ts";
 import { workOnRuns } from "../modules/runs/runs.jobs.ts";
 import { readPassages } from "../modules/search/search.jobs.ts";
 import type { Docker } from "../platform/docker.ts";
@@ -16,10 +17,17 @@ export async function startWorker(options: RuntimeOptions, docker: Docker | null
   await workOnDrafts(runtime, listener);
   const stopPassages = readPassages(runtime.database, runtime.embed);
   const stopClock = watchClock(runtime.database);
+  const stopLooks = watchChanges(runtime);
   const stopComputers =
     docker && computers ? await workOnComputers({ ...runtime, docker, computers }, listener) : null;
   return async () => {
-    await Promise.all([listener.stop(), stopPassages(), stopClock(), stopComputers?.()]);
+    await Promise.all([
+      listener.stop(),
+      stopPassages(),
+      stopClock(),
+      stopLooks(),
+      stopComputers?.(),
+    ]);
     await closeRuntime(runtime);
   };
 }

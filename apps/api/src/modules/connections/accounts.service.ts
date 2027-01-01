@@ -4,6 +4,7 @@ import { chosenTools } from "@company/shared";
 import type { AccountAction, ChosenTools, ToolOwner } from "@company/shared";
 import type { Runtime } from "../../app/runtime.ts";
 import type { Reader } from "../../database/actors.ts";
+import type { Database } from "../../database/database.ts";
 import { enter, enterAs } from "../../database/gate.ts";
 import type { Entry } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
@@ -37,12 +38,12 @@ const disconnected = (scopes: Array<string>) => ({
 });
 
 function locked<T>(
-  runtime: Runtime,
+  database: Database,
   target: Access,
   expected: Expected,
   work: (records: WorkspaceRecords, server: WithAccounts, row: Grant, now: Date) => Promise<T>,
 ) {
-  return enterAs(runtime.database, target.workspaceId, target.reader, async ({ records }) => {
+  return enterAs(database, target.workspaceId, target.reader, async ({ records }) => {
     const now = await records.connections.lock(expected.id);
     const server = await records.connections.server(target.serverId);
     const row = server && resolveConnection(server, target.owner);
@@ -62,7 +63,7 @@ const claimToken = (
   expected: Expected,
   rejected?: string | null,
 ) =>
-  locked(runtime, target, expected, async ({ connections }, server, row, now) => {
+  locked(runtime.database, target, expected, async ({ connections }, server, row, now) => {
     const grant = openGrant(runtime, server, row);
     if (!grant) {
       throw new Problem("sign_in_failed");
@@ -102,7 +103,7 @@ async function renew(
   ).catch((error: unknown) =>
     isProblem(error) && error.code === "server_unavailable" ? ("outage" as const) : null,
   );
-  await locked(runtime, target, expected, async ({ connections }, server, row) => {
+  await locked(runtime.database, target, expected, async ({ connections }, server, row) => {
     if (row.startedAt?.getTime() !== claimed.now.getTime()) {
       throw new Problem("changed_elsewhere");
     }
@@ -164,7 +165,7 @@ const signOut = (
   expected: Expected,
   { challenge }: { challenge: string },
 ) =>
-  locked(runtime, target, expected, ({ connections }, _server, row) => {
+  locked(runtime.database, target, expected, ({ connections }, _server, row) => {
     const extra = requestedScopes(challenge) ?? [];
     const scopes = [...new Set([...row.scopes, ...extra])].slice(0, 64);
     return connections.update(row, disconnected(scopes));
@@ -256,7 +257,7 @@ async function refreshCatalog(
     }
     throw error;
   });
-  await locked(runtime, access, initial, async ({ connections }, _server, row, now) => {
+  await locked(runtime.database, access, initial, async ({ connections }, _server, row, now) => {
     if (row.checkedAt.getTime() !== initial.checkedAt.getTime()) {
       throw new Problem("changed_elsewhere");
     }
@@ -311,7 +312,7 @@ async function noteAvailability(
   expected: Expected,
   available: boolean,
 ) {
-  await locked(runtime, target, expected, async ({ connections }, _server, row) => {
+  await locked(runtime.database, target, expected, async ({ connections }, _server, row) => {
     const saved = catalog.parse(row.catalog);
     if (saved.skills.length && (available ? saved.skillProblem === away : !saved.skillProblem)) {
       await connections.update(row, {

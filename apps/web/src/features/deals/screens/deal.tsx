@@ -1,39 +1,22 @@
 import type { Deal } from "@company/shared";
-import { MoreHorizontal, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
-import { useNavigate, useParams } from "react-router";
-import { CopyLink } from "@/components/common/copy-link";
+import { useParams } from "react-router";
 import { DetailLayout } from "@/components/common/detail-layout";
-import { IconButton } from "@/components/common/icon-button";
-import { Neighbours } from "@/components/common/neighbours";
 import { Screen } from "@/components/common/screen";
 import { Shown } from "@/components/common/shown";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuShortcut,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { MissingCustomer } from "@/features/customers/components/missing-customer";
 import { salesPath } from "@/features/customers/model/address";
-import { changeDeal } from "@/features/deals/api/mutations";
 import { dealQuery } from "@/features/deals/api/queries";
-import { CloseButtons, Ending } from "@/features/deals/components/closing";
+import { Ending } from "@/features/deals/components/closing";
+import { DealActions } from "@/features/deals/components/deal-actions";
 import { DealContacts } from "@/features/deals/components/deal-contacts";
-import { TrashDeal } from "@/features/deals/components/deal-menu";
+import { DealLinks } from "@/features/deals/components/deal-links";
 import { DealProperties } from "@/features/deals/components/deal-properties";
 import { DealText } from "@/features/deals/components/deal-text";
 import { FollowUps } from "@/features/deals/components/follow-ups";
-import { NewDealDialog } from "@/features/deals/components/new-deal-dialog";
-import { useDealEdit } from "@/features/deals/hooks/use-deal-edit";
 import { useDealList } from "@/features/deals/hooks/use-deal-list";
-import { dealListName, dealPath, dealsPath } from "@/features/deals/model/address";
-import { dealStartIn } from "@/features/deals/model/start";
-import { WorkLinks } from "@/features/pages/parts/work-links";
+import { dealListName, dealsPath } from "@/features/deals/model/address";
 import { DealActivity } from "@/features/sales-activity/components/activity";
 import { WorkThreads } from "@/features/threads/parts/work-threads";
-import { useKeys } from "@/hooks/use-keys";
 import { useShell } from "@/hooks/use-shell";
 import { placeAmong } from "@/lib/place-among";
 
@@ -65,7 +48,7 @@ function DealView({ deal }: { deal: Deal }) {
         },
       ]}
       actions={
-        <Actions
+        <DealActions
           deal={deal}
           address={address}
           place={placeAmong(
@@ -94,92 +77,5 @@ function DealView({ deal }: { deal: Deal }) {
         activity={<DealActivity deal={deal} />}
       />
     </Screen>
-  );
-}
-
-function DealLinks({ deal }: { deal: Deal }) {
-  const { workspace } = useShell();
-  return (
-    <WorkLinks
-      name={deal.name}
-      links={deal.links}
-      edit={useDealEdit(deal)}
-      titleEdit={useDealEdit(deal)}
-      unlink={(id) => changeDeal(workspace.id, deal.id, { property: "unlink", id })}
-    />
-  );
-}
-
-function Actions({
-  deal,
-  address,
-  place,
-}: Pick<ReturnType<typeof useDealList>, "address"> & {
-  deal: Deal;
-  /** In the list it was opened from. */
-  place: ReturnType<typeof placeAmong<string>>;
-}) {
-  const { me, workspace } = useShell();
-  const navigate = useNavigate();
-  const [open, setOpen] = useState<"new" | "trash" | null>(null);
-  const add = () => {
-    setOpen("new");
-  };
-  const close = () => {
-    setOpen(null);
-  };
-  useKeys({ c: add });
-  const pathOf = (id: string | undefined) =>
-    id === undefined ? undefined : dealPath(workspace.id, id, address);
-  return (
-    <>
-      {place ? (
-        <div className="flex items-center gap-2 max-sm:hidden">
-          <Neighbours
-            what="deal"
-            position={place.position}
-            count={place.count}
-            previous={pathOf(place.previous)}
-            next={pathOf(place.next)}
-          />
-        </div>
-      ) : null}
-      <CopyLink path={dealPath(workspace.id, deal.id)} />
-      <DropdownMenu>
-        <DropdownMenuTrigger render={<IconButton label="More actions" />}>
-          <MoreHorizontal aria-hidden />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-56">
-          <DropdownMenuItem onClick={add}>
-            <Plus />
-            New deal
-            <DropdownMenuShortcut aria-hidden>C</DropdownMenuShortcut>
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            variant="destructive"
-            onClick={() => {
-              setOpen("trash");
-            }}
-          >
-            <Trash2 />
-            Move to Trash
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <CloseButtons deal={deal} />
-      <TrashDeal
-        deal={deal}
-        isOpen={open === "trash"}
-        onOpenChange={close}
-        onDone={() => void navigate(dealsPath(workspace.id, address), { replace: true })}
-      />
-      {open === "new" ? (
-        <NewDealDialog
-          start={dealStartIn(address, me.user.id)}
-          pathOf={({ id }) => dealPath(workspace.id, id, address)}
-          onClose={close}
-        />
-      ) : null}
-    </>
   );
 }
