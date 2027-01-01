@@ -1,6 +1,7 @@
 import { setTimeout as wait } from "node:timers/promises";
-import { QueryClient, queryOptions } from "@tanstack/react-query";
+import { QueryClient, QueryObserver, queryOptions } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
+import { Refusal } from "./refusal.ts";
 import { sendAndShow } from "./send-and-show.ts";
 
 /** What the server knows, and how often it was asked. */
@@ -51,20 +52,114 @@ it("asks again when something else arrived meanwhile", async () => {
   expect(client.getQueryState(name.queryKey)?.isInvalidated).toBe(true);
 });
 
-it("asks again when a list is still on its way", async () => {
+it("shows the answer and asks again later when a list is still on its way", async () => {
   const loading = client.query({ ...name, queryFn: loadSlowly });
   await save("Alex");
-  expect(shown()).toBe("Ana");
-  expect(client.getQueryState(name.queryKey)?.isInvalidated).toBe(true);
   await loading;
+  expect(shown()).toBe("Alex, as saved");
+  expect(client.getQueryState(name.queryKey)?.isInvalidated).toBe(true);
 });
 
 it("asks again when it is gone by then", async () => {
-  const gone = { ...name, queryFn: () => Promise.reject(new Error("Gone")) };
+  const gone = { ...name, queryFn: () => Promise.reject(new Refusal("not_found")) };
   await save("Alex", async () => {
-    await expect(client.query(gone)).rejects.toThrow("Gone");
+    await expect(client.query(gone)).rejects.toThrow("not_found");
   });
   expect(shown()).toBe("Ana");
+  expect(client.getQueryState(name.queryKey)?.isInvalidated).toBe(true);
+});
+
+const fail = () => Promise.reject(new TypeError("Failed to fetch"));
+const arrive = async (value: string) => {
+  client.setQueryData(name.queryKey, value);
+};
+/** A read that the server answered before the change, so that it has the old state. */
+const readBefore = async () => {
+  await wait(5);
+  return "Ana";
+};
+const isOutOfDate = () => client.getQueryState(name.queryKey)?.isInvalidated;
+
+describe("while the screen shows it", () => {
+  /** What each load after the first one does. */
+  let load: () => Promise<string>;
+  beforeEach(() => {
+    const observer = new QueryObserver(client, {
+      ...name,
+      queryFn: () => load(),
+      retry: false,
+      staleTime: Infinity,
+    });
+    return observer.subscribe(() => undefined);
+  });
+
+  it("keeps the answer when a read from before ends and nothing loads after it", async () => {
+    load = readBefore;
+    await save("Alex", async () => {
+      const reading = client.refetchQueries(name);
+      load = fail;
+      await reading;
+    });
+    expect(shown()).toBe("Alex, as saved");
+    expect(isOutOfDate()).toBe(true);
+  });
+
+  it("keeps the answer when a read from before is on its way and nothing loads after it", async () => {
+    load = readBefore;
+    const reading = client.refetchQueries(name);
+    load = fail;
+    await save("Alex");
+    await reading;
+    await wait(10);
+    expect(shown()).toBe("Alex, as saved");
+    expect(isOutOfDate()).toBe(true);
+  });
+
+  it("keeps the answer when nobody can tell what is newer and nothing loads after it", async () => {
+    load = fail;
+    await save("Alex", () => arrive("Sam"));
+    expect(shown()).toBe("Alex, as saved");
+    expect(isOutOfDate()).toBe(true);
+  });
+
+  it("shows what loads after it instead of the answer", async () => {
+    load = () => Promise.resolve("Kim");
+    await save("Alex", () => arrive("Sam"));
+    expect(shown()).toBe("Kim");
+    expect(isOutOfDate()).toBe(false);
+  });
+
+  it("shows no answer when it is gone by then", async () => {
+    load = () => Promise.reject(new Refusal("not_found"));
+    await save("Alex", () => arrive("Sam"));
+    expect(shown()).toBe("Sam");
+    expect(client.getQueryState(name.queryKey)?.status).toBe("error");
+  });
+
+  it("replaces nothing that arrived while it loaded again", async () => {
+    load = async () => {
+      client.setQueryData(name.queryKey, "Kim");
+      return await fail();
+    };
+    await save("Alex", () => arrive("Sam"));
+    expect(shown()).toBe("Kim");
+  });
+
+  it("does not bring back what the app forgot while it loaded again", async () => {
+    load = () => {
+      client.removeQueries(name);
+      return fail();
+    };
+    await save("Alex", () => arrive("Sam"));
+    expect(shown()).toBeUndefined();
+  });
+});
+
+it("holds the answer for later when only the old state arrived meanwhile", async () => {
+  await save("Alex", async () => {
+    client.setQueryData(name.queryKey, "Ana");
+  });
+  expect(shown()).toBe("Alex, as saved");
   expect(client.getQueryState(name.queryKey)?.isInvalidated).toBe(true);
 });
 
