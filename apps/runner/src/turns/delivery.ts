@@ -9,7 +9,8 @@ const DRAFT_MS = 400;
 const over = () => new Error("The turn is over");
 
 /** What Runhall says to the calls of a turn, each of which can come before the harness asks for it. */
-function answers() {
+function openAnswers() {
+  let isOver = false;
   const all = new Map<string, PromiseWithResolvers<TurnResult>>();
   const of = (callId: string) => {
     let answer = all.get(callId);
@@ -21,11 +22,33 @@ function answers() {
     }
     return answer;
   };
+  const heardFor = (callId: string) =>
+    isOver ? Promise.reject<TurnResult>(over()) : of(callId).promise;
   return {
-    of,
     has: (callId: string) => all.has(callId),
-    forget: (callId: string) => all.delete(callId),
+    take: (result: Exclude<TurnResult, { isClosing: true }>) => {
+      of(result.callId).resolve(result);
+    },
+    /** What a tool of Runhall gave back. */
+    output: async (callId: string) => {
+      const result = await heardFor(callId);
+      if (!("picture" in result)) {
+        throw new Error("Runhall sent no output");
+      }
+      return result;
+    },
+    /** Whether a call of the harness may run. */
+    decision: async (callId: string) => {
+      const result = await heardFor(callId);
+      // It answers this question, and not the next call with the same ID.
+      all.delete(callId);
+      if (!("isAllowed" in result)) {
+        throw new Error("Runhall did not decide");
+      }
+      return result;
+    },
     end: () => {
+      isOver = true;
       for (const { reject } of all.values()) {
         reject(over());
       }
@@ -58,47 +81,66 @@ function drafts(send: (text: string) => void) {
   };
 }
 
+type Send = (message: FromDevice) => void;
+
+/** The parts of a turn on their way, by number. Each stays until Runhall confirms it. */
+function openParts(turnId: string, send: Send) {
+  let sent = 0;
+  const waiting = new Map<number, TurnPart>();
+  const draft = drafts((text) => {
+    send({ type: "draft", turnId, number: sent + 1, text });
+  });
+  return {
+    draft,
+    add: (part: TurnPart) => {
+      draft.drop();
+      sent += 1;
+      waiting.set(sent, part);
+      send({ type: "part", turnId, number: sent, part });
+    },
+    /** Returns false when Runhall had it before. */
+    confirm: (number: number) => waiting.delete(number),
+    sendAgain: () => {
+      for (const [number, part] of waiting) {
+        send({ type: "part", turnId, number, part });
+      }
+    },
+  };
+}
+
+/** A step as a part. Null when a message has no room for it. */
+function partOf(step: Parameters<TurnLine["step"]>[0]) {
+  const { data: part } = turnPart.safeParse({ kind: "step", ...step });
+  const room = DEVICE_MESSAGE_LIMIT - DEVICE_ENVELOPE;
+  return part && Buffer.byteLength(JSON.stringify(part)) <= room ? part : null;
+}
+
+interface Hearing {
+  /** Does nothing while there is no connection. */
+  send: Send;
+  say: (line: string) => void;
+  onUsage: (models: TurnUsage) => void;
+  /** Nothing more comes from the harness. */
+  onOver: () => void;
+}
+
 /**
  * One turn on its way to Runhall. It counts its parts and keeps each until Runhall confirms it. It
  * stays after the harness is done, until Runhall has everything.
  */
-export function openDelivery(
-  turnId: string,
-  {
-    send,
-    say,
-    onUsage,
-    onOver,
-  }: {
-    /** Does nothing while there is no connection. */
-    send: (message: FromDevice) => void;
-    say: (line: string) => void;
-    onUsage: (models: TurnUsage) => void;
-    /** Nothing more comes from the harness. */
-    onOver: () => void;
-  },
-) {
-  /** The number of its last part, and those that Runhall has not confirmed. */
-  let sent = 0;
-  const waiting = new Map<number, TurnPart>();
+export function openDelivery(turnId: string, { send, say, onUsage, onOver }: Hearing) {
+  const parts = openParts(turnId, send);
   /** The number of the last result. */
   let heard = 0;
   let isOver = false;
-  const results = answers();
+  const answers = openAnswers();
   const closing = new AbortController();
   const stop = new AbortController();
-  const draft = drafts((text) => {
-    send({ type: "draft", turnId, number: sent + 1, text });
-  });
 
   function add(part: TurnPart) {
-    if (isOver) {
-      return;
+    if (!isOver) {
+      parts.add(part);
     }
-    draft.drop();
-    sent += 1;
-    waiting.set(sent, part);
-    send({ type: "part", turnId, number: sent, part });
   }
 
   /** Ends the work of the harness. */
@@ -107,9 +149,9 @@ export function openDelivery(
       return;
     }
     isOver = true;
-    draft.drop();
+    parts.draft.drop();
     stop.abort();
-    results.end();
+    answers.end();
     onOver();
   }
 
@@ -118,31 +160,16 @@ export function openDelivery(
     finish();
   }
 
-  const heardFor = (callId: string) =>
-    isOver ? Promise.reject<TurnResult>(over()) : results.of(callId).promise;
-
   const line: TurnLine = {
     closing: closing.signal,
     signal: stop.signal,
-    result: async (callId) => {
-      const result = await heardFor(callId);
-      if (!("picture" in result)) {
-        throw new Error("Runhall sent no output");
-      }
-      return result;
-    },
+    result: answers.output,
     ask: async (asks) => {
-      if (results.has(asks.callId)) {
+      if (answers.has(asks.callId)) {
         throw new Error("This was asked about before");
       }
       add({ kind: "asks", ...asks });
-      const result = await heardFor(asks.callId);
-      // It answers this question, and not the next call with the same ID.
-      results.forget(asks.callId);
-      if (!("isAllowed" in result)) {
-        throw new Error("Runhall did not decide");
-      }
-      return result;
+      return answers.decision(asks.callId);
     },
     did: (did) => {
       add({ kind: "did", ...did });
@@ -152,7 +179,7 @@ export function openDelivery(
     },
     draft: (text) => {
       if (!isOver && text.length <= STEP_LIMIT) {
-        draft.take(text);
+        parts.draft.take(text);
       }
     },
     // Also when the turn is over, because it still cost that.
@@ -161,9 +188,8 @@ export function openDelivery(
       if (isOver) {
         return;
       }
-      const { data: part } = turnPart.safeParse({ kind: "step", ...step });
-      const room = DEVICE_MESSAGE_LIMIT - DEVICE_ENVELOPE;
-      if (!part || Buffer.byteLength(JSON.stringify(part)) > room) {
+      const part = partOf(step);
+      if (!part) {
         say("An answer was too large for Runhall.");
         fail({ kind: "failed", reason: "failed" });
         return;
@@ -185,7 +211,7 @@ export function openDelivery(
     fail,
     finish,
     /** Runhall has this part. Returns false when it had it before. */
-    confirm: (number: number) => waiting.delete(number),
+    confirm: parts.confirm,
     /** Takes a result. Of two that crossed, the older one says nothing new. */
     take: (number: number, result: TurnResult) => {
       if (number <= heard) {
@@ -195,16 +221,12 @@ export function openDelivery(
       if ("isClosing" in result) {
         closing.abort();
       } else {
-        results.of(result.callId).resolve(result);
+        answers.take(result);
       }
     },
     /** How far Runhall was heard, which it learns over a new connection. */
     heard: () => heard,
-    sendAgain: () => {
-      for (const [number, part] of waiting) {
-        send({ type: "part", turnId, number, part });
-      }
-    },
+    sendAgain: parts.sendAgain,
   };
 }
 export type Delivery = ReturnType<typeof openDelivery>;

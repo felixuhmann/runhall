@@ -248,30 +248,28 @@ async function forgotten(unread: TurnPart, { isOffered = true } = {}) {
   const { mira, workspaceId, device, line, ask } = await desk();
   const target = await ask("Write");
   const { say: tell } = await line.begin();
-  const next = await db.$transaction(
-    async (tx) => {
-      // The worker cannot save the first step before this ends.
-      await tx.$executeRaw`SET LOCAL ROLE NONE`;
-      await tx.$queryRaw`SELECT 1 FROM "run" WHERE "workspace_id" = ${workspaceId}::uuid FOR SHARE`;
-      tell(2, { ...stepOf("One."), isLast: false });
-      await line.next("ack");
-      tell(3, unread);
-      await line.next("ack");
-      line.socket.terminate();
-      const back = await device.dial([], isOffered ? undefined : []);
-      await vi.waitFor(async () => {
-        const { devices } = await mira.ask(api.models.listChoices, { workspaceId }, null);
-        expect(devices).toHaveLength(isOffered ? 1 : 0);
-      });
-      if (isOffered) {
-        // Once another turn has begun, the API knows that this one is lost.
-        await ask("Another");
-        await back.next("begin");
-      }
-      return back;
-    },
-    { timeout: 30_000 },
-  );
+  // With the time limit of every transaction. It begins before that of the worker, so it ends first.
+  const next = await db.$transaction(async (tx) => {
+    // The worker cannot save the first step before this ends.
+    await tx.$executeRaw`SET LOCAL ROLE NONE`;
+    await tx.$queryRaw`SELECT 1 FROM "run" WHERE "workspace_id" = ${workspaceId}::uuid FOR SHARE`;
+    tell(2, { ...stepOf("One."), isLast: false });
+    await line.next("ack");
+    tell(3, unread);
+    await line.next("ack");
+    line.socket.terminate();
+    const back = await device.dial([], isOffered ? undefined : []);
+    await vi.waitFor(async () => {
+      const { devices } = await mira.ask(api.models.listChoices, { workspaceId }, null);
+      expect(devices).toHaveLength(isOffered ? 1 : 0);
+    });
+    if (isOffered) {
+      // Once another turn has begun, the API knows that this one is lost.
+      await ask("Another");
+      await back.next("begin");
+    }
+    return back;
+  });
   return { mira, workspaceId, target, next };
 }
 

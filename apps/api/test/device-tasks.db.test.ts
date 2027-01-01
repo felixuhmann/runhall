@@ -129,7 +129,10 @@ const usedBy = async (workspaceId: string) => (await stored(workspaceId)).usage;
 const untilResults = (who: Person, target: Target) =>
   vi.waitFor(async () => expect(await resultsIn(who, target)).toHaveLength(1));
 
-/** Holds up whatever does this to that thread, until `during` is over. */
+/**
+ * Holds up whatever does this to that thread, until `during` is over. It has the time
+ * limit of every transaction and begins before what it holds up, so on a slow computer it ends first.
+ */
 async function holdingUp(
   what: "UPDATE ON run" | "UPDATE ON conversation" | "INSERT ON turn",
   when: string,
@@ -144,13 +147,10 @@ async function holdingUp(
       `CREATE TRIGGER checkpoint BEFORE ${what} FOR EACH ROW WHEN (${when}) EXECUTE FUNCTION checkpoint()`,
     );
   });
-  await unrestricted(
-    async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(4720)`;
-      await during(tx);
-    },
-    { timeout: 60_000 },
-  );
+  await unrestricted(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(4720)`;
+    await during(tx);
+  });
 }
 
 /** Two tasks at work on the device. */

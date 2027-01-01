@@ -52,23 +52,56 @@ function presence(letGo: () => void) {
   };
 }
 
+interface Computer extends TurnHost {
+  say: (line: string) => void;
+  stayAwake: () => () => void;
+}
+
+/** What starts a turn in its harness, and tells Runhall when it breaks off. */
+function starting(
+  harnesses: Array<Harness>,
+  reports: ReturnType<typeof openReports>,
+  { say, ...host }: Omit<Computer, "stayAwake">,
+) {
+  function fail(delivery: Delivery, part: Failure) {
+    if (!delivery.isOver()) {
+      delivery.fail(part);
+      if (part.kind === "refused") {
+        void reports.report();
+      }
+    }
+  }
+
+  return async (begin: TurnBegin, delivery: Delivery) => {
+    const harness = harnesses.find(({ name }) => name === begin.harness);
+    try {
+      await harness?.run(begin, harnessTurn(delivery.line, host));
+      if (reports.isOut(begin.harness)) {
+        // Its person has signed in since.
+        void reports.report();
+      }
+      // A harness that ended without its last step has lost something on the way.
+      fail(delivery, { kind: "failed", reason: "retry" });
+    } catch (error) {
+      if (!delivery.isOver()) {
+        say("A turn failed. " + (error instanceof Error ? error.message : ""));
+        fail(delivery, isHarnessFailure(error) ? error.part : { kind: "failed", reason: "retry" });
+      }
+    }
+  };
+}
+
 /**
  * The turns that this computer works on. They outlast a connection: whatever Runhall has not
  * confirmed goes out again over the next one.
  */
-export function openTurns(
-  harnesses: Array<Harness>,
-  {
-    say,
-    stayAwake,
-    ...host
-  }: TurnHost & { say: (line: string) => void; stayAwake: () => () => void },
-) {
+export function openTurns(harnesses: Array<Harness>, { stayAwake, ...host }: Computer) {
   const turns = new Map<string, { begin: TurnBegin; delivery: Delivery }>();
   /** What each turn used so far. It stays when the turn is given up, until the next connection. */
   const usages = new Map<string, Extract<FromDevice, { type: "usage" }>>();
   let send: Send | null = null;
-  const reports = openReports(harnesses, { ...host, say, lineNow: () => send });
+  const reports = openReports(harnesses, { ...host, lineNow: () => send });
+  const start = starting(harnesses, reports, host);
   const keepAwake = wakefulness(stayAwake);
   const lookAfterSleep = () => {
     keepAwake([...turns.values()].some(({ delivery }) => !delivery.isOver()));
@@ -87,37 +120,10 @@ export function openTurns(
    */
   const runhall = presence(endAll);
 
-  function fail(delivery: Delivery, part: Failure) {
-    if (!delivery.isOver()) {
-      delivery.fail(part);
-      if (part.kind === "refused") {
-        void reports.report();
-      }
-    }
-  }
-
-  async function start(begin: TurnBegin, delivery: Delivery) {
-    const harness = harnesses.find(({ name }) => name === begin.harness);
-    try {
-      await harness?.run(begin, harnessTurn(delivery.line, host));
-      if (reports.isOut(begin.harness)) {
-        // Its person has signed in since.
-        void reports.report();
-      }
-      // A harness that ended without its last step has lost something on the way.
-      fail(delivery, { kind: "failed", reason: "retry" });
-    } catch (error) {
-      if (!delivery.isOver()) {
-        say("A turn failed. " + (error instanceof Error ? error.message : ""));
-        fail(delivery, isHarnessFailure(error) ? error.part : { kind: "failed", reason: "retry" });
-      }
-    }
-  }
-
   function begins(turnId: string, begin: TurnBegin) {
     const delivery = openDelivery(turnId, {
       send: (message) => send?.(message),
-      say,
+      say: host.say,
       onUsage: (models) => {
         const usage = { type: "usage", turnId, models } as const;
         usages.set(turnId, usage);

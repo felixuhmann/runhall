@@ -69,9 +69,8 @@ type StoredJob = Job & { claim: number };
 export type Queue = ReturnType<typeof openQueue>;
 export type Listener = Awaited<ReturnType<Queue["listen"]>>;
 
-/** The migration created the queue and its settings. The role used here may only read and write rows. */
-export function openQueue(connectionString: string, onError: (error: Error) => void) {
-  const connect = (options: ConstructorOptions) => {
+const connecting =
+  (connectionString: string, onError: (error: Error) => void) => (options: ConstructorOptions) => {
     const boss = new PgBoss({
       connectionString,
       options: "-c role=company_app",
@@ -86,7 +85,72 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
     boss.on("error", onError);
     return boss;
   };
+type Connect = ReturnType<typeof connecting>;
 
+/**
+ * Takes jobs of all queues until `stop`. A job whose `work` throws, or whose worker stops or
+ * disappears, goes to another worker. The signal aborts when this one has to let go.
+ */
+async function listen(connect: Connect) {
+  const boss = connect({
+    max: 4,
+    useListenNotify: true,
+    superviseIntervalSeconds: POLL_SECONDS,
+    monitorIntervalSeconds: POLL_SECONDS,
+  });
+  await boss.start();
+  const active = new Set<Promise<void>>();
+  const take = async <Data extends object>(
+    queue: string,
+    concurrency: number,
+    handle: (job: Delivered<Data>) => Promise<void>,
+  ) => {
+    await boss.work<Data>(
+      queue,
+      {
+        localConcurrency: concurrency,
+        groupConcurrency: TASKS_AT_ONCE,
+        pollingIntervalSeconds: POLL_SECONDS,
+        notifyPollingIntervalSeconds: POLL_SECONDS,
+      },
+      async ([job]) => {
+        if (job) {
+          const working = handle(job);
+          active.add(working);
+          await working.finally(() => active.delete(working));
+        }
+      },
+    );
+  };
+  return {
+    runs: (concurrency: number, work: (job: Delivery, signal: AbortSignal) => Promise<void>) =>
+      take<StoredJob>(QUEUE, concurrency, ({ id, data, retryCount, signal }) => {
+        const { claim, ...job } = data;
+        return work({ ...job, jobId: id, attempt: claim + retryCount + 1 }, signal);
+      }),
+    threads: (work: (job: ThreadJob) => Promise<void>) =>
+      take<ThreadJob>(THREADS, 2, ({ data }) => work(data)),
+    lookBacks: (concurrency: number, work: (job: LookBack, signal: AbortSignal) => Promise<void>) =>
+      take<Job>(LOOK_BACKS, concurrency, ({ data, retryCount, signal }) =>
+        work({ ...data, attempt: retryCount + 1 }, signal),
+      ),
+    /** Computers that a person asked to wake up. */
+    wakes: (concurrency: number, work: (wake: Wake, signal: AbortSignal) => Promise<void>) =>
+      take<Wake>(WAKE_QUEUE, concurrency, ({ data, signal }) => work(data, signal)),
+    endings: (concurrency: number, work: (ending: Ending, signal: AbortSignal) => Promise<void>) =>
+      take<Ending>(ENDINGS, concurrency, ({ data, signal }) => work(data, signal)),
+    drafts: (concurrency: number, work: (job: DraftJob, signal: AbortSignal) => Promise<void>) =>
+      take<DraftJob>(DRAFTS, concurrency, ({ data, signal }) => work(data, signal)),
+    stop: async () => {
+      await boss.stop({ graceful: false });
+      await Promise.allSettled(active);
+    },
+  };
+}
+
+/** The migration created the queue and its settings. The role used here may only read and write rows. */
+export function openQueue(connectionString: string, onError: (error: Error) => void) {
+  const connect = connecting(connectionString, onError);
   let sender: Promise<PgBoss> | undefined;
   /** pg-boss reads its queues on a connection of its own, because Prisma cannot read their types. */
   const startSender = async () => {
@@ -97,72 +161,6 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
       sender = undefined;
       throw error;
     }
-  };
-
-  /**
-   * Takes jobs of all queues until `stop`. A job whose `work` throws, or whose worker stops or
-   * disappears, goes to another worker. The signal aborts when this one has to let go.
-   */
-  const listen = async () => {
-    const boss = connect({
-      max: 4,
-      useListenNotify: true,
-      superviseIntervalSeconds: POLL_SECONDS,
-      monitorIntervalSeconds: POLL_SECONDS,
-    });
-    await boss.start();
-    const active = new Set<Promise<void>>();
-    const take = async <Data extends object>(
-      queue: string,
-      concurrency: number,
-      handle: (job: Delivered<Data>) => Promise<void>,
-    ) => {
-      await boss.work<Data>(
-        queue,
-        {
-          localConcurrency: concurrency,
-          groupConcurrency: TASKS_AT_ONCE,
-          pollingIntervalSeconds: POLL_SECONDS,
-          notifyPollingIntervalSeconds: POLL_SECONDS,
-        },
-        async ([job]) => {
-          if (job) {
-            const working = handle(job);
-            active.add(working);
-            await working.finally(() => active.delete(working));
-          }
-        },
-      );
-    };
-    return {
-      runs: (concurrency: number, work: (job: Delivery, signal: AbortSignal) => Promise<void>) =>
-        take<StoredJob>(QUEUE, concurrency, ({ id, data, retryCount, signal }) => {
-          const { claim, ...job } = data;
-          return work({ ...job, jobId: id, attempt: claim + retryCount + 1 }, signal);
-        }),
-      threads: (work: (job: ThreadJob) => Promise<void>) =>
-        take<ThreadJob>(THREADS, 2, ({ data }) => work(data)),
-      lookBacks: (
-        concurrency: number,
-        work: (job: LookBack, signal: AbortSignal) => Promise<void>,
-      ) =>
-        take<Job>(LOOK_BACKS, concurrency, ({ data, retryCount, signal }) =>
-          work({ ...data, attempt: retryCount + 1 }, signal),
-        ),
-      /** Computers that a person asked to wake up. */
-      wakes: (concurrency: number, work: (wake: Wake, signal: AbortSignal) => Promise<void>) =>
-        take<Wake>(WAKE_QUEUE, concurrency, ({ data, signal }) => work(data, signal)),
-      endings: (
-        concurrency: number,
-        work: (ending: Ending, signal: AbortSignal) => Promise<void>,
-      ) => take<Ending>(ENDINGS, concurrency, ({ data, signal }) => work(data, signal)),
-      drafts: (concurrency: number, work: (job: DraftJob, signal: AbortSignal) => Promise<void>) =>
-        take<DraftJob>(DRAFTS, concurrency, ({ data, signal }) => work(data, signal)),
-      stop: async () => {
-        await boss.stop({ graceful: false });
-        await Promise.allSettled(active);
-      },
-    };
   };
 
   return {
@@ -219,7 +217,7 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
       }
     },
 
-    listen,
+    listen: () => listen(connect),
 
     /** Whoever asks makes sure that a computer has one job at a time. */
     addWake: async (tx: Transaction, wake: Wake) => {

@@ -23,3 +23,10 @@ export function useReadNews(workspaceId: string) {
       markNewsSeen(client, workspaceId, target, through),
   });
 }
+
+/** The same without a button, for what someone has in front of them. */
+export function useMarkNewsSeen(workspaceId: string) {
+  const client = useQueryClient();
+  return (target: NewsTarget, through: number) =>
+    markNewsSeen(client, workspaceId, target, through);
+}

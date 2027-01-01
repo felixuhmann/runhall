@@ -8,6 +8,8 @@ const included = {
   agent: { select: { id: true, actor: { select: { name: true, face: true } } } },
   plugin: { select: { id: true, name: true } },
 } satisfies Prisma.McpServerInclude;
+/** A server with every account of it that the acting person can see. */
+export type WithAccounts = Prisma.McpServerGetPayload<{ include: typeof included }>;
 
 export function connectionRecords(tx: Transaction, workspaceId: string) {
   const key = (id: string) => ({ workspaceId_id: { workspaceId, id } });

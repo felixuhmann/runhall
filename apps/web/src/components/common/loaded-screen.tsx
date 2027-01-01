@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import type { ComponentProps } from "react";
 import { Outlet, useLocation } from "react-router";
 import { useShell } from "@/hooks/use-shell";
@@ -18,9 +17,7 @@ export function ShellOutlet() {
         </Screen>
       )}
     >
-      <Suspense fallback={<Screen>{null}</Screen>}>
-        <Outlet />
-      </Suspense>
+      <Outlet />
     </Boundary>
   );
 }

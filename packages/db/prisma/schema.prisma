@@ -1051,7 +1051,8 @@ model RoutineWatch {
   start       String
   /// The MCP server that is asked, one look at a time. For a tool of Runhall it is the workspace.
   server      String   @db.Uuid
-  /// `Seen` of `changes.rules.ts`. It has only hashes, because the answer can be that of a mailbox.
+  /// `Seen` of `changes.rules.ts`. It has only hashes, because the answer can be that of a mailbox. JSON
+  /// null after the routine was in Trash, and then the next look only remembers what is there.
   seen        Json
   /// When that look began.
   seenAt      DateTime @map("seen_at") @db.Timestamptz(3)

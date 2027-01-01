@@ -56,15 +56,10 @@ import type { Reader } from "./actors.ts";
 
 export type WorkspaceRecords = ReturnType<typeof workspaceRecords>;
 
-/**
- * One workspace's rows inside one transaction. Row-level security also shows a person their
- * memberships elsewhere, so every query here names the workspace.
- */
-export function workspaceRecords(
-  tx: Transaction,
-  scope: Scope & { workspaceId: string },
-  queue: Queue,
-) {
+type InWorkspace = Scope & { workspaceId: string };
+
+/** Lets a part of a transaction read and sign as someone else. */
+function switching(tx: Transaction, scope: InWorkspace) {
   const { workspaceId } = scope;
   let current = scope;
   // A thread reader can briefly need the owner's scope to check the model before Continue.
@@ -92,16 +87,60 @@ export function workspaceRecords(
         : { workspaceId, ...reader },
       work,
     );
-  const asThreadReader = async <T>(
-    conversationId: string,
-    work: () => Promise<T>,
-  ): Promise<T | null> => {
-    const reader = await threadReader(tx, conversationId);
-    return reader && asReader(reader, work);
+  return {
+    /**
+     * Stop and Continue follow task edges, and a decision a card that the acting person sees. Each
+     * thread may have a different reader. Null when the thread is gone.
+     */
+    asThreadReader: async <T>(
+      conversationId: string,
+      work: () => Promise<T>,
+    ): Promise<T | null> => {
+      const reader = await threadReader(tx, conversationId);
+      return reader && asReader(reader, work);
+    },
+
+    /** The same for a routine, because one event can start several. Null when the routine is gone. */
+    asRoutineReader: async <T>(
+      routineId: string,
+      work: (reader: Reader) => Promise<T>,
+    ): Promise<T | null> => {
+      const reader = await routineReader(tx, routineId);
+      return reader && asReader(reader, () => work(reader));
+    },
+
+    /**
+     * Check access, read the owner's model settings, end work a person can no longer do, or let an
+     * agent change itself for a person who may. It signs that with `actorId`.
+     */
+    actingAs: <T>(
+      who: string | { agentId: string } | { userId: string; actorId: string },
+      work: () => Promise<T>,
+    ) => {
+      if (typeof who === "string") {
+        return as({ userId: who, workspaceId }, work);
+      }
+      const person = "userId" in who ? who : { agentId: who.agentId, privateTo: null };
+      return as({ workspaceId, ...person }, work);
+    },
+
+    /** Runs `work` with the same access, and signs what it adds as an agent that works for a person. */
+    signingAs: <T>(agentId: string, work: () => Promise<T>) =>
+      current.userId === undefined ? work() : as({ ...current, actorId: agentId }, work),
   };
+}
+
+/**
+ * One workspace's rows inside one transaction. Row-level security also shows a person their
+ * memberships elsewhere, so every query here names the workspace.
+ */
+export function workspaceRecords(tx: Transaction, scope: InWorkspace, queue: Queue) {
+  const { workspaceId } = scope;
+  const as = switching(tx, scope);
   const connections = connectionRecords(tx, workspaceId);
   const runSkills = runSkillRecords(tx, workspaceId);
   return {
+    ...as,
     pages: pageRecords(tx, workspaceId),
     issues: issueRecords(tx, workspaceId),
     relations: relationRecords(tx, workspaceId),
@@ -124,7 +163,7 @@ export function workspaceRecords(
     connections,
     models: modelRecords(tx, workspaceId),
     usage: usageRecords(tx, workspaceId),
-    runs: runRecords(tx, workspaceId, queue, runSkills, asThreadReader),
+    runs: runRecords(tx, workspaceId, queue, runSkills, as.asThreadReader),
     claims: claimRecords(tx, workspaceId),
     events: eventRecords(tx, workspaceId),
     lookBacks: lookBackRecords(tx, workspaceId, queue),
@@ -133,21 +172,6 @@ export function workspaceRecords(
     search: searchRecords(tx, workspaceId),
     requests: requestRecords(tx, workspaceId),
     toolRules: toolRuleRecords(tx, workspaceId),
-    /**
-     * Stop and Continue follow task edges, and a decision a card that the acting person sees. Each
-     * thread may have a different reader. Null when the thread is gone.
-     */
-    asThreadReader,
-
-    /** The same for a routine, because one event can start several. Null when the routine is gone. */
-    asRoutineReader: async <T>(
-      routineId: string,
-      work: (reader: Reader) => Promise<T>,
-    ): Promise<T | null> => {
-      const reader = await routineReader(tx, routineId);
-      return reader && asReader(reader, () => work(reader));
-    },
-
     /** When `work` fails, only what it did is taken back, and the transaction can go on. */
     apart: async <T>(work: () => Promise<T>): Promise<{ done: T } | { error: unknown }> => {
       await tx.$executeRaw`SAVEPOINT apart`;
@@ -180,25 +204,6 @@ export function workspaceRecords(
     members: memberRecords(tx, workspaceId),
     invitations: invitationRecords(tx, workspaceId),
     actors: actorRecords(tx, workspaceId),
-
-    /**
-     * Check access, read the owner's model settings, end work a person can no longer do, or let an
-     * agent change itself for a person who may. It signs that with `actorId`.
-     */
-    actingAs: <T>(
-      who: string | { agentId: string } | { userId: string; actorId: string },
-      work: () => Promise<T>,
-    ) => {
-      if (typeof who === "string") {
-        return as({ userId: who, workspaceId }, work);
-      }
-      const person = "userId" in who ? who : { agentId: who.agentId, privateTo: null };
-      return as({ workspaceId, ...person }, work);
-    },
-
-    /** Runs `work` with the same access, and signs what it adds as an agent that works for a person. */
-    signingAs: <T>(agentId: string, work: () => Promise<T>) =>
-      current.userId === undefined ? work() : as({ ...current, actorId: agentId }, work),
 
     // Queue before taking the row lock. Otherwise new readers can pass a waiting Stop forever.
     // Keep the row lock for writers and foreign keys that meet us on the workspace itself.

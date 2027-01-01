@@ -1,5 +1,4 @@
 import type { SignUps } from "@company/shared";
-import type { Actor, Runtime } from "../../app/runtime.ts";
 import type { Database } from "../../database/database.ts";
 import { Problem } from "../../platform/problem.ts";
 
@@ -23,11 +22,11 @@ export async function admit(database: Database, userId: string): Promise<boolean
 }
 
 export async function editInstallation(
-  { database }: Runtime,
-  actor: Actor,
+  database: Database,
+  userId: string,
   input: { openSignUps: boolean },
 ): Promise<{ openSignUps: boolean }> {
-  if (!(await database.installation.setOpenSignUps(actor.id, input.openSignUps))) {
+  if (!(await database.installation.setOpenSignUps(userId, input.openSignUps))) {
     throw new Problem("forbidden");
   }
   return input;

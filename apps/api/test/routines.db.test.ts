@@ -17,14 +17,19 @@ import {
 } from "./harness.ts";
 import {
   addRoutine,
+  allow,
+  askFirst,
+  cardOf,
   changeTo,
   comeDue,
   daily,
   doing,
+  heard,
   WEEKLY,
   look,
   makeDue,
   office,
+  page,
   PLAIN,
   routineOf,
   runNow,
@@ -455,12 +460,86 @@ describe.concurrent("the thread of a run", () => {
     expect(JSON.stringify(inbox)).toContain("The figures are ready");
   });
 
+  it("is not found by people until then, nor are its tasks, and agents find it", async () => {
+    const at = await office();
+    const id = await addRoutine(at.mira, at, {
+      name: "Heron",
+      instruction: handing("Osprey", PLAIN),
+      who: "everyone",
+    });
+    await comeDue(id);
+    const run = await untilLast(at.mira, at, id, "done");
+    const [task] = (await read(at.mira, run)).tasks;
+    const find = async (query: string) =>
+      (await at.mira.ask(api.search.find, { workspaceId: at.workspaceId }, { query })).threads.map(
+        (thread) => thread.id,
+      );
+    // The thread that asked for the routine has both words too.
+    const asked = [expect.any(String)];
+    await expect(find("heron")).resolves.toEqual(asked);
+    await expect(find("osprey")).resolves.toEqual(asked);
+    const calls = [{ name: "find_threads", input: { query: "heron" } }];
+    await expect(heard(at.mira, at, calls)).resolves.toContain(run.conversationId);
+
+    await say(at.mira, run, "And the budget?");
+    await untilRun(at.mira, run, "complete");
+    await expect(find("heron")).resolves.toContain(run.conversationId);
+    await expect(find("osprey")).resolves.toContain(task?.conversationId);
+  });
+
   it("waits for a person in the list", async () => {
     const at = await office();
     const id = await addRoutine(at.mira, at, { instruction: doing(question) });
     await comeDue(id);
     const run = await untilLast(at.mira, at, id, "waits");
     await expect(listed(at.mira, at)).resolves.toContain(run.conversationId);
+  });
+});
+
+/** The place in the queue of each job of this thread, the oldest first. Those of people have 0. */
+const prioritiesOf = async ({ conversationId }: { conversationId: string }) =>
+  (
+    await unrestricted(
+      (tx) => tx.$queryRaw<Array<{ priority: number }>>`
+        SELECT "priority" FROM pgboss.job WHERE "name" = 'ask' AND "data"->>'conversationId' = ${conversationId}
+        ORDER BY "created_on"`,
+    )
+  ).map(({ priority }) => priority);
+
+describe.concurrent("people go first", () => {
+  it("before a run, its tasks and what it does after them, until a person joins", async () => {
+    const at = await office();
+    const id = await addRoutine(at.mira, at, { instruction: handing("Count", PLAIN) });
+    await comeDue(id);
+    const run = await untilLast(at.mira, at, id, "done");
+    const taskOf = async (index: number) => ({
+      conversationId: (await read(at.mira, run)).tasks[index]?.conversationId ?? "",
+    });
+    await expect(prioritiesOf(run)).resolves.toEqual([-1, -1]);
+    await expect(prioritiesOf(await taskOf(0))).resolves.toEqual([-1]);
+
+    await say(at.mira, run, handing("Count again", PLAIN));
+    await vi.waitFor(
+      async () => {
+        await expect(prioritiesOf(run)).resolves.toEqual([-1, -1, 0, 0]);
+      },
+      { timeout: 40_000, interval: 100 },
+    );
+    await expect(prioritiesOf(await taskOf(1))).resolves.toEqual([0]);
+  });
+
+  it("and so does what a person allowed or started by hand", async () => {
+    const at = await office();
+    await askFirst(at, "write_page");
+    const id = await addRoutine(at.mira, at);
+    await unrestricted((tx) =>
+      tx.routine.updateMany({ where: { id }, data: { instruction: doing(page("Plan")) } }),
+    );
+    await runNow(at.mira, at, id);
+    const run = await untilLast(at.mira, at, id, "waits");
+    await allow(at.mira, at, (await cardOf(at.mira, run)).id);
+    await untilLast(at.mira, at, id, "done");
+    await expect(prioritiesOf(run)).resolves.toEqual([0, 0]);
   });
 });
 

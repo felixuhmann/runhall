@@ -8,7 +8,7 @@ import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import { openKey, sealKey } from "../../platform/sealed-key.ts";
 import { agentServers, view, ownerIn, accountOf, openGrant } from "./access.service.ts";
-import type { Grant, Server } from "./connections.repository.ts";
+import type { Server, WithAccounts } from "./connections.repository.ts";
 import { headerPlace } from "./mcp-session.client.ts";
 import { safeAddress } from "./oauth.client.ts";
 
@@ -16,11 +16,6 @@ export interface Target {
   workspaceId: string;
   serverId: string;
 }
-type Installed = Server & {
-  plugin: { id: string; name: string } | null;
-  agent: { id: string; actor: { name: string | null; face: string | null } } | null;
-};
-export type WithAccounts = Installed & { connections: Array<Grant> };
 
 export function listServers(
   runtime: Runtime,
@@ -119,7 +114,7 @@ async function saveServer(
  * manifest key is the server name. A manual entry needs explicit confirmation before adoption.
  */
 export function installedServer(
-  servers: Array<Installed>,
+  servers: Array<WithAccounts>,
   { name: plugin, agentId }: Pick<Brought, "name" | "agentId">,
   { name, address }: { name: string; address: string },
 ) {
@@ -145,7 +140,7 @@ export async function installServer(
   runtime: Runtime,
   records: WorkspaceRecords,
   workspaceId: string,
-  current: Array<Installed>,
+  current: Array<WithAccounts>,
   plugin: Brought,
   input: { name: string; address: string; base: { id: string; address: string } | null },
 ) {
