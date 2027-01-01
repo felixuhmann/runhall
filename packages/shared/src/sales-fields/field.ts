@@ -57,14 +57,18 @@ const number = z
   .min(-LARGEST, "Use a smaller number.")
   .max(LARGEST, "Use a smaller number.");
 /** What a field takes. */
-export const valueIn = ({ type, choices }: SalesField): z.ZodType<FieldValue> =>
-  type === "text"
-    ? text
-    : type === "number"
-      ? number
-      : type === "date"
-        ? day
-        : z.string().refine((value) => choices.some((choice) => choice.id === value));
+export function valueIn({ type, choices }: SalesField): z.ZodType<FieldValue> {
+  switch (type) {
+    case "text":
+      return text;
+    case "number":
+      return number;
+    case "date":
+      return day;
+    case "choice":
+      return z.string().refine((value) => choices.some((choice) => choice.id === value));
+  }
+}
 
 /** `from` is the value the person saw. Null is none. */
 export const changeFieldInput = z.object({

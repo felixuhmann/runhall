@@ -47,17 +47,20 @@ type Line = { at: string } & (
  * someone wrote it down.
  */
 export function inOrder<Each extends Line>(lines: Array<Each>, timeZone: string): Array<Each> {
-  const dayOf = (line: Line): string =>
-    "day" in line
-      ? line.day
-      : "line" in line
-        ? dayOf(line.line)
-        : todayIn(timeZone, new Date(line.at));
+  const dayOf = (line: Line): string => {
+    if ("day" in line) {
+      return line.day;
+    }
+    return "line" in line ? dayOf(line.line) : todayIn(timeZone, new Date(line.at));
+  };
   return lines
     .map((line) => ({ line, day: dayOf(line), at: Date.parse(line.at) }))
-    .toSorted((one, other) =>
-      one.day === other.day ? one.at - other.at : one.day < other.day ? -1 : 1,
-    )
+    .toSorted((one, other) => {
+      if (one.day === other.day) {
+        return one.at - other.at;
+      }
+      return one.day < other.day ? -1 : 1;
+    })
     .map(({ line }) => line);
 }
 

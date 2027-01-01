@@ -206,12 +206,12 @@ export function reads<Input>({
       tool({
         description,
         inputSchema: input,
-        execute: async (given) =>
-          !offered(context)
-            ? unavailable
-            : (await isSwitchedOff())
-              ? SWITCHED_OFF
-              : run(reading(context), given),
+        execute: async (given) => {
+          if (!offered(context)) {
+            return unavailable;
+          }
+          return (await isSwitchedOff()) ? SWITCHED_OFF : run(reading(context), given);
+        },
       }),
   };
 }

@@ -15,14 +15,15 @@ interface Target {
   agentId: string;
 }
 
-const scopeOf = ({ userId, conversationId, routineId }: Omit<Grant, "tool">) =>
-  userId !== null
-    ? "person"
-    : conversationId !== null
-      ? "thread"
-      : routineId !== null
-        ? "routine"
-        : "everyone";
+function scopeOf({ userId, conversationId, routineId }: Omit<Grant, "tool">) {
+  if (userId !== null) {
+    return "person";
+  }
+  if (conversationId !== null) {
+    return "thread";
+  }
+  return routineId === null ? "everyone" : "routine";
+}
 
 async function describe(
   { toolRules }: WorkspaceRecords,

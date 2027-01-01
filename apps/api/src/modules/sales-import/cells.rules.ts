@@ -30,7 +30,10 @@ const YES = new Set(["yes", "true", "1", "x", "ja", "wahr", "y"]);
 const NO = new Set(["no", "false", "0", "nein", "falsch", "n"]);
 export const readYesNo: Read<boolean> = (cell) => {
   const word = cell.toLowerCase();
-  return YES.has(word) ? true : NO.has(word) ? false : null;
+  if (YES.has(word)) {
+    return true;
+  }
+  return NO.has(word) ? false : null;
 };
 
 /** Without currencies, spaces and what the Swiss put between thousands. */
@@ -105,11 +108,10 @@ export function dayReader(cells: Array<string>, delimiter: string): Read<string>
       return isoOf(year, month, date);
     }
     const [, first, second, last] = SLASHES.exec(text) ?? [];
-    return first
-      ? dayFirst
-        ? isoOf(last, second, first)
-        : isoOf(last, first, second)
-      : parsed(day)(text);
+    if (!first) {
+      return parsed(day)(text);
+    }
+    return dayFirst ? isoOf(last, second, first) : isoOf(last, first, second);
   };
 }
 

@@ -15,11 +15,10 @@ function saidIn(
   if (Array.isArray(value)) {
     return value.flatMap((one) => saidIn(one, counts, isFields(one) ? "" : key, around));
   }
-  return isFields(value)
-    ? Object.entries(value).flatMap(([name, inner]) => saidIn(inner, counts, name, key))
-    : counts(key, around)
-      ? said(value)
-      : [];
+  if (isFields(value)) {
+    return Object.entries(value).flatMap(([name, inner]) => saidIn(inner, counts, name, key));
+  }
+  return counts(key, around) ? said(value) : [];
 }
 
 const hasOwnId = (value: Fields) =>

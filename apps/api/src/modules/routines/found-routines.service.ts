@@ -21,6 +21,13 @@ export function suggestedBefore({ state, content }: SuggestionRow) {
   return { name, state, when: whensInZones(when), instruction: instruction.slice(0, 300) };
 }
 
+function whereItRuns({ answersIn, harness }: RoutineRow) {
+  if (answersIn !== null) {
+    return "where its thread runs";
+  }
+  return harness === null ? "workspace" : "computer of its person";
+}
+
 export function found(row: RoutineRow, [last]: Routine["runs"]) {
   return {
     id: row.id,
@@ -32,12 +39,7 @@ export function found(row: RoutineRow, [last]: Routine["runs"]) {
     answersInThread: row.answersIn,
     who: row.privateTo === null ? "everyone" : "only_me",
     alsoHear: row.alsoHear.map(({ name }) => name),
-    where:
-      row.answersIn !== null
-        ? "where its thread runs"
-        : row.harness === null
-          ? "workspace"
-          : "computer of its person",
+    where: whereItRuns(row),
     lastRun: last ? { at: last.dueAt, state: last.state } : null,
   };
 }
