@@ -305,7 +305,8 @@ async function withComputer(
   const computer = await connect(await command(page, workspace), "Studio", script);
   await page.goto(computer.link);
   await enter(page, computer.code);
-  await expect(devices(page)).toContainText("Online");
+  // It can be online before it has said what it runs, and a screen asks for the models only once.
+  await expect(devices(page)).toContainText(" · ");
   /** Asks in an Only me thread on this model. */
   const ask = async (question: string, model: string) => {
     await page.goto(`${workspace}/agents/${agentId}`);
@@ -917,7 +918,7 @@ test("a thread of one's own thinks on one's own computer", async ({
   );
   await page.goto(computer.link);
   await enter(page, computer.code);
-  await expect(devices(page)).toContainText("Online");
+  await expect(devices(page)).toContainText("Scripted · ");
 
   await page.goto(`${workspace}/agents/${agentId}`);
   await page.getByRole("button", { name: "Pick a model" }).click();
