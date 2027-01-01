@@ -1,27 +1,20 @@
 import { api } from "@company/shared";
-import type { Computer, Desktop } from "@company/shared";
+import type { Desktop } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { call } from "@/lib/api/call";
+import { sendAndShow } from "@/lib/api/send-and-show";
 import { computerQuery, desktopQuery, recordingsQuery } from "./queries.ts";
-
-const showComputer = (
-  client: QueryClient,
-  workspaceId: string,
-  agentId: string,
-  computer: Computer,
-) => {
-  client.setQueryData(computerQuery(workspaceId, agentId).queryKey, computer);
-};
 
 export function useWakeComputer(workspaceId: string, agentId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => call(api.computers.wake, { param: { workspaceId, agentId } }),
-    onSuccess: (computer) => {
-      showComputer(client, workspaceId, agentId, computer);
-    },
+    mutationFn: () =>
+      sendAndShow(client, computerQuery(workspaceId, agentId), () =>
+        call(api.computers.wake, { param: { workspaceId, agentId } }),
+      ),
   });
 }
 
@@ -29,10 +22,10 @@ export function useWakeComputer(workspaceId: string, agentId: string) {
 export function useResetComputer(workspaceId: string, agentId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => call(api.computers.reset, { param: { workspaceId, agentId } }),
-    onSuccess: (computer) => {
-      showComputer(client, workspaceId, agentId, computer);
-    },
+    mutationFn: () =>
+      sendAndShow(client, computerQuery(workspaceId, agentId), () =>
+        call(api.computers.reset, { param: { workspaceId, agentId } }),
+      ),
   });
 }
 
@@ -68,6 +61,15 @@ export function useSetDriver(
 const reloadDesktop = (client: QueryClient, workspaceId: string, conversationId: string) =>
   client.invalidateQueries({ queryKey: desktopQuery(workspaceId, conversationId).queryKey });
 
+/** Asks who has control now. It stays the same function, so an effect can depend on it. */
+export function useReloadDesktop(workspaceId: string, conversationId: string) {
+  const client = useQueryClient();
+  return useCallback(
+    () => reloadDesktop(client, workspaceId, conversationId),
+    [client, workspaceId, conversationId],
+  );
+}
+
 export function useStartRecording(workspaceId: string, conversationId: string) {
   const client = useQueryClient();
   return useOneAtATime(
@@ -92,11 +94,11 @@ export function useCancelRecording(workspaceId: string, conversationId: string) 
   });
 }
 
-/** Makes a draft of the recording. It counts as under way until `onFinished` is done. */
+/** Makes a draft of the recording. */
 export function useFinishRecording(
   workspaceId: string,
   conversationId: string,
-  onFinished: (draft: { id: string }) => void | Promise<void>,
+  onFinished: (draft: { id: string }) => void,
 ) {
   const client = useQueryClient();
   return useMutation({
@@ -104,7 +106,7 @@ export function useFinishRecording(
       call(api.recordings.finish, { param: { workspaceId, conversationId, recordingId } }),
     onSuccess: (saved) => {
       void client.invalidateQueries(recordingsQuery(workspaceId, conversationId));
-      return onFinished(saved);
+      onFinished(saved);
     },
     onError: () => reloadDesktop(client, workspaceId, conversationId),
   });

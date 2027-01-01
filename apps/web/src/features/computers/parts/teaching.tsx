@@ -1,10 +1,9 @@
-import type { Desktop } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Circle, FilePen, X } from "lucide-react";
 import type { Ref } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
 import { PendingButton } from "@/components/common/buttons";
-import { ErrorText } from "@/components/common/feedback";
+import { ErrorText, NotLoaded } from "@/components/common/feedback";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -19,11 +18,11 @@ import {
   useFinishRecording,
 } from "@/features/computers/api/mutations";
 import { recordingsQuery } from "@/features/computers/api/queries";
+import type { Awake } from "@/features/computers/model/desktop";
+import { useGoOn } from "@/hooks/use-go-on";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { formatClock, formatInstant } from "@/lib/format/time";
-
-type Awake = Extract<Desktop, { state: "awake" }>;
 
 const actionsDone = (count: number) => `${count} ${count === 1 ? "action" : "actions"}`;
 
@@ -47,12 +46,12 @@ export function Teach({
   const {
     workspace: { id: workspaceId },
   } = useShell();
-  const navigate = useNavigate();
+  const goOn = useGoOn();
   const start = useStartRecording(workspaceId, conversationId);
   const cancel = useCancelRecording(workspaceId, conversationId);
-  const finish = useFinishRecording(workspaceId, conversationId, ({ id }) =>
-    navigate(draftPath(workspaceId, agentId, conversationId, id)),
-  );
+  const finish = useFinishRecording(workspaceId, conversationId, ({ id }) => {
+    goOn(draftPath(workspaceId, agentId, conversationId, id));
+  });
   const isEnding = cancel.isPending || finish.isPending;
   const forget = () => {
     for (const change of [start, cancel, finish]) {
@@ -132,7 +131,11 @@ export function OpenDrafts({
   conversationId: string;
 }) {
   const { workspace } = useShell();
-  const { data = [] } = useQuery(recordingsQuery(workspace.id, conversationId));
+  const query = useQuery(recordingsQuery(workspace.id, conversationId));
+  const { data = [], isLoadingError } = query;
+  if (isLoadingError) {
+    return <NotLoaded query={query}>The draft skills of this thread did not load.</NotLoaded>;
+  }
   return data.length > 0 ? (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button size="sm" variant="outline" />}>

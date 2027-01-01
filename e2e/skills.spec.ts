@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { EventEmitter, once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { devices, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { api } from "../packages/shared/src/index.ts";
 import {
   addAgent,
+  allowError,
   callApi,
   confirm,
   delayAnswer,
@@ -665,5 +667,40 @@ test("a public copy of an agent keeps the team skills and leaves out Mine", asyn
   await form.getByRole("button", { name: "Create agent" }).click();
   await expect(page.getByText("A public copy of Helper is ready.")).toBeVisible();
   const { agents: after } = await callApi(page, api.skills.read, team.target, null);
+  expect(after).toHaveLength(2);
+});
+
+test("a public copy of an agent waits for its skills, and says when they did not load", async ({
+  solo: { page, workspace },
+}) => {
+  await pickModel(page, workspace, "skilled");
+  const { target } = await addSkill(page, workspace, "weekly-report", "Ours");
+  const { workspaceId, skillId } = target;
+  const { default: model } = await callApi(page, api.models.listChoices, { workspaceId }, null);
+  const agent = await addAgent(page, workspace, "Helper", model, [skillId]);
+  const list = `**/api/workspaces/${workspaceId}/skills`;
+  const answers = new EventEmitter();
+  const fails = once(answers, "fail");
+  allowError(page, `500 (Internal Server Error) at /api/workspaces/${workspaceId}/skills`);
+  await page.route(list, async (route) => {
+    await fails;
+    await route.fulfill({ status: 500, json: {} });
+  });
+  await page.goto(agent);
+  await page.getByRole("button", { name: "Actions for Helper" }).click();
+  await page.getByRole("menuitem", { name: "Copy as public agent" }).click();
+  const form = page.getByRole("dialog");
+  const create = form.getByRole("button", { name: "Create agent" });
+  await expect(create).toBeDisabled();
+  answers.emit("fail");
+  await expect(form.getByText(/^The skills did not load/u)).toBeVisible();
+  await expect(create).toBeDisabled();
+  await form.getByLabel("Name", { exact: true }).press("Enter");
+  await page.unroute(list);
+  await form.getByRole("button", { name: "Try again" }).click();
+  await expect(form.getByText("weekly-report", { exact: true })).toBeVisible();
+  await create.click();
+  await expect(page.getByText("A public copy of Helper is ready.")).toBeVisible();
+  const { agents: after } = await callApi(page, api.skills.read, target, null);
   expect(after).toHaveLength(2);
 });
