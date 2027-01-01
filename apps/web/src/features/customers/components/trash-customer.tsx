@@ -1,8 +1,6 @@
 import { TRASH_DAYS } from "@company/shared";
 import type { Company, Contact, CustomerKind } from "@company/shared";
-import { Trash2 } from "lucide-react";
-import { toast } from "sonner";
-import { Confirm } from "@/components/common/confirm";
+import { TrashConfirm } from "@/components/common/trash-confirm";
 import { useTrashCustomer } from "@/features/customers/api/mutations";
 import { countCustomers } from "@/features/customers/model/names";
 import { useShell } from "@/hooks/use-shell";
@@ -34,18 +32,13 @@ export function TrashCustomer({
       ? "Its projects and issues stay, without this customer until it is restored. "
       : "";
   return (
-    <Confirm
+    <TrashConfirm
+      name={name}
       isOpen={isOpen}
       onOpenChange={onOpenChange}
-      icon={Trash2}
-      title={`Move ${name} to Trash?`}
       body={`${goes}${stays}You can restore the ${kind} for ${TRASH_DAYS} days.`}
-      action="Move to Trash"
       mutation={trash}
-      onDone={() => {
-        toast.success(`${name} is in Trash.`);
-        onDone();
-      }}
+      onDone={onDone}
     />
   );
 }

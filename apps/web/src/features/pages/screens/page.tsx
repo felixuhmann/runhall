@@ -1,14 +1,12 @@
 import type { Page } from "@company/shared";
-import { Trash2 } from "lucide-react";
 import { Suspense, lazy, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Navigate, useParams } from "react-router";
-import { toast } from "sonner";
 import { Boundary } from "@/components/common/boundary";
-import { Confirm } from "@/components/common/confirm";
 import { Screen } from "@/components/common/screen";
 import { Shown } from "@/components/common/shown";
+import { TrashConfirm } from "@/components/common/trash-confirm";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useTrashPage } from "@/features/pages/api/mutations";
 import { pageQuery } from "@/features/pages/api/queries";
@@ -127,18 +125,15 @@ function PageView({ page }: { page: Page }) {
           }}
         />
       ) : null}
-      <Confirm
+      <TrashConfirm
+        name={page.title}
         isOpen={open === "trash"}
         onOpenChange={(isOpen) => {
           setOpen(isOpen ? "trash" : null);
         }}
-        icon={Trash2}
-        title={`Move ${page.title} to Trash?`}
         body="It leaves the page list and search right away. You can restore it for 30 days. Pages below it stay."
-        action="Move to Trash"
         mutation={trash}
         onDone={() => {
-          toast.success(`${page.title} is in Trash.`);
           goOn(`/w/${workspace.id}/brain/trash`, { replace: true });
         }}
       />
