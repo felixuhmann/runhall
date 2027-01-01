@@ -27,6 +27,29 @@ export function ErrorText({ children }: { children: ReactNode }) {
   );
 }
 
+/** Says that something a part of the screen needs did not load, and loads it again. */
+export const NotLoaded = ({
+  query,
+  children,
+}: {
+  query: Pick<UseQueryResult, "isFetching" | "refetch">;
+  children: ReactNode;
+}) => (
+  <div className="grid justify-items-start gap-2">
+    <ErrorText>{children}</ErrorText>
+    <PendingButton
+      type="button"
+      size="sm"
+      variant="outline"
+      icon={RotateCcw}
+      pending={query.isFetching}
+      onClick={() => void query.refetch()}
+    >
+      Try again
+    </PendingButton>
+  </div>
+);
+
 /** Why a single change was refused, in one line below it. Shows nothing without a reason. */
 export const SmallError = ({ children }: { children: ReactNode }) => (
   <FieldError className="wrap-anywhere">{children}</FieldError>
