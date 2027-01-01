@@ -415,6 +415,28 @@ describe("news", () => {
     ]);
   });
 
+  it("has a run that begins paused also when the clock of the API is behind", async () => {
+    const { ask, agentId } = await team();
+    const target = await ask(calls(flag("Ready")));
+    await untilRun(owner, target, "complete");
+    await see(owner, target);
+    const scope = { workspaceId: target.workspaceId, userId: owner.id };
+    await later(-60_000, () =>
+      runtime.database.inWorkspace(scope, async ({ agents, runs }) => {
+        const [agent] = await agents.usable(agentId);
+        await runs.start(
+          { userId: owner.id, version: agent!.number },
+          { conversationId: target.conversationId, runId: randomUUID() },
+          { kind: "results", content: { done: [], waiting: [] } },
+          { requestId: randomUUID(), handOffs: 9, reason: "too_many_hand_offs" },
+        );
+      }),
+    );
+    await expect(newsFor(owner, target)).resolves.toEqual([
+      [target.conversationId, "too_many_hand_offs"],
+    ]);
+  });
+
   it("has each paused run below a thread once, where the person asked, with the agent that is stuck", async () => {
     const { ask, create } = await team();
     const [middle, legal, tax] = await Promise.all(
