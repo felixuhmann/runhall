@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { PendingButton } from "@/components/common/buttons";
-import { ErrorText } from "@/components/common/feedback";
+import { ErrorText, NotLoaded } from "@/components/common/feedback";
 import { CancelButton } from "@/components/common/form-dialog";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { DialogFooter } from "@/components/ui/dialog";
@@ -42,7 +42,7 @@ export function NewAgentForm({ from, onCreated }: NewAgentFormProps) {
     return { name, face, instructions: copied?.instructions ?? "" };
   });
   const [written, setWritten] = useState(start);
-  const known = useQuery(skillsQuery(workspace.id)).data ?? [];
+  const skills = useQuery(skillsQuery(workspace.id));
   const [skillIds, setSkillIds] = useState(copied?.skillIds ?? []);
   const [picked, setPicked] = useState<PickedModel | null>(copied?.model ?? null);
   const [kind, setKind] = useState<"public" | "private">("public");
@@ -52,10 +52,12 @@ export function NewAgentForm({ from, onCreated }: NewAgentFormProps) {
   const told: AgentInput = {
     ...written,
     model: picked ?? startingModel(choices.data),
-    skillIds: kind === "public" ? skillsForAll(skillIds, known) : skillIds,
+    skillIds: kind === "public" ? skillsForAll(skillIds, skills.data ?? []) : skillIds,
   };
+  // Which of them everyone can have is in the list. Created before that, it would have none.
+  const isWithoutSkills = kind === "public" && skillIds.length > 0 && !skills.data;
   // Created before the default is known, it would have no model.
-  const isLoading = !picked && choices.isPending;
+  const isLoading = (!picked && choices.isPending) || isWithoutSkills;
   const isUnsaved =
     written.name !== start.name ||
     written.instructions !== start.instructions ||
@@ -113,6 +115,11 @@ export function NewAgentForm({ from, onCreated }: NewAgentFormProps) {
           You could neither use nor change this agent. Take away a role it reads with, or let a role
           you are in edit it.
         </ErrorText>
+      ) : null}
+      {isWithoutSkills && skills.isError ? (
+        <NotLoaded query={skills}>
+          The skills did not load. Without them this agent would have none.
+        </NotLoaded>
       ) : null}
       {create.error && !isOutOfReach ? <ErrorText>{explainCreated(create.error)}</ErrorText> : null}
       <DialogFooter>

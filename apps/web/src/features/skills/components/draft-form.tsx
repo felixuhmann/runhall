@@ -1,7 +1,6 @@
 import type { Recording } from "@company/shared";
 import { Save } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
@@ -13,6 +12,7 @@ import { SkillForm } from "@/features/skills/components/skill-form";
 import { skillPath } from "@/features/skills/model/address";
 import { isChosen, isSameSkill, newFiles, writtenIn } from "@/features/skills/model/skill";
 import type { AudienceChoice, SkillValues } from "@/features/skills/model/skill";
+import { useGoOn } from "@/hooks/use-go-on";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
@@ -31,7 +31,7 @@ export function DraftForm({
   isPrivate: boolean;
 }) {
   const { workspace } = useShell();
-  const navigate = useNavigate();
+  const goOn = useGoOn();
   const [written] = useState<SkillValues>({ name, description, body, files: [] });
   const [values, setValues] = useState(written);
   const [audience, setAudience] = useState<AudienceChoice>({ kind: isPrivate ? "mine" : "team" });
@@ -42,10 +42,10 @@ export function DraftForm({
   useEffect(() => {
     guard.set(isChanged, () => writtenIn(values));
   }, [guard, isChanged, values]);
-  const save = useSaveDraft(workspace.id, recording.id, async (skill) => {
+  const save = useSaveDraft(workspace.id, recording.id, (skill) => {
     guard.set(false);
     // Leaves before everything loads again, because the draft is gone.
-    await navigate(skillPath(workspace.id, skill.id));
+    goOn(skillPath(workspace.id, skill.id));
     toast.success(`${skill.name} is ready.`);
   });
   return (
