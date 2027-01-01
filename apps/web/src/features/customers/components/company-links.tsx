@@ -11,6 +11,7 @@ export function CompanyLinks({ company }: { company: Company }) {
       name={company.name}
       links={company.links}
       edit={useCompanyEdit(company)}
+      titleEdit={useCompanyEdit(company)}
       unlink={(id) => changeCompany(workspace.id, company.id, { property: "unlink", id })}
     />
   );
