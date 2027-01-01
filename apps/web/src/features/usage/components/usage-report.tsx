@@ -11,11 +11,11 @@ import { UsageChart } from "@/features/usage/components/usage-chart";
 import {
   costOf,
   formatMonth,
-  formatSum,
   formatTokens,
+  isUsedUp,
+  leftOf,
   withoutPrice,
 } from "@/features/usage/model/spending";
-import { formatAmount } from "@/lib/format/numbers";
 
 export function MonthSelect({
   months,
@@ -186,12 +186,6 @@ export function UsageTable({
     </TableSection>
   );
 }
-
-/** The limit stands as someone entered it, and what is left of it like every other sum. */
-export const leftOf = ({ budget: { unit, amount }, used }: UsedBudget) =>
-  `${formatSum(unit, Math.max(0, amount - used[unit]))} of ${formatAmount(unit, amount)}`;
-
-export const isUsedUp = ({ budget: { unit, amount }, used }: UsedBudget) => used[unit] >= amount;
 
 /** What is left of a budget, or that there is none. */
 export function BudgetLeft({ budget }: { budget: UsedBudget | null }) {

@@ -82,7 +82,7 @@ const Spending = lazy(async () => ({
   default: (await import("@/features/usage/screens/spending")).Spending,
 }));
 const YourUsage = lazy(async () => ({
-  default: (await import("@/features/usage/screens/spending")).YourUsage,
+  default: (await import("@/features/usage/screens/your-usage")).YourUsage,
 }));
 
 export function App() {

@@ -2,7 +2,7 @@ import type { Me } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Plus, X } from "lucide-react";
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { toast } from "sonner";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loaded } from "@/components/common/feedback";
@@ -14,6 +14,7 @@ import { AccountCard, SignOutButton } from "@/features/account/parts/account-fra
 import { useAllowDevice, useRefuseDevice } from "@/features/devices/api/mutations";
 import { deviceRequestQuery } from "@/features/devices/api/queries";
 import { platformName } from "@/features/devices/model/wording";
+import { useGoOn } from "@/hooks/use-go-on";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
 
@@ -45,7 +46,7 @@ export function ConnectDevice({ me }: { me: Me }) {
 }
 
 function Decision({ me, requestId, name }: { me: Me; requestId: string; name: string }) {
-  const navigate = useNavigate();
+  const goOn = useGoOn();
   const [only, ...others] = me.workspaces;
   const [chosen, setChosen] = useState<string | null>(null);
   const workspaceId = others.length === 0 ? (only?.id ?? null) : chosen;
@@ -53,7 +54,7 @@ function Decision({ me, requestId, name }: { me: Me; requestId: string; name: st
   const allow = useAllowDevice(requestId, me.user.id, {
     onAllowed: (into) => {
       toast.success(`${name} is one of your devices now.`);
-      void navigate(`/w/${into}/settings/devices`, { replace: true });
+      goOn(`/w/${into}/settings/devices`, { replace: true });
     },
     onOtherAccount: () => {
       toast.error("Another account is signed in now. Check it before you go on.");
@@ -84,19 +85,7 @@ function Decision({ me, requestId, name }: { me: Me; requestId: string; name: st
             {others.length === 0 ? (
               <p className="wrap-anywhere">It connects to the workspace {only.name}.</p>
             ) : (
-              <FormField label="Workspace">
-                {(control) => (
-                  <OptionSelect
-                    {...control}
-                    isLong
-                    className="w-full"
-                    placeholder="Choose a workspace"
-                    options={me.workspaces.map(({ id, name }) => ({ value: id, label: name }))}
-                    value={workspaceId}
-                    onChange={setChosen}
-                  />
-                )}
-              </FormField>
+              <WorkspaceChoice me={me} value={workspaceId} onChange={setChosen} />
             )}
             <TextField
               label="Code"
@@ -108,17 +97,7 @@ function Decision({ me, requestId, name }: { me: Me; requestId: string; name: st
               placeholder="XXXX-XXXX"
               onText={setCode}
             />
-            <div className="grid gap-2 text-sm text-muted-foreground">
-              <p>When an agent works with your own plan on this computer:</p>
-              <ul className="grid list-disc gap-1 pl-5">
-                <li>What it reads goes to your own account at the provider.</li>
-                <li>
-                  The thread keeps what it reads and changes on this computer, on the server of this
-                  Runhall.
-                </li>
-                <li>This Runhall can update the runner on your computer.</li>
-              </ul>
-            </div>
+            <WhatItMeans />
             {error ? <ErrorText>{explain(error)}</ErrorText> : null}
             <div className="flex flex-wrap gap-2">
               <PendingButton
@@ -154,3 +133,41 @@ function Decision({ me, requestId, name }: { me: Me; requestId: string; name: st
     </>
   );
 }
+
+const WorkspaceChoice = ({
+  me,
+  value,
+  onChange,
+}: {
+  me: Me;
+  value: string | null;
+  onChange: (workspaceId: string) => void;
+}) => (
+  <FormField label="Workspace">
+    {(control) => (
+      <OptionSelect
+        {...control}
+        isLong
+        className="w-full"
+        placeholder="Choose a workspace"
+        options={me.workspaces.map(({ id, name }) => ({ value: id, label: name }))}
+        value={value}
+        onChange={onChange}
+      />
+    )}
+  </FormField>
+);
+
+/** What someone agrees to with Allow. */
+const WhatItMeans = () => (
+  <div className="grid gap-2 text-sm text-muted-foreground">
+    <p>When an agent works with your own plan on this computer:</p>
+    <ul className="grid list-disc gap-1 pl-5">
+      <li>What it reads goes to your own account at the provider.</li>
+      <li>
+        The thread keeps what it reads and changes on this computer, on the server of this Runhall.
+      </li>
+      <li>This Runhall can update the runner on your computer.</li>
+    </ul>
+  </div>
+);

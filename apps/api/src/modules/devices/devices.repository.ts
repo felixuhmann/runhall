@@ -23,6 +23,8 @@ export function deviceRecords(tx: Transaction, workspaceId: string) {
         name: string;
         platform: DeviceRequest["platform"];
         isOnline: boolean;
+        /** It is online and has said over this connection what it offers. */
+        isReady: boolean;
         isReading: boolean;
         seenAt: Date | null;
         harnesses: unknown;
@@ -32,8 +34,9 @@ export function deviceRecords(tx: Transaction, workspaceId: string) {
       SELECT "id"::text, "name", "platform"::text, "folder" || '/' || "id" || '/threads' AS "threadsFolder",
         "seen_at" AS "seenAt", "harnesses",
         "connection" IS NOT NULL AND is_recent("seen_at") AS "isOnline",
+        is_ready(d) AS "isReady",
         "connection" IS NOT NULL AND is_recent("seen_at") AND is_recent("asked_at") AS "isReading"
-      FROM "device" WHERE "workspace_id" = ${workspaceId}::uuid ORDER BY "created_at", "id"`;
+      FROM "device" d WHERE "workspace_id" = ${workspaceId}::uuid ORDER BY "created_at", "id"`;
     return rows.map((row) => ({ ...row, harnesses: deviceHarnesses.parse(row.harnesses) }));
   };
 

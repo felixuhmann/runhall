@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { ModelSource } from "@/features/models/model/sources";
-import { nameOfSource, has, titleIn } from "@/features/models/model/sources";
+import { has, matching, nameOfSource, titleIn } from "@/features/models/model/sources";
 import { ModelIcon } from "@/features/models/parts/model-icon";
 
 /** The names of a coding tool do not always say who made them. */
@@ -144,18 +144,7 @@ function Lists<Picked extends ThreadModel>({
   );
   const [isOnSources, setIsOnSources] = useState(false);
   const [highlighted, setHighlighted] = useState(value ? modelKey(value) : "");
-  const words = query.trim().toLowerCase();
-  const shown = sources.flatMap((source) => {
-    const matches = source.name.toLowerCase().includes(words)
-      ? source.models
-      : source.models.filter((it) =>
-          `${it.model} ${titleIn(source, it)}`.toLowerCase().includes(words),
-        );
-    // One without models stays, because its note says why.
-    return matches.length > 0 || (!words && source.models.length === 0)
-      ? [{ ...source, models: matches }]
-      : [];
-  });
+  const shown = matching(sources, query);
   const source = shown.find(({ id }) => id === chosen) ?? shown[0];
   const hasColumns = sources.length > 1;
 
@@ -201,31 +190,14 @@ function Lists<Picked extends ThreadModel>({
       />
       <div className="flex min-h-0 flex-1 flex-col pt-1 sm:flex-row">
         {hasColumns ? (
-          // A list of its own, so that Up and Down stay within the models until Left.
-          <Command
-            value={source?.id ?? ""}
-            disablePointerSelection
-            label="Endpoints and devices"
-            className="h-auto shrink-0 rounded-none! border-b p-0 pb-1 sm:w-44 sm:border-r sm:border-b-0 sm:pr-1 sm:pb-0"
-          >
-            <CommandList className="max-h-none max-sm:**:[[cmdk-list-sizer]]:flex">
-              {shown.map(({ id, name, models }) => (
-                <CommandItem
-                  key={id}
-                  value={id}
-                  title={name}
-                  className="max-sm:max-w-44"
-                  onSelect={() => {
-                    choose(id);
-                    input.current?.focus();
-                  }}
-                >
-                  <span className="truncate">{name}</span>
-                  <span className="ml-auto text-xs text-muted-foreground">{models.length}</span>
-                </CommandItem>
-              ))}
-            </CommandList>
-          </Command>
+          <SourceList
+            sources={shown}
+            openId={source?.id ?? ""}
+            onOpen={(id) => {
+              choose(id);
+              input.current?.focus();
+            }}
+          />
         ) : null}
         <CommandList className="max-h-none min-w-0 flex-1 max-sm:pt-1 sm:pl-1">
           {source || sources.length === 0 ? null : <CommandEmpty>No model matches.</CommandEmpty>}
@@ -256,3 +228,38 @@ function Lists<Picked extends ThreadModel>({
     </Command>
   );
 }
+
+/** A list of its own, so that Up and Down stay within the models until Left. */
+const SourceList = ({
+  sources,
+  openId,
+  onOpen,
+}: {
+  sources: Array<ModelSource>;
+  openId: string;
+  onOpen: (id: string) => void;
+}) => (
+  <Command
+    value={openId}
+    disablePointerSelection
+    label="Endpoints and devices"
+    className="h-auto shrink-0 rounded-none! border-b p-0 pb-1 sm:w-44 sm:border-r sm:border-b-0 sm:pr-1 sm:pb-0"
+  >
+    <CommandList className="max-h-none max-sm:**:[[cmdk-list-sizer]]:flex">
+      {sources.map(({ id, name, models }) => (
+        <CommandItem
+          key={id}
+          value={id}
+          title={name}
+          className="max-sm:max-w-44"
+          onSelect={() => {
+            onOpen(id);
+          }}
+        >
+          <span className="truncate">{name}</span>
+          <span className="ml-auto text-xs text-muted-foreground">{models.length}</span>
+        </CommandItem>
+      ))}
+    </CommandList>
+  </Command>
+);
