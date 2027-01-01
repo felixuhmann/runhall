@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { api, MOST_FAILURES } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import {
+  addIssue,
   holdAnswer,
   modelServer,
   outcome,
@@ -18,10 +19,12 @@ import {
 } from "./harness.ts";
 import type { Target } from "./harness.ts";
 import {
+  addFor,
   addMailRoutine,
   addRoutine,
   allow,
   askFirst,
+  bringForward,
   cardOf,
   changeTo,
   clockOf,
@@ -36,6 +39,8 @@ import {
   loseModel,
   makeDue,
   office,
+  on,
+  onceIn,
   page,
   PLAIN,
   question,
@@ -49,6 +54,7 @@ import {
   untilLast,
   untilRuns,
   waitingFor,
+  WEEKLY,
 } from "./routines.ts";
 import type { Office } from "./routines.ts";
 
@@ -432,18 +438,27 @@ describe.concurrent("a routine that fails", () => {
   });
 });
 
-describe.concurrent("an account that is signed out", () => {
-  it("is one line in the inbox, and the next runs know that people heard of it", async () => {
-    const at = await office();
-    const { server } = await connectMail(at.mira, at);
-    const words = `Without mail ${randomUUID()}.`;
-    const id = await addRoutine(at.mira, at, { instruction: words });
+/** An agent whose mail is signed out while nothing of a routine ran yet. */
+async function signedOut() {
+  const at = await office();
+  const { server } = await connectMail(at.mira, at);
+  const signOut = async () => {
     const [saved] = await at.mira.ask(api.toolServers.list, { workspaceId: at.workspaceId }, null);
     await at.mira.ask(api.toolServers.changeAccount, server, {
       owner: { kind: "workspace" },
       revision: saved?.accounts[0]?.revision ?? "",
       action: { kind: "revoke" },
     });
+  };
+  return { ...at, signOut };
+}
+
+describe.concurrent("an account that is signed out", () => {
+  it("is one line in the inbox, and the next runs know that people heard of it", async () => {
+    const at = await signedOut();
+    const words = `Without mail ${randomUUID()}.`;
+    const id = await addRoutine(at.mira, at, { instruction: words });
+    await at.signOut();
     await comeDue(id, hoursAgo(1));
     await untilLast(at.mira, at, id, "done");
     const items = await troubleOf(at.mira, at, id);
@@ -455,6 +470,75 @@ describe.concurrent("an account that is signed out", () => {
     expect(heardWith(words).at(-1)).toContain(
       "have already heard that you cannot use these tools now",
     );
+  });
+
+  it.each([
+    {
+      last: "its only time",
+      when: onceIn(60),
+      more: {},
+      begin: async (_: Office, id: string) => {
+        await bringForward(id);
+        await look();
+      },
+    },
+    {
+      last: "the last of its runs by time",
+      when: WEEKLY,
+      more: { runs: 1 },
+      begin: async (_: Office, id: string) => {
+        await comeDue(id);
+      },
+    },
+    {
+      last: "the last of its runs after an event",
+      when: on("issue_added"),
+      more: { runs: 1 },
+      begin: async (at: Office) => {
+        await addIssue(at.jay, at.workspaceId);
+      },
+    },
+    {
+      last: "the last of its runs for something new",
+      when: { on: "change", tool: "find_issues", input: {}, every: 15 },
+      more: { runs: 1 },
+      begin: async (at: Office, routineId: string) => {
+        await addIssue(at.jay, at.workspaceId);
+        await unrestricted((tx) =>
+          tx.routineWatch.updateMany({ where: { routineId }, data: { nextAt: new Date(0) } }),
+        );
+      },
+    },
+  ])("is the same line when $last finds it", async ({ when, more, begin }) => {
+    const at = await signedOut();
+    const id = await addFor(at.mira, at, [when], more);
+    await at.signOut();
+    await begin(at, id);
+    await untilLast(at.mira, at, id, "done");
+    await expect(routineOf(at.mira, at, id)).resolves.toMatchObject({
+      state: "finished",
+      trouble: [{ kind: "unavailable" }],
+    });
+    await expect(troubleOf(at.mira, at, id)).resolves.toMatchObject([{ kind: "unavailable" }]);
+    await see(at.mira, at, id);
+    await expect(troubleOf(at.mira, at, id)).resolves.toEqual([]);
+  });
+
+  it("is the same line after Run now while the routine is paused, and only once", async () => {
+    const at = await signedOut();
+    const id = await addRoutine(at.mira, at);
+    await at.signOut();
+    await changeTo(at.mira, at, id, "pause");
+    await expect(troubleOf(at.mira, at, id)).resolves.toEqual([]);
+    await runNow(at.mira, at, id);
+    await untilLast(at.mira, at, id, "done");
+    await expect(troubleOf(at.mira, at, id)).resolves.toMatchObject([{ kind: "unavailable" }]);
+    await see(at.mira, at, id);
+    await runNow(at.mira, at, id);
+    await untilRuns(at.mira, at, id, ["done", "done"]);
+    await expect(troubleOf(at.mira, at, id)).resolves.toEqual([]);
+    await changeTo(at.mira, at, id, "resume");
+    await expect(troubleOf(at.mira, at, id)).resolves.toEqual([]);
   });
 });
 

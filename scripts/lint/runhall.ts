@@ -311,11 +311,38 @@ const noAppClock = defineRule({
   }),
 });
 
+/**
+ * After a refused submit, react-hook-form moves the focus to the first wrong field in the order of
+ * `register`. A call in a function that is the content of an element runs after all the others.
+ */
+const registerInOrder = defineRule({
+  meta: {
+    type: "problem",
+    messages: {
+      late: "This field registers after the ones below it, so a refused form focuses the wrong one. Use TextField.",
+    },
+  },
+  create: (context) => ({
+    JSXSpreadAttribute(node) {
+      const around = above(node, isFunction);
+      if (
+        node.argument.type === "CallExpression" &&
+        calledName(node.argument) === "register" &&
+        around?.parent?.type === "JSXExpressionContainer" &&
+        around.parent.parent.type === "JSXElement"
+      ) {
+        context.report({ node, messageId: "late" });
+      }
+    },
+  }),
+});
+
 export const rules = {
   "explained-disable": explainedDisable,
   "no-lost-callback": noLostCallback,
   "check-aborted": checkAborted,
   "named-icon": namedIcon,
+  "register-in-order": registerInOrder,
   // Off until the repositories take their times from the database.
   "no-app-clock": noAppClock,
 };

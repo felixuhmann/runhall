@@ -47,6 +47,7 @@ export * from "./issues/customer.ts";
 export * from "./issues/label.ts";
 export * from "./issues/status.ts";
 export * from "./issues/filter.ts";
+export * from "./issues/arrange.ts";
 export * from "./days.ts";
 export * from "./issues/order.ts";
 export * from "./learning/lesson.ts";

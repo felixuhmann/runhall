@@ -15,6 +15,8 @@ export const shadcn = [
  */
 const unsplit = ["chat"];
 
+const sources = ["apps/{api,runner,web}/src/**/*.{ts,tsx}", "packages/*/src/**/*.ts"];
+
 /** The limits come here with the last splits of the web app. */
 const unlimited = ["features/{chat,inbox,requests,routines,threads}"].map(
   (folder) => `apps/web/src/${folder}/**`,
@@ -241,6 +243,7 @@ export const lint: OxlintConfig = {
       rules: {
         ...reactDoctor,
         "runhall/no-lost-callback": "error",
+        "runhall/register-in-order": "error",
         "@tanstack/query/exhaustive-deps": "error",
         "@tanstack/query/no-unstable-deps": "error",
         "@tanstack/query/no-rest-destructuring": "error",
@@ -270,11 +273,11 @@ export const lint: OxlintConfig = {
     },
     {
       // Also of types, because such files can only be understood together.
-      files: ["apps/web/src/**/*.{ts,tsx}"],
+      files: sources,
       rules: { "import/no-cycle": ["error", { ignoreTypes: false }] },
     },
     {
-      files: ["apps/web/src/**/*.{ts,tsx}"],
+      files: sources,
       excludeFiles: [...tests, ...unlimited],
       rules: { "max-lines": ["error", { max: 500 }] },
     },

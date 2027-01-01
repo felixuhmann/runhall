@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { startWorker } from "../src/app/jobs.ts";
 import { runtimeOptions } from "../src/app/options.ts";
-import type { Family } from "../src/modules/tools/registry.ts";
+import type { Family } from "../src/modules/tools/tool.ts";
 import { outside } from "../src/modules/tools/tool.ts";
 import { dockerClient } from "../src/platform/docker.ts";
 import { readEnv } from "../src/platform/env.ts";

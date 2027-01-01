@@ -45,6 +45,8 @@
     "duplicate-prop-shape": "error",
     "unused-return-key": "error",
     "missing-suppression-reason": "error",
+    // Oxlint says it, also about types.
+    "circular-dependency": "off",
     // The same word means different things in the API and the web app.
     "duplicate-export": "off",
     "low-signal-test": "off",

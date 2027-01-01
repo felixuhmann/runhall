@@ -403,6 +403,31 @@ describe.concurrent("nothing is lost and nothing comes twice", () => {
     expect(routine.runs).toMatchObject([{ news: 2 }]);
   });
 
+  it("starts nothing for what came while it was in Trash, and runs for what comes after that", async () => {
+    const at = await postOffice();
+    const id = await addFor(at.mira, at, [at.watching()]);
+    await remove(at.mira, at, id);
+    at.comes("mail-2");
+    await at.mira.ask(api.routines.restore, { workspaceId: at.workspaceId, routineId: id }, null);
+    at.comes("mail-3");
+    const [before] = await watches(id);
+    await changeTo(at.mira, at, id, "resume");
+    // Its time is now, so a worker looks.
+    await vi.waitFor(
+      async () => {
+        const [watch] = await watches(id);
+        expect(watch?.seenAt).not.toEqual(before?.seenAt);
+      },
+      { timeout: 40_000, interval: 100 },
+    );
+    await expect(saved(id)).resolves.toEqual([]);
+
+    at.comes("mail-4");
+    await comeToLook(at, id);
+    const routine = await settled(at.mira, at, id, 1);
+    expect(routine.runs).toMatchObject([{ news: 1 }]);
+  });
+
   it("looks at nothing in Trash, once finished, or for a person who can no longer use its agent", async () => {
     const at = await postOffice();
     const [trashed, once] = [
