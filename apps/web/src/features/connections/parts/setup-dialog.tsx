@@ -1,6 +1,6 @@
 import { Trash2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import { PendingButton } from "@/components/common/buttons";
 import { DraftPlace, useDialogPlace } from "@/components/common/draft-place";
@@ -15,8 +15,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useFormDraft } from "@/hooks/use-form-draft";
 import { explain } from "@/lib/api/explain";
-import { formDraft } from "@/lib/leaving";
 
 /**
  * A form in a dialog that asks before it throws away what someone entered. Whoever shows it holds
@@ -48,10 +48,9 @@ export function SetupDialog({
   children: ReactNode;
 }) {
   const [isAsking, setIsAsking] = useState(false);
-  const [draft] = useState(formDraft);
-  const place = useDialogPlace();
-  const isGuarded = isUnsaved && !next;
-  useEffect(() => draft.set(isGuarded), [draft, isGuarded]);
+  const { place } = useDialogPlace();
+  // Without its text, which can hold a key.
+  const draft = useFormDraft(isUnsaved && !next, "", isPending);
   const cancel = () => {
     if (isPending) {
       return;
