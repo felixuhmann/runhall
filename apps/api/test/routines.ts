@@ -36,6 +36,23 @@ export const FRIDAY: Extract<When, { on: "time" }> = {
   times: { at: ["16:00"] },
   timeZone: "Europe/Vienna",
 };
+const WEEK = [
+  "sunday",
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+] as const;
+/**
+ * Once a week, and the last time and the next one are days away. So a test can set its next time back by
+ * hours, and no real time of it came since then.
+ */
+export const WEEKLY: Extract<When, { on: "time" }> = {
+  ...FRIDAY,
+  days: { week: WEEK.filter((_, day) => day === (new Date().getUTCDay() + 3) % 7) },
+};
 /** What clocks in Vienna show at a moment. */
 export const inVienna = (at: Date) =>
   at.toLocaleString("sv", { timeZone: "Europe/Vienna" }).slice(0, 16).replace(" ", "T");
@@ -144,7 +161,7 @@ export async function addRoutine(
   at: Place,
   input: { name?: string; instruction?: string; when?: Array<When>; who?: string } = {},
 ) {
-  const call = save({ name: "Weekly summary", instruction: PLAIN, when: [FRIDAY], ...input });
+  const call = save({ name: "Weekly summary", instruction: PLAIN, when: [WEEKLY], ...input });
   const [change] = await tell(who, at, [call]);
   if (!change?.routine) {
     throw new Error("The routine was not saved: " + JSON.stringify(change));
