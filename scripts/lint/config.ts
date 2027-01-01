@@ -16,7 +16,7 @@ export const shadcn = [
 const unsplit = ["chat"];
 
 /** The limits come here with the last splits of the web app. */
-const unlimited = ["app", "features/{chat,inbox,requests,routines,threads}"].map(
+const unlimited = ["app", "features/{chat,requests,threads}"].map(
   (folder) => `apps/web/src/${folder}/**`,
 );
 
