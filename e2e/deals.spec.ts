@@ -292,12 +292,13 @@ test("an amount that someone types stays when somebody else moves the deal to Tr
   await button(ana, "Once: €1,000").click();
   const amount = ana.getByRole("textbox", { name: "Once in" });
   await amount.fill("2,500");
-  const gone = ana.waitForResponse(
-    (answer) => answer.url().endsWith(`/deals/${dealId}`) && answer.status() === 404,
-  );
+  let refusals = 0;
+  ana.on("response", (answer) => {
+    refusals += answer.url().endsWith(`/deals/${dealId}`) && answer.status() === 404 ? 1 : 0;
+  });
   await callApi(mira, api.deals.trash, { workspaceId: workspaceIn(workspace), dealId }, null);
-  await gone;
-  await expect(ana.getByRole("status", { name: "Loading" })).toHaveCount(0);
+  // The page asks again some seconds after it has shown what the first refusal means.
+  await expect.poll(() => refusals).toBeGreaterThan(1);
   await expect(amount).toHaveValue("2,500");
   await ana.keyboard.press("Escape");
   await expect(heading(ana, "Customer portal is in Trash")).toBeVisible();
