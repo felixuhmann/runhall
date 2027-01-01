@@ -34,15 +34,20 @@ export function StateIcon({ state }: { state: DealState }) {
 }
 
 /** The further to the right a stage is, the fuller its ring. */
-export function StageIcon({ stages, id }: { stages: Array<DealStage>; id: string }) {
-  const index = stages.findIndex((stage) => stage.id === id);
-  const status: IssueStatus =
-    index <= 0
-      ? "backlog"
-      : index === stages.length - 1
-        ? "in_review"
-        : index === 1
-          ? "todo"
-          : "in_progress";
-  return <StatusIcon status={status} />;
+function ringOf(index: number, count: number): IssueStatus {
+  if (index <= 0) {
+    return "backlog";
+  }
+  if (index === count - 1) {
+    return "in_review";
+  }
+  return index === 1 ? "todo" : "in_progress";
 }
+export const StageIcon = ({ stages, id }: { stages: Array<DealStage>; id: string }) => (
+  <StatusIcon
+    status={ringOf(
+      stages.findIndex((stage) => stage.id === id),
+      stages.length,
+    )}
+  />
+);

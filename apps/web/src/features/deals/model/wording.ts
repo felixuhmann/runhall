@@ -33,7 +33,10 @@ import { formatDay } from "@/lib/format/time";
 export function describeEnd(endsOn: string, today: string): string {
   const days = Math.round((Date.parse(endsOn) - Date.parse(today)) / 86_400_000);
   const count = Math.abs(days) === 1 ? "1 day" : `${Math.abs(days)} days`;
-  return days === 0 ? "today" : days < 0 ? `${count} ago` : count;
+  if (days === 0) {
+    return "today";
+  }
+  return days < 0 ? `${count} ago` : count;
 }
 
 export function describeDealActivity(line: DealActivity, currency: Currency): string {
@@ -75,11 +78,12 @@ export function describeDealActivity(line: DealActivity, currency: Currency): st
     case "reopened":
       return `${who} opened it again`;
     case "project":
-      return line.to
-        ? line.from
-          ? `${who} changed the project from ${line.from.name} to ${line.to.name}`
-          : `${who} linked the project ${line.to.name}`
-        : `${who} removed the project ${line.from?.name ?? ""}`;
+      if (!line.to) {
+        return `${who} removed the project ${line.from?.name ?? ""}`;
+      }
+      return line.from
+        ? `${who} changed the project from ${line.from.name} to ${line.to.name}`
+        : `${who} linked the project ${line.to.name}`;
     case "renewal":
       return `${who} started the renewal ${line.deal.name}`;
     case "willRenew":

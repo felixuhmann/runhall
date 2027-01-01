@@ -6,8 +6,8 @@ import { serverAccess } from "../connections/access.service.ts";
 import { toolsAtStart } from "../connections/connected-tools.service.ts";
 import { dropAllowed, settleMacCalls } from "../devices/calls.service.ts";
 import { isOnDevice } from "../devices/devices.rules.ts";
-import { ASIDE } from "../devices/turns.service.ts";
-import type { Session } from "../devices/turns.service.ts";
+import { ASIDE } from "../devices/turns.rules.ts";
+import type { Session } from "../devices/turns.rules.ts";
 import { findPlace } from "../models/open-model.service.ts";
 import { requestModel } from "../models/request.client.ts";
 import { skillNotes } from "../skills/loaded-skill.text.ts";
@@ -312,7 +312,13 @@ async function makeRequest(
   const { pictures } = session;
   const picture = onDevice
     ? null
-    : await pictureFor(runtime, reader, job.workspaceId, pictures, own.at(-1)?.position ?? 0);
+    : await pictureFor(
+        runtime.database,
+        reader,
+        job.workspaceId,
+        pictures,
+        own.at(-1)?.position ?? 0,
+      );
   if (picture) {
     messages.push(picture);
   }

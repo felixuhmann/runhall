@@ -135,6 +135,8 @@ New packages are `diff` for the comparison of lines in the web app and `jose` fo
 
 `.fallowrc.json` gets a zone for each role, and `scripts/test/rules.ts` proves that a wrong import fails. Every file needs a zone, so a file like `issues/helpers.ts` fails too. `scripts/test/layers.ts` refuses a file of a feature that is in none of its six folders, which a zone cannot say. The zones of a part change in the commit that moves it.
 
+Some rules are about more than imports of our own files. A service does not import Zod or Hono, apart from the type of a schema. Routes, tools and pure files do not open a transaction, and pure files do not call `fetch`.
+
 ## What the tools check
 
 A rule that a tool can check is not left to a review. On 31 December we tried nearly all rules of the tools we have, and a few rules of our own, on this code. The numbers are what they found in commit `68d97f21`. Rules that begin with `runhall/` are our own.

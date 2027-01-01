@@ -266,6 +266,27 @@ test("a company takes its contacts to Trash and brings them back, and a contact 
   await expect(heading(mira, "This item is unavailable")).toBeVisible();
 });
 
+test("whoever goes on while a contact goes to Trash stays where they are", async ({
+  solo: { page, workspace },
+}) => {
+  const { id } = await addCompany(page, workspace);
+  const contact = await addContact(page, workspace, { company: { kind: "known", id } });
+  const company = `${workspace}/sales/companies/${id}`;
+  await page.goto(company);
+  // Going back to it later stays in the app, where the change goes on.
+  await contacts(page).getByRole("link", { name: "Ren Ito" }).click();
+  await expect(heading(page, "Ren Ito")).toBeVisible();
+  const trashed = await delayAnswer(page, "DELETE", `**/contacts/${contact.id}`);
+  await choose(page, "More actions", "Move to Trash");
+  await confirm(page, "Move to Trash");
+  await trashed.arrived;
+  await page.goBack();
+  await expect(heading(page, "Northstar")).toBeVisible();
+  trashed.release();
+  await expect(page.getByText("Ren Ito is in Trash.")).toBeVisible();
+  await expect(page).toHaveURL(company);
+});
+
 test("another workspace never learns of a customer", async ({ team: { mira, ana, workspace } }) => {
   const { id } = await addCompany(mira, workspace);
   const other = randomUUID();
