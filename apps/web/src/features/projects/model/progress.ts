@@ -6,12 +6,16 @@ const isAtRisk = ({ status, latest }: ProjectSummary) =>
   isOpenProject(status) && latest !== null && latest.health !== "on_track";
 
 /** Those of a view. `mine` are the ones that this person leads. */
-export const projectsIn = (view: ProjectView, projects: Array<ProjectSummary>, userId: string) =>
-  view === "mine"
-    ? projects.filter(({ lead }) => lead?.userId === userId)
-    : view === "at-risk"
-      ? projects.filter(isAtRisk)
-      : projects;
+export function projectsIn(view: ProjectView, projects: Array<ProjectSummary>, userId: string) {
+  switch (view) {
+    case "mine":
+      return projects.filter(({ lead }) => lead?.userId === userId);
+    case "at-risk":
+      return projects.filter(isAtRisk);
+    default:
+      return projects;
+  }
+}
 
 /** Rounded down, so that 100 means that nothing is left. */
 export const percentOf = ({ done, of }: Progress) => (of === 0 ? 0 : Math.floor((done / of) * 100));
@@ -23,5 +27,9 @@ export const countProjects = (progress: Progress) =>
   progress.of === 0 ? "No projects to count" : countOf(progress, "project");
 
 /** Where a milestone stands, in the words and the picture of a project. */
-export const milestoneStatus = ({ isDone, progress }: Milestone): ProjectStatus =>
-  isDone ? "completed" : progress.done > 0 ? "in_progress" : "planned";
+export function milestoneStatus({ isDone, progress }: Milestone): ProjectStatus {
+  if (isDone) {
+    return "completed";
+  }
+  return progress.done > 0 ? "in_progress" : "planned";
+}

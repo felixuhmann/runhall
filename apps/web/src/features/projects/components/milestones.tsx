@@ -1,48 +1,25 @@
-import { milestoneInput } from "@company/shared";
 import type { Milestone, MilestoneInput, Project } from "@company/shared";
-import { useQueryClient } from "@tanstack/react-query";
-import { Check, Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { PendingButton, QuietButton } from "@/components/common/buttons";
-import { Confirm } from "@/components/common/confirm";
-import { ErrorText } from "@/components/common/feedback";
-import { CancelButton, FormDialog } from "@/components/common/form-dialog";
-import { FormField } from "@/components/common/form-field";
-import { LeaveGuard } from "@/components/common/leave-guard";
+import { QuietButton } from "@/components/common/buttons";
 import { RowMenu } from "@/components/common/row-menu";
 import { SideSection } from "@/components/common/side-section";
-import { TextField } from "@/components/common/text-field";
-import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
-import { useDeleteMilestone } from "@/features/projects/api/mutations";
-import { projectQuery } from "@/features/projects/api/queries";
+import { DeleteMilestone } from "@/features/projects/components/delete-milestone";
+import { MilestoneDialog } from "@/features/projects/components/milestone-dialog";
 import { useProjectEdit } from "@/features/projects/hooks/use-project-edit";
-import type { ProjectEdit } from "@/features/projects/hooks/use-project-edit";
+import { valuesOf } from "@/features/projects/model/milestones";
+import type { OpenMilestone } from "@/features/projects/model/milestones";
 import { countOf, milestoneStatus } from "@/features/projects/model/progress";
 import { ProjectProgress } from "@/features/projects/parts/project-progress";
 import { ProjectStatusIcon } from "@/features/projects/parts/project-status";
-import { useFormDraft } from "@/hooks/use-form-draft";
-import { useShell } from "@/hooks/use-shell";
 import { formatDay } from "@/lib/format/time";
-import { rebase } from "@/lib/rebase";
-
-/** `start` is what someone saw when they opened the dialog, or null for a new one. */
-interface Open<Start = MilestoneInput | null> {
-  id: string;
-  start: Start;
-}
-const empty: MilestoneInput = { name: "", dueOn: "" };
-const milestoneIn = (project: Project | undefined, wanted: string): MilestoneInput | null => {
-  const found = project?.milestoneDetails.find(({ id }) => id === wanted);
-  return found ? { name: found.name, dueOn: found.dueOn } : null;
-};
 
 /** How far the project is, as a whole and for each milestone. */
 export function ProjectMilestones({ project }: { project: Project }) {
   const { progress, milestones, milestoneDetails } = project;
-  const [open, setOpen] = useState<Open | null>(null);
-  const [deleting, setDeleting] = useState<Open<MilestoneInput> | null>(null);
+  const [open, setOpen] = useState<OpenMilestone | null>(null);
+  const [deleting, setDeleting] = useState<OpenMilestone<MilestoneInput> | null>(null);
   const edit = useProjectEdit(project);
   return (
     <SideSection
@@ -63,16 +40,10 @@ export function ProjectMilestones({ project }: { project: Project }) {
               key={milestone.id}
               milestone={milestone}
               onEdit={() => {
-                setOpen({
-                  id: milestone.id,
-                  start: { name: milestone.name, dueOn: milestone.dueOn },
-                });
+                setOpen({ id: milestone.id, start: valuesOf(milestone) });
               }}
               onDelete={() => {
-                setDeleting({
-                  id: milestone.id,
-                  start: { name: milestone.name, dueOn: milestone.dueOn },
-                });
+                setDeleting({ id: milestone.id, start: valuesOf(milestone) });
               }}
             />
           ))}
@@ -144,151 +115,5 @@ function MilestoneRow({
         <time dateTime={dueOn}>{formatDay(dueOn)}</time> · {countOf(progress, "issue")}
       </p>
     </li>
-  );
-}
-
-function DeleteMilestone({
-  project,
-  milestone: { id, start },
-  onClose,
-}: {
-  project: Project;
-  milestone: Open<MilestoneInput>;
-  onClose: () => void;
-}) {
-  const { workspace } = useShell();
-  const client = useQueryClient();
-  const [seen, setSeen] = useState(start);
-  const remove = useDeleteMilestone(workspace.id, project.id, id, seen);
-  const tryToRemove = () =>
-    remove.mutateAsync().catch((error: unknown) => {
-      // The project has loaded again. The next try deletes what the title says now.
-      const { queryKey } = projectQuery(workspace.id, project.id);
-      setSeen(milestoneIn(client.getQueryData(queryKey), id) ?? seen);
-      throw error;
-    });
-  return (
-    <Confirm
-      isOpen
-      onOpenChange={onClose}
-      icon={Trash2}
-      title={`Delete the milestone ${seen.name}?`}
-      body={`Its day is ${formatDay(seen.dueOn, true)}. Its issues stay in the project, without a milestone.`}
-      action="Delete milestone"
-      mutation={{ ...remove, mutateAsync: tryToRemove }}
-      onDone={onClose}
-    />
-  );
-}
-
-function MilestoneDialog({
-  open: { id, start },
-  edit: { send, isPending, refusal },
-  onClose,
-}: {
-  open: Open;
-  edit: ProjectEdit;
-  onClose: () => void;
-}) {
-  const isNew = start === null;
-  const [seen, setSeen] = useState(start);
-  const [values, setValues] = useState(start ?? empty);
-  /** What somebody else did to it meanwhile. */
-  const [late, setLate] = useState<"changed" | "deleted" | null>(null);
-  const [problems, setProblems] = useState<Partial<MilestoneInput>>({});
-  const { name: seenName, dueOn: seenDay } = seen ?? empty;
-  const draft = useFormDraft(
-    values.name !== seenName || values.dueOn !== seenDay,
-    [values.name, values.dueOn].join("\n\n"),
-    isPending,
-  );
-  const submit = async () => {
-    const { data, error } = milestoneInput.safeParse(values);
-    const say = (field: keyof MilestoneInput) =>
-      error?.issues.find(({ path }) => path[0] === field)?.message;
-    const [name, dueOn] = [say("name"), say("dueOn") && "Choose a day."];
-    setProblems({ ...(name && { name }), ...(dueOn && { dueOn }) });
-    if (!data) {
-      return;
-    }
-    const answer = await send({ property: "milestone", id, from: seen, to: data });
-    if (answer.isSaved) {
-      onClose();
-      return;
-    }
-    if (answer.now === null) {
-      return;
-    }
-    const now = milestoneIn(answer.now, id);
-    if (now === null) {
-      setLate("deleted");
-      return;
-    }
-    // What this person left alone follows the newer one, so that Save does not turn it back.
-    setValues(rebase(values, seen ?? empty, now));
-    setSeen(now);
-    setLate("changed");
-  };
-  return (
-    <FormDialog onClose={onClose}>
-      <DialogHeader>
-        <DialogTitle>{isNew ? "New milestone" : "Edit milestone"}</DialogTitle>
-        <DialogDescription>
-          It is complete when it has issues and none of them is open.
-        </DialogDescription>
-      </DialogHeader>
-      <form
-        noValidate
-        className="grid gap-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!isPending && late !== "deleted") {
-            void submit();
-          }
-        }}
-      >
-        <LeaveGuard draft={draft} />
-        <TextField
-          label="Name"
-          error={problems.name}
-          value={values.name}
-          readOnly={isPending}
-          onText={(typed) => {
-            setValues({ ...values, name: typed });
-          }}
-        />
-        <FormField label="Day" error={problems.dueOn}>
-          {(control) => (
-            <Input
-              {...control}
-              type="date"
-              min="0001-01-01"
-              max="9999-12-31"
-              value={values.dueOn}
-              readOnly={isPending}
-              onChange={({ target }) => {
-                setValues({ ...values, dueOn: target.value });
-              }}
-            />
-          )}
-        </FormField>
-        {refusal ? (
-          <ErrorText>
-            {late === "deleted"
-              ? "Someone deleted this milestone. Your change was not saved."
-              : refusal}
-            {late === "changed" ? ` It is now “${seenName}”, ${formatDay(seenDay, true)}.` : null}
-          </ErrorText>
-        ) : null}
-        <DialogFooter>
-          <CancelButton isSaving={isPending} />
-          {late === "deleted" ? null : (
-            <PendingButton icon={isNew ? Plus : Check} type="submit" pending={isPending}>
-              {isNew ? "Add milestone" : "Save"}
-            </PendingButton>
-          )}
-        </DialogFooter>
-      </form>
-    </FormDialog>
   );
 }

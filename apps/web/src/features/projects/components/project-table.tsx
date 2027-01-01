@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/table";
 import { CustomerLink } from "@/features/customers/parts/customer-link";
 import { AssigneeIcon } from "@/features/people/parts/assignee-icon";
-import { LatestHealth } from "@/features/projects/components/updates";
+import { LatestHealth } from "@/features/projects/components/latest-health";
 import { projectPath } from "@/features/projects/model/address";
 import { countOf, countProjects, percentOf } from "@/features/projects/model/progress";
 import { ProjectProgress } from "@/features/projects/parts/project-progress";
@@ -24,6 +24,14 @@ import { formatDay } from "@/lib/format/time";
 type Row = ProjectSummary | ObjectiveSummary;
 
 const countIssues = (count: number) => `${count} ${count === 1 ? "issue" : "issues"}`;
+
+/** How many projects of an objective, or milestones of a project, are done. */
+function partsOf(row: Row) {
+  if (row.kind === "objective") {
+    return countProjects(row.progress);
+  }
+  return row.milestones.of > 0 ? countOf(row.milestones, "milestone") : null;
+}
 
 /** Projects, or objectives. What finds no column stands below the name. */
 export function ProjectTable<It extends Row>({
@@ -92,12 +100,7 @@ function ProjectRow({
     ...(targetOn ? [formatDay(targetOn)] : []),
     ...(kind === "project" ? [countIssues(row.issueCount)] : []),
   ];
-  const parts =
-    kind === "objective"
-      ? countProjects(progress)
-      : row.milestones.of > 0
-        ? countOf(row.milestones, "milestone")
-        : null;
+  const parts = partsOf(row);
   return (
     <TableRow>
       <NameCell
