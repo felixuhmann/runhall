@@ -9,12 +9,6 @@ export const shadcn = [
   "apps/web/src/typeset.css",
 ];
 
-/**
- * Features where something beside api/ still works with the cache, or model/ still holds hooks and
- * components. Each split removes its line.
- */
-const unsplit = ["chat"];
-
 const sources = ["apps/{api,runner,web}/src/**/*.{ts,tsx}", "packages/*/src/**/*.ts"];
 
 /** What no file of a feature imports. */
@@ -368,17 +362,6 @@ export const lint: OxlintConfig = {
           calls,
         ),
       },
-    },
-    {
-      files: unsplit.map(
-        (feature) =>
-          `apps/web/src/features/${feature}/{screens,components,hooks,parts,model}/**/*.{ts,tsx}`,
-      ),
-      rules: { "no-restricted-imports": bans([], calls) },
-    },
-    {
-      files: unsplit.map((feature) => `apps/web/src/features/${feature}/hooks/**/*.{ts,tsx}`),
-      rules: { "no-restricted-imports": bans([], [...calls, ...shown]) },
     },
     {
       files: [

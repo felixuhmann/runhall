@@ -8,10 +8,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { conversationPath, threadAmongAllPath } from "@/features/chat/model/address";
 import { ThreadRow } from "@/features/threads/components/thread-row";
 import { useHeldOrder, useInUse } from "@/features/threads/hooks/use-held-order";
-import { useNow } from "@/features/threads/hooks/use-now";
 import { useThreads } from "@/features/threads/hooks/use-threads";
 import { ThreadDialog } from "@/features/threads/parts/thread-dialog";
 import type { ThreadForm } from "@/features/threads/parts/thread-dialog";
+import { useNow } from "@/hooks/use-now";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 
@@ -27,7 +27,8 @@ const aside = [
 export function ThreadList({ agentId }: { agentId: string | null }) {
   const { me, workspace } = useShell();
   const active = useThreads(agentId, "active");
-  const now = useNow();
+  // Goes on between two loads of the list, which change nothing while nothing happens.
+  const now = useNow(30_000);
   // Here instead of in the row, which moves to another group while the dialog is still open.
   const [dialog, setDialog] = useState<{ form: ThreadForm; thread: Thread }>();
   const list = useRef<HTMLElement>(null);
