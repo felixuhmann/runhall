@@ -105,7 +105,7 @@ async function sales() {
       {
         to: "won",
         id: randomUUID(),
-        on: todayIn("Europe/Vienna", new Date()),
+        on: todayIn("UTC", new Date()),
         once: null,
         monthly: null,
         startsOn: null,
@@ -391,7 +391,7 @@ describe.concurrent("what starts a routine", () => {
       {
         to: "lost",
         id: randomUUID(),
-        on: todayIn("Europe/Vienna", new Date()),
+        on: todayIn("UTC", new Date()),
         reason: "price",
         note: null,
         followUps: [],
