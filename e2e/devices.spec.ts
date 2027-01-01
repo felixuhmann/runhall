@@ -18,6 +18,7 @@ import {
   choose,
   confirm,
   createWorkspace,
+  delayAnswer,
   heading,
   invite,
   joinAsNewAccount,
@@ -242,6 +243,22 @@ test("a computer becomes a device of the person who allowed it, until they disco
 
   await page.goto(computer.link);
   await expect(page.getByText("This request is over")).toBeVisible();
+});
+
+test("whoever leaves while a computer is allowed stays where they went", async ({
+  solo: { page, workspace },
+  connect,
+}) => {
+  const computer = await connect(await commandIn(page, workspace), "Studio");
+  await page.goto(computer.link);
+  const { arrived, release } = await delayAnswer(page, "POST", "**/api/workspaces/*/devices");
+  await enter(page, computer.code);
+  await arrived;
+  await page.getByRole("banner").getByRole("link").click();
+  await page.waitForURL(`${workspace}/inbox`);
+  release();
+  await expect(page.getByText("Studio is one of your devices now.")).toBeVisible();
+  await expect(page.waitForURL(/\/devices$/u, { timeout: 1000 })).rejects.toThrow("Timeout");
 });
 
 test("the page to allow a computer notices that someone else has signed in", async ({

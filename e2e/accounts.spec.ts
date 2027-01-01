@@ -3,6 +3,7 @@ import { linkFor } from "./mail.ts";
 import {
   choose,
   createWorkspace,
+  delayAnswer,
   heading,
   invite,
   joinAsNewAccount,
@@ -63,6 +64,32 @@ test("a link for one account says who is signed in and never acts as them", asyn
   await ana.page.getByLabel("New password").fill("a third long password");
   await ana.page.getByRole("button", { name: "Save password" }).click();
   await expect(heading(ana.page, "This link does not work")).toBeVisible();
+});
+
+test("a new password leads to signing in, but not for someone who left meanwhile", async ({
+  browser,
+}) => {
+  const { page, ...mira } = await newPerson(browser, "Mira Klein");
+  await register({ ...mira, page });
+  const replace = async (password: string, count: number) => {
+    await page.goto("/forgot-password");
+    await page.getByLabel("Email").fill(mira.email);
+    await page.getByRole("button", { name: "Send link" }).click();
+    await page.goto(await linkFor(mira.email, count));
+    await page.getByLabel("New password").fill(password);
+    await page.getByRole("button", { name: "Save password" }).click();
+  };
+  await replace("another long password", 2);
+  await expect(page.getByText(/Your password is changed/u)).toBeVisible();
+
+  const { arrived, release, delivered } = await delayAnswer(page, "POST", "**/reset-password");
+  await replace("a third long password", 3);
+  await arrived;
+  await page.getByRole("banner").getByRole("link").click();
+  await expect(heading(page, "Sign in")).toBeVisible();
+  release();
+  await delivered;
+  await expect(page.waitForURL(/reset=done/u, { timeout: 1000 })).rejects.toThrow("Timeout");
 });
 
 test("a member who opens someone else's invitation learns whose it is", async ({ browser }) => {
