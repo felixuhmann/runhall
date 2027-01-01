@@ -49,7 +49,7 @@ export function SetupDialog({
 }) {
   const [isAsking, setIsAsking] = useState(false);
   const [draft] = useState(formDraft);
-  const place = useDialogPlace();
+  const { place } = useDialogPlace();
   const isGuarded = isUnsaved && !next;
   useEffect(() => draft.set(isGuarded), [draft, isGuarded]);
   const cancel = () => {
