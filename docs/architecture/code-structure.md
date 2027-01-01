@@ -183,7 +183,7 @@ All of these are on. The lint rules are in [scripts/lint](../../scripts/lint/con
 | No condition inside a condition (`a ? b : c ? d : e`)                                                         | 303             |
 | No pull request takes a function above a cognitive complexity of 25. Until then it is only a note at the line | 5 of the last 8 |
 
-In the web app three of them are on: no imports in a circle everywhere, and 500 lines for a file and no condition inside a condition outside `app/` and the features chat, inbox, requests, routines and threads, which are not split yet.
+In the web app four of them are on: no imports in a circle everywhere, and 500 lines for a file, a complexity of 20 and no condition inside a condition outside `app/` and the features chat, inbox, requests, routines and threads, which are not split yet.
 
 The last commit of the move sorts all imports and Tailwind classes. Only the formatter writes it.
 
