@@ -140,7 +140,11 @@ const programs: Array<OxlintOverride> = [
   {
     files: sources,
     excludeFiles: tests,
-    rules: { "no-nested-ternary": "error" },
+    rules: {
+      // A list of cases counts once, because it is one decision however many kinds there are.
+      complexity: ["error", { max: 20, variant: "modified" }],
+      "no-nested-ternary": "error",
+    },
   },
   {
     files: [
@@ -149,12 +153,6 @@ const programs: Array<OxlintOverride> = [
       "packages/computer/src/settings.ts",
     ],
     rules: { "no-restricted-properties": "off" },
-  },
-  {
-    files: limited,
-    excludeFiles: tests,
-    // A list of cases counts once, because it is one decision however many kinds there are.
-    rules: { complexity: ["error", { max: 20, variant: "modified" }] },
   },
   {
     // An error can hold private text. Only this file knows what may be printed.

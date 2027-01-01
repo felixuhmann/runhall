@@ -16,6 +16,7 @@ import type {
   IssueList,
   ObjectiveSummary,
   IssueOrder,
+  IssuePriority,
   IssueSide,
   IssueSummary,
   IssueView,
@@ -176,6 +177,24 @@ function describeDeal(from: CustomerName | null, to: CustomerName | null, isShor
     : `moved it from the deal ${from.name} to ${to.name}`;
 }
 
+function describePriority(from: IssuePriority, to: IssuePriority, isShort: boolean) {
+  if (to === "none") {
+    return `removed the priority ${priorityName[from]}`;
+  }
+  return isShort || from === "none"
+    ? `set priority to ${priorityName[to]}`
+    : `changed priority from ${priorityName[from]} to ${priorityName[to]}`;
+}
+
+function describeDueDay(from: string | null, to: string | null, isShort: boolean) {
+  const before = isShort || !from ? null : formatDay(from, true);
+  if (!to) {
+    return before ? `removed the due day of ${before}` : "removed the due day";
+  }
+  const after = formatDay(to, true);
+  return before ? `changed the due day from ${before} to ${after}` : `set the due day to ${after}`;
+}
+
 /** With `isShort` only what a property became, and not what it was. */
 export function describeActivity(line: IssueEvent, prefix: string, isShort = false): string {
   const who = line.by.name;
@@ -191,12 +210,7 @@ export function describeActivity(line: IssueEvent, prefix: string, isShort = fal
         ? `${who} moved it to ${statusName[line.to]}`
         : `${who} moved it from ${statusName[line.from]} to ${statusName[line.to]}`;
     case "priority":
-      if (line.to === "none") {
-        return `${who} removed the priority ${priorityName[line.from]}`;
-      }
-      return isShort || line.from === "none"
-        ? `${who} set priority to ${priorityName[line.to]}`
-        : `${who} changed priority from ${priorityName[line.from]} to ${priorityName[line.to]}`;
+      return `${who} ${describePriority(line.from, line.to, isShort)}`;
     case "assignee":
       if (!line.to) {
         return `${who} took it from ${line.from?.name ?? ""}`;
@@ -212,14 +226,7 @@ export function describeActivity(line: IssueEvent, prefix: string, isShort = fal
         ? `${who} gave it to ${line.to.name}`
         : `${who} took it from ${line.from?.name ?? ""}`;
     case "due":
-      if (!line.to) {
-        return isShort || !line.from
-          ? `${who} removed the due day`
-          : `${who} removed the due day of ${formatDay(line.from, true)}`;
-      }
-      return isShort || !line.from
-        ? `${who} set the due day to ${formatDay(line.to, true)}`
-        : `${who} changed the due day from ${formatDay(line.from, true)} to ${formatDay(line.to, true)}`;
+      return `${who} ${describeDueDay(line.from, line.to, isShort)}`;
     case "label":
       return `${who} ${line.added ? "added" : "removed"} the label ${line.label.name}`;
     case "project":
@@ -267,6 +274,17 @@ function concerns(line: IssueEvent, change: NonNullable<ReturnType<typeof partOf
   }
 }
 
+/** Why the server finds a change not valid, for what could be gone by then. */
+const missing: Partial<Record<NonNullable<ReturnType<typeof partOf>>["property"], string>> = {
+  label: "Someone deleted this label. Your change was not saved.",
+  project: "That project or milestone is no longer there. Your change was not saved.",
+  customer: CUSTOMER_GONE,
+  deal: "That deal is no longer there. Your change was not saved.",
+  agent: "You can’t use this agent any more. Your change was not saved.",
+  parent: "That issue is no longer there. Your change was not saved.",
+  relation: "That issue is no longer there. Your change was not saved.",
+};
+
 /** Why a change was not saved. What someone else did instead comes from the newest line about it. */
 export function describeIssueRefusal(
   error: Error,
@@ -279,26 +297,11 @@ export function describeIssueRefusal(
   if (code === "not_found") {
     return "Someone moved this issue to Trash.";
   }
-  if (code === "invalid" && change?.property === "label") {
-    return "Someone deleted this label. Your change was not saved.";
-  }
-  if (code === "invalid" && change?.property === "project") {
-    return "That project or milestone is no longer there. Your change was not saved.";
-  }
-  if (code === "invalid" && change?.property === "customer") {
-    return CUSTOMER_GONE;
-  }
-  if (code === "invalid" && change?.property === "deal") {
-    return "That deal is no longer there. Your change was not saved.";
-  }
-  if (code === "invalid" && change?.property === "agent") {
-    return "You can’t use this agent any more. Your change was not saved.";
-  }
   if (code === "model_removed") {
     return NO_MODEL;
   }
-  if (code === "invalid" && (change?.property === "parent" || change?.property === "relation")) {
-    return "That issue is no longer there. Your change was not saved.";
+  if (code === "invalid" && change) {
+    return missing[change.property] ?? explain(error);
   }
   if (code !== "changed_elsewhere" || !change) {
     return explain(error);
