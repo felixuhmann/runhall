@@ -7,10 +7,8 @@ import { useForm } from "react-hook-form";
 import { Link, Navigate, useParams } from "react-router";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loaded } from "@/components/common/feedback";
-import { FormField } from "@/components/common/form-field";
 import { TextField } from "@/components/common/text-field";
 import { FieldGroup } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { useJoin, useSignUpInvited } from "@/features/account/api/mutations";
 import type { InvitationLink } from "@/features/account/api/mutations";
 import { joinQuery } from "@/features/account/api/queries";
@@ -85,9 +83,13 @@ function JoinAsNewAccount({ email, link }: { email: string; link: InvitationLink
       }
     >
       <FieldGroup>
-        <FormField label="Name" hint="Teammates see this name." error={errors.name?.message}>
-          {(control) => <Input {...control} {...form.register("name")} autoComplete="name" />}
-        </FormField>
+        <TextField
+          label="Name"
+          hint="Teammates see this name."
+          error={errors.name?.message}
+          autoComplete="name"
+          {...form.register("name")}
+        />
         <TextField label="Email" type="email" autoComplete="username" value={email} readOnly />
         <TextField
           label="Password"
