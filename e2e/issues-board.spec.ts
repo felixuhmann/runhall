@@ -265,8 +265,10 @@ test("a letter is a letter wherever someone writes", async ({ solo: { page, work
   await page.goto(`${workspace}/issues`);
   await item(page, "FOR-1").getByRole("link").focus();
   await page.keyboard.press("s");
+  const choice = dialog(page).getByRole("combobox");
+  await expect(choice).toBeFocused();
   await page.keyboard.type("csc");
-  await expect(dialog(page).getByRole("combobox")).toHaveValue("csc");
+  await expect(choice).toHaveValue("csc");
   await expect(dialog(page)).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expectNoDialog();
