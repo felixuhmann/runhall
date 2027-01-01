@@ -1,4 +1,4 @@
-import type { DealSummary, KeptView } from "@company/shared";
+import type { DealSummary } from "@company/shared";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { Hint } from "@/components/common/hint";
@@ -15,7 +15,6 @@ import { dealStartIn } from "@/features/deals/model/start";
 import { dealsTable } from "@/features/sales-import/model/sales-export";
 import { ListMenu } from "@/features/sales-import/parts/list-menu";
 import { ViewActions } from "@/features/views/parts/view-actions";
-import { SaveViewDialog } from "@/features/views/parts/view-dialogs";
 import { useFocused } from "@/hooks/use-focused";
 import { useKeys } from "@/hooks/use-keys";
 import { useShell } from "@/hooks/use-shell";
@@ -38,7 +37,6 @@ export function DealsScreen() {
   const edits = useDealEdits();
   const [adding, setAdding] = useState<{ stageId: string | null } | null>(null);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
-  const [saving, setSaving] = useState<KeptView | null>(null);
   const shown = useShown(JSON.stringify(address), isBoard ? 50 : 100, noneFar);
   const { main, move } = useFocused(groups, dealsIn, ({ key }, index) => {
     shown.reveal(key, index);
@@ -98,12 +96,7 @@ export function DealsScreen() {
       tools={
         isThere ? (
           <DealToolbar list={list} isFilterOpen={isFilterOpen} onFilterOpen={setIsFilterOpen}>
-            <ViewActions
-              list={list}
-              onSave={() => {
-                setSaving(list.keep());
-              }}
-            />
+            <ViewActions list={list} />
           </DealToolbar>
         ) : null
       }
@@ -124,14 +117,6 @@ export function DealsScreen() {
           pathOf={pathOf}
           onClose={() => {
             setAdding(null);
-          }}
-        />
-      ) : null}
-      {saving ? (
-        <SaveViewDialog
-          kept={saving}
-          onClose={() => {
-            setSaving(null);
           }}
         />
       ) : null}

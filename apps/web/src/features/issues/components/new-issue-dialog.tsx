@@ -66,7 +66,7 @@ function NewIssueForm({
   const [isAnother, setIsAnother] = useState(false);
   const titleBox = useRef<HTMLInputElement>(null);
   const switchId = useId();
-  const { text, setText, values, choose, given, lost, create, draft, submit } = useNewIssue({
+  const { text, setText, values, choose, given, lost, create, submit } = useNewIssue({
     start,
     labels,
     projects,
@@ -90,7 +90,6 @@ function NewIssueForm({
   return (
     <CreateForm
       create={create}
-      draft={draft}
       aside={
         <div className="flex flex-1 items-center gap-2">
           <Switch

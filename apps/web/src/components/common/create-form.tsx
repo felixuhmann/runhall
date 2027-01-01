@@ -7,16 +7,14 @@ import { LeaveGuard } from "@/components/common/leave-guard";
 import { DialogFooter } from "@/components/ui/dialog";
 import type { FormDraft } from "@/lib/leaving";
 
-/** The form of a dialog that creates something. `create` comes from `useCreate`. */
+/** The form of a dialog that creates something. `create` comes from `useCreateForm`. */
 export const CreateForm = ({
-  create: { action, isPending, problem },
-  draft,
+  create: { action, isPending, problem, draft },
   aside,
   onSubmit,
   children,
 }: {
-  create: { action: string; isPending: boolean; problem: { form?: string } };
-  draft: FormDraft;
+  create: { action: string; isPending: boolean; problem: { form?: string }; draft: FormDraft };
   /** Stands beside the button in place of Cancel. */
   aside?: ReactNode;
   onSubmit: () => void;

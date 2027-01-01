@@ -14,8 +14,7 @@ import { RelationshipPicker } from "@/features/customers/parts/relationship-pick
 import { labelsQuery } from "@/features/labels/api/queries";
 import { LabelPicker } from "@/features/labels/parts/label-picker";
 import { OwnerPicker } from "@/features/people/parts/person-picker";
-import { useCreate } from "@/hooks/use-create";
-import { useFormDraft } from "@/hooks/use-form-draft";
+import { useCreateForm } from "@/hooks/use-create";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { knownIn } from "@/lib/api/refusal";
@@ -47,11 +46,11 @@ function NewCompanyForm({ onClose }: { onClose: () => void }) {
   const [text, setText] = useState({ name: "", website: "", about: "" });
   const [chosen, setChosen] = useState(() => newCompany({ name: "", ownerId: me.user.id }));
   const open = (company: { id: string }) => {
-    draft.set(false);
     onClose();
     void navigate(customerPath(workspace.id, { kind: "company", id: company.id }));
   };
-  const create = useCreate({
+  const create = useCreateForm({
+    text,
     mutation: useCreateCompany(workspace.id),
     schema: createCompanyInput,
     what: "company",
@@ -67,17 +66,15 @@ function NewCompanyForm({ onClose }: { onClose: () => void }) {
       if (!known) {
         return explain(error);
       }
+      create.draft.set(false);
       open(known);
       toast.info(explain(error));
     },
   });
   const { problem } = create;
-  const written = Object.values(text).join("\n\n");
-  const draft = useFormDraft(written.trim() !== "", written, create.isPending);
   return (
     <CreateForm
       create={create}
-      draft={draft}
       onSubmit={() => {
         create.send({
           ...chosen,
