@@ -58,8 +58,8 @@ function FieldPicker({ field, value, ...props }: Props) {
           return { value: null };
         }
         // A number that the browser cannot read is empty here.
-        const typed = type === "text" ? text : text === "" ? null : Number(text);
-        const { data, error } = valueIn(field).safeParse(typed);
+        const number = text === "" ? null : Number(text);
+        const { data, error } = valueIn(field).safeParse(type === "text" ? text : number);
         return error ? { problem: error.issues[0]?.message } : { value: data };
       }}
       input={type === "number" ? { type: "number", step: "any" } : {}}

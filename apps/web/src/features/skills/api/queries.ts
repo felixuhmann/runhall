@@ -1,6 +1,6 @@
 import { api } from "@company/shared";
 import type { ApplySkillUpdateInput } from "@company/shared";
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, useQueryClient } from "@tanstack/react-query";
 import { call } from "@/lib/api/call";
 import { workspaceKey } from "@/lib/api/keys";
 
@@ -10,6 +10,12 @@ export const skillsQuery = (workspaceId: string) =>
     queryKey: [...workspaceKey(workspaceId), "skills"],
     queryFn: ({ signal }) => call(api.skills.list, { param: { workspaceId } }, { signal }),
   });
+
+/** Asks the server again, for something that must not rely on a list that is late or old. */
+export function useLatestSkills(workspaceId: string) {
+  const client = useQueryClient();
+  return () => client.query(skillsQuery(workspaceId));
+}
 
 export const skillQuery = (workspaceId: string, skillId: string) =>
   queryOptions({

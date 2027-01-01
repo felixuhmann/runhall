@@ -7,12 +7,13 @@ import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import type { HandBack } from "../../platform/queue.ts";
 import { isConnected } from "../connections/connected-tools.rules.ts";
-import { asksEachTime } from "../learning/look-back.text.ts";
 import { settingOf } from "../tools/registry.ts";
 import type { AgentTools } from "../tools/registry.ts";
 import { resultOf, changeBy } from "../tools/results.text.ts";
+import { asksEachTime } from "./approvals.rules.ts";
 import { resume } from "./decisions.service.ts";
 import type { RunKey } from "./events.repository.ts";
+import { canAllowMore, macStatusOf } from "./requests.rules.ts";
 import type { RunEvent } from "./runs.schemas.ts";
 import { transition } from "./tasks.service.ts";
 
@@ -23,10 +24,6 @@ export interface Target {
 
 type Row = Awaited<ReturnType<WorkspaceRecords["requests"]["shown"]>>[number];
 export type Found = NonNullable<Awaited<ReturnType<WorkspaceRecords["requests"]["find"]>>>;
-
-/** Whether someone can allow more on this card than its one call, or did so for its routine. */
-const canAllowMore = ({ kind, state, allowance }: Pick<Row, "kind" | "state" | "allowance">) =>
-  kind === "approval" && (state === "open" || state === "expired" || allowance === "routine");
 
 /** The routine that each of these cards asks for, by the ID of the card, as far as whoever acts sees it. */
 export async function routinesOf(
@@ -57,6 +54,10 @@ export async function routinesOf(
   );
 }
 
+/** What people call the tool of a card. */
+const titleOf = (tools: AgentTools, { tool, title }: Pick<Row, "tool" | "title">) =>
+  isConnected(tool) || tool === MAC ? title : (settingOf(tools, [], tool)?.title ?? tool);
+
 /** As this person sees them. Someone who only sees a thread above may not use the agent. */
 export async function toCards(
   tools: AgentTools,
@@ -85,10 +86,7 @@ export async function toCards(
     return requestCard.parse({
       ...row,
       agent: { id: agentId, name: agent.name, face: agent.face },
-      tool:
-        isConnected(row.tool) || row.tool === MAC
-          ? row.title
-          : (settingOf(tools, [], row.tool)?.title ?? row.tool),
+      tool: titleOf(tools, row),
       asked: row.asked && nameOf(row.asked),
       since: row.createdAt.toISOString(),
       by: decidedBy && decider ? { id: decidedBy, name: nameOf(decider) } : null,
@@ -96,16 +94,7 @@ export async function toCards(
       isStillAllowed: allowed.has(id),
       routine: routines.get(id) ?? null,
       connected: change?.kind === "connected" ? change.status : null,
-      mac:
-        row.tool !== MAC
-          ? null
-          : result === null
-            ? running.has(id)
-              ? "running"
-              : "waiting"
-            : change?.kind === "mac"
-              ? change.status
-              : "not_run",
+      mac: macStatusOf(row, change, running.has(id)),
       canAllowAlways: canUse,
       asksEachTime: row.tool === MAC || (isPublic && isOnlyMe && asksEachTime.has(row.tool)),
       isPublic,

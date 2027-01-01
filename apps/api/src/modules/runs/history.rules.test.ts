@@ -3,8 +3,10 @@ import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vite-plus/test";
 import { wordsIn } from "../search/search.rules.ts";
 import { contextSize, usedBy } from "./context.rules.ts";
-import { reasonToPause, toMessages, withoutOldReasoning } from "./history.rules.ts";
+import { withoutOldReasoning } from "./history.rules.ts";
+import { toMessages } from "./history.text.ts";
 import { HAND_OFFS } from "./limits.rules.ts";
+import { reasonToPause } from "./pause.rules.ts";
 import type { RunEvent, Step } from "./runs.schemas.ts";
 
 /** The model that wrote every step, unless one says otherwise. */

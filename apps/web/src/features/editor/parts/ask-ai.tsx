@@ -1,17 +1,6 @@
-import type { EditorEvents } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
-import { cn } from "cn";
-import {
-  ArrowLeft,
-  Check,
-  Languages,
-  Minimize2,
-  RotateCcw,
-  Sparkles,
-  Wand2,
-  X,
-} from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { ArrowLeft, Check, Languages, Minimize2, Sparkles, Wand2 } from "lucide-react";
+import { useState } from "react";
 import type { KeyboardEvent } from "react";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
@@ -19,15 +8,14 @@ import { IconButton } from "@/components/common/icon-button";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Textarea } from "@/components/ui/textarea";
-import { useRewriteText } from "@/features/editor/api/mutations";
-import { passageIn, rangeIn, replacePassage } from "@/features/editor/model/passage";
-import { useShell } from "@/hooks/use-shell";
+import { rangeIn } from "@/features/editor/model/passage";
 import { explain } from "@/lib/api/explain";
 import { keyText } from "@/lib/keys";
-import { lineDiff } from "@/lib/line-diff";
+import type { TextSession } from "./command.ts";
 import { COMMANDS } from "./commands.ts";
-import type { TextSession } from "./commands.ts";
+import { AiHeading, Proposal } from "./proposal.tsx";
 import { BarSeparator } from "./toolbar.tsx";
+import { useAskAi } from "./use-ask-ai.ts";
 
 const TRANSLATE = "Translate to the following language: ";
 const presets = [
@@ -48,8 +36,6 @@ const presets = [
   },
   { label: "Translate…", instruction: TRANSLATE, icon: Languages },
 ];
-
-const signs = { same: "", added: "+", removed: "−" };
 
 /** Leads to `AskAi` from the menu at the selection, where AI can change what is selected. */
 export function AskAiButton({ session }: { session: TextSession }) {
@@ -92,62 +78,9 @@ export function AskAi({
   menu: string;
   onClose: () => void;
 }) {
-  const { workspace } = useShell();
-  const [passage] = useState(() => passageIn(editor.state));
   const [instruction, setInstruction] = useState("");
-  const box = useRef<HTMLTextAreaElement>(null);
-  const accept = useRef<HTMLButtonElement>(null);
-  const request = useRef<AbortController>(null);
-
-  const { mutate, data, error, isPending, reset } = useRewriteText(workspace.id, pageId);
-
-  const close = () => {
-    onClose();
-    editor.view.focus();
-  };
-  const run = (wanted: string) => {
-    if (passage && wanted.trim() && !isPending) {
-      request.current = new AbortController();
-      mutate({
-        text: passage.text,
-        instruction: wanted.trim(),
-        fits: (text) => replacePassage(editor.state, passage, text) !== null,
-        signal: request.current.signal,
-      });
-    }
-  };
-  const tellMenu = (what: "show" | "updatePosition") => {
-    editor.view.dispatch(editor.state.tr.setMeta(menu, what));
-  };
-
-  const appear = useEffectEvent(() => {
-    tellMenu("show");
-    // Once the palette, if this was chosen there, gave the focus back to the text.
-    requestAnimationFrame(() => box.current?.focus({ preventScroll: true }));
-  });
-  // The passage is only right for the text and the selection it was taken from.
-  const follow = useEffectEvent(({ transaction }: EditorEvents["transaction"]) => {
-    if (transaction.docChanged || transaction.selectionSet) {
-      onClose();
-    }
-  });
-  useEffect(() => {
-    appear();
-    editor.on("transaction", follow);
-    return () => {
-      editor.off("transaction", follow);
-      request.current?.abort();
-    };
-  }, [editor]);
-
-  const resize = useEffectEvent(() => {
-    tellMenu("updatePosition");
-    (data ? accept : box).current?.focus({ preventScroll: true });
-  });
-  useEffect(() => {
-    resize();
-  }, [data, error]);
-
+  const ask = useAskAi({ editor, pageId, menu, onClose });
+  const { error, isPending, box, run, close } = ask;
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Escape") {
       event.preventDefault();
@@ -156,60 +89,16 @@ export function AskAi({
     }
   };
 
-  if (data && passage) {
+  if (ask.proposal) {
     return (
-      <div
-        role="group"
-        aria-label="AI proposal"
-        className="flex w-[min(26rem,calc(100vw-2rem))] flex-col gap-2 p-1"
+      <Proposal
+        {...ask.proposal}
+        acceptButton={ask.acceptButton}
         onKeyDown={onKeyDown}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <Heading>AI proposal</Heading>
-          <Button variant="link" size="sm" className="h-7 text-muted-foreground" onClick={reset}>
-            <RotateCcw aria-hidden data-icon="inline-start" />
-            Try again
-          </Button>
-        </div>
-        <div className="max-h-60 overflow-y-auto rounded-md border p-2 text-xs leading-relaxed">
-          {lineDiff(data.before, data.after).map(({ kind, text }, index) => (
-            <div
-              // Lines can repeat, and the list never changes.
-              key={index}
-              className={cn(
-                "flex gap-2 px-1 py-0.5 wrap-anywhere whitespace-pre-wrap",
-                kind === "added" && "bg-suggested/10 text-suggested-foreground",
-                kind === "removed" && "bg-destructive/10 text-destructive",
-              )}
-            >
-              <span aria-hidden className="w-3 shrink-0 text-center font-mono opacity-60">
-                {signs[kind]}
-              </span>
-              <LineText kind={kind}>{text || "\u00A0"}</LineText>
-            </div>
-          ))}
-        </div>
-        <div className="flex items-center justify-between gap-2">
-          <Button variant="ghost" size="sm" onClick={close}>
-            <X data-icon="inline-start" aria-hidden />
-            Discard
-          </Button>
-          <Button
-            ref={accept}
-            size="sm"
-            onClick={() => {
-              const tr = replacePassage(editor.state, passage, data.after);
-              if (tr) {
-                editor.view.dispatch(tr.scrollIntoView());
-              }
-              close();
-            }}
-          >
-            <Check data-icon="inline-start" aria-hidden />
-            Accept
-          </Button>
-        </div>
-      </div>
+        onRetry={ask.reset}
+        onDiscard={ask.close}
+        onAccept={ask.accept}
+      />
     );
   }
 
@@ -224,7 +113,7 @@ export function AskAi({
         <IconButton label="Back to formatting" onClick={close}>
           <ArrowLeft aria-hidden />
         </IconButton>
-        <Heading>Ask AI</Heading>
+        <AiHeading>Ask AI</AiHeading>
       </div>
       <div className="flex flex-wrap gap-1">
         {presets.map(({ label, instruction: wanted, icon: Icon }) => (
@@ -284,23 +173,4 @@ export function AskAi({
       {error ? <ErrorText>{explain(error)}</ErrorText> : null}
     </div>
   );
-}
-
-const Heading = ({ children }: { children: string }) => (
-  <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-    <Sparkles aria-hidden className="size-3.5" />
-    {children}
-  </span>
-);
-
-/** Says to a screen reader what the colors show. */
-function LineText({ kind, children }: { kind: keyof typeof signs; children: string }) {
-  switch (kind) {
-    case "added":
-      return <ins className="flex-1 no-underline">{children}</ins>;
-    case "removed":
-      return <del className="flex-1">{children}</del>;
-    case "same":
-      return <span className="flex-1">{children}</span>;
-  }
 }

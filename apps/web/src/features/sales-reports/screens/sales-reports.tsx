@@ -7,18 +7,16 @@ import { salesPath } from "@/features/customers/model/address";
 import { useDeals } from "@/features/deals/hooks/use-deal-list";
 import { dealsPath } from "@/features/deals/model/address";
 import type { DealAddress } from "@/features/deals/model/address";
+import { ExportReport } from "@/features/sales-reports/components/export-report";
+import { OwnerSelect } from "@/features/sales-reports/components/owner-select";
+import { PeriodSelect } from "@/features/sales-reports/components/period-select";
+import { ReportFigures } from "@/features/sales-reports/components/report-figures";
 import {
   LostByReason,
   OpenByMonth,
-  ReportFigures,
-  WonByMonth,
   WonBySource,
-} from "@/features/sales-reports/components/report-cards";
-import {
-  ExportReport,
-  OwnerSelect,
-  PeriodSelect,
-} from "@/features/sales-reports/components/report-choices";
+} from "@/features/sales-reports/components/report-lists";
+import { WonByMonth } from "@/features/sales-reports/components/won-by-month";
 import { useReportAddress } from "@/features/sales-reports/hooks/use-report-address";
 import { useShell, useToday } from "@/hooks/use-shell";
 

@@ -38,7 +38,11 @@ export const useCopySkill = (workspaceId: string, skillId: string) =>
   );
 
 /** `onSaved` runs once the answer is in the cache, before everything loads again. */
-export function useSaveSkill(workspaceId: string, skillId: string, onSaved: () => void) {
+export function useSaveSkill(
+  workspaceId: string,
+  skillId: string,
+  onSaved: (saved: Skill, input: SaveSkillInput) => void,
+) {
   const client = useQueryClient();
   const query = skillQuery(workspaceId, skillId);
   return useChange(workspaceId, async (input: SaveSkillInput) => {
@@ -46,7 +50,7 @@ export function useSaveSkill(workspaceId: string, skillId: string, onSaved: () =
       const saved = await sendAndShow(client, query, () =>
         call(api.skills.save, { param: { workspaceId, skillId }, json: input }),
       );
-      onSaved();
+      onSaved(saved, input);
       return saved;
     } catch (error) {
       if (codeOf(error) === "changed_elsewhere") {
@@ -75,14 +79,18 @@ export function useCheckSkill(
   });
 }
 
+/** `onApplied` runs before everything loads again, because nothing offers the update after that. */
 export const useApplySkillUpdate = (
   workspaceId: string,
   skillId: string,
   update: ApplySkillUpdateInput,
+  onApplied: (saved: Skill) => void,
 ) =>
-  useChange(workspaceId, () =>
-    call(api.skills.applyUpdate, { param: { workspaceId, skillId }, json: update }),
-  );
+  useChange(workspaceId, async () => {
+    onApplied(
+      await call(api.skills.applyUpdate, { param: { workspaceId, skillId }, json: update }),
+    );
+  });
 
 /** `onLoaded` gets the ZIP file as Base64. */
 export const useDownloadSkill = (

@@ -1,5 +1,5 @@
 import type { Placed } from "../runs/context.rules.ts";
-import { NOTE } from "../runs/history.rules.ts";
+import { NOTE } from "../runs/history.text.ts";
 
 /**
  * Puts the note about a person right before the words with which they began the run. A summary can

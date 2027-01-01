@@ -2,17 +2,34 @@ import { isDeepStrictEqual } from "node:util";
 import { run as runContract } from "@company/shared";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { isWaiting } from "./runs.rules.ts";
-import { stateOf } from "./tasks.text.ts";
+import { stateOf } from "./tasks.rules.ts";
 import { replyOf } from "./timeline.rules.ts";
 
 export type Task = Awaited<ReturnType<WorkspaceRecords["tasks"]["from"]>>[number];
 export type Latest = NonNullable<Awaited<ReturnType<WorkspaceRecords["runs"]["hold"]>>>;
 
+type Visible = Awaited<ReturnType<WorkspaceRecords["tasks"]["visible"]>>[number];
+
+/** What its agent does now. */
+function activityOf(thread: Visible["thread"]) {
+  const run = thread?.runs[0];
+  if (!run) {
+    return null;
+  }
+  const draft = runContract.shape.draft.parse(run.draft);
+  return {
+    status: run.status,
+    waitsFor: isWaiting(run, run.jobId) ? (thread.device?.name ?? null) : null,
+    doing: draft?.doing ?? null,
+    lookup: draft?.lookups.at(-1) ?? null,
+    command: draft?.command?.command ?? null,
+    writing: !!draft?.text,
+  };
+}
+
 export async function visibleTasks({ tasks }: WorkspaceRecords, conversationId: string) {
   return (await tasks.visible(conversationId)).map((task) => {
     const { id, step, title, state, agentId, agent, thread, reportedAt, createdAt, endedAt } = task;
-    const run = thread?.runs[0];
-    const draft = run && runContract.shape.draft.parse(run.draft);
     return {
       id,
       step,
@@ -25,17 +42,7 @@ export async function visibleTasks({ tasks }: WorkspaceRecords, conversationId: 
       open: !reportedAt,
       since: createdAt.toISOString(),
       endedAt: endedAt?.toISOString() ?? null,
-      activity:
-        state === "working" && run
-          ? {
-              status: run.status,
-              waitsFor: isWaiting(run, run.jobId) ? (thread.device?.name ?? null) : null,
-              doing: draft?.doing ?? null,
-              lookup: draft?.lookups.at(-1) ?? null,
-              command: draft?.command?.command ?? null,
-              writing: !!draft?.text,
-            }
-          : null,
+      activity: state === "working" ? activityOf(thread) : null,
     };
   });
 }

@@ -10,12 +10,8 @@ import type { Copied } from "../runs/runs.schemas.ts";
 import { idsIn, withoutClosedLinks } from "./closed-links.rules.ts";
 import { describe } from "./conversations.service.ts";
 import { offeredIn, requestOf, reviewOf } from "./sharing.rules.ts";
+import type { Target } from "./threads.rules.ts";
 import { holdThread } from "./threads.service.ts";
-
-interface Target {
-  workspaceId: string;
-  conversationId: string;
-}
 
 /** An Only me thread that is no task, once nothing in it works, waits or can be continued. */
 async function finishedRun({ runs, tasks, threads }: Entry["records"], conversationId: string) {

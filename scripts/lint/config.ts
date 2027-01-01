@@ -13,7 +13,7 @@ export const shadcn = [
  * Features where something beside api/ still works with the cache, or model/ still holds hooks and
  * components. Each split removes its line.
  */
-const unsplit = ["agents", "chat", "computers", "inbox", "pages", "projects", "skills"];
+const unsplit = ["agents", "chat", "computers", "inbox", "pages", "projects"];
 
 /** What no file of a feature imports. */
 const everywhere = [
@@ -56,9 +56,17 @@ const shown = [
 ];
 
 /** The parts of the editor with a look of their own. The others only place shadcn components. */
-const editor = ["ask-ai", "bubble", "drag", "find", "outline-panel", "rich-text", "toolbar"].map(
-  (name) => `apps/web/src/features/editor/parts/${name}.tsx`,
-);
+const editor = [
+  "ask-ai",
+  "bubble",
+  "drag",
+  "find",
+  "outline-panel",
+  "proposal",
+  "rich-text",
+  "toolbar",
+  "writing-status",
+].map((name) => `apps/web/src/features/editor/parts/${name}.tsx`);
 
 /** These read as text or void in a browser, so a forgotten variable would not be an error. */
 const confusing = [

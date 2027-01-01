@@ -1,6 +1,6 @@
 import { daysOf, namedPeriod, periodInWords, periodName, writeDays } from "@company/shared";
-import type { DealSummary, Period, SalesReport } from "@company/shared";
-import { CalendarDays, Check, Download, Users } from "lucide-react";
+import type { Period } from "@company/shared";
+import { CalendarDays, Check } from "lucide-react";
 import { useState } from "react";
 import { DayField } from "@/components/common/day-field";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
@@ -8,9 +8,7 @@ import { OptionSelect } from "@/components/common/option-select";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SelectItem, SelectSeparator } from "@/components/ui/select";
-import { useOwnerField } from "@/features/customers/parts/filter-fields";
-import { download, reportTable } from "@/features/sales-import/model/sales-export";
-import { useShell, useToday } from "@/hooks/use-shell";
+import { useToday } from "@/hooks/use-shell";
 
 const OTHER = "other";
 const named = namedPeriod.options.map((value) => ({ value, label: periodName[value] }));
@@ -120,69 +118,5 @@ function DaysDialog({
         </DialogFooter>
       </form>
     </FormDialog>
-  );
-}
-
-const EVERYONE = "everyone";
-/** Whose deals count. `owner` is as in the filter of deals, and null for everyone. */
-export function OwnerSelect({
-  deals,
-  owner,
-  onChange,
-}: {
-  deals: Array<DealSummary>;
-  owner: string | null;
-  onChange: (owner: string | null) => void;
-}) {
-  const { choices, gone } = useOwnerField(deals);
-  const owners = [
-    { value: EVERYONE, label: "Everyone" },
-    ...choices.map(({ value, name }) => ({ value, label: name })),
-    ...(owner === null || choices.some(({ value }) => value === owner)
-      ? []
-      : [{ value: owner, label: gone }]),
-  ];
-  return (
-    <OptionSelect
-      isLong
-      aria-label="Owner"
-      className="max-w-full"
-      icon={<Users aria-hidden />}
-      options={owners}
-      value={owner ?? EVERYONE}
-      onChange={(value) => {
-        onChange(value === EVERYONE ? null : value);
-      }}
-    />
-  );
-}
-
-/** Saves what is shown as a file, which has the days and the owner in its name. */
-export function ExportReport({
-  report,
-  deals,
-  owner,
-}: {
-  report: SalesReport;
-  deals: Array<DealSummary>;
-  owner: string | null;
-}) {
-  const { me, workspace } = useShell();
-  const { choices, gone } = useOwnerField(deals);
-  const { from, to } = report.days;
-  const whose =
-    owner === "me" ? me.user.name : (choices.find(({ value }) => value === owner)?.name ?? gone);
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      onClick={() => {
-        const name = `Reports ${from} to ${to}${owner === null ? "" : ` ${whose}`}`;
-        download(name, reportTable(report, workspace.currency));
-      }}
-    >
-      <Download aria-hidden data-icon="inline-start" />
-      Export
-    </Button>
   );
 }

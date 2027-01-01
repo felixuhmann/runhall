@@ -8,9 +8,9 @@ import type { ThreadJob } from "../../platform/queue.ts";
 import { freeName } from "../files/files.rules.ts";
 import { isForPerson } from "./requests.schemas.ts";
 import { OPEN } from "./runs.rules.ts";
+import type { Question, Reports } from "./tasks.schemas.ts";
 import type { Task, Latest } from "./tasks.service.ts";
 import { resultOfTask, transition } from "./tasks.service.ts";
-import type { Question, Reports } from "./tasks.text.ts";
 import { attachedIn } from "./timeline.rules.ts";
 
 /**

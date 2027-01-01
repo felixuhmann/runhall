@@ -1,0 +1,93 @@
+import { IMPORT_COLUMN_LIMIT, IMPORT_ROW_LIMIT, IMPORT_SIZE_LIMIT } from "@company/shared";
+import type { SalesKind } from "@company/shared";
+import { FileUp } from "lucide-react";
+import { useRef, useState } from "react";
+import { PendingButton } from "@/components/common/buttons";
+import { ErrorText } from "@/components/common/feedback";
+import { Screen } from "@/components/common/screen";
+import { trailTo } from "@/features/customers/model/address";
+import { useUploadTable } from "@/features/sales-import/api/mutations";
+import { inFull } from "@/features/sales-import/model/sales-import";
+import { useShell } from "@/hooks/use-shell";
+import { explain } from "@/lib/api/explain";
+import { RecentImports } from "./recent-imports.tsx";
+import { RowKind } from "./row-kind.tsx";
+
+const limits = `Up to ${inFull(IMPORT_ROW_LIMIT)} rows, ${IMPORT_COLUMN_LIMIT} columns and ${IMPORT_SIZE_LIMIT / 1_000_000} MB.`;
+
+export function ChooseFile({
+  kind,
+  onFile,
+}: {
+  kind: SalesKind;
+  onFile: (fileId: string) => void;
+}) {
+  const { workspace } = useShell();
+  const input = useRef<HTMLInputElement>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const upload = useUploadTable(workspace.id, onFile);
+  const take = (files: FileList | null) => {
+    const file = files?.[0];
+    if (file) {
+      const isTooLarge = file.size > IMPORT_SIZE_LIMIT;
+      setProblem(isTooLarge ? `This file is too large. ${limits}` : null);
+      upload.reset();
+      if (!isTooLarge) {
+        upload.mutate(file);
+      }
+    }
+  };
+  const refusal = problem ?? (upload.error ? explain(upload.error) : null);
+  return (
+    <Screen
+      title="Import"
+      trail={trailTo(workspace.id, kind)}
+      isDocument
+      description="Bring in what you have in HubSpot, Pipedrive or a spreadsheet. Save it as CSV there first."
+    >
+      <RowKind kind={kind} />
+      <section
+        aria-label="File"
+        className="grid justify-items-center gap-3 rounded-xl border border-dashed px-4 py-10 text-center"
+        onDragOver={(event) => {
+          if (event.dataTransfer.types.includes("Files")) {
+            // Without this, the browser opens the file.
+            event.preventDefault();
+          }
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          if (!upload.isPending) {
+            take(event.dataTransfer.files);
+          }
+        }}
+      >
+        <input
+          ref={input}
+          type="file"
+          accept=".csv,.tsv,.txt,text/csv"
+          aria-label="CSV file"
+          className="sr-only"
+          tabIndex={-1}
+          onChange={({ target }) => {
+            take(target.files);
+            // The same file again counts as a choice too.
+            target.value = "";
+          }}
+        />
+        <PendingButton
+          icon={FileUp}
+          pending={upload.isPending}
+          onClick={() => input.current?.click()}
+        >
+          {upload.isPending ? "Reading the file…" : "Choose a CSV file"}
+        </PendingButton>
+        <p className="text-sm text-muted-foreground">
+          {limits} You check everything before anything is imported.
+        </p>
+      </section>
+      {refusal ? <ErrorText>{refusal}</ErrorText> : null}
+      <RecentImports />
+    </Screen>
+  );
+}
