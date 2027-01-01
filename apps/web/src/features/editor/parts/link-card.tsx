@@ -1,3 +1,4 @@
+import type { Editor } from "@tiptap/core";
 import { Copy, ExternalLink, Link2Off, Pencil } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -13,16 +14,8 @@ import { LiveName } from "./live-name.tsx";
 
 const CLOSE_MS = 200;
 
-/** Says where a link goes while the pointer or the caret is on it. */
-export function LinkCard({
-  session,
-  onOpen,
-}: {
-  session: TextSession;
-  onOpen: (href: string) => void;
-}) {
-  const { editor, open } = session;
-  const { workspace } = useShell();
+/** The link that the pointer or the caret is on. It goes a moment after the pointer has left it. */
+function useLinkPlace(editor: Editor) {
   const [place, setPlace] = useState<Place | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -72,6 +65,29 @@ export function LinkCard({
     };
   }, [editor]);
 
+  return {
+    place,
+    /** For a pointer that went on to the card. */
+    stay: () => {
+      clearTimeout(timer.current);
+    },
+    close: () => {
+      setPlace(null);
+    },
+  };
+}
+
+/** Says where a link goes while the pointer or the caret is on it. */
+export function LinkCard({
+  session,
+  onOpen,
+}: {
+  session: TextSession;
+  onOpen: (href: string) => void;
+}) {
+  const { editor, open } = session;
+  const { workspace } = useShell();
+  const { place, stay, close } = useLinkPlace(editor);
   if (!place) {
     return null;
   }
@@ -88,12 +104,8 @@ export function LinkCard({
         top: Math.min(box.bottom + 6, window.innerHeight - 56),
       }}
       className="fixed z-40 flex max-w-80 items-center gap-0.5 rounded-lg bg-popover p-1 pl-2.5 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10"
-      onMouseEnter={() => {
-        clearTimeout(timer.current);
-      }}
-      onMouseLeave={() => {
-        setPlace(null);
-      }}
+      onMouseEnter={stay}
+      onMouseLeave={close}
     >
       <span className="mr-1 truncate" title={target ? undefined : address}>
         {target ? <LiveName target={target} /> : address}
@@ -119,7 +131,7 @@ export function LinkCard({
         label="Change link"
         onClick={() => {
           select().run();
-          setPlace(null);
+          close();
           open("link");
         }}
       >
@@ -129,7 +141,7 @@ export function LinkCard({
         label="Remove link"
         onClick={() => {
           select().unsetLink().run();
-          setPlace(null);
+          close();
         }}
       >
         <Link2Off aria-hidden />

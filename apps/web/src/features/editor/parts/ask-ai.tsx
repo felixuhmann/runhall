@@ -65,6 +65,32 @@ export function AskAiButton({ session }: { session: TextSession }) {
   ) : null;
 }
 
+const Presets = ({
+  isDisabled,
+  onPick,
+}: {
+  isDisabled: boolean;
+  onPick: (instruction: string) => void;
+}) => (
+  <div className="flex flex-wrap gap-1">
+    {presets.map(({ label, instruction: wanted, icon: Icon }) => (
+      <Button
+        key={label}
+        variant="outline"
+        size="xs"
+        className="rounded-full"
+        disabled={isDisabled}
+        onClick={() => {
+          onPick(wanted);
+        }}
+      >
+        <Icon data-icon="inline-start" aria-hidden />
+        {label}
+      </Button>
+    ))}
+  </div>
+);
+
 /** Changes the selected words with the default model. Nothing changes until someone accepts it. */
 export function AskAi({
   session: { editor },
@@ -115,28 +141,17 @@ export function AskAi({
         </IconButton>
         <AiHeading>Ask AI</AiHeading>
       </div>
-      <div className="flex flex-wrap gap-1">
-        {presets.map(({ label, instruction: wanted, icon: Icon }) => (
-          <Button
-            key={label}
-            variant="outline"
-            size="xs"
-            className="rounded-full"
-            disabled={isPending}
-            onClick={() => {
-              setInstruction(wanted);
-              if (wanted === TRANSLATE) {
-                box.current?.focus();
-              } else {
-                run(wanted);
-              }
-            }}
-          >
-            <Icon data-icon="inline-start" aria-hidden />
-            {label}
-          </Button>
-        ))}
-      </div>
+      <Presets
+        isDisabled={isPending}
+        onPick={(wanted) => {
+          setInstruction(wanted);
+          if (wanted === TRANSLATE) {
+            box.current?.focus();
+          } else {
+            run(wanted);
+          }
+        }}
+      />
       <Textarea
         ref={box}
         aria-label="Instruction"
