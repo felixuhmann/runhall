@@ -55,6 +55,11 @@
   // The second is off, because it guesses what tests cover.
   "health": { "maxCognitive": 25, "maxCrap": 1000000 },
   "audit": { "css": false },
+  "bannedDependencies": {
+    // The type of a schema is fine. The schema itself belongs in `.schemas`.
+    "zod": { "zones": ["runtime-services", "company-services"], "ignoreTypeOnly": true },
+    "hono": { "zones": ["runtime-services", "company-services"] }
+  },
   "boundaries": {
     "coverage": {
       "requireAllFiles": true
@@ -725,6 +730,16 @@
         "from": "verification",
         "allow": ["verification", "scripted-models", "test-contracts", "shared"]
       }
-    ]
+    ],
+    // Only a service opens a transaction. The zones cannot say that of a database that comes in as a
+    // parameter.
+    "calls": {
+      "forbidden": [
+        { "from": "routes", "callee": ["enter", "enterAs", "*.inWorkspace"] },
+        { "from": "runtime-tools", "callee": ["enter", "enterAs", "*.inWorkspace"] },
+        { "from": "company-tools", "callee": ["enter", "enterAs", "*.inWorkspace"] },
+        { "from": "pure", "callee": ["enter", "enterAs", "*.inWorkspace", "fetch"] }
+      ]
+    }
   }
 }
