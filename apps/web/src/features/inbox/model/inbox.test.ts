@@ -1,10 +1,13 @@
-import type { Inbox, IssueNews, SalesNews } from "@company/shared";
+import type { Inbox, IssueNews, RoutineTrouble, SalesNews } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import {
   describeDecision,
   describeNewsItem,
   nextPath,
+  newsIn,
   pathsOf,
+  rowOf,
+  threadOfTrouble,
   wants,
   withoutSeen,
   withoutSeenWork,
@@ -94,6 +97,7 @@ describe("the next entry", () => {
 });
 
 it("says what was decided and how much is left", () => {
+  expect(describeDecision({ state: "answered" }, 1)).toBe("Answered. 1 left.");
   expect(describeDecision({ state: "allowed" }, 2)).toBe("Allowed. 2 left.");
   expect(describeDecision({ state: "declined" }, 0)).toBe("Not allowed. Nothing else is waiting.");
 });
@@ -185,6 +189,21 @@ describe("the news of issues, deals and routines", () => {
     ]);
   });
 
+  it("have a row with what happened last, where, and who did it", () => {
+    const rows = newsIn(mixed).map((it) => rowOf(it, "RUN"));
+    expect(rows.map((it) => [it?.title, it?.about, it?.by.face, it?.at])).toEqual([
+      ["Ana commented", "RUN-1 · Invoice", null, late],
+      ["Ana made you the owner", "Customer portal", null, "2026-12-27T09:00:01.500Z"],
+      ["Works without some of its tools", "Cleo · Weekly", "🦊", "2026-12-27T09:00:01.200Z"],
+      ["Ready", "Finance · t1", "🧮", "2026-12-27T09:00:01.000Z"],
+      ["Ana commented", "RUN-2 · Invoice", null, early],
+    ]);
+  });
+
+  it("have no row once every item was seen", () => {
+    expect(rowOf({ kind: "issue", ...news(1) }, "RUN")).toBeUndefined();
+  });
+
   it("leave out what was seen, item by item, and nothing of other issues or threads", () => {
     const seen = (through: number) => withoutSeenWork(mixed, { i1: through });
     expect(seen(2)).toEqual({
@@ -208,4 +227,24 @@ describe("the news of issues, deals and routines", () => {
     expect(describeNewsItem({ ...base, kind: "closed", to: "done" })).toBe("Ana moved it to Done");
     expect(describeNewsItem({ ...base, kind: "owner" })).toBe("Ana made you the owner");
   });
+});
+
+it("leads from the trouble of a routine to the newest thread that it has", () => {
+  const at = "2026-12-27T09:00:00.000Z";
+  const failed = (conversationId: string): RoutineTrouble => ({
+    kind: "failed",
+    conversationId,
+    reason: "worker_lost",
+    at,
+  });
+  const away: RoutineTrouble = {
+    kind: "missed",
+    because: "away",
+    dueAt: at,
+    computer: null,
+    conversationId: null,
+    at,
+  };
+  expect(threadOfTrouble([away, failed("t2"), failed("t1")])).toBe("t2");
+  expect(threadOfTrouble([away])).toBeUndefined();
 });

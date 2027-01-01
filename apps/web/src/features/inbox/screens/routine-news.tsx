@@ -10,7 +10,7 @@ import { conversationPath } from "@/features/chat/model/address";
 import { inboxQuery } from "@/features/inbox/api/queries";
 import { NextEntry } from "@/features/inbox/components/entry-actions";
 import { useNext, nothing } from "@/features/inbox/hooks/use-next-entry";
-import { inboxPath, routineNewsPath } from "@/features/inbox/model/inbox";
+import { inboxPath, routineNewsPath, threadOfTrouble } from "@/features/inbox/model/inbox";
 import { AgentFace } from "@/features/people/parts/names";
 import { useRead } from "@/features/routines/api/mutations";
 import { describeTrouble, routinePath } from "@/features/routines/model/routines";
@@ -39,9 +39,7 @@ function NewsOfRoutine({ inbox, routineId }: { inbox: Entries; routineId: string
     routines.find(({ routine }) => routine.id === routineId);
   const news = findIn(inbox);
   const read = useRead({ id: routineId, trouble: news?.items ?? [] });
-  const thread = news?.items.flatMap((item) =>
-    "conversationId" in item && item.conversationId ? [item.conversationId] : [],
-  )[0];
+  const thread = threadOfTrouble(news?.items ?? []);
   return (
     <Screen
       title={news?.routine.name ?? "News"}
