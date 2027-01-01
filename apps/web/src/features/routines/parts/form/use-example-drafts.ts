@@ -28,6 +28,7 @@ export function useExampleDrafts(blank: RoutineValues) {
   const key = from?.name ?? BLANK;
   const values = drafts.get(key) ?? beginningOf(blank, from);
   return {
+    /** Whether the examples are in sight. */
     isExample,
     setIsExample,
     example,
@@ -42,3 +43,4 @@ export function useExampleDrafts(blank: RoutineValues) {
     },
   };
 }
+export type ExampleDrafts = ReturnType<typeof useExampleDrafts>;

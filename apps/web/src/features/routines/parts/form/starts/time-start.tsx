@@ -49,30 +49,15 @@ export function TimeStart({
         )}
       </div>
       {at.length > 1 ? (
-        <ul aria-label="More times" className="flex flex-wrap gap-2">
-          {at.slice(1).map((time, index) => (
-            <li key={index} className="flex items-center">
-              <TimeInput
-                label={`Time ${index + 2}`}
-                value={time}
-                focusRef={index + 1 === added ? focus : undefined}
-                onChange={(next) => {
-                  setAt(index + 1, next);
-                }}
-              />
-              <IconButton
-                type="button"
-                label={`Remove time ${index + 2}`}
-                onClick={() => {
-                  set({ times: { at: at.toSpliced(index + 1, 1) } });
-                  add.current?.focus();
-                }}
-              >
-                <X aria-hidden />
-              </IconButton>
-            </li>
-          ))}
-        </ul>
+        <MoreTimes
+          at={at}
+          added={added}
+          onChange={setAt}
+          onRemove={(index) => {
+            set({ times: { at: at.toSpliced(index, 1) } });
+            add.current?.focus();
+          }}
+        />
       ) : null}
       {"month" in days || isPicking ? (
         <Days
@@ -127,6 +112,44 @@ export function TimeStart({
     </>
   );
 }
+
+/** The times of a day after the first one. */
+const MoreTimes = ({
+  at,
+  added,
+  onChange,
+  onRemove,
+}: {
+  at: Array<string>;
+  /** The one that someone just added, which gets the focus. */
+  added: number | null;
+  onChange: (index: number, time: string) => void;
+  onRemove: (index: number) => void;
+}) => (
+  <ul aria-label="More times" className="flex flex-wrap gap-2">
+    {at.slice(1).map((time, index) => (
+      <li key={index} className="flex items-center">
+        <TimeInput
+          label={`Time ${index + 2}`}
+          value={time}
+          focusRef={index + 1 === added ? focus : undefined}
+          onChange={(next) => {
+            onChange(index + 1, next);
+          }}
+        />
+        <IconButton
+          type="button"
+          label={`Remove time ${index + 2}`}
+          onClick={() => {
+            onRemove(index + 1);
+          }}
+        >
+          <X aria-hidden />
+        </IconButton>
+      </li>
+    ))}
+  </ul>
+);
 
 /** Every so many minutes from one time to another. */
 function Through({

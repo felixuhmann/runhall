@@ -8,22 +8,18 @@ import { agentSettingsPath } from "@/features/agents/model/address";
 import { serversQuery } from "@/features/connections/api/queries";
 import { examples, missingFor, neededFor, workingTools } from "@/features/routines/model/examples";
 import type { Example } from "@/features/routines/model/examples";
+import type { ExampleDrafts } from "@/features/routines/parts/form/use-example-drafts";
 import { useShell } from "@/hooks/use-shell";
 
 /** Whether a new routine begins empty or with one of the examples, and what that one needs. */
 export function StartFrom({
   agentId,
-  isExample,
-  picked,
-  onExamples,
-  onPick,
+  drafts: { isExample, example: picked, setIsExample, setExample },
+  onChange,
 }: {
   agentId: string | null;
-  /** Whether the examples are in sight. */
-  isExample: boolean;
-  picked: Example | null;
-  onExamples: (isExample: boolean) => void;
-  onPick: (example: Example) => void;
+  drafts: ExampleDrafts;
+  onChange: () => void;
 }) {
   return (
     <Field>
@@ -36,7 +32,8 @@ export function StartFrom({
           { value: "example", name: "Example" },
         ]}
         onChange={(value) => {
-          onExamples(value === "example");
+          setIsExample(value === "example");
+          onChange();
         }}
       />
       {isExample ? (
@@ -51,7 +48,8 @@ export function StartFrom({
                 example.name === picked?.name && "border-foreground bg-muted",
               )}
               onClick={() => {
-                onPick(example);
+                setExample(example);
+                onChange();
               }}
             >
               <span className="font-medium">{example.name}</span>
