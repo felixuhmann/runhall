@@ -5,17 +5,10 @@ import { PendingButton } from "@/components/common/buttons";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Textarea } from "@/components/ui/textarea";
+import type { AnswerDraft } from "@/features/requests/model/answers";
 import { choiceOf } from "@/features/requests/model/requests";
 
 type Asked = Extract<RequestContent, { kind: "questions" }>["questions"];
-/** What someone answered so far, and the question they are at. */
-export interface AnswerDraft {
-  at: number;
-  /** A typed answer can read like a choice on the way, so each says which it is. */
-  answers: Array<{ text: string; isOwn: boolean }>;
-}
-export const noAnswers: AnswerDraft = { at: 0, answers: [] };
-
 /** One question at a time. A single one is sent with the choice, several with Send. */
 export function Questions({
   questions,

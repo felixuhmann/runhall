@@ -60,7 +60,7 @@ import { Markdown } from "@/features/editor/parts/markdown";
 import { issuePath } from "@/features/issues/model/address";
 import { pagePath } from "@/features/pages/model/address";
 import { projectPath } from "@/features/projects/model/address";
-import { Whole } from "@/features/requests/parts/request-content";
+import { Whole } from "@/features/requests/parts/whole";
 import { skillPath } from "@/features/skills/model/address";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";

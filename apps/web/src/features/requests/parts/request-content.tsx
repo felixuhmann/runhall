@@ -1,17 +1,13 @@
 import type { RequestContent, Workspace } from "@company/shared";
-import { ChevronDown, FileText, Laptop, TriangleAlert } from "lucide-react";
-import { useState } from "react";
-import type { ReactNode } from "react";
+import { FileText, Laptop, TriangleAlert } from "lucide-react";
 import { Link } from "react-router";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { reachOf } from "@/features/chat/model/work-text";
 import { ownComputer } from "@/features/devices/model/wording";
-import { Markdown } from "@/features/editor/parts/markdown";
 import { pagePath } from "@/features/pages/model/address";
-
-/** From here on, a text gets a height of its own, and a button that shows it whole. */
-const LONG_TEXT = 1500;
+import { Edits, Fields } from "@/features/requests/parts/changes";
+import { NewPage } from "@/features/requests/parts/new-page";
+import { Whole } from "@/features/requests/parts/whole";
 
 /** Everything the call does. Nothing is left out without a word. */
 export function CallContent({
@@ -128,150 +124,4 @@ export function CallContent({
         </div>
       );
   }
-}
-
-type Changes = Extract<RequestContent, { kind: "changes" }>;
-
-function Fields({ fields }: Pick<Changes, "fields">) {
-  return (
-    <dl className="grid gap-3">
-      {fields.map(({ name, value }, index) => (
-        <div key={index} className="grid gap-1">
-          <dt className="text-xs wrap-anywhere text-muted-foreground">{name}</dt>
-          <dd>
-            <Whole label={name} text={value} />
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-function Edits({ label, edits }: Pick<Changes, "edits"> & { label: string }) {
-  return (
-    <ol aria-label={label} className="grid gap-3">
-      {edits.map((edit, index) => (
-        <li key={index} className="grid overflow-hidden rounded-lg border">
-          {edit.old ? <Passage label="Now" sign="−" text={edit.old} /> : null}
-          {edit.new ? (
-            <Passage label={edit.old ? "Then" : "Added at the end"} sign="+" text={edit.new} />
-          ) : (
-            <p className="px-3 py-2 text-muted-foreground">Nothing takes its place.</p>
-          )}
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-function Passage({ label, sign, text }: { label: string; sign: "+" | "−"; text: string }) {
-  const Text = sign === "+" ? "ins" : "del";
-  return (
-    <div
-      className={`grid gap-1 border-l-4 px-3 py-2 not-first:border-t ${
-        sign === "+" ? "border-l-done bg-inserted/10" : "border-l-destructive bg-destructive/10"
-      }`}
-    >
-      <p className="text-xs text-muted-foreground">
-        <span aria-hidden>{sign} </span>
-        {label}
-      </p>
-      <Whole label={label} text={text}>
-        <Text className="wrap-anywhere whitespace-pre-wrap no-underline">{text}</Text>
-      </Whole>
-    </div>
-  );
-}
-
-/** It opens as people will read it. As text, it also shows what formatting hides, such as addresses. */
-function NewPage({
-  content: { title, body, parent, readers },
-  workspace,
-}: {
-  content: Extract<RequestContent, { kind: "page" }>;
-  workspace: Pick<Workspace, "id" | "name">;
-}) {
-  const [isText, setIsText] = useState(false);
-  return (
-    <div className="grid gap-3">
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 wrap-anywhere">
-        <dt className="text-muted-foreground">New page</dt>
-        <dd className="font-medium">{title}</dd>
-        <dt className="text-muted-foreground">Place</dt>
-        <dd>{parent === null ? "At the top" : `Below ${parent}`}</dd>
-        <dt className="text-muted-foreground">Readers</dt>
-        <dd>{reachOf(readers, workspace.name)}</dd>
-      </dl>
-      {body ? (
-        <div className="grid gap-2 rounded-lg border px-3 py-2">
-          <Button
-            variant="ghost"
-            size="xs"
-            className="justify-self-end"
-            aria-pressed={isText}
-            onClick={() => {
-              setIsText(!isText);
-            }}
-          >
-            Show as text
-          </Button>
-          <Whole label="Text of the page" text={body}>
-            {isText ? undefined : <Markdown workspaceId={workspace.id} text={body} />}
-          </Whole>
-        </div>
-      ) : (
-        <p className="text-muted-foreground">The page is empty.</p>
-      )}
-    </div>
-  );
-}
-
-export function Whole({
-  label,
-  text,
-  children,
-}: {
-  label: string;
-  text: string;
-  children?: ReactNode;
-}) {
-  const [isWhole, setIsWhole] = useState(false);
-  const shown = children ?? <p className="wrap-anywhere whitespace-pre-wrap">{text}</p>;
-  if (text.length <= LONG_TEXT) {
-    return shown;
-  }
-  return (
-    <div className="grid gap-2">
-      <section
-        aria-label={label}
-        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the keyboard can scroll it too
-        tabIndex={0}
-        className={
-          isWhole
-            ? "outline-none"
-            : "max-h-80 overflow-y-auto rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-        }
-      >
-        {shown}
-      </section>
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        {text.length.toLocaleString("en")} characters.
-        {isWhole ? null : (
-          <>
-            Scroll to read all of it.
-            <Button
-              variant="outline"
-              size="xs"
-              onClick={() => {
-                setIsWhole(true);
-              }}
-            >
-              <ChevronDown aria-hidden data-icon="inline-start" />
-              Show it whole
-            </Button>
-          </>
-        )}
-      </div>
-    </div>
-  );
 }
