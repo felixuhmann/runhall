@@ -1,5 +1,5 @@
 import { CircleAlert, RotateCcw } from "lucide-react";
-import { Suspense, use, useState } from "react";
+import { useEffect, useState } from "react";
 import type { ComponentType, ReactNode } from "react";
 import { PendingButton } from "@/components/common/buttons";
 import { EmptyState } from "@/components/common/feedback";
@@ -16,7 +16,7 @@ export function lateScreen<Props extends object>(
 ) {
   type Draw = (props: Props) => ReactNode;
   let known: Draw | undefined;
-  const begin = async () => {
+  const begin = async (): Promise<Draw> => {
     try {
       const Loaded = await load();
       known = (props) => <Loaded {...props} />;
@@ -25,20 +25,19 @@ export function lateScreen<Props extends object>(
       return NotLoaded;
     }
   };
-  const Late = ({ file, props }: { file: Promise<Draw>; props: Props }) => use(file)(props);
 
   return function LateScreen(props: Props) {
-    // Each visit asks for the file again, unless it is here. Then nothing has to wait for it.
-    const [{ draw, file }] = useState(() =>
-      known ? { draw: known, file: null } : { draw: null, file: begin() },
-    );
-    return draw ? (
-      draw(props)
-    ) : (
-      <Suspense fallback={<Screen title={title}>{null}</Screen>}>
-        <Late file={file} props={props} />
-      </Suspense>
-    );
+    const [draw, setDraw] = useState(() => known);
+    // Not with Suspense, which keeps a title on the screen for 300 ms also when the file is here sooner.
+    useEffect(() => {
+      // Each visit asks for the file again, unless it is here.
+      if (!draw) {
+        void begin().then((loaded) => {
+          setDraw(() => loaded);
+        });
+      }
+    }, [draw]);
+    return draw ? draw(props) : <Screen title={title}>{null}</Screen>;
   };
 }
 
