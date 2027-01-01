@@ -19,6 +19,7 @@ import {
   askNew,
   helperOf,
   holdAnswer,
+  later,
   options,
   outcome,
   problem,
@@ -400,6 +401,20 @@ describe("news", () => {
     await say(owner, target, "Continue.");
     await untilSaid(target, "Continued.");
     await expect(newsFor(owner, target)).resolves.toEqual([]);
+  });
+
+  it("has a paused run also when the clock of its worker is behind", async () => {
+    const { workspaceId } = await team();
+    const target = await askNew(owner, workspaceId, "Task Pause here");
+    await untilRun(owner, target, "paused");
+    await see(owner, target);
+    await later(-60_000, async () => {
+      await say(owner, target, "Task Pause here");
+      await untilRun(owner, target, "paused");
+    });
+    await expect(newsFor(owner, target)).resolves.toEqual([
+      [target.conversationId, "model_failed"],
+    ]);
   });
 
   it("has each paused run below a thread once, where the person asked, with the agent that is stuck", async () => {
