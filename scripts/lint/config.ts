@@ -18,7 +18,7 @@ const unsplit = ["chat"];
 const sources = ["apps/{api,runner,web}/src/**/*.{ts,tsx}", "packages/*/src/**/*.ts"];
 
 /** The limits come here with the last splits of the web app. */
-const unlimited = ["features/{chat,threads}"].map((folder) => `apps/web/src/${folder}/**`);
+const unlimited = ["apps/web/src/features/chat/**"];
 
 /** What no file of a feature imports. */
 const everywhere = [
@@ -102,7 +102,7 @@ const tests = ["**/*.{test,spec}.{ts,tsx,mjs}", "**/test/**", "e2e/**", "scripts
 const limited = [
   "apps/{api,runner}/src/**",
   "apps/web/src/app/**",
-  "apps/web/src/features/requests/**",
+  "apps/web/src/features/{requests,threads}/**",
   "packages/*/src/**",
 ];
 
@@ -314,7 +314,7 @@ export const lint: OxlintConfig = {
         "apps/web/src/features/inbox/components/inbox-panel.tsx",
         "apps/web/src/features/models/parts/model-picker.tsx",
         "apps/web/src/features/pages/components/page-item.tsx",
-        "apps/web/src/features/threads/parts/share-dialog.tsx",
+        "apps/web/src/features/threads/parts/share/**/*.tsx",
         ...editor,
       ],
       rules: { "shadcn/no-arbitrary-values": "off", "shadcn/no-restyle": "off" },

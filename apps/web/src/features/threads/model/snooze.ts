@@ -39,8 +39,10 @@ const date = new Intl.DateTimeFormat("en", {
 /** Such as `5:30 PM` today, `Mon 9:00 AM` in the next days, and `Jan 12, 9:00 AM` after that. */
 export function formatUntil(instant: string, now = new Date()): string {
   const until = new Date(instant);
-  const format = until < at(now, 1, 0) ? time : until < at(now, 7, 0) ? day : date;
-  return format.format(until);
+  if (until < at(now, 1, 0)) {
+    return time.format(until);
+  }
+  return (until < at(now, 7, 0) ? day : date).format(until);
 }
 
 /** How long that still is, in one short word such as `45m`, `3h` or `2d`. */
@@ -51,6 +53,14 @@ export function formatLeft(instant: string, now = Date.now()): string {
     return `${minutes}m`;
   }
   return left < DAY ? `${Math.round(left / HOUR)}h` : `${Math.round(left / DAY)}d`;
+}
+
+/** Why a thread cannot be snoozed until then. The moment of a field without a value is no time. */
+export function whyNotUntil(until: Date, now: Date): string | undefined {
+  if (Number.isNaN(until.getTime())) {
+    return "Choose a day and a time.";
+  }
+  return until <= now ? "This time has passed. Choose a later one." : undefined;
 }
 
 /** The value of a field for a local date and time. */
