@@ -97,7 +97,9 @@ for (const width of [1440, 390]) {
     await expect(group(ana, "Scheduled").getByRole("listitem")).toHaveCount(2);
   });
 
-  test(`someone begins with an example, at ${width}px`, async ({ team: { mira, workspace } }) => {
+  test(`someone begins with an example, at ${width}px`, async ({
+    team: { mira, ana, workspace },
+  }) => {
     const agentId = await newAgent(mira, workspace, "Cleo", "public", "teammate");
     await connectMail(mira, { workspace, agentId }, []);
     await mira.setViewportSize({ width, height: 900 });
@@ -114,10 +116,10 @@ for (const width of [1440, 390]) {
     await expect(fresh.getByLabel("Instruction")).toHaveValue(/at most ten lines/u);
     await expect(fresh.getByRole("status")).toContainText("Weekdays at 07:30");
     // It has mail and no calendar.
-    await expect(fresh.getByText("Cleo has no tools for a calendar.")).toBeVisible();
+    await expect(fresh.getByText("Cleo has no working tools for a calendar.")).toBeVisible();
     await fresh.getByLabel("Name").fill("Brief");
     await examples.getByRole("button", { name: "Important mail" }).click();
-    await expect(fresh.getByText("has no tools for")).toHaveCount(0);
+    await expect(fresh.getByText("has no working tools for")).toHaveCount(0);
     // Nothing that someone wrote is lost on the way.
     await examples.getByRole("button", { name: "Morning brief" }).click();
     await expect(fresh.getByLabel("Name")).toHaveValue("Brief");
@@ -126,6 +128,13 @@ for (const width of [1440, 390]) {
     await fresh.getByRole("button", { name: "Example", exact: true }).click();
     await fresh.getByRole("button", { name: "Save" }).click();
     await expect(mira.getByRole("heading", { name: "Brief", exact: true })).toBeVisible();
+
+    // Ana cannot see the accounts of the agent, so the form does not say that one is missing.
+    await ana.goto(`${workspace}/agents/routines`);
+    await ana.getByRole("button", { name: "New routine" }).click();
+    await form(ana, "New routine").getByRole("button", { name: "Example", exact: true }).click();
+    await form(ana, "New routine").getByRole("button", { name: "Important mail" }).click();
+    await expect(form(ana, "New routine")).toContainText("This example needs a mail account.");
   });
 }
 

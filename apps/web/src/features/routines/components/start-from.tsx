@@ -6,7 +6,7 @@ import { Field, FieldDescription, FieldTitle } from "@/components/ui/field";
 import { agentQuery } from "@/features/agents/api/queries";
 import { agentSettingsPath } from "@/features/agents/model/address";
 import { serversQuery } from "@/features/connections/api/queries";
-import { examples, missingFor } from "@/features/routines/model/examples";
+import { examples, missingFor, neededFor, workingTools } from "@/features/routines/model/examples";
 import type { Example } from "@/features/routines/model/examples";
 import { useShell } from "@/hooks/use-shell";
 
@@ -65,22 +65,26 @@ export function StartFrom({
   );
 }
 
-/** Says which accounts it needs that this agent does not have. */
+/** Says which accounts it needs that this agent does not have. Only who can edit the agent sees them. */
 function Needs({ agentId, example }: { agentId: string; example: Example }) {
   const { workspace } = useShell();
   const { data: agent } = useQuery(agentQuery(workspace.id, agentId));
-  const { data: servers } = useQuery(serversQuery(workspace.id, agentId));
-  if (!agent?.yours || !servers) {
+  const canEdit = agent?.canEdit === true;
+  const servers = useQuery({ ...serversQuery(workspace.id, agentId), enabled: canEdit });
+  if (!agent?.yours) {
     return null;
   }
-  const nameOf = new Map(servers.map(({ id, name }) => [id, name]));
-  const missing = missingFor(
-    example,
-    agent.yours.tools.map(({ name, serverId }) => ({ name, server: nameOf.get(serverId) ?? "" })),
-  );
+  if (!canEdit || servers.error) {
+    const needed = neededFor(example);
+    return needed ? <FieldDescription>This example needs {needed}.</FieldDescription> : null;
+  }
+  if (!servers.data) {
+    return null;
+  }
+  const missing = missingFor(example, workingTools(agent.yours.tools, servers.data));
   return missing ? (
     <FieldDescription>
-      {agent.name} has no tools for {missing}. Choose some in{" "}
+      {agent.name} has no working tools for {missing}. Choose some in{" "}
       <Link to={agentSettingsPath(workspace.id, agentId)}>its settings</Link>, or this routine
       cannot do all of its work.
     </FieldDescription>

@@ -1,4 +1,4 @@
-import type { When } from "@company/shared";
+import type { ChosenTools, McpServer, When } from "@company/shared";
 import { firstOf } from "@/features/routines/model/starts";
 import type { StartKind } from "@/features/routines/model/starts";
 
@@ -92,6 +92,34 @@ const inWords = {
   calendar: "a calendar",
 } satisfies Record<Account, string>;
 
+const named = (needs: Array<Account>) => needs.map((need) => inWords[need]).join(" and ") || null;
+
+/** Which accounts this one needs, whether they are there or not. */
+export const neededFor = ({ needs }: Pick<Example, "needs">) => named(needs);
+
+/** The chosen tools that can be used now: their account is signed in and still offers them like that. */
+export const workingTools = (
+  chosen: ChosenTools,
+  servers: ReadonlyArray<
+    Pick<McpServer, "id" | "name"> & {
+      accounts: ReadonlyArray<Pick<McpServer["accounts"][number], "status" | "tools">>;
+    }
+  >,
+) =>
+  servers.flatMap(({ id, name: server, accounts: [account] }) =>
+    account?.status === "ready"
+      ? chosen
+          .filter(
+            (tool) =>
+              tool.serverId === id &&
+              account.tools.some(
+                ({ name, fingerprint }) => name === tool.name && fingerprint === tool.fingerprint,
+              ),
+          )
+          .map(({ name }) => ({ name, server }))
+      : [],
+  );
+
 /**
  * Which accounts this one needs that the agent does not have. Nobody says what a tool is for, so its
  * name and that of its server have to do.
@@ -100,8 +128,9 @@ export function missingFor(
   { needs }: Pick<Example, "needs">,
   tools: ReadonlyArray<{ name: string; server: string }>,
 ): string | null {
-  const missing = needs.filter(
-    (need) => !tools.some(({ name, server }) => accounts[need].test(`${server} ${name}`)),
+  return named(
+    needs.filter(
+      (need) => !tools.some(({ name, server }) => accounts[need].test(`${server} ${name}`)),
+    ),
   );
-  return missing.length === 0 ? null : missing.map((need) => inWords[need]).join(" and ");
 }
