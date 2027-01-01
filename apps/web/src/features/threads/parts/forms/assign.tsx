@@ -23,6 +23,11 @@ export function AssignForm({
   const people = useQuery(threadPeopleQuery(workspaceId, id));
   const isOwned = (userId: string) => owners.some((owner) => owner.userId === userId);
   const isOwner = isOwned(me);
+  const loading = people.error ? (
+    <ErrorText>{explain(people.error)}</ErrorText>
+  ) : (
+    <Skeleton className="h-24" />
+  );
   const [chosen, setChosen] = useState<string>();
   return (
     <form
@@ -62,10 +67,8 @@ export function AssignForm({
               ))}
           </CommandGroup>
         </Checklist>
-      ) : people.error ? (
-        <ErrorText>{explain(people.error)}</ErrorText>
       ) : (
-        <Skeleton className="h-24" />
+        loading
       )}
       {error ? <ErrorText>{explainOrganize(error)}</ErrorText> : null}
       <FormButtons

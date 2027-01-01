@@ -30,6 +30,22 @@ export function explainOrganize(error: unknown): string {
   }
 }
 
+/** The same in the form for its name, where saving again goes on from `current`, the name it has now. */
+export function explainRename(error: unknown, current: string | null): string {
+  if (codeOf(error) !== "changed_elsewhere") {
+    return explainOrganize(error);
+  }
+  return current === null
+    ? "Someone took its name away since. Save again to use yours."
+    : `Someone called it “${current}” since. Save again to use your name instead.`;
+}
+
+/** The same in the form for a time, where saving again goes on from how the thread stands now. */
+export const explainSnooze = (error: unknown): string =>
+  codeOf(error) === "changed_elsewhere"
+    ? "Something happened in this thread since. Snooze it again to do so anyway."
+    : explainOrganize(error);
+
 /** Why a thread was not shared. */
 export function explainShare(error: unknown): string {
   switch (codeOf(error)) {
@@ -45,10 +61,19 @@ export function explainShare(error: unknown): string {
 }
 
 /** Such as `Owned by you and Jay`. */
-export function describeOwners({ owners }: Thread, userId: string): string {
+export function describeOwners({ owners }: Pick<Thread, "owners">, userId: string): string {
   const others = owners.filter((owner) => owner.userId !== userId).map(({ name }) => name);
   return `Owned by ${formatNames(others.length < owners.length ? ["you", ...others] : others)}`;
 }
+
+/** Who sees a thread, and who started and owns it. */
+export const describeAudience = (
+  thread: Pick<Thread, "shared" | "starter" | "owners">,
+  userId: string,
+): string =>
+  thread.shared
+    ? `Shared, started by ${thread.starter} · ${describeOwners(thread, userId)}`
+    : "Only me";
 
 /** Who put a thread aside, and until when. Null while it is active. */
 export function describePlace({ place }: Thread): string | null {

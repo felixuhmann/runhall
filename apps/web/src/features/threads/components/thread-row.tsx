@@ -1,14 +1,12 @@
 import type { Thread } from "@company/shared";
 import { cn } from "cn";
-import { Clock, Laptop, Lock, Users } from "lucide-react";
 import { useId } from "react";
 import { Link, useMatch } from "react-router";
-import { ModelIcon } from "@/features/models/parts/model-icon";
 import { ThreadActions } from "@/features/threads/components/thread-actions";
-import { ThreadState } from "@/features/threads/components/thread-state";
+import { ActiveLines, AsideLine } from "@/features/threads/components/thread-lines";
 import { useHandOverFocus } from "@/features/threads/hooks/use-hand-over-focus";
 import { nameOfThread } from "@/features/threads/model/threads";
-import { describeOwners, describePlace } from "@/features/threads/model/wording";
+import { describeAudience, describePlace } from "@/features/threads/model/wording";
 import type { ThreadForm } from "@/features/threads/parts/thread-dialog";
 import { useOrganize } from "@/features/threads/parts/use-organize";
 import { formatAgo } from "@/lib/format/time";
@@ -39,26 +37,8 @@ export function ThreadRow({
   const isOpen = useMatch(to) !== null;
   const handingOver = useHandOverFocus();
   const id = useId();
-  const { agent, shared, starter, at, place, model, device } = thread;
-  const name = nameOfThread(thread);
-  const runsOn = model && device ? `${model} on ${device}` : model;
-  const isActive = place.kind === "active";
-  const audience = shared
-    ? `Shared, started by ${starter} · ${describeOwners(thread, userId)}`
-    : "Only me";
-  const face = (
-    <span aria-hidden className="shrink-0 text-sm leading-none">
-      {agent.face}
-    </span>
-  );
-  const ofRoutine = thread.routine ? (
-    <Clock role="img" aria-label="Run of" className="mr-1.5 mb-0.5 inline size-3.5" />
-  ) : null;
-  const state = (
-    <span className="flex shrink-0 tabular-nums row-used:pointer-events-none row-used:absolute row-used:opacity-0">
-      <ThreadState thread={thread} now={now} />
-    </span>
-  );
+  const isActive = thread.place.kind === "active";
+  const audience = describeAudience(thread, userId);
   return (
     <li
       {...handingOver}
@@ -67,7 +47,13 @@ export function ThreadRow({
     >
       <Link
         to={to}
-        title={[name, agent.name, audience, describePlace(thread), formatAgo(at, now)]
+        title={[
+          nameOfThread(thread),
+          thread.agent.name,
+          audience,
+          describePlace(thread),
+          formatAgo(thread.at, now),
+        ]
           .filter(Boolean)
           .join(" · ")}
         aria-current={isOpen ? "page" : undefined}
@@ -82,61 +68,9 @@ export function ThreadRow({
         )}
       >
         {isActive ? (
-          <>
-            <span
-              id={`${id}-top`}
-              className="flex h-5 items-center gap-1.5 text-xs pointer-coarse:pr-16 row-used:pr-28"
-            >
-              {face}
-              <span className="min-w-0 flex-1 truncate">{agent.name}</span>
-              {state}
-            </span>
-            <span
-              id={`${id}-name`}
-              className="mt-1 block truncate text-sm leading-5 font-medium text-sidebar-foreground"
-            >
-              {ofRoutine}
-              {name}
-            </span>
-            <span id={`${id}-bottom`} className="mt-0.5 flex min-h-4 items-center gap-1.5 text-xs">
-              <Audience thread={thread} />
-              {model && runsOn ? (
-                <span
-                  role="img"
-                  aria-label={runsOn}
-                  title={runsOn}
-                  className="ml-auto flex gap-1 *:size-3.5"
-                >
-                  {device ? <Laptop aria-hidden /> : null}
-                  <ModelIcon name={model} />
-                </span>
-              ) : null}
-            </span>
-          </>
+          <ActiveLines id={id} thread={thread} now={now} />
         ) : (
-          <>
-            {face}
-            <span
-              id={`${id}-name`}
-              className={cn(
-                "min-w-0 flex-1 truncate text-sm group-hover/thread:text-sidebar-foreground",
-                isOpen && "text-sidebar-foreground",
-              )}
-            >
-              {ofRoutine}
-              {name}
-            </span>
-            <span
-              id={`${id}-top`}
-              className="flex h-6 items-center text-xs pointer-coarse:pr-16 row-used:w-12"
-            >
-              <span className="sr-only">{agent.name}</span>
-              {state}
-            </span>
-            <span id={`${id}-bottom`} className="sr-only">
-              {audience}
-            </span>
-          </>
+          <AsideLine id={id} thread={thread} audience={audience} isOpen={isOpen} now={now} />
         )}
       </Link>
       <ThreadActions
@@ -154,19 +88,5 @@ export function ThreadRow({
         }}
       />
     </li>
-  );
-}
-
-function Audience({ thread: { shared, owners } }: { thread: Thread }) {
-  return shared ? (
-    <>
-      <Users role="img" aria-label="Shared, owned by" className="size-3.5 shrink-0" />
-      <span className="truncate">{owners.map(({ name }) => name).join(", ")}</span>
-    </>
-  ) : (
-    <>
-      <Lock aria-hidden className="size-3.5 shrink-0" />
-      <span className="truncate">Only me</span>
-    </>
   );
 }

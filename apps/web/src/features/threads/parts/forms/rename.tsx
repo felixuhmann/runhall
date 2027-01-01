@@ -3,10 +3,9 @@ import { Check } from "lucide-react";
 import { useState } from "react";
 import { ErrorText } from "@/components/common/feedback";
 import { TextField } from "@/components/common/text-field";
-import { explainOrganize } from "@/features/threads/model/wording";
+import { explainRename } from "@/features/threads/model/wording";
 import { FormButtons } from "@/features/threads/parts/forms/form";
 import type { FormProps } from "@/features/threads/parts/forms/form";
-import { codeOf } from "@/lib/api/refusal";
 
 export function RenameForm({
   thread: { title: current, question },
@@ -36,15 +35,7 @@ export function RenameForm({
         readOnly={isPending}
         onText={setText}
       />
-      {error ? (
-        <ErrorText>
-          {codeOf(error) !== "changed_elsewhere"
-            ? explainOrganize(error)
-            : current === null
-              ? "Someone took its name away since. Save again to use yours."
-              : `Someone called it “${current}” since. Save again to use your name instead.`}
-        </ErrorText>
-      ) : null}
+      {error ? <ErrorText>{explainRename(error, current)}</ErrorText> : null}
       <FormButtons icon={Check} label="Save" isPending={isPending} isReady={checked.success} />
     </form>
   );
