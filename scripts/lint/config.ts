@@ -15,6 +15,11 @@ export const shadcn = [
  */
 const unsplit = ["chat", "inbox"];
 
+/** The limits come here with the last splits of the web app. */
+const unlimited = ["app", "features/{chat,inbox,requests,routines,threads}"].map(
+  (folder) => `apps/web/src/${folder}/**`,
+);
+
 /** What no file of a feature imports. */
 const everywhere = [
   {
@@ -240,6 +245,16 @@ export const lint: OxlintConfig = {
           },
         ],
       },
+    },
+    {
+      // Also of types, because such files can only be understood together.
+      files: ["apps/web/src/**/*.{ts,tsx}"],
+      rules: { "import/no-cycle": ["error", { ignoreTypes: false }] },
+    },
+    {
+      files: ["apps/web/src/**/*.{ts,tsx}"],
+      excludeFiles: [...tests, ...unlimited],
+      rules: { "max-lines": ["error", { max: 500 }] },
     },
     {
       files: ["apps/web/**/*.tsx"],
