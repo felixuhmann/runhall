@@ -159,9 +159,11 @@ function NewFollowUp({ dealId }: { dealId: string }) {
     onCreated: () => {
       setTitle("");
       setDueOn("");
-      // For the next one, unless they do something else on this page by now.
-      if (titleBox.current?.form?.contains(document.activeElement)) {
-        titleBox.current.focus();
+      // For the next one, unless they do something else on this page by now. Safari gives the focus
+      // to nothing when someone clicks a button.
+      const { activeElement, body } = document;
+      if (activeElement === body || titleBox.current?.form?.contains(activeElement)) {
+        titleBox.current?.focus();
       }
     },
   });
