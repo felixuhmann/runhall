@@ -132,6 +132,25 @@ export function outcomeOf({
 /** Tools that the agent of a routine could not use in its last run. `at` is since when. */
 export const unavailableTools = z.object({ reasons: z.array(z.string()), at: z.iso.datetime() });
 
+/** The newest of its runs that never began. */
+function missedIn(runs: ReadonlyArray<Went>): Array<RoutineTrouble> {
+  const missed = runs.find((run) => run.state === "missed");
+  if (!missed?.missedBecause) {
+    return [];
+  }
+  const { dueAt, at, conversationId, computer, missedBecause: because } = missed;
+  return [
+    {
+      kind: "missed",
+      because,
+      dueAt: dueAt.toISOString(),
+      conversationId,
+      computer,
+      at: at.toISOString(),
+    },
+  ];
+}
+
 /**
  * What keeps a routine from its work, the newest first, without what someone has seen by `readAt`. The
  * same trouble in the next run is not news again.
@@ -172,7 +191,6 @@ export function troubleOf(
 ): Array<RoutineTrouble> {
   const failures = failuresIn(runs, stateAt);
   const [newest] = failures;
-  const missed = runs.find((run) => run.state === "missed");
   const found: Array<RoutineTrouble> = [];
   if (pausedBecause !== null) {
     const reason = routinePause.parse(pausedBecause);
@@ -183,17 +201,7 @@ export function troubleOf(
     const at = (failures.at(-1) ?? newest).at.toISOString();
     found.push({ kind: "failed", conversationId, reason, at });
   }
-  if (missed?.missedBecause) {
-    const { dueAt, at, conversationId, computer, missedBecause: because } = missed;
-    found.push({
-      kind: "missed",
-      because,
-      dueAt: dueAt.toISOString(),
-      conversationId,
-      computer,
-      at: at.toISOString(),
-    });
-  }
+  found.push(...missedIn(runs));
   const missing = unavailableTools.nullable().parse(unavailable);
   const problems = watchProblem.array().parse(blind);
   const since = [...problems.map(({ at }) => at), ...(missing ? [missing.at] : [])].toSorted();

@@ -143,13 +143,7 @@ const programs: Array<OxlintOverride> = [
   },
   {
     files: ["apps/{api,runner}/src/**", "packages/*/src/**"],
-    excludeFiles: [
-      ...tests,
-      // Open pull requests change these. Each goes with the next change of its file.
-      "apps/api/src/modules/routines/**",
-      "apps/api/src/modules/tools/results.text.ts",
-      "packages/shared/src/routines/saving.ts",
-    ],
+    excludeFiles: tests,
     // A list of cases counts once, because it is one decision however many kinds there are.
     rules: { complexity: ["error", { max: 20, variant: "modified" }] },
   },

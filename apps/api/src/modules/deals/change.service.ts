@@ -59,10 +59,6 @@ async function planPart(
   }
 }
 
-/**
- * What it takes to change a deal, or null when it is so already. It writes nothing. Needs the
- * workspace alone and the row as it is then.
- */
 /** What a change calls its properties, with the ID of each that is a record of its own. */
 const valuesOf = (row: DealRow) => ({
   ...row,
@@ -74,6 +70,10 @@ const valuesOf = (row: DealRow) => ({
   project: row.project?.id ?? null,
 });
 
+/**
+ * What it takes to change a deal, or null when it is so already. It writes nothing. Needs the
+ * workspace alone and the row as it is then.
+ */
 export async function planDealChange(
   records: WorkspaceRecords,
   row: DealRow,
