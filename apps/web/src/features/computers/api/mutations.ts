@@ -94,11 +94,11 @@ export function useCancelRecording(workspaceId: string, conversationId: string) 
   });
 }
 
-/** Makes a draft of the recording. It counts as under way until `onFinished` is done. */
+/** Makes a draft of the recording. */
 export function useFinishRecording(
   workspaceId: string,
   conversationId: string,
-  onFinished: (draft: { id: string }) => void | Promise<void>,
+  onFinished: (draft: { id: string }) => void,
 ) {
   const client = useQueryClient();
   return useMutation({
@@ -106,7 +106,7 @@ export function useFinishRecording(
       call(api.recordings.finish, { param: { workspaceId, conversationId, recordingId } }),
     onSuccess: (saved) => {
       void client.invalidateQueries(recordingsQuery(workspaceId, conversationId));
-      return onFinished(saved);
+      onFinished(saved);
     },
     onError: () => reloadDesktop(client, workspaceId, conversationId),
   });

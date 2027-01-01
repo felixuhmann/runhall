@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Check, Circle, FilePen, X } from "lucide-react";
 import type { Ref } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,7 @@ import {
 } from "@/features/computers/api/mutations";
 import { recordingsQuery } from "@/features/computers/api/queries";
 import type { Awake } from "@/features/computers/model/desktop";
+import { useGoOn } from "@/hooks/use-go-on";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { formatClock, formatInstant } from "@/lib/format/time";
@@ -45,12 +46,12 @@ export function Teach({
   const {
     workspace: { id: workspaceId },
   } = useShell();
-  const navigate = useNavigate();
+  const goOn = useGoOn();
   const start = useStartRecording(workspaceId, conversationId);
   const cancel = useCancelRecording(workspaceId, conversationId);
-  const finish = useFinishRecording(workspaceId, conversationId, ({ id }) =>
-    navigate(draftPath(workspaceId, agentId, conversationId, id)),
-  );
+  const finish = useFinishRecording(workspaceId, conversationId, ({ id }) => {
+    goOn(draftPath(workspaceId, agentId, conversationId, id));
+  });
   const isEnding = cancel.isPending || finish.isPending;
   const forget = () => {
     for (const change of [start, cancel, finish]) {

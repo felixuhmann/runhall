@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { api } from "../packages/shared/src/index.ts";
 import { databaseUrl, runSql } from "../scripts/fresh-database.mts";
-import { callApi, pickModel, test, workspaceIn } from "./person.ts";
+import { callApi, confirm, delayAnswer, pickModel, test, workspaceIn } from "./person.ts";
 
 const written = {
   name: "send-order",
@@ -134,3 +134,44 @@ test("many drafts stay behind one button", async ({ team: { mira, workspace } })
   await mira.waitForURL(/\/drafts\/[^/]+$/u);
   await expect(mira.getByLabel("Name", { exact: true })).toHaveValue("send-order");
 });
+
+const endings = {
+  saved: {
+    method: "POST",
+    end: (mira: Page) => mira.getByRole("button", { name: "Save" }).click(),
+    says: "send-order is ready.",
+  },
+  discarded: {
+    method: "DELETE",
+    end: async (mira: Page) => {
+      await mira.getByRole("button", { name: "Discard" }).click();
+      await confirm(mira, "Discard");
+    },
+    says: "Draft discarded.",
+  },
+};
+
+for (const [ending, { method, end, says }] of Object.entries(endings)) {
+  test(`whoever leaves while a draft is ${ending} stays where they went`, async ({
+    team: { mira, workspace },
+  }) => {
+    const { thread, draft } = await taught(mira, workspace);
+    await draft();
+    const agent = thread.slice(0, thread.indexOf("/threads/"));
+    await mira.goto(agent);
+    await mira.getByRole("link", { name: "Begin", exact: true }).click();
+    await mira.waitForURL(thread);
+    await mira.getByRole("button", { name: "Drafts (1)" }).click();
+    await mira.getByRole("menuitem").click();
+    const { arrived, release } = await delayAnswer(mira, method, "**/recordings/**");
+    await end(mira);
+    await arrived;
+    await mira.goBack();
+    await mira.waitForURL(thread);
+    await mira.goBack();
+    await mira.waitForURL(agent);
+    release();
+    await expect(mira.getByText(says)).toBeVisible();
+    await expect(mira).toHaveURL(agent);
+  });
+}
