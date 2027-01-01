@@ -1,18 +1,18 @@
 import { ComposerPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import type { MentionChoice } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUp, Paperclip, Square, UserRound } from "lucide-react";
+import { ArrowUp, Square, UserRound } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { IconButton } from "@/components/common/icon-button";
 import { mentionsQuery } from "@/features/chat/api/queries";
+import { AttachButton, useWhyNoFiles } from "@/features/chat/components/composer/attach-button";
 import { SlashButton, useSkillMenu } from "@/features/chat/components/composer/skill-menu";
 import type { Offer } from "@/features/chat/components/composer/skill-menu";
 import { ChosenFiles } from "@/features/chat/components/files";
 import type { Uploads } from "@/features/chat/hooks/use-uploads";
 import { addressedTo, isFor, offeredFor } from "@/features/chat/model/mentions";
-import { computerQuery } from "@/features/computers/api/queries";
 import { writtenIn } from "@/features/routines/model/routines";
 import { startedIn } from "@/features/skills/model/typing";
 import { SkillNeeds } from "@/features/skills/parts/skill-needs";
@@ -293,56 +293,5 @@ export function Composer({
         {plan}
       </fieldset>
     </ComposerPrimitive.Root>
-  );
-}
-
-/** Null when files can be added. */
-function useWhyNoFiles(agentId: string): string | null {
-  const { workspace } = useShell();
-  const { data } = useQuery(computerQuery(workspace.id, agentId));
-  if (!data) {
-    return "It is not known yet whether this agent can open files. Try again in a moment.";
-  }
-  return data.state === "unavailable"
-    ? "Agents cannot open files here, because this server has no computers for them."
-    : null;
-}
-
-function AttachButton({
-  whyNot,
-  onChoose,
-}: {
-  whyNot: string | null;
-  onChoose: (files: Array<File>) => void;
-}) {
-  const input = useRef<HTMLInputElement>(null);
-  const label = whyNot ? `Add files. ${whyNot}` : "Add files";
-  return (
-    <>
-      <input
-        ref={input}
-        type="file"
-        multiple
-        hidden
-        aria-label="Files to add"
-        onChange={({ target }) => {
-          onChoose([...(target.files ?? [])]);
-          // Choosing the same file again is a change too.
-          target.value = "";
-        }}
-      />
-      <IconButton
-        type="button"
-        label={label}
-        disabled={whyNot !== null}
-        focusableWhenDisabled
-        className="rounded-full text-muted-foreground"
-        onClick={() => {
-          input.current?.click();
-        }}
-      >
-        <Paperclip aria-hidden />
-      </IconButton>
-    </>
   );
 }

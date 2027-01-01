@@ -1,33 +1,22 @@
-import {
-  ActionBarPrimitive,
-  AuiIf,
-  MessagePrimitive,
-  useAuiState,
-  useSmooth,
-} from "@assistant-ui/react";
+import { MessagePrimitive, useAuiState, useSmooth } from "@assistant-ui/react";
 import { isUnderWay } from "@company/shared";
-import { Check, CirclePause, Copy, Laptop, Play, RotateCcw } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { Laptop } from "lucide-react";
 import type { ReactNode } from "react";
-import { IconButton } from "@/components/common/icon-button";
-import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { SentFiles } from "@/features/chat/components/files";
+import { Ending } from "@/features/chat/components/messages/ending";
+import { Interruption } from "@/features/chat/components/messages/interruption";
 import { LearnedLine } from "@/features/chat/components/messages/learned";
 import { TaskGroup } from "@/features/chat/components/messages/task-group";
 import { WorkDone } from "@/features/chat/components/messages/work/work-done";
 import { nameFor } from "@/features/chat/model/messages";
 import type { Authors, ChatMessage } from "@/features/chat/model/messages";
-import { isAboutUsage, pauseText } from "@/features/chat/model/pauses";
-import { interruptionOf, mayCostAgain } from "@/features/chat/model/thread-text";
-import type { Turn } from "@/features/chat/model/turns";
+import { pauseText } from "@/features/chat/model/pauses";
 import { attachedIn } from "@/features/chat/model/work";
-import { describeUsed } from "@/features/chat/model/work-text";
 import { Markdown } from "@/features/editor/parts/markdown";
 import { Requests } from "@/features/requests/parts/request-card";
 import { RoutineLines } from "@/features/routines/parts/routine-lines";
 import { SuggestionCards } from "@/features/routines/parts/suggestion-card";
-import { ManageUsage } from "@/features/usage/parts/chat-gpt";
 import { useShell } from "@/hooks/use-shell";
 
 /** `message` is absent for the moment between sending and the first news about the answer. */
@@ -115,92 +104,4 @@ function Text() {
   );
   const { text } = useSmooth(part, true);
   return <Markdown workspaceId={workspace.id} text={text} />;
-}
-
-function Ending({
-  turn,
-  isLatest,
-  hasText,
-  resume,
-  needsModel,
-  leave,
-}: {
-  turn: Turn;
-  isLatest: boolean;
-  hasText: boolean;
-  resume: (() => void) | undefined;
-  needsModel: boolean;
-  leave: ReactNode;
-}) {
-  const used = turn.run.used && describeUsed(turn.run.used);
-  const interruption = interruptionOf(turn);
-  const [Icon, again] = mayCostAgain(turn.run) ? [RotateCcw, "Try again"] : [Play, "Continue"];
-  return (
-    <>
-      {interruption ? (
-        <Interruption
-          title={interruption.title}
-          actions={
-            <>
-              {isAboutUsage(turn.run.reason) ? <ManageUsage /> : null}
-              {resume ? (
-                <Button size="sm" variant="outline" disabled={needsModel} onClick={resume}>
-                  <Icon aria-hidden data-icon="inline-start" />
-                  {again}
-                </Button>
-              ) : null}
-              {leave}
-            </>
-          }
-        >
-          {interruption.text}
-          {resume && needsModel ? " Pick a model first." : null}
-        </Interruption>
-      ) : null}
-      <div
-        className={`-ml-1.5 flex items-center gap-1.5 text-xs text-muted-foreground transition-opacity ${
-          isLatest
-            ? ""
-            : "opacity-0 group-hover/message:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100"
-        }`}
-      >
-        {hasText ? (
-          <ActionBarPrimitive.Copy asChild>
-            <IconButton label="Copy the answer">
-              <AuiIf condition={({ message }) => message.isCopied}>
-                <Check aria-hidden />
-              </AuiIf>
-              <AuiIf condition={({ message }) => !message.isCopied}>
-                <Copy aria-hidden />
-              </AuiIf>
-            </IconButton>
-          </ActionBarPrimitive.Copy>
-        ) : null}
-        {used ? <span className={hasText ? "" : "pl-1.5"}>{used}</span> : null}
-      </div>
-    </>
-  );
-}
-
-function Interruption({
-  icon: Icon = CirclePause,
-  title,
-  children,
-  actions,
-}: {
-  icon?: LucideIcon;
-  title: string;
-  children: ReactNode;
-  actions?: ReactNode;
-}) {
-  return (
-    <div className="flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-dashed px-3 py-2 text-sm">
-      <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <div className="flex-1 basis-[min(20rem,calc(100%-2rem))]">
-        <p className="font-medium">{title}</p>
-        <p className="wrap-anywhere text-muted-foreground empty:hidden">{children}</p>
-      </div>
-      <div className="flex flex-wrap gap-2 empty:hidden">{actions}</div>
-    </div>
-  );
 }
