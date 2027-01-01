@@ -1,6 +1,16 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { addIssue, addPage, choose, confirm, delayAnswer, heading, test } from "./person.ts";
+import {
+  addIssue,
+  addObjective,
+  addPage,
+  addProject,
+  choose,
+  confirm,
+  delayAnswer,
+  heading,
+  test,
+} from "./person.ts";
 
 const pages = (page: Page) => page.getByRole("navigation", { name: "Pages" });
 
@@ -42,6 +52,25 @@ test("who leaves while an issue goes to Trash stays where they went", async ({
   trashing.release();
   await expect(page.getByText("FOR-2 is in Trash.")).toBeVisible();
   await expect(heading(page, "FOR-1")).toBeVisible();
+});
+
+test("who leaves while a project goes to Trash stays where they went", async ({
+  solo: { page, workspace },
+}) => {
+  const project = await addProject(page, workspace);
+  const objective = await addObjective(page, workspace, [project.id]);
+  await page.goto(`${workspace}/projects/objectives/${objective.id}`);
+  await page.getByRole("main").getByRole("link", { name: project.name }).click();
+  await expect(heading(page, project.name)).toBeVisible();
+  const trashing = await delayAnswer(page, "DELETE", `**/projects/${project.id}`);
+  await choose(page, "More actions", "Move to Trash");
+  await confirm(page, "Move to Trash");
+  await trashing.arrived;
+  await page.goBack();
+  await expect(heading(page, objective.name)).toBeVisible();
+  trashing.release();
+  await expect(page.getByText(`${project.name} is in Trash.`)).toBeVisible();
+  await expect(heading(page, objective.name)).toBeVisible();
 });
 
 const waysToMake = {
