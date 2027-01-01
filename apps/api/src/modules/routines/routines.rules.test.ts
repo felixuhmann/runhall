@@ -257,6 +257,13 @@ it("says once that it cannot look, with its other tools that do not work, and wh
   expect(troubleOf(on, [], now)).toEqual([both]);
   expect(troubleOf({ ...on, readAt: hour(-1) }, [], now)).toEqual([]);
   expect(troubleOf({ ...on, state: "paused" }, [], now)).toEqual([]);
+  // Its last run began after someone paused it, or finished it. It looks at nothing then.
+  const ran = { ...on, state: "paused" as const, stateAt: hour(-2.5) };
+  expect(troubleOf(ran, went("done"), now)).toMatchObject([
+    { kind: "unavailable", cannotLook: false },
+  ]);
+  expect(troubleOf({ ...ran, readAt: hour(-1) }, went("done"), now)).toEqual([]);
+  expect(troubleOf({ ...ran, stateAt: hour(1) }, went("done"), now)).toEqual([]);
   expect(troubleOf({ ...on, blind: [] }, [], now)).toMatchObject([{ cannotLook: false }]);
 
   const waits = { ...on, unavailable: null, blind: [] };

@@ -5,7 +5,7 @@ import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import { settingOf } from "../tools/registry.ts";
-import type { AgentTools } from "../tools/registry.ts";
+import type { AgentTools } from "../tools/tool.ts";
 import { asksEachTime } from "./approvals.rules.ts";
 import { outcomeOf } from "./decisions.rules.ts";
 import { carryOn } from "./decisions.service.ts";

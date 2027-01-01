@@ -7,7 +7,7 @@ import { createModelFetch } from "../modules/models/endpoint.client.ts";
 import { openPrices } from "../modules/models/prices.client.ts";
 import { RUN_LIMITS } from "../modules/runs/limits.rules.ts";
 import { toolsIn } from "../modules/tools/registry.ts";
-import type { Family } from "../modules/tools/registry.ts";
+import type { Family } from "../modules/tools/tool.ts";
 import type { Embed } from "../platform/embedder.ts";
 import { logFailure } from "../platform/failure-log.ts";
 import type { Mailer } from "../platform/mail.ts";

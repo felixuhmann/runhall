@@ -152,6 +152,7 @@ All of these are on. The lint rules are in [scripts/lint](../../scripts/lint/con
 | `regexp/no-super-linear-backtracking`                                                                  | 3        | A search in text that never ends on a long line                                                               |
 | `runhall/no-lost-callback` and `runhall/check-aborted`                                                 | 9        | An older answer that replaces a newer one, a cancel that nobody sees                                          |
 | `runhall/named-icon`                                                                                   | 26       | A button with only an icon whose name nobody can see                                                          |
+| `runhall/register-in-order`                                                                            | 5        | A refused form that moves the focus past the first wrong field                                                |
 | `runhall/explained-disable`                                                                            | 14       | A rule switched off without a reason                                                                          |
 | fallow for exports, files, packages, parameters and props that nobody uses                             | 75       | Dead code, before a file is split                                                                             |
 | Types also in the linter. `tsc` still decides                                                          | 0        | Type errors in a file that no `tsc` reads, as the scripts were                                                |
@@ -183,7 +184,7 @@ All of these are on. The lint rules are in [scripts/lint](../../scripts/lint/con
 | No condition inside a condition (`a ? b : c ? d : e`)                                                         | 303             |
 | No pull request takes a function above a cognitive complexity of 25. Until then it is only a note at the line | 5 of the last 8 |
 
-In the web app two of them are on: no imports in a circle everywhere, and 500 lines for a file outside `app/` and the features chat, inbox, requests, routines and threads, which are not split yet.
+In the API, the runner and the packages all of them are on. A `switch` counts once for the complexity, and blank lines and comments do not count for the length of a function. Repositories have no limit for a function, because one is a list of short queries. In the web app two are on: no imports in a circle everywhere, and 500 lines for a file outside `app/` and the features chat, inbox, requests, routines and threads, which are not split yet.
 
 The last commit of the move sorts all imports and Tailwind classes. Only the formatter writes it.
 

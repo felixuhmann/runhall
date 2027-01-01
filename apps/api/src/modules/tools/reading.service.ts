@@ -14,8 +14,7 @@ import { schema } from "../connections/connections.schemas.ts";
 import type { Shown } from "./answers.rules.ts";
 import type { NoAnswer, NotRead } from "./changes.rules.ts";
 import { ruleOf } from "./registry.ts";
-import type { AgentTools } from "./registry.ts";
-import type { RunContext, ToolSpec } from "./tool.ts";
+import type { AgentTools, RunContext, ToolSpec } from "./tool.ts";
 import { defaultRule } from "./tools.rules.ts";
 
 /** The clock waits for no server longer than this. */

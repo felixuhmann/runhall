@@ -2,21 +2,16 @@ import { describe, expect, it } from "vite-plus/test";
 import { todayIn } from "../days.ts";
 import { byId } from "../primitives.ts";
 import type { ProjectChoice } from "../projects/project.ts";
+import { arrange, dayIn, dueGroup, flat, namesIn, positionBetween } from "./arrange.ts";
 import { clashOf, customerOf, givenCustomerOf } from "./customer.ts";
 import {
   VIEW_FILTER,
-  arrange,
-  dayIn,
-  dueGroup,
-  flat,
   issueGroup,
   issueLayout,
   issueOrder,
   issueFilter,
   issueView,
-  namesIn,
   noFilter,
-  positionBetween,
 } from "./filter.ts";
 import type { IssueArrangement, IssueFilter } from "./filter.ts";
 import { followUpsIn, matches, matchesAll } from "./order.ts";
