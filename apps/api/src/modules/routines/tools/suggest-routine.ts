@@ -96,6 +96,8 @@ export const suggestRoutine = writes({
     'when has starts such as {"on":"time","days":{"week":["friday"]},"times":{"at":["16:00"]}}, {"on":"once","at":"2027-01-07T09:00"}, {"on":"event","event":"deal_moved","only":{"stage":"Negotiation"}} and {"on":"change","tool":"…","input":{…},"every":60} for something new that one of your tools lists. Choose the rarest that still helps.',
   ].join("\n"),
   input: suggestInput,
+  // Two at once would both find that the other idea is not there yet.
+  savesAgent: true,
   // A look waits for a server, so it comes before the transaction.
   bring: looksFor,
   ...prepared(prepareSuggestion),

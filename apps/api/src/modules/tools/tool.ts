@@ -119,7 +119,10 @@ export type Write = {
   bring?: ((context: Bringing) => Promise<string | null>) | undefined;
   /** Those that the input names, and null for the calling one. They stay as they are until it is saved. */
   agentIds: Array<string | null>;
-  /** Whether it saves the calling agent, which takes the lock on it alone, ahead of that on its rule. */
+  /**
+   * Whether it saves the calling agent, or something that no two of its calls may do at once. It takes
+   * the lock on the agent alone, ahead of that on its rule.
+   */
   savesAgent: boolean;
 } & (
   | { card: Shows<Approvable>; run: Does<Outcome> }

@@ -331,6 +331,15 @@ describe.concurrent("an agent with an idea", () => {
     expect((await propose(at.jay, at, { name: "Four" })).id).not.toBe("");
   });
 
+  it("lets no two threads suggest the same or too much at once", async () => {
+    const at = await office();
+    const names = ["One", "One", "Two", "Two", "Three", "Three", "Four", "Four"];
+    await Promise.all(names.map((name) => propose(at.jay, at, { name })));
+    const open = await listed(at.jay, at);
+    expect(open).toHaveLength(3);
+    expect(new Set(open.map(({ content }) => content.name)).size).toBe(3);
+  });
+
   it("remembers all of them, however many came since", async () => {
     const at = await office();
     const { id, target } = await propose(at.jay, at);
