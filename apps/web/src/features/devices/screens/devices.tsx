@@ -95,6 +95,7 @@ function DeviceItem({
   const { workspace } = useShell();
   const [isAsking, setIsAsking] = useState(false);
   const disconnect = useDisconnectDevice(workspace.id, id);
+  const offline = seenAt ? `offline since ${formatInstant(seenAt)}` : "has not connected yet";
   return (
     <Item variant="outline" role="listitem">
       <ItemMedia variant="icon">
@@ -107,11 +108,7 @@ function DeviceItem({
         </ItemTitle>
         <ItemDescription>
           {platformName[platform]}
-          {isOnline
-            ? null
-            : seenAt
-              ? `, offline since ${formatInstant(seenAt)}`
-              : ", has not connected yet"}
+          {isOnline ? null : `, ${offline}`}
         </ItemDescription>
         {harnesses.map((it) => (
           <Fragment key={it.harness}>

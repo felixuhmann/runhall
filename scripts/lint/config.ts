@@ -138,7 +138,7 @@ const programs: Array<OxlintOverride> = [
     },
   },
   {
-    files: limited,
+    files: sources,
     excludeFiles: tests,
     rules: { "no-nested-ternary": "error" },
   },

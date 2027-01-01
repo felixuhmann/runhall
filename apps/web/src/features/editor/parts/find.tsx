@@ -73,6 +73,7 @@ export function FindBar({
     }
   };
   const isMissing = words !== "" && count === 0;
+  const place = words ? `${current + 1} of ${count}` : null;
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- it hears the keys of the fields in it
     <search
@@ -99,7 +100,7 @@ export function FindBar({
           role="status"
           className="min-w-14 text-right text-xs text-muted-foreground tabular-nums"
         >
-          {isMissing ? "No results" : words ? `${current + 1} of ${count}` : null}
+          {isMissing ? "No results" : place}
         </span>
         <Hint label="Match case">
           <Toggle

@@ -16,14 +16,15 @@ export function typedAt(text: string, caret: number): { start: number; query: st
 
 /** Names that begin with it first, then other matches. */
 export function matching<Skill extends Named>(skills: Array<Skill>, query: string): Array<Skill> {
-  const rank = ({ name, description }: Named) =>
-    name.startsWith(query)
-      ? 0
-      : name.includes(query)
-        ? 1
-        : description.toLowerCase().includes(query)
-          ? 2
-          : 3;
+  const rank = ({ name, description }: Named) => {
+    if (name.startsWith(query)) {
+      return 0;
+    }
+    if (name.includes(query)) {
+      return 1;
+    }
+    return description.toLowerCase().includes(query) ? 2 : 3;
+  };
   return skills
     .filter((skill) => rank(skill) < 3)
     .toSorted((one, other) => rank(one) - rank(other));

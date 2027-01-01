@@ -145,17 +145,21 @@ function StartFields({
       }}
     />
   );
+  const fields = () => {
+    switch (start.on) {
+      case "time":
+        return <TimeStart start={start} kind={kind} isPicking={isWeek} onChange={onChange} />;
+      case "once":
+        return <OnceStart start={start} kind={kind} onChange={onChange} />;
+      case "event":
+        return <EventStartFields start={start} kind={kind} onChange={onChange} />;
+      case "change":
+        return <ChangeStartFields tools={tools} start={start} kind={kind} onChange={onChange} />;
+    }
+  };
   return (
     <div className="grid min-w-0 flex-1 gap-2">
-      {start.on === "time" ? (
-        <TimeStart start={start} kind={kind} isPicking={isWeek} onChange={onChange} />
-      ) : start.on === "once" ? (
-        <OnceStart start={start} kind={kind} onChange={onChange} />
-      ) : start.on === "event" ? (
-        <EventStartFields start={start} kind={kind} onChange={onChange} />
-      ) : (
-        <ChangeStartFields tools={tools} start={start} kind={kind} onChange={onChange} />
-      )}
+      {fields()}
       {problem ? <FieldError id={ownNote}>{problem}</FieldError> : null}
     </div>
   );

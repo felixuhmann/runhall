@@ -126,20 +126,20 @@ function ServerCard({
       </CardHeader>
       <CardContent>
         <div className="grid gap-6">
-          {isPublic ? (
-            manage ? (
-              <Account
-                server={server}
-                owner={{ kind: "agent", agentId: agent.id }}
-                title={"Account of " + agent.name}
-                onConnect={onConnect}
-              />
-            ) : (
-              <p className="text-sm wrap-anywhere text-muted-foreground">
-                {agent.name} uses an account of its own. Whoever can edit it connects that account.
-              </p>
-            )
-          ) : (
+          {isPublic && manage ? (
+            <Account
+              server={server}
+              owner={{ kind: "agent", agentId: agent.id }}
+              title={"Account of " + agent.name}
+              onConnect={onConnect}
+            />
+          ) : null}
+          {isPublic && !manage ? (
+            <p className="text-sm wrap-anywhere text-muted-foreground">
+              {agent.name} uses an account of its own. Whoever can edit it connects that account.
+            </p>
+          ) : null}
+          {isPublic ? null : (
             <Account
               server={server}
               owner={{ kind: "me" }}

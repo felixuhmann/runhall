@@ -10,6 +10,13 @@ import { explain } from "@/lib/api/explain";
 import { formatDayWithin } from "@/lib/format/time";
 import { useRoutineLink } from "./use-routine-at.ts";
 
+const NextTime = ({ routine, at }: { routine: Thread["returns"][number]; at: string }) =>
+  isDue(routine) ? (
+    "once nothing else goes on here"
+  ) : (
+    <time dateTime={at}>{formatDayWithin(at)}</time>
+  );
+
 /** Above a thread in which a routine answers: when its agent does so next, and how to end that. */
 export function ComesBack({
   routine,
@@ -27,13 +34,7 @@ export function ComesBack({
       <Clock aria-hidden className="size-4 shrink-0" />
       <p className="min-w-0 flex-1 wrap-anywhere">
         {agent} comes back{" "}
-        {nextAt === null ? (
-          "when something happens"
-        ) : isDue(routine) ? (
-          "once nothing else goes on here"
-        ) : (
-          <time dateTime={nextAt}>{formatDayWithin(nextAt)}</time>
-        )}
+        {nextAt === null ? "when something happens" : <NextTime routine={routine} at={nextAt} />}
         {" · "}
         <Link to={routineLink(workspace.id, id)} className="underline underline-offset-4">
           {name}

@@ -20,15 +20,15 @@ import { isWithinScope, viewOf } from "./address.ts";
 import { followUpsName, viewName } from "./wording.ts";
 
 /** Someone who changes a view that is gone keeps their list, but not its name. */
-export const titleOf = (
+export function titleOf(
   { view, saved, fromSales }: IssueAddress,
   savedView: SavedIssueView | undefined,
-) =>
-  fromSales
-    ? followUpsName[view === "mine" ? "mine" : "all"]
-    : saved === null
-      ? viewName[view]
-      : (savedView?.name ?? "Saved view");
+) {
+  if (fromSales) {
+    return followUpsName[view === "mine" ? "mine" : "all"];
+  }
+  return saved === null ? viewName[view] : (savedView?.name ?? "Saved view");
+}
 
 /** An address, or what a saved view keeps of one. */
 export type Shown = Omit<IssueAddress, keyof Whose | "saved" | "edit"> & Partial<Whose>;

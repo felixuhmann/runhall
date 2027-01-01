@@ -73,6 +73,17 @@ export function useTypedMenu<Item extends { id: string }>({
   const follow = ({ currentTarget }: SyntheticEvent<HTMLTextAreaElement>) => {
     setCaret(currentTarget.selectionStart);
   };
+  const options = current ? (
+    <Options
+      id={id}
+      label={label}
+      items={items}
+      current={current}
+      optionId={optionId}
+      draw={draw}
+      onPick={pick}
+    />
+  ) : null;
   return {
     /** Puts the sign at the caret, for people whose keyboard hides it. */
     begin: (sign: string) => {
@@ -127,17 +138,9 @@ export function useTypedMenu<Item extends { id: string }>({
       <p role="status" className={`${panel} px-4 py-3 text-sm text-muted-foreground`}>
         {note}
       </p>
-    ) : current ? (
-      <Options
-        id={id}
-        label={label}
-        items={items}
-        current={current}
-        optionId={optionId}
-        draw={draw}
-        onPick={pick}
-      />
-    ) : null,
+    ) : (
+      options
+    ),
   };
 }
 

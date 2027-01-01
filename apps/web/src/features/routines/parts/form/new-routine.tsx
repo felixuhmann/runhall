@@ -1,7 +1,7 @@
 import { createRoutineInput } from "@company/shared";
 import type { Routine, RoutineSuggestion } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Lock, MessageSquare, Plus, Users } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -25,6 +25,7 @@ import {
 import type { RoutineValues } from "@/features/routines/model/form";
 import { routinePath, routinesPath } from "@/features/routines/model/routines";
 import { isAsSent, valuesIn } from "@/features/routines/model/suggestions";
+import { AudienceField } from "@/features/routines/parts/form/audience-field";
 import { FixedField } from "@/features/routines/parts/form/fixed-field";
 import { RoutineForm } from "@/features/routines/parts/form/routine-form";
 import { StartFrom } from "@/features/routines/parts/form/start-from";
@@ -33,8 +34,6 @@ import { useCreate } from "@/hooks/use-create";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
-
-const FOREVER = "Each run opens a new thread for the same people. Neither can change later.";
 
 const BLANK = "";
 
@@ -201,43 +200,15 @@ export function NewRoutine({
           )
         }
         audience={
-          answersHere ? (
-            <>
-              <FixedField
-                label="Who can use it"
-                icon={isShared ? Users : Lock}
-                hint="It answers in a thread, so it is for whoever reads that. This can never change."
-              >
-                {isShared && agent ? `Everyone with access to ${agent.name}` : "Only me"}
-              </FixedField>
-              <FixedField label="Answers in" icon={MessageSquare}>
-                The thread where {suggestion.agent.name} suggested it
-              </FixedField>
-            </>
-          ) : isPublic ? (
-            <FormField label="Who can use it" hint={FOREVER}>
-              {(control) => (
-                <OptionSelect
-                  {...control}
-                  className="w-full"
-                  icon={isShared ? <Users aria-hidden /> : <Lock aria-hidden />}
-                  value={isShared ? "everyone" : "me"}
-                  options={[
-                    { value: "me", label: "Only me" },
-                    { value: "everyone", label: `Everyone with access to ${agent.name}` },
-                  ]}
-                  onChange={(who) => {
-                    setIsForAll(who === "everyone");
-                    setPicked(agentId);
-                  }}
-                />
-              )}
-            </FormField>
-          ) : (
-            <FixedField label="Who can use it" icon={Lock} hint={FOREVER}>
-              Only me
-            </FixedField>
-          )
+          <AudienceField
+            agent={isPublic ? agent.name : null}
+            isShared={isShared}
+            answersTo={answersHere ? suggestion.agent.name : null}
+            onShare={(next) => {
+              setIsForAll(next);
+              setPicked(agentId);
+            }}
+          />
         }
         save={{
           action: suggestion ? { icon: Plus, label: "Add" } : { icon: Check, label: "Save" },
@@ -305,6 +276,7 @@ function AgentField({
 }) {
   const { workspace } = useShell();
   const { data } = useQuery({ ...agentQuery(workspace.id, value ?? ""), enabled: value !== null });
+  const missing = isMissing ? "Choose an agent." : undefined;
   const hasNoModel = data?.id === value && data?.yours?.model === null && !isOnComputer;
   return (
     <FormField
@@ -314,13 +286,7 @@ function AgentField({
           ? `${data.name} has no model, so its runs fail until someone chooses one in its settings.`
           : undefined
       }
-      error={
-        isGone
-          ? "You can no longer use the agent that you chose. Choose an agent."
-          : isMissing
-            ? "Choose an agent."
-            : undefined
-      }
+      error={isGone ? "You can no longer use the agent that you chose. Choose an agent." : missing}
     >
       {(control) => (
         <OptionSelect

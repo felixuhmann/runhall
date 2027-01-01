@@ -29,15 +29,11 @@ export function Wake({ agentId }: { agentId: string }) {
     );
   }
   const waking = data?.state === "waking";
+  const problem = data && (data.state === "asleep" || data.state === "waking") && data.problem;
+  const state = waking ? "Waking up…" : "The computer is asleep.";
   return (
     <>
-      <p>
-        {data && (data.state === "asleep" || data.state === "waking") && data.problem
-          ? wakeProblems[data.problem]
-          : waking
-            ? "Waking up…"
-            : "The computer is asleep."}
-      </p>
+      <p>{problem ? wakeProblems[problem] : state}</p>
       <div>
         <PendingButton
           icon={Power}

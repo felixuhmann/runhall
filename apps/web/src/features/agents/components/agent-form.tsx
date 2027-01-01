@@ -50,6 +50,10 @@ export function AgentForm({
   const problems = isTried ? problemsOf(values) : [];
   const problemOf = (field: keyof AgentInput) =>
     problems.find((problem) => problem.field === field)?.message;
+  const start =
+    choices.data && !values.model
+      ? "It has none, so whoever starts a thread has to pick one."
+      : "New threads start with it. Whoever starts one can pick another.";
   return (
     <form
       noValidate
@@ -129,15 +133,7 @@ export function AgentForm({
               />
             </fieldset>
           ) : null}
-          <FieldDescription>
-            {sources?.length === 0 ? (
-              <NoModels />
-            ) : choices.data && !values.model ? (
-              "It has none, so whoever starts a thread has to pick one."
-            ) : (
-              "New threads start with it. Whoever starts one can pick another."
-            )}
-          </FieldDescription>
+          <FieldDescription>{sources?.length === 0 ? <NoModels /> : start}</FieldDescription>
         </Field>
         <SkillChecklist
           agentId={agentId}

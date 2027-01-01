@@ -29,6 +29,7 @@ export function LabelsDialog({ labels, onClose }: { labels: Array<Label>; onClos
   const { workspace } = useShell();
   const create = useCreateLabel(workspace.id);
   const input = createLabelInput.shape.name.safeParse(name);
+  const problem = name.trim() ? input.error?.issues[0]?.message : undefined;
   return (
     <Dialog open onOpenChange={onClose}>
       <DialogContent className="max-h-svh overflow-y-auto">
@@ -57,13 +58,7 @@ export function LabelsDialog({ labels, onClose }: { labels: Array<Label>; onClos
         >
           <TextField
             label="New label"
-            error={
-              create.error
-                ? explain(create.error)
-                : name.trim()
-                  ? input.error?.issues[0]?.message
-                  : undefined
-            }
+            error={create.error ? explain(create.error) : problem}
             value={name}
             onText={setName}
           />

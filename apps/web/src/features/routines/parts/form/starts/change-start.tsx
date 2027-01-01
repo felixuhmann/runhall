@@ -50,9 +50,10 @@ export function ChangeStartFields({
         }}
       />
       {error ? <ErrorText>{explain(error)}</ErrorText> : null}
-      {!hasAgent ? (
+      {hasAgent ? null : (
         <FieldDescription>Choose an agent first. It looks with one of its tools.</FieldDescription>
-      ) : list?.length === 0 ? (
+      )}
+      {hasAgent && list?.length === 0 ? (
         <FieldDescription>
           This agent has no connected tool that only reads and whose rule is On. Add one in its
           settings.
@@ -116,19 +117,21 @@ function AskedInput({
         placeholder={isRequired ? undefined : "Optional"}
         value={text}
         onText={(next) => {
-          set(next === "" ? undefined : kind === "number" ? Number(next) : next);
+          const typed = kind === "number" ? Number(next) : next;
+          set(next === "" ? undefined : typed);
         }}
       />
     );
   }
   const isFlag = kind === "flag";
+  const answer = value === true ? YES : NO;
   return (
     <FormField label={title} hint={aboutOf(field)}>
       {(control) => (
         <OptionSelect
           {...control}
           className="w-full"
-          value={isFlag && typeof value === "boolean" ? (value ? YES : NO) : text || NOT_SET}
+          value={isFlag && typeof value === "boolean" ? answer : text || NOT_SET}
           options={[
             { value: NOT_SET, label: "Not set" },
             ...(isFlag
@@ -139,7 +142,8 @@ function AskedInput({
               : choices.map((choice) => ({ value: choice, label: choice }))),
           ]}
           onChange={(next) => {
-            set(next === NOT_SET ? undefined : isFlag ? next === YES : next);
+            const picked = isFlag ? next === YES : next;
+            set(next === NOT_SET ? undefined : picked);
           }}
         />
       )}

@@ -69,8 +69,10 @@ const fewDollars = new Intl.NumberFormat("en", {
   trailingZeroDisplay: "stripIfInteger",
 });
 /** Such as $0.30, $1.2K or 3M, for the side of a chart. */
-export const formatAxis = (unit: Budget["unit"], amount: number) =>
-  (unit === "tokens" ? shortCount : amount < 100 ? fewDollars : shortDollars).format(amount);
+export function formatAxis(unit: Budget["unit"], amount: number): string {
+  const dollars = amount < 100 ? fewDollars : shortDollars;
+  return (unit === "tokens" ? shortCount : dollars).format(amount);
+}
 
 /** Null when nothing says what it cost, which is not the same as $0. */
 export const costOf = ({ cost, tokensWithoutPrice }: Usage): string | null =>

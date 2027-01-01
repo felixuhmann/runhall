@@ -108,8 +108,14 @@ export function DesktopView({
         {waiting && !driver ? <p>{waiting.title}</p> : null}
         {change.error ? <ErrorText>{explain(change.error)}</ErrorText> : null}
         <Loaded query={query}>
-          {(current) =>
-            current.state === "awake" ? (
+          {(current) => {
+            if (current.state === "asleep") {
+              return <Wake agentId={agent.id} />;
+            }
+            if (current.state !== "awake") {
+              return <p>This server has no computers.</p>;
+            }
+            return (
               <DesktopScreen
                 desktop={current}
                 conversationId={conversationId}
@@ -117,12 +123,8 @@ export function DesktopView({
                 handBack={handBack}
                 isCovering={isCovering}
               />
-            ) : current.state === "asleep" ? (
-              <Wake agentId={agent.id} />
-            ) : (
-              <p>This server has no computers.</p>
-            )
-          }
+            );
+          }}
         </Loaded>
       </div>
     </aside>

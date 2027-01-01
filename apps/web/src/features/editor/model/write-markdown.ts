@@ -262,6 +262,7 @@ export function writeMarkdown({ text, doc: read, blocks: known }: Source, doc: D
     );
   }
   const last = places.at(-1);
-  const end = last?.index === lastKnown ? text.slice(last.to) : text.endsWith("\n") ? "\n" : "";
+  const newline = text.endsWith("\n") ? "\n" : "";
+  const end = last?.index === lastKnown ? text.slice(last.to) : newline;
   return parts.length > 0 ? parts.join("\n\n") + end : "";
 }

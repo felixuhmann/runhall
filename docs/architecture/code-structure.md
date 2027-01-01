@@ -182,7 +182,7 @@ All of these are on. The lint rules are in [scripts/lint](../../scripts/lint/con
 | No condition inside a condition (`a ? b : c ? d : e`)                                                         | 303             |
 | No pull request takes a function above a cognitive complexity of 25. Until then it is only a note at the line | 5 of the last 8 |
 
-In the API, the runner, the packages, the `app/` of the web app and its features `chat`, `requests` and `threads` all of them are on. A `switch` counts once for the complexity, and blank lines and comments do not count for the length of a function. Repositories have no limit for a function, because one is a list of short queries. In the rest of the web app two are on: no imports in a circle, and 500 lines for a file.
+In the API, the runner, the packages, the `app/` of the web app and its features `chat`, `requests` and `threads` all of them are on. A `switch` counts once for the complexity, and blank lines and comments do not count for the length of a function. Repositories have no limit for a function, because one is a list of short queries. In the rest of the web app three are on: no imports in a circle, 500 lines for a file and no condition inside a condition.
 
 The last commit of the move sorts all imports and Tailwind classes. Only the formatter writes it.
 

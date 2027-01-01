@@ -126,6 +126,22 @@ export function SearchPicker({
   );
 }
 
+function NoData({
+  query,
+  failed,
+}: {
+  query: Pick<UseQueryResult, "error" | "isFetching" | "refetch">;
+  failed: string;
+}) {
+  return query.error ? (
+    <div className="p-4">
+      <NotLoaded query={query}>{failed}</NotLoaded>
+    </div>
+  ) : (
+    <Loading />
+  );
+}
+
 /** A dialog around such a list, which says when what it chooses from did not load. */
 export const SearchDialog = <Data,>({
   title,
@@ -143,14 +159,6 @@ export const SearchDialog = <Data,>({
   children: (data: Data) => ReactNode;
 }) => (
   <CommandDialog open onOpenChange={onClose} title={title} description={description}>
-    {query.data ? (
-      children(query.data)
-    ) : query.error ? (
-      <div className="p-4">
-        <NotLoaded query={query}>{failed}</NotLoaded>
-      </div>
-    ) : (
-      <Loading />
-    )}
+    {query.data ? children(query.data) : <NoData query={query} failed={failed} />}
   </CommandDialog>
 );
