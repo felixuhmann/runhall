@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, matchPath, useLocation, useNavigate, useParams } from "react-router";
-import { SearchMenu } from "@/app/search-menu";
+import { SearchMenu } from "@/app/search/search-menu";
 import { AreaRail, railItemClass } from "@/app/shell/area-rail";
 import { SalesPanel } from "@/app/shell/sales-panel";
 import { Hint } from "@/components/common/hint";
