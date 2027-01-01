@@ -19,6 +19,7 @@ import { deviceSockets } from "../src/modules/devices/sockets.routes.ts";
 import { hashToken } from "../src/platform/token.ts";
 import {
   allow,
+  bareDevice,
   cleanups,
   computer,
   heardSecondsAgo,
@@ -112,6 +113,31 @@ describe.concurrent("connecting a computer", () => {
       expect(await outcome(refused)).toEqual(problem(404, "not_found"));
     }
     expect(await listOf(sam, workspaceId)).toHaveLength(1);
+  });
+
+  it("tells its person to ask for models again until it says what it runs", async () => {
+    const { mira, sam, workspaceId } = await team();
+    const isWaiting = async (who: Person) =>
+      (await who.ask(api.models.listChoices, { workspaceId }, null)).isWaiting;
+    const it = await bareDevice(sam, workspaceId, { origin: server.origin, model: "bare" });
+    expect(await isWaiting(sam)).toBe(false);
+    const line = await it.dial([], null);
+    await untilOnline(sam, workspaceId, it.requestId);
+    expect(await isWaiting(sam)).toBe(true);
+    expect(await isWaiting(mira)).toBe(false);
+    await line.hangUp();
+    expect(await isWaiting(sam)).toBe(false);
+    // Nothing but this connection counts, neither an earlier report nor how much is in it.
+    for (const offered of [[], ["bare"], []]) {
+      const back = await it.dial([], null);
+      await untilOnline(sam, workspaceId, it.requestId);
+      expect(await isWaiting(sam)).toBe(true);
+      back.offer(offered);
+      await vi.waitFor(async () => {
+        expect(await isWaiting(sam)).toBe(false);
+      });
+      await back.hangUp();
+    }
   });
 
   it("keeps the key in a file of this person and only its hash on the server", async () => {

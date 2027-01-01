@@ -153,7 +153,14 @@ describe("the news of issues, deals and routines", () => {
       {
         routine: { id: "r1", name: "Weekly" },
         agent: { id: "a1", name: "Cleo", face: "🦊" },
-        items: [{ kind: "unavailable", reasons: ["Mail"], at: "2026-12-27T09:00:01.200Z" }],
+        items: [
+          {
+            kind: "unavailable",
+            cannotLook: false,
+            reasons: ["Mail"],
+            at: "2026-12-27T09:00:01.200Z",
+          },
+        ],
       },
     ],
     issues: [

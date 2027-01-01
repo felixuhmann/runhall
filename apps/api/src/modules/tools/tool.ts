@@ -93,6 +93,8 @@ export interface Approvable extends Card {
 export interface Outcome {
   output: NonNullable<Output>;
   isDone: boolean;
+  /** The IDs of what it made, when the output does not name them. */
+  made?: Array<string>;
 }
 type Does<Result> = (call: Call) => Promise<Result>;
 /** A string instead of a card is an answer for the model, when there is nothing to decide about. */
@@ -211,7 +213,7 @@ export function reads<Input>({
   };
 }
 
-export type With<Input, Result> = (call: Call, input: Input) => Promise<Result>;
+type With<Input, Result> = (call: Call, input: Input) => Promise<Result>;
 
 /** A saved call chooses its locks before entering the transaction that also saves the receipt. */
 function saved<Input>(
@@ -234,8 +236,15 @@ function saved<Input>(
   };
 }
 
+/** The same for a tool that also gets what its `bring` brought. */
+export type Knowing<Input, Brought, Result> = (
+  call: Call,
+  input: Input,
+  brought: Brought,
+) => Promise<Result>;
+
 /** People can switch it off, or have it ask them first with `card`. */
-export const writes = <Input>({
+export const writes = <Input, Brought = null>({
   setting,
   exclusive,
   into,
@@ -253,25 +262,39 @@ export const writes = <Input>({
   also?: (input: Input) => Write["also"];
   agentIds?: (input: Input) => Write["agentIds"];
   savesAgent?: boolean;
-  bring?: (context: Bringing, input: Input) => Promise<string | null>;
+  /** What it brings is null until it has. */
+  bring?: (context: Bringing, input: Input) => Promise<Brought | string>;
   /** Takes the locks that a change of what it shows needs, so that nothing changes before `run`. */
-  card: With<Input, Approvable | string>;
-  run: With<Input, Outcome>;
+  card: Knowing<Input, Brought | null, Approvable | string>;
+  run: Knowing<Input, Brought | null, Outcome>;
 }): ToolSpec =>
-  saved(definition, setting, (input) => ({
-    kind: "write",
-    exclusive: exclusive?.(input) ?? false,
-    into: into?.(input) ?? null,
-    also: also?.(input),
-    agentIds: agentIds?.(input) ?? [],
-    savesAgent,
-    bring: bring && ((context) => bring(context, input)),
-    card: (call) => card(call, input),
-    run: (call) => run(call, input),
-  }));
+  saved(definition, setting, (input) => {
+    let brought: Brought | null = null;
+    return {
+      kind: "write",
+      exclusive: exclusive?.(input) ?? false,
+      into: into?.(input) ?? null,
+      also: also?.(input),
+      agentIds: agentIds?.(input) ?? [],
+      savesAgent,
+      bring:
+        bring &&
+        (async (context) => {
+          const found = await bring(context, input);
+          if (typeof found === "string") {
+            return found;
+          }
+          brought = found;
+          return null;
+        }),
+      card: (call) => card(call, input, brought),
+      run: (call) => run(call, input, brought),
+    };
+  });
 
+type Working = Pick<Call, "records" | "job" | "step">;
 /** Whose work a call does, which everything that it hands on does too. */
-export const workOf = async ({ records, job: { conversationId }, step }: Call) => {
+export const workOf = async ({ records, job: { conversationId }, step }: Working) => {
   const [work] = await records.runs.worksOf([{ conversationId, step }]);
   if (!work) {
     throw new Problem("not_found");
@@ -279,7 +302,7 @@ export const workOf = async ({ records, job: { conversationId }, step }: Call) =
   return work;
 };
 /** The routine that a call works for. Null for a person. */
-export const routineOf = async (call: Call) => (await workOf(call)).routineId;
+export const routineOf = async (call: Working) => (await workOf(call)).routineId;
 
 /**
  * The worker releases the thread lock before this runs. A thrown error after dispatch means unknown,

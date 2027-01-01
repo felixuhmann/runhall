@@ -1,5 +1,4 @@
 import RFB from "@novnc/novnc";
-import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
 import { CornerDownLeft, Delete, RotateCcw } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -8,7 +7,8 @@ import { Segmented } from "@/components/common/segmented";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { desktopQuery, screenAddress } from "@/features/computers/api/queries";
+import { useReloadDesktop } from "@/features/computers/api/mutations";
+import { screenAddress } from "@/features/computers/api/queries";
 import { useIsSeen } from "@/hooks/use-is-seen";
 import { useShell } from "@/hooks/use-shell";
 
@@ -33,7 +33,7 @@ export default function Picture({
   const {
     workspace: { id: workspaceId },
   } = useShell();
-  const queries = useQueryClient();
+  const reload = useReloadDesktop(workspaceId, conversationId);
   const host = useRef<HTMLDivElement>(null);
   const [actual, setActual] = useState(false);
   const escape = useRef<number | undefined>(undefined);
@@ -77,9 +77,7 @@ export default function Picture({
     const onDisconnect = () => {
       remote.current = null;
       setState("ended");
-      void queries.invalidateQueries({
-        queryKey: desktopQuery(workspaceId, conversationId).queryKey,
-      });
+      void reload();
     };
     client.addEventListener("connect", onConnect);
     client.addEventListener("disconnect", onDisconnect);
@@ -91,7 +89,7 @@ export default function Picture({
       remote.current?.disconnect();
       remote.current = null;
     };
-  }, [address, control, ended, isFollowed, queries, workspaceId, conversationId]);
+  }, [address, control, ended, isFollowed, reload]);
   // Also when a recording begins or is cancelled, because the button for it is gone then.
   useEffect(() => {
     if (control && state === "live") {

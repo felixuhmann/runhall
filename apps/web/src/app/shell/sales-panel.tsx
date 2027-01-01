@@ -117,10 +117,11 @@ function FollowUps({ workspaceId, counts }: { workspaceId: string; counts: Count
 }
 
 export function SalesPanel({ workspace: { id: workspaceId } }: { workspace: Workspace }) {
-  const { data: { views = noViews } = {} } = useQuery(dealsQuery(workspaceId));
+  const { data: list } = useQuery(dealsQuery(workspaceId));
+  const views = list?.views ?? noViews;
   const { pathname } = useLocation();
   const { address, isThere, keep } = useDealAddress(views);
-  const counts = useSalesCounts();
+  const counts = useSalesCounts(list);
   const isInDeals = pathname.startsWith(customersPath(workspaceId, "deal"));
   const saved = isInDeals ? address.saved : null;
   const ended = isInDeals && saved === null ? endedView(address) : null;

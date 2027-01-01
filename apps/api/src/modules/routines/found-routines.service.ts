@@ -10,7 +10,7 @@ function nextInWords({ nextAt, ...row }: Pick<RoutineRow, "when" | "nextAt">) {
   return nextAt && zone ? shownIn(nextAt.toISOString(), zone) : null;
 }
 
-/** When it runs next, for one that is on. */
+/** When it runs next, for one that is on. Without a time it waits for something. */
 export const nextToTell = (row: Pick<RoutineRow, "when" | "nextAt">) =>
   nextInWords(row) ?? "when that happens";
 

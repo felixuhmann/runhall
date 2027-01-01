@@ -5,6 +5,9 @@ import {
   formatShortMonth,
   formatAxis,
   formatSum,
+  isUsedUp,
+  leftOf,
+  peopleOf,
   readWhose,
   withoutPrice,
   writeWhose,
@@ -62,4 +65,26 @@ it.each([
   [1234.5, "$1.23K"],
 ])("names %d dollars at the side of a chart", (amount, text) => {
   expect(formatAxis("usd", amount)).toBe(text);
+});
+
+it("shows everyone, one person or the people of a role", () => {
+  const person = (id: string) => ({ id, name: id, isMember: true, usage, week: null });
+  const people = [person("mira"), person("ana"), person("jay")];
+  const roles = [{ id: "finance", name: "Finance", memberIds: ["ana", "jay"], usage }];
+  const shown = (whose: Parameters<typeof peopleOf>[1]) =>
+    peopleOf({ people, roles }, whose).map(({ id }) => id);
+  expect(shown({ kind: "everyone" })).toEqual(["mira", "ana", "jay"]);
+  expect(shown({ kind: "person", id: "ana" })).toEqual(["ana"]);
+  expect(shown({ kind: "role", id: "finance" })).toEqual(["ana", "jay"]);
+  expect(shown({ kind: "role", id: "removed" })).toEqual([]);
+});
+
+it("says what is left of a budget, and never less than nothing", () => {
+  const budget = { unit: "usd" as const, amount: 20 };
+  const used = (usd: number) => ({ budget, used: { usd, tokens: 500 } });
+  expect(leftOf(used(4.5))).toBe("$15.50 of $20.00");
+  expect(leftOf(used(25))).toBe("$0.00 of $20.00");
+  expect(isUsedUp(used(19.99))).toBe(false);
+  expect(isUsedUp(used(20))).toBe(true);
+  expect(isUsedUp({ budget: { unit: "tokens", amount: 400 }, used: used(0).used })).toBe(true);
 });

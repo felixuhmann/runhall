@@ -13,6 +13,14 @@ export const agentRoutinesQuery = (workspaceId: string, agentId: string) =>
     refetchInterval: 5000,
   });
 
+/** The tools that this agent can look with for a routine. */
+export const watchableQuery = (workspaceId: string, agentId: string) =>
+  queryOptions({
+    queryKey: [...threadsKey(workspaceId), "watchable-tools", agentId],
+    queryFn: ({ signal }) =>
+      call(api.routines.listWatchable, { param: { workspaceId, agentId } }, { signal }),
+  });
+
 /** One routine with its last runs, which go on while it is open. */
 export const routineQuery = (workspaceId: string, routineId: string) =>
   queryOptions({

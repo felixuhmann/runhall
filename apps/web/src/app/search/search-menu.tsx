@@ -1,5 +1,6 @@
 import type { SalesKind } from "@company/shared";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
+import { DraftPlace, useDialogPlace } from "@/components/common/draft-place";
 import { CommandDialog } from "@/components/ui/command";
 import { NewCompanyDialog } from "@/features/customers/components/new-company-dialog";
 import { NewContactDialog } from "@/features/customers/parts/new-contact-dialog";
@@ -7,6 +8,7 @@ import { NewDealDialog } from "@/features/deals/components/new-deal-dialog";
 import { dealPath } from "@/features/deals/model/address";
 import { useNewPage } from "@/features/pages/parts/use-new-page";
 import { useShell } from "@/hooks/use-shell";
+import { askToClose } from "@/lib/leaving";
 import { SearchPanel } from "./search-panel.tsx";
 
 /** Opens with a click or with Command or Control and K. */
@@ -22,11 +24,12 @@ export function SearchMenu({
   // Here, because the panel is gone before the page is there.
   const { create } = useNewPage(workspaceId);
   const { me } = useShell();
-  // More than one, because someone can begin a contact while they write a company. The one that
-  // opened last is in front.
-  const [making, setMaking] = useState<Array<SalesKind>>([]);
-  const stop = (kind: SalesKind) => () => {
-    setMaking((open) => open.filter((each) => each !== kind));
+  // Each one that someone begins is a new form, also of the same kind.
+  const [making, setMaking] = useState<{ kind: SalesKind; key: string } | null>(null);
+  // Around the form, so that beginning another one asks about its words.
+  const { id: formId, place } = useDialogPlace();
+  const stop = () => {
+    setMaking(null);
   };
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -54,7 +57,9 @@ export function SearchMenu({
             if (kind === "page") {
               create(null);
             } else {
-              setMaking((open) => (open.includes(kind) ? open : [...open, kind]));
+              askToClose(formId, () => {
+                setMaking({ kind, key: crypto.randomUUID() });
+              });
             }
           }}
           onDone={() => {
@@ -62,15 +67,19 @@ export function SearchMenu({
           }}
         />
       </CommandDialog>
-      {making.includes("company") ? <NewCompanyDialog onClose={stop("company")} /> : null}
-      {making.includes("contact") ? <NewContactDialog onClose={stop("contact")} /> : null}
-      {making.includes("deal") ? (
-        <NewDealDialog
-          start={{ stageId: null, companyId: null, ownerId: me.user.id }}
-          pathOf={({ id }) => dealPath(workspaceId, id)}
-          onClose={stop("deal")}
-        />
-      ) : null}
+      <DraftPlace value={place}>
+        <Fragment key={making?.key}>
+          {making?.kind === "company" ? <NewCompanyDialog onClose={stop} /> : null}
+          {making?.kind === "contact" ? <NewContactDialog onClose={stop} /> : null}
+          {making?.kind === "deal" ? (
+            <NewDealDialog
+              start={{ stageId: null, companyId: null, ownerId: me.user.id }}
+              pathOf={({ id }) => dealPath(workspaceId, id)}
+              onClose={stop}
+            />
+          ) : null}
+        </Fragment>
+      </DraftPlace>
     </>
   );
 }

@@ -20,5 +20,5 @@ export const Spending = lateScreen(
 );
 export const YourUsage = lateScreen(
   "Your usage",
-  async () => (await import("@/features/usage/screens/spending")).YourUsage,
+  async () => (await import("@/features/usage/screens/your-usage")).YourUsage,
 );

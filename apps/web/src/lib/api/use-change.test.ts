@@ -1,3 +1,4 @@
+import { EventEmitter, once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
 import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { createElement } from "react";
@@ -5,7 +6,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { useChange, useConfirmedChange } from "./use-change.ts";
+import { useChange, useConfirmedChange, useSecretChange } from "./use-change.ts";
 
 /** What happened, in its order. */
 let log: Array<string>;
@@ -112,6 +113,9 @@ function stay<Result>(hook: () => Result) {
       }
       return shown;
     },
+    close: () => {
+      root.unmount();
+    },
   };
 }
 
@@ -143,5 +147,60 @@ describe("a change that someone confirmed", () => {
     expect(log).toContain("moved to Qualified, asked for Qualified");
     await vi.waitUntil(() => !screen.now().isPending);
     expect(screen.now().sent).toBeUndefined();
+  });
+});
+
+const kept = () => client.getMutationCache().getAll();
+
+describe("a change with a secret", () => {
+  const SECRET = "a-secret-of-the-provider";
+
+  /** The form, and what ends the change that it sent. */
+  const sendIn = (hook: typeof useChange | typeof useSecretChange) => {
+    const answers = new EventEmitter();
+    const answered = once(answers, "success").then(() => null);
+    const form = stay(() => hook("one", (_: { key: string }) => answered));
+    const ended = Promise.allSettled([form.now().mutateAsync({ key: SECRET })]);
+    expect(kept().map(({ state }) => state.variables)).toEqual([{ key: SECRET }]);
+    return {
+      close: form.close,
+      end: async (how: "success" | "refusal") => {
+        // `once` rejects with an error.
+        answers.emit(how === "success" ? "success" : "error", new Error("Refused"));
+        await ended;
+      },
+    };
+  };
+
+  it.each(["success", "refusal"] as const)(
+    "is forgotten after %s as soon as the form closes",
+    async (how) => {
+      const { close, end } = sendIn(useSecretChange);
+      await end(how);
+      close();
+      await wait(20);
+      expect(kept()).toEqual([]);
+    },
+  );
+
+  it.each(["success", "refusal"] as const)(
+    "is forgotten after %s when the form closed before",
+    async (how) => {
+      const { close, end } = sendIn(useSecretChange);
+      close();
+      await wait(20);
+      expect(kept()).toHaveLength(1);
+      await end(how);
+      await wait(20);
+      expect(kept()).toEqual([]);
+    },
+  );
+
+  it("would stay in the cache for minutes with any other change", async () => {
+    const { close, end } = sendIn(useChange);
+    await end("success");
+    close();
+    await wait(20);
+    expect(kept()).toHaveLength(1);
   });
 });

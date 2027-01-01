@@ -40,10 +40,8 @@ async function planUpdate(
     },
     run: async () => {
       await addUpdate(call.records, signerOf(call), { kind, id }, data);
-      return saved({
-        text: `Posted an update on the ${kind} “${name}”: ${healthName[health]}.`,
-        project: { kind, id, name },
-      });
+      const text = `Posted an update on the ${kind} “${name}”: ${healthName[health]}.`;
+      return saved({ text, project: { kind, id, name } }, data.id);
     },
   };
 }

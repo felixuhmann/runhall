@@ -1,6 +1,6 @@
-import { runsInWords, whenInWords, zoneInWords } from "@company/shared";
+import { inputInWords, isTimed, runsInWords, whenInWords, zoneInWords } from "@company/shared";
 import type { Routine } from "@company/shared";
-import { Bell, Clock, Laptop, Lock, MessageSquare, Users, Zap } from "lucide-react";
+import { Bell, Clock, Eye, Laptop, Lock, MessageSquare, Users, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
@@ -71,6 +71,8 @@ export function Instruction({ text }: { text: string }) {
   );
 }
 
+const startIcons = { time: Clock, once: Clock, event: Zap, change: Eye };
+
 /** All that is known about it besides its instruction and its runs. */
 export function RoutineFacts({ routine }: { routine: Routine }) {
   const { me, workspace } = useShell();
@@ -79,11 +81,14 @@ export function RoutineFacts({ routine }: { routine: Routine }) {
     <>
       <Part title="When to run">
         {when.map((start, index) => (
-          <Fact key={index} icon={start.on === "event" ? Zap : Clock}>
+          <Fact key={index} icon={startIcons[start.on]}>
             <p>{whenInWords(start)}</p>
-            {start.on === "event" ? null : (
+            {isTimed(start) ? (
               <p className="text-muted-foreground">{zoneInWords(start.timeZone)}</p>
-            )}
+            ) : null}
+            {start.on === "change" ? (
+              <p className="text-muted-foreground">{inputInWords(start)}</p>
+            ) : null}
           </Fact>
         ))}
         {runsLeft ? <p className="text-muted-foreground">{runsInWords(runsLeft)}</p> : null}

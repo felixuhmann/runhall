@@ -1,6 +1,6 @@
 # RUN-1 to RUN-3, RUN-5, RUN-7, RUN-8 · Routines
 
-**Approved by the founder on 30 December 2026, together with the [decisions](../meetings/2026-12-30/decisions.md). Parts 1 to 4 and 6 are built, [a routine in the chat](README.md#routines) that is reliable alone, one that runs once or a number of times and answers in its thread, and one that starts when something happens in Runhall. Part 3 is the page, the history, links, search, Trash and the form. Suggestions and examples, part 5, and starts by something that changed, part 7, come next.** It replaces the first plan, which had steps in a flow editor. The founder chose Grok Bot as the main model and Hermes Agent as the second. [How others do it](../research/schedules.md) is the research, and the [pictures](../../design/routines/) show it in Runhall.
+**Approved by the founder on 30 December 2026, together with the [decisions](../meetings/2026-12-30/decisions.md). Parts 1 to 4, 6 and 7 are built, [a routine in the chat](README.md#routines) that is reliable alone, one that runs once or a number of times and answers in its thread, one that starts when something happens in Runhall, and one that starts when a tool shows something new. Part 3 is the page, the history, links, search, Trash and the form. Suggestions and examples, part 5, come next.** It replaces the first plan, which had steps in a flow editor. The founder chose Grok Bot as the main model and Hermes Agent as the second. [How others do it](../research/schedules.md) is the research, and the [pictures](../../design/routines/) show it in Runhall.
 
 ```mermaid
 flowchart LR
@@ -143,6 +143,7 @@ erDiagram
     ROUTINE ||--o{ ROUTINE_RUN : has
     ROUTINE_RUN |o--o| CONVERSATION : "is the thread"
     ROUTINE ||--o{ TOOL_GRANT : "Allow in this routine"
+    ROUTINE ||--o{ ROUTINE_WATCH : "for each change start"
     ROUTINE {
         uuid private_to "null for Everyone with access"
         uuid owner_id
@@ -151,7 +152,6 @@ erDiagram
         timestamptz next_at "null without a time"
         uuid device_id "only for Only me, with its harness and model"
         json unavailable "tools that its people know are missing"
-        json seen "what a change start saw last"
         int revision "counts each change, for two who edit at once"
         timestamptz trashed_at
     }
@@ -160,6 +160,12 @@ erDiagram
         text started_by "time, event, change or hand"
         uuid event_id "what happened, unique for each routine"
         json outcome "missed, skipped, expired or failed, else read from the thread"
+    }
+    ROUTINE_WATCH {
+        text start "hash of the tool and what it is asked"
+        json seen "hashes of what the last look saw"
+        timestamptz next_at "the next look"
+        json problem "why it cannot look, in words of Runhall"
     }
     HAPPENING {
         text source "the table that says what happened"
@@ -173,7 +179,7 @@ erDiagram
 
 - **The clock is a query.** Every ten seconds each worker asks for what is due, with `SKIP LOCKED`. pg-boss can repeat jobs too, but then the time would be stored twice.
 - **No versions.** A run keeps its instruction in its thread, so changing a routine changes no run that is under way.
-- **Change** makes one call of a reading tool and compares the exact result. Only a difference starts a run. The first look counts as seen. This finds new mail without a model and without a public address.
+- **Change** makes one call of a reading tool and compares the result with the last one. Only something new starts a run. The first look counts as seen. This finds new mail without a model and without a public address.
 
 ## Screens
 
@@ -200,7 +206,7 @@ erDiagram
 | Story                                                                           | Effect                                                                                                                              |
 | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | [RUN-2](../requirements/automation.md#run-2-run-on-a-cadence)                   | Met                                                                                                                                 |
-| [RUN-3](../requirements/automation.md#run-3-react-to-signals)                   | Signals inside Runhall, built, and changes that a tool can see, part 7. Signals that apps send wait for a public address            |
+| [RUN-3](../requirements/automation.md#run-3-react-to-signals)                   | Signals inside Runhall and changes that a tool can see, both built. Signals that apps send wait for a public address                |
 | [RUN-7](../requirements/automation.md#run-7-see-and-change-routines)            | Met, with new words. It asked for a canvas with connected steps, conditions and drafts, which are ideas for later                   |
 | [RUN-8](../requirements/automation.md#run-8-look-back-at-the-runs-of-a-routine) | Met, with new words. It asked for a test with sample input and simulated writes. Run now does real work, and tools on Ask still ask |
 
@@ -249,6 +255,8 @@ flowchart LR
 
 **What turned out different in part 6.** What happened is not copied into the run as `given`. The run keeps the ID of the row that says it, and reads it when it begins, so it never hears of something that its reader cannot open. No service of issues or sales notes what happened. A trigger does, because `work_event`, `issue_comment` and `sales_activity` say everything except a new issue, and `issue_revision` says that. The plan had no limit for many events at once. There are 20 runs an hour for each routine, and one line says when that was reached. A start whose stage, label, project or person is deleted pauses the routine. A trigger does that too, as a foreign key would, because the database also deletes projects by itself after 30 days in Trash. What happened waits in a table of its own until a worker has looked at it, and the rules about it are TypeScript. The form for events comes with the form of part 3.
 
+**What turned out different in part 7.** The plan compared the exact result. Then an email that someone only read, or deleted, would have started a run, so Runhall compares entries and starts only for what was added or written anew. What was seen is in a table of its own, one row for each start, and holds hashes and not the content of a mailbox. The plan did not say what happens to the email that a run itself sends. It is left out, by the ID that the tool answered. The first build searched the saved calls for that ID, which was slow and took words for IDs, so each call now saves what it wrote as hashes. The second one left out everything that a run had touched, and with it an answer of a customer in the same conversation. Now only what a call proves to be its own is left out. A look is no part of the clock, because a slow server would hold up the times of all others. Looking for what is new is no run, so the history has a row only when something was new. A look that fails needs no new kind of trouble. It is **Cannot look for what is new**, beside the tools that a routine works without. The form offers only connected tools, because for what happens in Runhall there are events.
+
 ### Risks
 
 | Risk                                                            | What the plan does                                                                                                            |
@@ -259,7 +267,7 @@ flowchart LR
 | The agent works differently each time                           | The instruction can name a skill, and the last result is there to compare. This is the price of design A                      |
 | An agent adds what it should have suggested                     | The line shows it at once with its switch. Real-model tests count it                                                          |
 | An email from outside gives orders                              | What a run reads is marked as data, and sending asks unless a person decided otherwise                                        |
-| A tool result changes each time, for example because of a clock | `save_routine` looks twice before it saves a change start and refuses with the difference                                     |
+| A tool result changes each time, for example because of a clock | `save_routine` looks twice before it saves a change start and refuses without showing what differs                            |
 | Many starts at 09:00                                            | Twenty runs at once for each worker, as today, and messages of people first                                                   |
 
 ## Verification

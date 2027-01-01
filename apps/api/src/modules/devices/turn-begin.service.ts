@@ -67,6 +67,8 @@ export async function begin(
   const { database, workspaceId, reader, personId, claim, isHeld } = state;
   const { deviceId } = on.picked;
   const sent = JSON.stringify(beginOf(claim.conversationId, on.picked, options, session));
+  const prompt = withoutSystem(options.prompt);
+  const { read } = session;
   if (Buffer.byteLength(sent) > DEVICE_MESSAGE_LIMIT - DEVICE_ENVELOPE) {
     return "too_long";
   }
@@ -91,13 +93,13 @@ export async function begin(
     ? {
         id,
         on,
-        prompt: withoutSystem(options.prompt),
+        prompt,
         heard: 0,
         told: 0,
         calls: new Set(),
         last: new Set(),
         waiting: new Set(),
-        read: session.read,
+        read,
         isClosing: false,
         isOver: false,
       }

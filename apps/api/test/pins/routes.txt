@@ -46,6 +46,7 @@ GET /api/workspaces/:workspaceId/agents/:agentId/servers: session, layer
 GET /api/workspaces/:workspaceId/agents/:agentId/skill-servers: session, layer
 GET /api/workspaces/:workspaceId/agents/:agentId/tools: session, layer
 GET /api/workspaces/:workspaceId/agents/:agentId/versions: session, layer
+GET /api/workspaces/:workspaceId/agents/:agentId/watchable-tools: session, layer
 GET /api/workspaces/:workspaceId/agents/:agentId: session, layer
 GET /api/workspaces/:workspaceId/agents: session, layer
 GET /api/workspaces/:workspaceId/companies/:companyId/merge/:otherId: session, layer
