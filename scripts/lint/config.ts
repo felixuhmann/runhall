@@ -98,8 +98,8 @@ const confusing = [
 
 const tests = ["**/*.{test,spec}.{ts,tsx,mjs}", "**/test/**", "e2e/**", "scripts/**"];
 
-/** What has to hold in the API, the program for devices and the packages. The web app comes later. */
-const limited = ["apps/{api,runner}/src/**", "packages/*/src/**"];
+/** Where the limits hold, without tests and what is in `unlimited`. */
+const limited = ["apps/{api,runner,web}/src/**", "packages/*/src/**"];
 
 /** Only for what runs at people, not for its tests. */
 const programs: Array<OxlintOverride> = [
@@ -143,7 +143,7 @@ const programs: Array<OxlintOverride> = [
   },
   {
     files: limited,
-    excludeFiles: tests,
+    excludeFiles: [...tests, ...unlimited],
     rules: { "no-nested-ternary": "error" },
   },
   {
@@ -268,10 +268,7 @@ export const lint: OxlintConfig = {
     {
       files: ["apps/web/src/**/*.{ts,tsx}"],
       excludeFiles: [...tests, ...unlimited],
-      rules: {
-        "max-lines": ["error", { max: 500 }],
-        "no-nested-ternary": "error",
-      },
+      rules: { "max-lines": ["error", { max: 500 }] },
     },
     {
       files: ["apps/web/**/*.tsx"],
