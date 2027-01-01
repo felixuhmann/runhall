@@ -1,10 +1,11 @@
 import { createRoutineInput } from "@company/shared";
-import type { RoutineSuggestion } from "@company/shared";
+import type { Routine, RoutineSuggestion } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Lock, MessageSquare, Users } from "lucide-react";
+import { Check, Lock, MessageSquare, Plus, Users } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
+import { NotSaved } from "@/components/common/conflict";
 import { FormField } from "@/components/common/form-field";
 import { FormSheet } from "@/components/common/form-sheet";
 import { OptionSelect } from "@/components/common/option-select";
@@ -24,11 +25,10 @@ import {
   choicesOf,
   newValues,
   refusedIn,
-  valuesOf,
 } from "@/features/routines/model/form";
 import type { RoutineValues } from "@/features/routines/model/form";
 import { routinePath } from "@/features/routines/model/routines";
-import { valuesIn } from "@/features/routines/model/suggestions";
+import { isAsSent, valuesIn } from "@/features/routines/model/suggestions";
 import { useCreate } from "@/hooks/use-create";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
@@ -50,7 +50,7 @@ export function NewRoutine({
   suggestion?: RoutineSuggestion;
   onClose: () => void;
 }) {
-  const { workspace } = useShell();
+  const { me, workspace } = useShell();
   const navigate = useNavigate();
   const openChat = useInChat();
   const [empty] = useState(() => newValues(localTimeZone));
@@ -72,34 +72,40 @@ export function NewRoutine({
   const isPublic = agent?.access.kind === "public";
   const isShared = isPublic && isForAll;
   const fits = fitting(values, isShared);
+  const answersHere = suggestion?.content.answersHere === true;
+  // Who added the suggestion while this form was open, with other settings than here.
+  const [adder, setAdder] = useState<"You" | "Someone else" | null>(null);
   const mutation = useCreateRoutine(suggestion?.id);
+  const hasAll = (made: Routine) =>
+    isAsSent(made, { agentId, isShared, values: fits }, { userId: me.user.id, answersHere });
   const create = useCreate({
     mutation,
     schema: createRoutineInput,
     what: "routine",
-    action: "Save",
+    action: suggestion ? "Add" : "Save",
     fieldOf: () => undefined,
     nameOf: ({ name }) => `“${name}”`,
-    isAsSent: (made) =>
-      // A suggestion is added only once, so its routine is the one that this adds.
-      suggestion !== undefined ||
-      (made.agent.id === agentId &&
-        made.isShared === isShared &&
-        Object.keys(changedIn(valuesOf(made), fits)).length === 0),
-    onMade: ({ id }) => {
+    // A suggestion is added only once, so another try never makes a second one.
+    isAsSent: (made) => suggestion !== undefined || hasAll(made),
+    onMade: (made) => {
+      if (suggestion && !hasAll(made)) {
+        setAdder("You");
+        return;
+      }
       onClose();
       if (!suggestion) {
-        void navigate(routinePath(workspace.id, id));
+        void navigate(routinePath(workspace.id, made.id));
       }
       toast.success("Routine created");
     },
     // The form says it at the field.
-    onRefused: (error) =>
-      refusedIn(error)
-        ? undefined
-        : suggestion && codeOf(error) === "changed_elsewhere"
-          ? "Someone else added this routine just now."
-          : explain(error),
+    onRefused: (error) => {
+      if (suggestion && codeOf(error) === "changed_elsewhere") {
+        setAdder("Someone else");
+        return undefined;
+      }
+      return refusedIn(error) ? undefined : explain(error);
+    },
   });
   /** What was wrong with the last try, because it can be right now. */
   const forget = () => {
@@ -110,13 +116,12 @@ export function NewRoutine({
     const begun = examples.find((it) => it.name === name) ?? null;
     return Object.keys(changedIn(beginningOf(blank, begun), draft)).length > 0;
   });
-  const answersHere = suggestion?.content.answersHere === true;
   return (
     <FormSheet
       title={suggestion ? "Suggested routine" : "New routine"}
       description={
         suggestion
-          ? `${suggestion.agent.name} could do this on its own. Nothing runs before you save it.`
+          ? `${suggestion.agent.name} could do this on its own. Nothing runs before you add it.`
           : "Work that an agent does on its own."
       }
       onClose={onClose}
@@ -124,10 +129,22 @@ export function NewRoutine({
       <RoutineForm
         routine={null}
         agentId={agentId}
+        isInThread={answersHere}
         isShared={isShared}
         values={values}
         written={changedIn(empty, fits)}
         isUnsaved={isUnsaved}
+        notice={
+          suggestion && adder
+            ? () => (
+                <NotSaved
+                  title={`${adder} added this routine already`}
+                  path={routinePath(workspace.id, suggestion.id)}
+                  link="Open the routine"
+                />
+              )
+            : null
+        }
         start={
           suggestion || start ? null : (
             <StartFrom
@@ -207,20 +224,26 @@ export function NewRoutine({
           )
         }
         save={{
+          action: suggestion ? { icon: Plus, label: "Add" } : { icon: Check, label: "Save" },
           isPending: create.isPending,
           error: mutation.error,
           problem: create.problem.form,
         }}
-        chat={{
-          label: "Create in chat",
-          begin: suggestion ? "Create the routine that you suggested." : "Create a routine.",
-          open: (text) => {
-            if (agentId !== null) {
-              onClose();
-              openChat({ agentId, isShared }, text);
-            }
-          },
-        }}
+        chat={
+          // A new thread would not be the one in which it has to answer.
+          answersHere
+            ? null
+            : {
+                label: "Create in chat",
+                begin: suggestion ? "Create the routine that you suggested." : "Create a routine.",
+                open: (text) => {
+                  if (agentId !== null) {
+                    onClose();
+                    openChat({ agentId, isShared }, text);
+                  }
+                },
+              }
+        }
         onChange={(change) => {
           setDrafts(new Map(drafts).set(key, { ...values, ...change }));
           // What someone writes is for the agent that stands there, also for the only one.

@@ -1,6 +1,6 @@
 import { inputInWords, runsInWords, whensInZones } from "@company/shared";
-import type { CreateRoutineInput, RoutineSuggestion } from "@company/shared";
-import { thenOf } from "@/features/routines/model/form";
+import type { CreateRoutineInput, Routine, RoutineSuggestion } from "@company/shared";
+import { changedIn, thenOf, valuesOf } from "@/features/routines/model/form";
 import type { RoutineValues } from "@/features/routines/model/form";
 import { formatNames } from "@/lib/format/names";
 
@@ -19,6 +19,29 @@ export const valuesIn = ({ content }: RoutineSuggestion): RoutineValues => ({
   computer: content.computer,
   alsoHear: content.alsoHear,
 });
+
+/**
+ * Whether the routine has what the form sent. With the ID of a suggestion an earlier one comes back as it
+ * is, such as from another window. `answersHere` is whether a thread says where it runs.
+ */
+export function isAsSent(
+  made: Routine,
+  sent: { agentId: string | null; isShared: boolean; values: RoutineValues },
+  { userId, answersHere }: { userId: string; answersHere: boolean },
+): boolean {
+  const now = valuesOf(made);
+  const values = {
+    ...sent.values,
+    // Whoever adds it hears of it anyway, so the routine does not name them.
+    alsoHear: sent.values.alsoHear.filter((id) => id !== userId),
+    ...(answersHere && { computer: now.computer }),
+  };
+  return (
+    made.agent.id === sent.agentId &&
+    made.isShared === sent.isShared &&
+    Object.keys(changedIn(now, values)).length === 0
+  );
+}
 
 /** Whom it is for. Nobody can change that once it is added. */
 export const readersOf = ({ agent, content }: RoutineSuggestion) =>

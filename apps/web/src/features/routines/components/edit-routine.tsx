@@ -1,5 +1,5 @@
 import type { Routine } from "@company/shared";
-import { Lock, MessageSquare, Users } from "lucide-react";
+import { Check, Lock, MessageSquare, Users } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Conflict } from "@/components/common/conflict";
@@ -118,6 +118,7 @@ function EditForm({
     <RoutineForm
       routine={routine}
       agentId={agent.id}
+      isInThread={answersIn !== null}
       isShared={isShared}
       values={shownWith(now, draft)}
       written={written}
@@ -145,7 +146,7 @@ function EditForm({
           </FixedField>
         </>
       }
-      save={edit}
+      save={{ ...edit, action: { icon: Check, label: "Save" } }}
       chat={{
         label: "Change in chat",
         begin: `Change your routine “${routine.name}”:`,

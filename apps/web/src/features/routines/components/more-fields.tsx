@@ -18,6 +18,8 @@ import { useShell } from "@/hooks/use-shell";
 interface Props {
   /** Null for a new one. */
   routine: Routine | null;
+  /** Whether its runs answer in one thread, which then says where they run. */
+  isInThread: boolean;
   isShared: boolean;
   values: RoutineValues;
   words: RoutineWords;
@@ -70,8 +72,8 @@ const WORKSPACE = "workspace";
 const REMOVED = "removed";
 
 /** Only one for a single person can use their computer, and one that answers in a thread runs where that does. */
-function WhereField({ routine, isShared, values, words, choices, onChange }: Props) {
-  if (isShared || routine?.answersIn) {
+function WhereField({ routine, isInThread, isShared, values, words, choices, onChange }: Props) {
+  if (isShared || isInThread) {
     return (
       <FixedField label="Where it runs" icon={House}>
         {isShared ? "In the workspace" : "Where the thread runs in which it answers"}
