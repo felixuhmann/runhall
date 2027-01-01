@@ -179,7 +179,10 @@ export function eventRecords(tx: Transaction, workspaceId: string) {
         orderBy: { position: "desc" },
         select: { kind: true },
       });
-      return !row ? "open" : row.kind === "sent" ? "sent" : "done";
+      if (!row) {
+        return "open";
+      }
+      return row.kind === "sent" ? "sent" : "done";
     },
 
     /** Under hold: what was written down before this call was sent. */

@@ -8,7 +8,7 @@ import type { Place } from "@/features/editor/model/links";
 import { linkAt } from "@/features/editor/model/links";
 import { pathOf, targetOf } from "@/features/editor/model/live-links";
 import { useShell } from "@/hooks/use-shell";
-import type { TextSession } from "./commands.ts";
+import type { TextSession } from "./command.ts";
 import { LiveName } from "./live-name.tsx";
 
 const CLOSE_MS = 200;

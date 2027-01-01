@@ -10,11 +10,7 @@ import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import type { ThreadRow } from "./threads.repository.ts";
-
-interface Target {
-  workspaceId: string;
-  conversationId: string;
-}
+import type { Target } from "./threads.rules.ts";
 
 /** How many threads a list has at a time. */
 const LIST_LENGTH = 20;

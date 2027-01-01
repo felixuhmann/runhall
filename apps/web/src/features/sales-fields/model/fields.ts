@@ -9,12 +9,12 @@ export const fieldFilters = parseAsJson(z.array(fieldFilter)).withDefault([]);
 
 export const NO_FIELD_VALUE = "None";
 /** What the activity says of a value, where a choice is its name already. */
-export const writeValue = (type: FieldType, value: FieldValue): string =>
-  typeof value === "number"
-    ? formatNumber(value)
-    : type === "date"
-      ? formatDay(value, true)
-      : value;
+export function writeValue(type: FieldType, value: FieldValue): string {
+  if (typeof value === "number") {
+    return formatNumber(value);
+  }
+  return type === "date" ? formatDay(value, true) : value;
+}
 /** Null without a value, and for a choice that somebody just deleted. */
 export function valueOf({ id, type, choices }: SalesField, values: FieldValues): string | null {
   const value = values[id];
@@ -61,7 +61,10 @@ export function filterInWords(filter: FieldFilter, field: SalesField | undefined
       return `${name}: “${filter.words}”`;
     case "range": {
       const [from, to] = [write(filter.from), write(filter.to)];
-      return `${name}: ${from && to ? `${from} to ${to}` : from ? `from ${from}` : `up to ${to}`}`;
+      if (from && to) {
+        return `${name}: ${from} to ${to}`;
+      }
+      return from ? `${name}: from ${from}` : `${name}: up to ${to}`;
     }
     case "choice":
       return `${name}: ${filter.choices

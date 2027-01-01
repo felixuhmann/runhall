@@ -2,7 +2,7 @@ import type { PageTextInput } from "@company/shared";
 import { useState } from "react";
 import type { ReactNode, Ref } from "react";
 import { createPortal } from "react-dom";
-import type { Controls, Panel } from "@/features/editor/parts/commands";
+import type { Controls, Panel } from "@/features/editor/parts/command";
 import { PlainText } from "@/features/editor/parts/plain-text";
 import { RichText } from "@/features/editor/parts/rich-text";
 import { canFormat } from "@/features/editor/parts/text-editor";

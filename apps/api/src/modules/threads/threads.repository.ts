@@ -1,23 +1,27 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import type { AboutSales } from "@company/shared";
+import { THREAD_NAME_LENGTH } from "@company/shared";
+import type { AboutSales, WorkThread } from "@company/shared";
 import { unlessModelRemoved } from "../models/models.repository.ts";
 import { modelColumns, threadModel } from "../models/picked-model.rules.ts";
 import type { ThreadModel } from "../models/picked-model.rules.ts";
-import { NAME_LENGTH } from "./threads.rules.ts";
-import type { Place, Work, WorkOn } from "./threads.rules.ts";
+import type { Place, WorkOn } from "./threads.rules.ts";
 
 /** How the first event `e` of a thread begins, or the name of its first file when it has no words. */
 export const FIRST_WORDS = Prisma.sql`left(coalesce(
-  nullif(e."content"->>'text', ''), e."content"->'files'->0->>'name'), ${NAME_LENGTH})`;
+  nullif(e."content"->>'text', ''), e."content"->'files'->0->>'name'), ${THREAD_NAME_LENGTH})`;
 
 /** The column of a thread that names what it is the work on. */
-export const workColumn = (on: WorkOn) =>
-  on.kind === "issue"
-    ? { issueNumber: on.number }
-    : on.kind === "company"
-      ? { companyId: on.id }
-      : { dealId: on.id };
+export function workColumn(on: WorkOn) {
+  switch (on.kind) {
+    case "issue":
+      return { issueNumber: on.number };
+    case "company":
+      return { companyId: on.id };
+    case "deal":
+      return { dealId: on.id };
+  }
+}
 
 /** The company or deal that `thread` is the work on, unless that is in Trash. */
 export const salesOf = (thread: "c" | "t") => {
@@ -294,12 +298,12 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
       }),
 
     /** The work on it as its screen shows it. The latest activity first. */
-    workOn: async (on: WorkOn): Promise<Array<Work>> => {
+    workOn: async (on: WorkOn): Promise<Array<WorkThread>> => {
       const which =
         on.kind === "issue"
           ? Prisma.sql`c."issue_number" = ${on.number}`
           : Prisma.sql`${Prisma.raw(`c."${on.kind}_id"`)} = ${on.id}::uuid`;
-      const rows = await tx.$queryRaw<Array<Omit<Work, "at"> & { at: Date }>>`
+      const rows = await tx.$queryRaw<Array<Omit<WorkThread, "at"> & { at: Date }>>`
       SELECT t."id", t."status", t."waitsForDevice", t."isWaiting", t."at",
         json_build_object('id', a."id", 'name', a."name", 'face', a."face") AS "agent"
       FROM (${threadsWhere(Prisma.sql`c."workspace_id" = ${workspaceId}::uuid AND ${which}`)}) t

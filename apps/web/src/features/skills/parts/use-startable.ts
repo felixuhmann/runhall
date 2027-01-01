@@ -1,6 +1,6 @@
 import type { SkillSummary } from "@company/shared";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { skillsQuery } from "@/features/skills/api/queries";
+import { useQuery } from "@tanstack/react-query";
+import { skillsQuery, useLatestSkills } from "@/features/skills/api/queries";
 
 /**
  * Those that a message can start: the agent's own, then the person's, then the team's. A public agent
@@ -8,9 +8,8 @@ import { skillsQuery } from "@/features/skills/api/queries";
  * on a list that is late or old.
  */
 export function useStartable(workspaceId: string, agentId: string, isPublic: boolean) {
-  const client = useQueryClient();
-  const query = skillsQuery(workspaceId);
-  const { data = [], isPending } = useQuery(query);
+  const { data = [], isPending } = useQuery(skillsQuery(workspaceId));
+  const askAgain = useLatestSkills(workspaceId);
   const usable = (skills: Array<SkillSummary>) =>
     skills
       .filter(
@@ -21,8 +20,13 @@ export function useStartable(workspaceId: string, agentId: string, isPublic: boo
   return {
     skills: usable(data),
     isPending,
-    latest: async () => usable(await client.query(query)),
+    latest: async () => usable(await askAgain()),
   };
 }
 
-const rankOf = ({ isMine, owner }: SkillSummary) => (owner ? 0 : isMine ? 1 : 2);
+function rankOf({ isMine, owner }: SkillSummary) {
+  if (owner) {
+    return 0;
+  }
+  return isMine ? 1 : 2;
+}

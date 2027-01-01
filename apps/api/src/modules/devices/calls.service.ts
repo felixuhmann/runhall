@@ -6,8 +6,8 @@ import type { Reader } from "../../database/actors.ts";
 import { enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import type { Job } from "../../platform/queue.ts";
+import type { Claim } from "../runs/claims.repository.ts";
 import type { RunKey } from "../runs/events.repository.ts";
-import type { Claim } from "../runs/runs.repository.ts";
 import { looksSame, macCard, macResultOf } from "./call-card.rules.ts";
 import type { MacAsk, MacResult } from "./calls.schemas.ts";
 import {

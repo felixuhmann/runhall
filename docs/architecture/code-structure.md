@@ -1,6 +1,6 @@
 # The structure of the code
 
-**Approved by the founder on 31 December 2026. The work is under way, and the [table below](code-structure.md#order-of-the-work) marks what is done.** What a person or an agent can do stays the same. Only the place and the shape of the code change. All files are in their new folders. [What still breaks a layer](code-structure.md#what-still-breaks-a-layer) is listed with the step that ends it.
+**Approved by the founder on 31 December 2026. The work is under way, and the [table below](code-structure.md#order-of-the-work) marks what is done.** What a person or an agent can do stays the same. Only the place and the shape of the code change. All files are in their new folders. No import breaks a layer any more.
 
 The idea is the same everywhere: **a folder for each business area, and inside it one file for each layer, with the layer in the name of the file.** Whoever changes issues opens one folder and sees all of it.
 
@@ -134,16 +134,6 @@ New packages are `diff` for the comparison of lines in the web app and `jose` fo
 ## How the rules are kept
 
 `.fallowrc.json` gets a zone for each role, and `scripts/test/rules.ts` proves that a wrong import fails. Every file needs a zone, so a file like `issues/helpers.ts` fails too. `scripts/test/layers.ts` refuses a file of a feature that is in none of its six folders, which a zone cannot say. The zones of a part change in the commit that moves it.
-
-### What still breaks a layer
-
-`.fallow-baseline.json` lists the 2 imports that still break a layer, as pairs of files. It had 123 when the files had moved. `pnpm run layers` lets only these pass. Any other fails, also in the same file, and so does an entry whose import is gone. It prints how many entries are left, and a review looks at that number. No tool can compare them, because a file that moves counts as a new entry. After repairing one, take out its line, or let `pnpm exec fallow config baselines prune --only-analyses dead-code --dead-code-baseline .fallow-baseline.json` do it.
-
-A new name from a file that is listed for it already does not fail, because an entry is a pair of files.
-
-| Files                                                          | Imports | Ends when                  | Step |
-| -------------------------------------------------------------- | ------- | -------------------------- | ---- |
-| `runs/instructions.text.ts`, `threads/tools/message-thread.ts` | 2       | Runs and threads are split | 7    |
 
 ## What the tools check
 
