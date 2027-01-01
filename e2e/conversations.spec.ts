@@ -5,6 +5,7 @@ import { api, isUnderWay } from "../packages/shared/src/index.ts";
 import {
   MODELS,
   addAgent,
+  allowError,
   addPage,
   callApi,
   confirm,
@@ -494,6 +495,68 @@ test("windows that nobody sees take no connection from the others, and catch up 
   // It follows the thread from here on.
   await say("Once more. Continue.", 3);
   await expect(other.getByText("Continued.", { exact: true })).toHaveCount(3);
+});
+
+const isStream = (url: string) => url.endsWith("/stream");
+
+test("a thread is followed again after an error, and each run has a stream of its own", async ({
+  solo: { page, workspace },
+}) => {
+  const model = await pickModel(page, workspace, "teammate");
+  const helper = await addAgent(page, workspace, "Helper", model);
+  await ask(page, helper, "Hello. Continue.");
+  const continued = page.getByText("Continued.", { exact: true });
+  await expect(continued).toHaveCount(1);
+  const { pathname } = new URL(page.url());
+  const conversationId = pathname.split("/").at(-1) ?? "";
+  const target = { workspaceId: workspaceIn(workspace), conversationId };
+  // A browser does not connect again by itself after an error status.
+  const streamPath = `/api/workspaces/${target.workspaceId}/conversations/${conversationId}/stream`;
+  allowError(page, `503 (Service Unavailable) at ${streamPath}`);
+  await page.route("**/stream", (route) => route.fulfill({ status: 503 }), { times: 1 });
+  const isOpen = page.waitForResponse((it) => isStream(it.url()) && it.ok());
+  await page.reload();
+  await isOpen;
+
+  // What is said elsewhere comes only with the stream, and the next run opens one more.
+  const ofNext = page.waitForRequest((it) => isStream(it.url()));
+  const words = { id: crypto.randomUUID(), text: "Again. Continue.", files: [], skills: [] };
+  await callApi(page, api.conversations.say, target, words);
+  await ofNext;
+  await expect(continued).toHaveCount(2);
+});
+
+test("a stream that breaks off in an answer goes on with all of it", async ({
+  solo: { page, workspace },
+}) => {
+  const model = await pickModel(page, workspace, "slow-researcher");
+  const helper = await addAgent(page, workspace, "Helper", model);
+  const question = `What is slow? ${newMark()}`;
+  const held = await holdAnswer(question, { until: "Thought 3." });
+  await ask(page, helper, question);
+  const thought = page.getByText(/Thought 3\./u);
+  await expect(thought).toBeVisible();
+  const conversationId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
+  const target = { workspaceId: workspaceIn(workspace), conversationId };
+  const now = await callApi(page, api.conversations.read, target, null);
+  // It says what there is so far, and then the connection is gone.
+  await page.route(
+    "**/stream",
+    (route) =>
+      route.fulfill({
+        contentType: "text/event-stream",
+        body: `retry: 100\n\ndata: ${JSON.stringify(now)}\n\n`,
+      }),
+    { times: 1 },
+  );
+  const followed = page.waitForResponse((it) => isStream(it.url()) && it.ok());
+  await page.reload();
+  await followed;
+  await expect(thought).toHaveCount(1);
+  await page.waitForResponse((it) => isStream(it.url()) && it.ok());
+  await held.release();
+  await expect(page.getByText("The pages do not say.")).toHaveCount(1);
+  await expect(page.getByRole("status")).toContainText("The answer is ready.");
 });
 
 /**

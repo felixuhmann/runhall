@@ -14,21 +14,13 @@ import {
   pickModel,
   test,
   workspaceIn,
+  writeTo,
 } from "./person.ts";
 
 async function say(page: Page, message: string) {
   await messageBox(page).fill(message);
   await page.getByRole("button", { name: "Send" }).click();
   await page.waitForURL(/\/threads\/[^/]+$/u);
-}
-
-/** Chooses a teammate from the list that typing @ opens, and writes to them. */
-async function writeTo(page: Page, name: string, words: string) {
-  const box = messageBox(page);
-  await box.fill("@" + name.slice(0, 3));
-  await page.getByRole("option", { name: new RegExp(name, "u") }).click();
-  await expect(box).toHaveValue(`@${name} `);
-  await page.keyboard.insertText(words);
 }
 
 const answer = (page: Page) => page.getByRole("region", { name: "Answer" }).last();
