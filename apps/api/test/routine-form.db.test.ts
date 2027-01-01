@@ -164,15 +164,16 @@ describe.concurrent("a routine from the form", () => {
 });
 
 describe.concurrent("changing a routine in the form", () => {
-  it("changes only what someone changed, and leaves a time that is due", async () => {
+  it("changes only what someone changed, and leaves its next time", async () => {
     const at = await office();
     const { id, revision } = await add(at.jay, at);
-    const due = await makeDue(id);
+    // Not one of its own times. It lies ahead, because a test beside this one could start what is due.
+    const nextAt = await makeDue(id, new Date(Date.now() + 60 * 60_000));
     const renamed = await edit(at.mira, at, id, revision).to({ name: "Friday summary" });
     expect(renamed).toMatchObject({
       name: "Friday summary",
       instruction: PLAIN,
-      nextAt: due,
+      nextAt,
       revision: revision + 1,
       owners: [{ id: at.jay.id }],
     });
