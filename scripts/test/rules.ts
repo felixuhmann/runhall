@@ -130,11 +130,28 @@ ${"}\n".repeat(7)}return 0;
 }
 `;
 const hardToRead = { file: `${web}/lib/hard-${id}.ts`, code: hard };
-/** Tests and what shadcn ships may be it. */
-const unlimited = [`${web}/components/ui`, "apps/api/test", "scripts"].map((dir) => ({
-  file: `${dir}/hard-${id}.ts`,
-  code: hard,
+/** The same code in two features. */
+const copies = [a, b].map((feature) => ({
+  file: `${web}/${feature}/model/copy-${id}.ts`,
+  code: `export function copied(names: Array<string>, most: number) {
+  const short = names.map((name) => name.trim()).filter((name) => name.length < most);
+  const first = short.at(0) ?? "nobody";
+  const others = short.slice(1).toSorted((one, other) => one.localeCompare(other));
+  if (others.length === 0) {
+    return { title: first, text: "Only " + first };
+  }
+  return { title: first + " and others", text: [first, ...others].join(", ") };
+}
+`,
 }));
+/** Tests and what shadcn ships may be both. */
+const unlimited = [
+  ...[`${web}/components/ui`, "apps/api/test", "scripts"].map((dir) => ({
+    file: `${dir}/hard-${id}.ts`,
+    code: hard,
+  })),
+  { file: `${web}/${a}/model/copy-${id}.test.ts`, code: copies.map((it) => it.code).join("") },
+];
 
 /** Imports that a file which is there already may not get. */
 const added = [
@@ -215,6 +232,7 @@ try {
     ...unclean,
     ...clean,
     hardToRead,
+    ...copies,
     ...unlimited,
   ]) {
     writeFileSync(file, code, { flag: "wx" });
@@ -262,9 +280,9 @@ try {
   }
   const limited = run("node", "scripts/test/layers.ts");
   // Before it stand the files that nothing uses, which these are too.
-  const [, limits = ""] = limited.stdout.split("● High complexity");
+  const [, limits = ""] = limited.stdout.split("● Duplication");
   const said = ({ file }: { file: string }) => limits.includes(file);
-  if (limited.status === 0 || !said(hardToRead) || unlimited.some(said)) {
+  if (limited.status === 0 || ![hardToRead, ...copies].every(said) || unlimited.some(said)) {
     throw new Error("The limits do not hold:\n" + limited.stdout + limited.stderr);
   }
   mkdirSync(`${web}/${a}/helpers`);

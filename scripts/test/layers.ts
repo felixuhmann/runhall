@@ -1,4 +1,4 @@
-// Fails when something is used by nobody, when an import goes against the layers, or
+// Fails when something is used by nobody or is there twice, when an import goes against the layers, or
 // when a function is hard to read.
 import { execFileSync, spawnSync } from "node:child_process";
 
@@ -15,7 +15,10 @@ if (strays.length > 0) {
 }
 
 // Alone, health says only what fails. Beside the others it also gives advice, which fills the screen.
-const passes = [["--only-analyses=dead-code,architecture"], ["health", "--complexity"]].map(
+const passes = [
+  ["--only-analyses=dead-code,architecture,duplication"],
+  ["health", "--complexity"],
+].map(
   (args) => spawnSync("fallow", [...args, "--fail-on-findings"], { stdio: "inherit" }).status === 0,
 );
 process.exitCode = passes.every(Boolean) ? 0 : 1;

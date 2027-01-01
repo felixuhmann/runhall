@@ -250,7 +250,7 @@ Moves and changes are separate commits. A move commit holds only what a script w
 | 10   | The limits from "At the end"                                                                                 | Open  |
 | 11   | AGENTS.md and these documents describe only the new structure                                                | Open  |
 
-**Step 4.** Dead code is gone, and `pnpm run verify` fails when new comes in, also for what our own packages export. So it does for a function above a cognitive complexity of 25. The lint rules are on, with their findings fixed.
+**Step 4.** Dead code is gone, and `pnpm run verify` fails when new comes in, also for what our own packages export. So it does for a function above a cognitive complexity of 25, and for code from 80 tokens that is there twice. The lint rules are on, with their findings fixed.
 
 **Step 6.** Each area has its schemas and its `endpoints.ts`, and `packages/shared/src/endpoints.ts` puts them together. `api` there holds the contracts by what they are about, so the API and the web app both say `api.issues.read`. A contract has the method, the path, and a schema for `param`, `json` and `response`. A stream has `event` instead of `response`. One without either answers with something else than JSON, such as a file or a socket.
 

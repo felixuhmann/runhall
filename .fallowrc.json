@@ -46,6 +46,7 @@
     "unused-return-key": "error",
     "missing-suppression-reason": "error",
     "high-cognitive-complexity": "error",
+    "code-duplication": "error",
     // Oxlint says it, also about types.
     "circular-dependency": "off",
     "high-cyclomatic-complexity": "off",
@@ -71,6 +72,8 @@
   ],
   // The others are off. One guesses what tests cover, and oxlint counts the lines of a function.
   "health": { "maxCognitive": 25, "maxCrap": 1000000, "maxUnitSize": 1000000 },
+  // It leaves out tests, imports and what a build writes by itself.
+  "duplication": { "minTokens": 80 },
   "audit": { "css": false },
   "bannedDependencies": {
     // The type of a schema is fine. The schema itself belongs in `.schemas`.
