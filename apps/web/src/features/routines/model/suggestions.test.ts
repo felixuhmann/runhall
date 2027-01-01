@@ -1,7 +1,9 @@
 import { createRoutineInput } from "@company/shared";
 import { expect, it } from "vite-plus/test";
+import { valuesOf } from "./form.ts";
+import { routine } from "./routine.fixtures.ts";
 import { suggestion } from "./suggestion.fixtures.ts";
-import { asSuggested, fieldsOf, problemOf, settledText } from "./suggestions.ts";
+import { asSuggested, fieldsOf, isAsSent, problemOf, settledText } from "./suggestions.ts";
 
 const ZONE = "Europe/Vienna";
 
@@ -52,6 +54,21 @@ it("says why it cannot be added as it is", () => {
     name: "When to run",
     value: "When an issue gets the label (deleted)",
   });
+});
+
+it("knows a routine that an earlier try added with other settings", () => {
+  const made = routine({ isShared: true });
+  const values = valuesOf(made);
+  const sent = { agentId: made.agent.id, isShared: true, values };
+  const here = { userId: "mira", answersHere: false };
+  expect(isAsSent(made, sent, here)).toBe(true);
+  expect(isAsSent(made, { ...sent, values: { ...values, instruction: "No." } }, here)).toBe(false);
+  expect(isAsSent(made, { ...sent, isShared: false }, here)).toBe(false);
+  // The owner hears of it anyway, and a thread on a computer runs there without a choice.
+  expect(isAsSent(made, { ...sent, values: { ...values, alsoHear: ["mira"] } }, here)).toBe(true);
+  const inThread = routine({ computer: { name: "Laptop", model: null } });
+  const own = { agentId: made.agent.id, isShared: inThread.isShared, values };
+  expect(isAsSent(inThread, own, { ...here, answersHere: true })).toBe(true);
 });
 
 it("says who decided", () => {

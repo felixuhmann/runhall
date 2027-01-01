@@ -4,7 +4,8 @@ import { newAgent } from "./desk.ts";
 import { addIssue, messageBox, test } from "./person.ts";
 import { act, calls, connectMail, row, WEEKLY } from "./routines.ts";
 
-const INSTRUCTION = "List the deals that moved, were won or were lost.";
+// Its end is what a short row would leave out.
+const INSTRUCTION = `List the deals that moved, were won or were lost. ${"Say what changed. ".repeat(20)}Write to nobody else.`;
 /** Asks the agent for something, and it suggests these routines beside its answer. */
 async function propose(page: Page, path: string, names: Array<string>, when: object = WEEKLY) {
   await page.goto(path);
@@ -50,18 +51,20 @@ for (const width of [1440, 390]) {
     await expect(suggested.getByRole("listitem")).toHaveCount(3);
     await expect(group(ana, "Scheduled")).toHaveCount(0);
     await expect(row(ana, "Mail")).toContainText("Everyone with access to Cleo");
+    // The row has no room for all of it, so it only leads to the form.
+    await expect(row(ana, "Mail").getByRole("button", { name: "Add" })).toHaveCount(0);
     await row(ana, "Mail").getByRole("button", { name: "Dismiss" }).click();
     await expect(suggested.getByRole("listitem")).toHaveCount(2);
     await expect(card(mira, "Mail")).toContainText("Dismissed by Ana");
     await expect(card(mira, "Mail").getByRole("button")).toHaveCount(0);
 
     // A click opens the form with all of it, so that she can change it first.
-    await ana.getByRole("link", { name: "Reports", exact: true }).click();
+    await row(ana, "Reports").getByRole("link", { name: "Add…" }).click();
     await expect(form(ana).getByLabel("Name")).toHaveValue("Reports");
     await expect(form(ana).getByLabel("Instruction")).toHaveValue(INSTRUCTION);
     await expect(form(ana).getByRole("status")).toContainText("Fridays at 16:00");
     await form(ana).getByLabel("Name").fill("Reports of June");
-    await form(ana).getByRole("button", { name: "Save" }).click();
+    await form(ana).getByRole("button", { name: "Add", exact: true }).click();
     await expect(form(ana)).toHaveCount(0);
     await expect(ana).not.toHaveURL(/suggestion=/u);
     await expect(group(ana, "Scheduled")).toContainText("Reports of June");
@@ -131,9 +134,39 @@ test("a suggestion for one person is theirs, and Edit in the chat keeps what the
   await ana.getByRole("button", { name: "Keep editing" }).click();
   await form(ana).getByRole("combobox", { name: "Who can use it" }).click();
   await ana.getByRole("option", { name: "Everyone with access to Cleo" }).click();
-  await form(ana).getByRole("button", { name: "Save" }).click();
+  await expect(form(ana).getByRole("button", { name: "Create in chat" })).toBeVisible();
+  await form(ana).getByRole("button", { name: "Add", exact: true }).click();
   await expect(deals).toContainText("Added by you");
   await expect(group(mira, "Scheduled")).toContainText("Deals");
+});
+
+test("what someone wrote stays when the suggestion was added meanwhile", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const agentId = await newAgent(mira, workspace, "Cleo", "public", "teammate");
+  await propose(mira, `${workspace}/agents/${agentId}`, ["Deals of the week"]);
+  const other = await mira.context().newPage();
+  await other.goto(`${workspace}/agents/routines`);
+  await ana.goto(`${workspace}/agents/routines`);
+  for (const page of [other, ana]) {
+    await page.getByRole("link", { name: "Deals of the week", exact: true }).click();
+    await form(page).getByLabel("Instruction").fill("List only what we won.");
+  }
+  await card(mira, "Deals of the week").getByRole("button", { name: "Add", exact: true }).click();
+  await expect(card(mira, "Deals of the week")).toContainText("Added by you");
+  for (const [page, who] of [
+    [other, "You"],
+    [ana, "Someone else"],
+  ] as const) {
+    await form(page).getByRole("button", { name: "Add", exact: true }).click();
+    await expect(form(page)).toContainText(`${who} added this routine already`);
+    await expect(form(page).getByLabel("Instruction")).toHaveValue("List only what we won.");
+    await expect(form(page).getByRole("button", { name: "Add", exact: true })).toHaveCount(0);
+    await expect(form(page).getByRole("link", { name: "Open the routine" })).toHaveAttribute(
+      "href",
+      /\/agents\/routines\/[\w-]+$/u,
+    );
+  }
 });
 
 test("a suggestion whose time has passed says so and leads to the form", async ({
@@ -141,7 +174,8 @@ test("a suggestion whose time has passed says so and leads to the form", async (
 }) => {
   const agentId = await newAgent(mira, workspace, "Cleo", "public", "teammate");
   const at = `${new Date().getFullYear() + 1}-06-01T09:00`;
-  await propose(mira, `${workspace}/agents/${agentId}`, ["Look again"], { on: "once", at });
+  const path = `${workspace}/agents/${agentId}?for=me`;
+  await propose(mira, path, ["Look again"], { on: "once", at });
   await expect(card(mira, "Look again")).toContainText("This thread");
   await mira.clock.setFixedTime(new Date(`${new Date().getFullYear() + 1}-06-02T09:00:00Z`));
   await mira.reload();
@@ -151,6 +185,11 @@ test("a suggestion whose time has passed says so and leads to the form", async (
   ).toHaveCount(0);
   await card(mira, "Look again").getByRole("link", { name: "Edit" }).click();
   await expect(form(mira).getByText("The thread where Cleo suggested it")).toBeVisible();
+  // That thread says where it runs, and a new one in the chat would not be that thread.
+  await form(mira).getByRole("button", { name: /^More/u }).click();
+  await expect(form(mira).getByText("Where the thread runs in which it answers")).toBeVisible();
+  await expect(form(mira).getByRole("combobox", { name: "Where it runs" })).toHaveCount(0);
+  await expect(form(mira).getByRole("button", { name: "Create in chat" })).toHaveCount(0);
 
   // Without the agents it cannot say whether the agent of the suggestion is still there.
   await mira.route("**/api/workspaces/*/agents", (route) => route.abort());
