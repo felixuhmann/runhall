@@ -17,16 +17,20 @@ const isNew = ({ title, body, revision }: Page) =>
 /** A page that saves itself while someone writes it. */
 export default function PageEditor({
   page,
-  trail,
   description,
   actions,
+  bar,
+  tools,
 }: {
   /** The newest version this window knows. */
   page: Page;
-  trail: Array<{ label: string; to: string }>;
   description: ReactNode;
   /** What can be done with the page. Its menu begins with the items of the editor. */
   actions: (items: ReactNode) => ReactNode;
+  /** Where the screen has room for the actions. */
+  bar: HTMLElement | null;
+  /** Where it has room for the tools of the text. */
+  tools: HTMLElement | null;
 }) {
   const { workspace } = useShell();
   const { handle, autosave, state, start, discard } = useDraft({
@@ -40,12 +44,12 @@ export default function PageEditor({
       <DocumentEditor
         key={start.text.revision}
         ref={handle}
-        name={page.title}
         start={start.text}
         caret={start.caret}
-        trail={trail}
         description={description}
         pageId={page.id}
+        bar={bar}
+        tools={tools}
         actions={(controls) => (
           <>
             <SaveStatus state={state} />
