@@ -2,7 +2,7 @@ import type { Me } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Plus, X } from "lucide-react";
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { toast } from "sonner";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loaded } from "@/components/common/feedback";
@@ -14,6 +14,7 @@ import { AccountCard, SignOutButton } from "@/features/account/parts/account-fra
 import { useAllowDevice, useRefuseDevice } from "@/features/devices/api/mutations";
 import { deviceRequestQuery } from "@/features/devices/api/queries";
 import { platformName } from "@/features/devices/model/wording";
+import { useGoOn } from "@/hooks/use-go-on";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
 
@@ -45,7 +46,7 @@ export function ConnectDevice({ me }: { me: Me }) {
 }
 
 function Decision({ me, requestId, name }: { me: Me; requestId: string; name: string }) {
-  const navigate = useNavigate();
+  const goOn = useGoOn();
   const [only, ...others] = me.workspaces;
   const [chosen, setChosen] = useState<string | null>(null);
   const workspaceId = others.length === 0 ? (only?.id ?? null) : chosen;
@@ -53,7 +54,7 @@ function Decision({ me, requestId, name }: { me: Me; requestId: string; name: st
   const allow = useAllowDevice(requestId, me.user.id, {
     onAllowed: (into) => {
       toast.success(`${name} is one of your devices now.`);
-      void navigate(`/w/${into}/settings/devices`, { replace: true });
+      goOn(`/w/${into}/settings/devices`, { replace: true });
     },
     onOtherAccount: () => {
       toast.error("Another account is signed in now. Check it before you go on.");
