@@ -69,6 +69,55 @@ async function orderBy(page: Page, name: string) {
   await page.getByRole("menuitemradio", { name, exact: true }).click();
 }
 
+test("deleting a stage waits for the change before it, and moves its deals where it said", async ({
+  solo: { page, workspace },
+}) => {
+  const { stages } = await callApi(
+    page,
+    api.deals.list,
+    { workspaceId: workspaceIn(workspace) },
+    null,
+  );
+  const idOf = (name: string) => stages.find((stage) => stage.name === name)?.id ?? "";
+  const { id: companyId } = await addCompany(page, workspace);
+  await addDeal(page, workspace, { companyId, stageId: idOf("Proposal") });
+  await page.goto(`${workspace}/settings/sales`);
+  // Each change waits here before the server knows of it, so nothing is reloaded meanwhile.
+  const held: Array<{ input: unknown; go: () => Promise<void> }> = [];
+  await page.route("**/sales-settings", async (route) => {
+    if (route.request().method() === "PATCH") {
+      held.push({ input: route.request().postDataJSON(), go: () => route.continue() });
+    } else {
+      await route.fallback();
+    }
+  });
+  await choose(page, "Actions for Negotiation", "Move up");
+  await expect.poll(() => held.length).toBe(1);
+  // The menu before it takes a moment to close, and has the same words.
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await choose(page, "Actions for Proposal", "Delete");
+  const target = page.getByRole("alertdialog").getByRole("button", { name: /^Stage: /u });
+  await expect(target).toHaveAccessibleName("Stage: Qualified");
+  await confirm(page, "Delete stage");
+  await expect(target).toBeDisabled();
+  expect(held).toHaveLength(1);
+  await held[0]?.go();
+  // Negotiation stands before it now, and the dialog still says what was confirmed.
+  await expect.poll(() => held.length).toBe(2);
+  expect(held[1]?.input).toEqual({
+    change: "deleteStage",
+    id: idOf("Proposal"),
+    to: idOf("Qualified"),
+  });
+  await expect(target).toHaveAccessibleName("Stage: Qualified");
+  await held[1]?.go();
+  await expect(settingsList(page, "Stages")).toHaveText([
+    /Lead/u,
+    /Qualified.*1 deal/u,
+    /Negotiation.*0 deals/u,
+  ]);
+});
+
 test("fields and choices are managed in Settings, and deleting says what uses them", async ({
   team: { mira, ana, workspace },
 }) => {
