@@ -305,8 +305,7 @@ async function withComputer(
   const computer = await connect(await command(page, workspace), "Studio", script);
   await page.goto(computer.link);
   await enter(page, computer.code);
-  // It can be online before it has said what it runs, and a screen asks for the models only once.
-  await expect(devices(page)).toContainText(" · ");
+  await expect(devices(page)).toContainText("Online");
   /** Asks in an Only me thread on this model. */
   const ask = async (question: string, model: string) => {
     await page.goto(`${workspace}/agents/${agentId}`);
@@ -900,6 +899,22 @@ test("going on without one's computer closes what it asked for there", async ({
   await expect(page.getByRole("button", { name: "Allow once" })).toHaveCount(0);
 });
 
+test("the models of a computer show on a page that was open before it said what it runs", async ({
+  browser,
+  connect,
+}) => {
+  const { page, workspace, agentId } = await withComputer({ browser, connect }, commandIn, []);
+  const nothing = { endpoints: [], devices: [], isWaiting: true, default: null };
+  await page.route("**/model-choices", (route) => route.fulfill({ json: nothing }));
+  await page.goto(`${workspace}/agents/${agentId}`);
+  await expect(page.getByText("There is no model yet.")).toBeVisible();
+  await page.unroute("**/model-choices");
+  await page.getByRole("button", { name: "Who sees this thread: Shared" }).click();
+  await page.getByRole("menuitemradio", { name: /^Only me/u }).click();
+  await page.getByRole("button", { name: "Pick a model" }).click();
+  await expect(page.getByRole("option", { name: "Sonnet", exact: true })).toBeVisible();
+});
+
 test("a thread of one's own thinks on one's own computer", async ({
   browser,
   connect,
@@ -918,7 +933,7 @@ test("a thread of one's own thinks on one's own computer", async ({
   );
   await page.goto(computer.link);
   await enter(page, computer.code);
-  await expect(devices(page)).toContainText("Scripted · ");
+  await expect(devices(page)).toContainText("Online");
 
   await page.goto(`${workspace}/agents/${agentId}`);
   await page.getByRole("button", { name: "Pick a model" }).click();
@@ -961,6 +976,7 @@ test("a thread of one's own thinks on one's own computer", async ({
         json: {
           default: null,
           endpoints: [],
+          isWaiting: false,
           devices: choices.devices.map((device) => ({
             ...device,
             isOnline: as !== undefined,

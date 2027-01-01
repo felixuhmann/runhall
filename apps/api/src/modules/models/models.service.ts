@@ -358,6 +358,8 @@ export async function listChoices(
       const harnesses = offeredBy(runtime, device);
       return harnesses.length > 0 ? [{ id, name, isOnline, harnesses }] : [];
     }),
+    // A report names every harness, also one that is missing.
+    isWaiting: devices.some(({ isOnline, harnesses }) => isOnline && harnesses.length === 0),
     default: await models.picked(),
   }));
 }

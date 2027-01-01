@@ -42,6 +42,7 @@ const choices: ModelChoices = {
       ],
     },
   ],
+  isWaiting: false,
   default: null,
 };
 const all = sourcesOf(choices, false);
