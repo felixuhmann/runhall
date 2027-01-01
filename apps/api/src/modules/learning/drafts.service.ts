@@ -89,25 +89,41 @@ export async function writeDraft(runtime: Runtime, job: DraftJob, signal: AbortS
       continue;
     }
     said = [];
-    if (outcome.kind === "too_long" || outcome.kind === "failed") {
-      await fail(writing, outcome.kind === "failed" ? "model_failed" : "too_long");
-      return;
-    }
-    const wait = Math.max(
-      runtime.limits.retries[tries] ?? Infinity,
-      outcome.kind === "retry" ? outcome.after : 0,
-    );
-    if (wait > LONGEST_WAIT_MS) {
-      await fail(writing, (await isAway(writing, model)) ? "device_away" : "model_failed");
+    const next = await nextTry(writing, model, outcome, tries);
+    if (typeof next !== "number") {
+      await fail(writing, next);
       return;
     }
     tries += 1;
-    await waitWhileWanted(wait, signal, () => isWanted(writing));
+    await waitWhileWanted(next, signal, () => isWanted(writing));
   }
 }
 
 type Outcome = Awaited<ReturnType<typeof requestModel<ThreadModel>>>;
 type Model = ModelInUse | ReturnType<Writing["turns"]["ask"]>;
+
+/** How long to wait before the next try, or why there is none. */
+async function nextTry(
+  writing: Writing,
+  model: Model,
+  outcome: Outcome,
+  tries: number,
+): Promise<number | DraftProblem> {
+  if (outcome.kind === "too_long") {
+    return "too_long";
+  }
+  if (outcome.kind === "failed") {
+    return "model_failed";
+  }
+  const wait = Math.max(
+    writing.runtime.limits.retries[tries] ?? Infinity,
+    outcome.kind === "retry" ? outcome.after : 0,
+  );
+  if (wait <= LONGEST_WAIT_MS) {
+    return wait;
+  }
+  return (await isAway(writing, model)) ? "device_away" : "model_failed";
+}
 
 const isWanted = ({ inWorkspace, job: { recordingId, attempt } }: Writing) =>
   inWorkspace(({ recordings }) => recordings.isDrafting(recordingId, attempt));

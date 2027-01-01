@@ -112,6 +112,43 @@ function meaningOf(
   return isAnswer ? "answer" : "cost";
 }
 
+/** How a request waits for what the device says. It waits longer while nothing comes. */
+interface Waiting {
+  isWhole: boolean;
+  signal: AbortSignal | undefined;
+  wait: number;
+}
+
+/** The next part of the turn, or why none comes any more. Shows the draft of the answer until then. */
+async function nextPart(
+  state: TurnState,
+  on: DeviceInUse,
+  open: Turn,
+  waiting: Waiting,
+): Promise<TurnPart | Failure> {
+  for (;;) {
+    const news = await nextNews(state, open);
+    if (news?.part) {
+      return news.part;
+    }
+    if (news?.isAway) {
+      if ((await letGo(state, on.picked.deviceId)) === "back") {
+        continue;
+      }
+      return "retry";
+    }
+    if (!news || news.isLost) {
+      return "retry";
+    }
+    if (!waiting.isWhole && news.text.trim() && news.text !== state.draft) {
+      state.draft = news.text;
+      waiting.wait = SOONEST_MS;
+    }
+    await sleep(waiting.wait, undefined, waiting.signal ? { signal: waiting.signal } : {});
+    waiting.wait = longer(waiting.wait);
+  }
+}
+
 async function* answer(
   state: TurnState,
   on: DeviceInUse,
@@ -126,27 +163,13 @@ async function* answer(
   const isWhole = !options.tools?.length;
   let failure = typeof open === "string" ? open : null;
   let size = 0;
-  let wait = SOONEST_MS;
+  const waiting = { isWhole, signal: options.abortSignal, wait: SOONEST_MS };
   while (typeof open !== "string" && !failure) {
-    const news = await nextNews(state, open);
-    if (!news?.part) {
-      if (news?.isAway) {
-        failure = (await letGo(state, on.picked.deviceId)) === "back" ? null : "retry";
-        continue;
-      }
-      if (!news || news.isLost) {
-        failure = "retry";
-        continue;
-      }
-      if (!isWhole && news.text.trim() && news.text !== state.draft) {
-        state.draft = news.text;
-        wait = SOONEST_MS;
-      }
-      await sleep(wait, undefined, options.abortSignal ? { signal: options.abortSignal } : {});
-      wait = longer(wait);
+    const part = await nextPart(state, on, open, waiting);
+    if (typeof part === "string") {
+      failure = part;
       continue;
     }
-    const { part } = news;
     if (part.kind !== "step") {
       open.heard += 1;
       failure = note(state, part);

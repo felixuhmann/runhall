@@ -18,7 +18,7 @@ import type { ToolInput } from "./connections.schemas.ts";
 import { checked } from "./connections.service.ts";
 import type { Target } from "./connections.service.ts";
 import { blocked, isRefused } from "./mcp-session.client.ts";
-import type { Blocked, Outcome } from "./mcp-session.client.ts";
+import type { Blocked, Outcome, Refused } from "./mcp-session.client.ts";
 import { listCatalog, readSkillFile, callTool as sendTool } from "./mcp.client.ts";
 import { issue, requestedScopes } from "./oauth.client.ts";
 
@@ -171,7 +171,34 @@ const signOut = (
     return connections.update(row, disconnected(scopes));
   });
 
-/** Only discovery may start over. The call's own answer always wins, even if the account changed. */
+/**
+ * What the caller hears after the server refused the account. Signs it out first when only a new sign-in
+ * helps. The call's own answer always wins, even if the account changed.
+ */
+async function afterRefusal(
+  runtime: Runtime,
+  target: Access,
+  expected: Expected,
+  { server, refreshable }: { server: WithAccounts; refreshable: boolean },
+  error: Refused,
+): Promise<Error> {
+  const needsScope =
+    error.status === 403 && /\berror="?insufficient_scope\b/iu.test(error.challenge);
+  if (needsScope || (error.status === 401 && !refreshable)) {
+    await signOut(runtime, target, expected, error).catch((error_: unknown) => {
+      throw error.answer ? error : error_;
+    });
+    if (error.answer) {
+      error.answer.text += " Reconnect " + server.name + " to use this account again.";
+    }
+  }
+  if (error.answer) {
+    return error;
+  }
+  return new Problem(needsScope || error.status === 401 ? "sign_in_failed" : "forbidden");
+}
+
+/** Only discovery may start over, with a fresh token. */
 async function withAccount<T>(
   runtime: Runtime,
   target: Access,
@@ -198,20 +225,7 @@ async function withAccount<T>(
         rejected = token;
         continue;
       }
-      const needsScope =
-        error.status === 403 && /\berror="?insufficient_scope\b/iu.test(error.challenge);
-      if (needsScope || (error.status === 401 && !refreshable)) {
-        await signOut(runtime, target, expected, error).catch((error_: unknown) => {
-          throw error.answer ? error : error_;
-        });
-        if (error.answer) {
-          error.answer.text += " Reconnect " + server.name + " to use this account again.";
-        }
-      }
-      if (error.answer) {
-        throw error;
-      }
-      throw new Problem(needsScope || error.status === 401 ? "sign_in_failed" : "forbidden");
+      throw await afterRefusal(runtime, target, expected, { server, refreshable }, error);
     }
   }
 }

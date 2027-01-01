@@ -148,6 +148,44 @@ async function carryOut(
 }
 
 /**
+ * Has a routine answer an event, if it may. The event `stays` when it waits for a thread or the run could
+ * not begin, and is `over` when the routine has nothing more to do with it.
+ */
+async function offer(
+  records: WorkspaceRecords,
+  hearer: Hearer,
+  known: Known,
+  now: Date,
+): Promise<"begun" | "stays" | "over"> {
+  const { routine, standing } = hearer;
+  const next = startFor(known.noted, standing, now);
+  if (next.does === "nothing") {
+    return "over";
+  }
+  if (next.does === "wait") {
+    const { id, at } = known.noted;
+    standing.starts = [...standing.starts, { id, at, isLimit: false }];
+    return "stays";
+  }
+  const did = await records.asRoutineReader(routine.id, () =>
+    records.apart(() => carryOut(records, hearer, known, { next, now })),
+  );
+  if (did && "error" in did) {
+    logFailure("Starting a routine after an event failed", did.error);
+    hearer.failures += 1;
+    return "stays";
+  }
+  return did?.done ? "begun" : "over";
+}
+
+/** A run works in this thread now, so no routine can answer there. One with null got its own thread. */
+function occupy(answersIn: string | null, hearers: Iterable<Hearer>) {
+  for (const { routine, standing } of hearers) {
+    standing.isFree &&= answersIn === null || routine.answersIn !== answersIn;
+  }
+}
+
+/**
  * What happened in one workspace. The runs and their jobs commit together with the end of what started
  * them, so a worker that dies leaves it as it was. It stays while a routine waits for a thread, is in
  * other hands or cannot begin, and once enough runs have begun. Returns whether there is more to do at
@@ -181,30 +219,12 @@ async function startIn(records: WorkspaceRecords, now: Date) {
         stay.add(it.noted);
         continue;
       }
-      const { standing } = hearer;
-      const next = startFor(it.noted, standing, now);
-      if (next.does === "nothing") {
-        continue;
-      }
-      if (next.does === "wait") {
-        const { id: eventId, at } = it.noted;
-        standing.starts = [...standing.starts, { id: eventId, at, isLimit: false }];
+      const became = await offer(records, hearer, it, now);
+      if (became === "stays") {
         stay.add(it.noted);
-        continue;
-      }
-      const did = await records.asRoutineReader(id, () =>
-        records.apart(() => carryOut(records, hearer, it, { next, now })),
-      );
-      if (did && "error" in did) {
-        logFailure("Starting a routine after an event failed", did.error);
-        hearer.failures += 1;
-        stay.add(it.noted);
-      } else if (did?.done) {
+      } else if (became === "begun") {
         begun += 1;
-        const { answersIn } = hearer.routine;
-        for (const other of hearers.values()) {
-          other.standing.isFree &&= answersIn === null || other.routine.answersIn !== answersIn;
-        }
+        occupy(hearer.routine.answersIn, hearers.values());
       }
     }
   }

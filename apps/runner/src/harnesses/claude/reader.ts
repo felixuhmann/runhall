@@ -20,18 +20,35 @@ export function reading(io: HarnessTurn, onUsage: ReturnType<typeof countingUsag
   /** A response without calls. Only what comes next says whether it was the last one. */
   let held: Response | null = null;
 
+  /** Another response comes, so the one before it was not the last. */
+  function begin({ id, model }: { id: string; model: string }) {
+    if (held) {
+      steps.send(held);
+      held = null;
+    }
+    // The connection broke, and Claude Code asks again.
+    if (open) {
+      steps.drop(open);
+    }
+    open = { id, model, text: "", calls: [], usage: {}, stopReason: null };
+  }
+
+  /** The response is complete. */
+  function end(response: Response) {
+    if (response.stopReason === "refusal") {
+      throw failed("failed", "Claude refused to answer");
+    }
+    if (response.calls.length > 0) {
+      steps.send(response);
+    } else {
+      held = response;
+    }
+    open = null;
+  }
+
   function stream(event: z.infer<typeof streamed>) {
     if (event.type === "message_start") {
-      if (held) {
-        steps.send(held);
-        held = null;
-      }
-      // The connection broke, and Claude Code asks again.
-      if (open) {
-        steps.drop(open);
-      }
-      const { id, model } = event.message;
-      open = { id, model, text: "", calls: [], usage: {}, stopReason: null };
+      begin(event.message);
     }
     if (!open) {
       return;
@@ -55,15 +72,7 @@ export function reading(io: HarnessTurn, onUsage: ReturnType<typeof countingUsag
         call.json += event.delta.partial_json;
       }
     } else if (event.type === "message_stop") {
-      if (open.stopReason === "refusal") {
-        throw failed("failed", "Claude refused to answer");
-      }
-      if (open.calls.length > 0) {
-        steps.send(open);
-      } else {
-        held = open;
-      }
-      open = null;
+      end(open);
     }
   }
 
