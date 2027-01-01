@@ -15,6 +15,79 @@ import { decodeText, encodeText, readFiles, sizeOf } from "@/features/skills/mod
 import { withFiles } from "@/features/skills/model/skill";
 import type { SkillFileInput } from "@/features/skills/model/skill";
 
+interface Written {
+  path: string;
+  content: string;
+}
+
+/** Adds a file by its name, or files and folders from the computer. */
+function AddFiles({
+  files,
+  onAdd,
+  onNew,
+}: {
+  files: Array<SkillFileInput>;
+  onAdd: (files: Array<Written>) => void;
+  onNew: (path: string) => void;
+}) {
+  const [path, setPath] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const add = () => {
+    const name = path.trim();
+    if (!name) {
+      setProblem("Enter where the file is in the folder, such as references/guide.md.");
+      return;
+    }
+    if (files.some((file) => file.path === name)) {
+      setProblem("There already is a file with this name.");
+      return;
+    }
+    setProblem(null);
+    setPath("");
+    onNew(name);
+  };
+  const upload = (chosen: Array<File>) => {
+    readFiles(chosen).then(
+      (read) => {
+        setProblem(null);
+        onAdd(read);
+      },
+      (error: unknown) => {
+        setProblem(error instanceof Error ? error.message : "The files could not be read.");
+      },
+    );
+  };
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          aria-label="Name of a new file"
+          className="w-full sm:w-64"
+          value={path}
+          autoComplete="off"
+          placeholder="references/guide.md"
+          onChange={({ target }) => {
+            setPath(target.value);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              add();
+            }
+          }}
+        />
+        <Button type="button" variant="outline" size="sm" onClick={add}>
+          <FilePlus aria-hidden data-icon="inline-start" />
+          New file
+        </Button>
+        <PickFiles icon={FileUp} label="Upload files" onPick={upload} />
+        <PickFiles icon={FolderUp} label="Upload folder" isFolder onPick={upload} />
+      </div>
+      {problem ? <ErrorText>{problem}</ErrorText> : null}
+    </>
+  );
+}
+
 /** The files that someone keeps, changes, adds or removes. What they write is in the form at once. */
 export function FilesField({
   files,
@@ -29,8 +102,6 @@ export function FilesField({
 }) {
   /** `isSaved` stays as it was when it opened, so that the first key keeps the same text field. */
   const [open, setOpen] = useState<{ path: string; isSaved: boolean } | null>(null);
-  const [path, setPath] = useState("");
-  const [problem, setProblem] = useState<string | null>(null);
   const factsOf = (file: SkillFileInput): Shown => {
     const saved = from?.files.find((it) => it.path === file.path);
     return {
@@ -39,34 +110,8 @@ export function FilesField({
       isScript: saved?.isScript ?? false,
     };
   };
-  const put = (added: Array<{ path: string; content: string }>) => {
+  const put = (added: Array<Written>) => {
     onChange((now) => withFiles(now, added));
-  };
-  const add = () => {
-    const name = path.trim();
-    if (!name) {
-      setProblem("Enter where the file is in the folder, such as references/guide.md.");
-      return;
-    }
-    if (files.some((file) => file.path === name)) {
-      setProblem("There already is a file with this name.");
-      return;
-    }
-    setProblem(null);
-    setPath("");
-    put([{ path: name, content: "" }]);
-    setOpen({ path: name, isSaved: false });
-  };
-  const upload = (chosen: Array<File>) => {
-    readFiles(chosen).then(
-      (read) => {
-        setProblem(null);
-        put(read);
-      },
-      (error: unknown) => {
-        setProblem(error instanceof Error ? error.message : "The files could not be read.");
-      },
-    );
   };
   const opened = files.find((file) => file.path === open?.path);
   return (
@@ -106,31 +151,14 @@ export function FilesField({
           )}
         />
       ) : null}
-      <div className="flex flex-wrap items-center gap-2">
-        <Input
-          aria-label="Name of a new file"
-          className="w-full sm:w-64"
-          value={path}
-          autoComplete="off"
-          placeholder="references/guide.md"
-          onChange={({ target }) => {
-            setPath(target.value);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              add();
-            }
-          }}
-        />
-        <Button type="button" variant="outline" size="sm" onClick={add}>
-          <FilePlus aria-hidden data-icon="inline-start" />
-          New file
-        </Button>
-        <PickFiles icon={FileUp} label="Upload files" onPick={upload} />
-        <PickFiles icon={FolderUp} label="Upload folder" isFolder onPick={upload} />
-      </div>
-      {problem ? <ErrorText>{problem}</ErrorText> : null}
+      <AddFiles
+        files={files}
+        onAdd={put}
+        onNew={(name) => {
+          put([{ path: name, content: "" }]);
+          setOpen({ path: name, isSaved: false });
+        }}
+      />
       <FileDialog
         path={opened?.path ?? null}
         description="What you write here is saved together with the skill."

@@ -23,6 +23,61 @@ const grants = [
   { grant: "edits", label: (role: string) => `${role} can edit` },
 ] as const;
 
+/** One row for each role, with a switch for each way it can be used. */
+const RolesTable = ({
+  roles,
+  readRoles,
+  mine,
+  onChange,
+}: {
+  roles: AgentRoles;
+  readRoles: Array<ReadRole>;
+  /** Those that this person is in. */
+  mine: Array<ReadRole>;
+  onChange: (roles: AgentRoles) => void;
+}) => (
+  <Table>
+    <TableHeader>
+      <TableRow>
+        <TableHead>Role</TableHead>
+        <TableHead>Reads with</TableHead>
+        <TableHead>Can edit</TableHead>
+      </TableRow>
+    </TableHeader>
+    <TableBody>
+      {readRoles.map((role) => {
+        const notes = [
+          mine.includes(role) ? "You are in it" : null,
+          role.unrestricted ? "Reads every page" : null,
+        ].filter((note) => note !== null);
+        return (
+          <TableRow key={role.id}>
+            <TableCell>
+              <div className="max-w-40 wrap-anywhere whitespace-normal">{role.name}</div>
+              {notes.length > 0 ? (
+                <div className="text-xs whitespace-normal text-muted-foreground">
+                  {notes.join(" · ")}
+                </div>
+              ) : null}
+            </TableCell>
+            {grants.map(({ grant, label }) => (
+              <TableCell key={grant}>
+                <Switch
+                  aria-label={label(role.name)}
+                  checked={roles[grant].includes(role.id)}
+                  onCheckedChange={() => {
+                    onChange({ ...roles, [grant]: toggled(roles[grant], role.id) });
+                  }}
+                />
+              </TableCell>
+            ))}
+          </TableRow>
+        );
+      })}
+    </TableBody>
+  </Table>
+);
+
 /**
  * The roles a public agent reads with and the roles that can change it, one row for each role.
  * Says in plain words what each choice means, before anything is saved.
@@ -42,46 +97,7 @@ export function AgentRolesFields({
     <Field>
       <FieldTitle>Roles</FieldTitle>
       {readRoles.length > 0 ? (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Role</TableHead>
-              <TableHead>Reads with</TableHead>
-              <TableHead>Can edit</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {readRoles.map((role) => {
-              const notes = [
-                mine.includes(role) ? "You are in it" : null,
-                role.unrestricted ? "Reads every page" : null,
-              ].filter((note) => note !== null);
-              return (
-                <TableRow key={role.id}>
-                  <TableCell>
-                    <div className="max-w-40 wrap-anywhere whitespace-normal">{role.name}</div>
-                    {notes.length > 0 ? (
-                      <div className="text-xs whitespace-normal text-muted-foreground">
-                        {notes.join(" · ")}
-                      </div>
-                    ) : null}
-                  </TableCell>
-                  {grants.map(({ grant, label }) => (
-                    <TableCell key={grant}>
-                      <Switch
-                        aria-label={label(role.name)}
-                        checked={roles[grant].includes(role.id)}
-                        onCheckedChange={() => {
-                          onChange({ ...roles, [grant]: toggled(roles[grant], role.id) });
-                        }}
-                      />
-                    </TableCell>
-                  ))}
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+        <RolesTable roles={roles} readRoles={readRoles} mine={mine} onChange={onChange} />
       ) : null}
       <FieldDescription>
         {describeReads(reads, workspace.name)}

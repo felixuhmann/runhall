@@ -1,4 +1,4 @@
-import type { AgentInput } from "@company/shared";
+import type { AgentInput, PickedModel } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { ReactNode } from "react";
@@ -43,17 +43,10 @@ export function AgentForm({
   after?: ReactNode;
   children: ReactNode;
 }) {
-  const { workspace } = useShell();
-  const choices = useQuery(modelChoicesQuery(workspace.id));
-  const sources = choices.data && endpointsOf(choices.data);
   const [isTried, setIsTried] = useState(false);
   const problems = isTried ? problemsOf(values) : [];
   const problemOf = (field: keyof AgentInput) =>
     problems.find((problem) => problem.field === field)?.message;
-  const start =
-    choices.data && !values.model
-      ? "It has none, so whoever starts a thread has to pick one."
-      : "New threads start with it. Whoever starts one can pick another.";
   return (
     <form
       noValidate
@@ -72,32 +65,12 @@ export function AgentForm({
     >
       <fieldset disabled={isLocked} className="contents">
         {before}
-        <div className="flex items-start gap-3">
-          <TextField
-            label="Name"
-            error={problemOf("name")}
-            name="name"
-            value={values.name}
-            readOnly={isReadOnly}
-            placeholder="Finance"
-            onText={(typed) => {
-              onChange({ name: typed });
-            }}
-          />
-          <fieldset disabled={isReadOnly} className="shrink-0">
-            <FormField label="Face" error={problemOf("face")}>
-              {({ id }) => (
-                <FacePicker
-                  id={id}
-                  value={values.face}
-                  onChange={(face) => {
-                    onChange({ face });
-                  }}
-                />
-              )}
-            </FormField>
-          </fieldset>
-        </div>
+        <NameAndFace
+          values={values}
+          problemOf={problemOf}
+          isReadOnly={isReadOnly}
+          onChange={onChange}
+        />
         <FormField
           label="Instructions"
           hint="Say what it should do and how you want it done. The first line describes it in lists."
@@ -117,24 +90,13 @@ export function AgentForm({
             />
           )}
         </FormField>
-        <Field>
-          <FieldTitle>Default model</FieldTitle>
-          {choices.data && sources?.length ? (
-            <fieldset disabled={isReadOnly}>
-              <ModelPicker
-                isField
-                sources={sources}
-                preferred={choices.data.default}
-                value={values.model}
-                onOpen={() => void choices.refetch()}
-                onChange={(model) => {
-                  onChange({ model });
-                }}
-              />
-            </fieldset>
-          ) : null}
-          <FieldDescription>{sources?.length === 0 ? <NoModels /> : start}</FieldDescription>
-        </Field>
+        <DefaultModel
+          value={values.model}
+          isReadOnly={isReadOnly}
+          onChange={(model) => {
+            onChange({ model });
+          }}
+        />
         <SkillChecklist
           agentId={agentId}
           chosen={values.skillIds}
@@ -148,5 +110,81 @@ export function AgentForm({
       </fieldset>
       {children}
     </form>
+  );
+}
+
+const NameAndFace = ({
+  values,
+  problemOf,
+  isReadOnly,
+  onChange,
+}: {
+  values: Pick<AgentInput, "name" | "face">;
+  problemOf: (field: "name" | "face") => string | undefined;
+  isReadOnly: boolean;
+  onChange: (change: Partial<AgentInput>) => void;
+}) => (
+  <div className="flex items-start gap-3">
+    <TextField
+      label="Name"
+      error={problemOf("name")}
+      name="name"
+      value={values.name}
+      readOnly={isReadOnly}
+      placeholder="Finance"
+      onText={(typed) => {
+        onChange({ name: typed });
+      }}
+    />
+    <fieldset disabled={isReadOnly} className="shrink-0">
+      <FormField label="Face" error={problemOf("face")}>
+        {({ id }) => (
+          <FacePicker
+            id={id}
+            value={values.face}
+            onChange={(face) => {
+              onChange({ face });
+            }}
+          />
+        )}
+      </FormField>
+    </fieldset>
+  </div>
+);
+
+/** The model that new threads with it start on. */
+function DefaultModel({
+  value,
+  isReadOnly,
+  onChange,
+}: {
+  value: PickedModel | null;
+  isReadOnly: boolean;
+  onChange: (model: PickedModel) => void;
+}) {
+  const { workspace } = useShell();
+  const choices = useQuery(modelChoicesQuery(workspace.id));
+  const sources = choices.data && endpointsOf(choices.data);
+  const start =
+    choices.data && !value
+      ? "It has none, so whoever starts a thread has to pick one."
+      : "New threads start with it. Whoever starts one can pick another.";
+  return (
+    <Field>
+      <FieldTitle>Default model</FieldTitle>
+      {choices.data && sources?.length ? (
+        <fieldset disabled={isReadOnly}>
+          <ModelPicker
+            isField
+            sources={sources}
+            preferred={choices.data.default}
+            value={value}
+            onOpen={() => void choices.refetch()}
+            onChange={onChange}
+          />
+        </fieldset>
+      ) : null}
+      <FieldDescription>{sources?.length === 0 ? <NoModels /> : start}</FieldDescription>
+    </Field>
   );
 }

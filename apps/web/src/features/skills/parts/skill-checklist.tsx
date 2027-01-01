@@ -31,6 +31,32 @@ function noteOn(
   return isMine ? "Yours, so it works only in your own threads" : description;
 }
 
+/** Adds one for this agent alone. */
+function AddSkills({ agentId }: { agentId: string }) {
+  const { workspace } = useShell();
+  const search = audienceSearch({ kind: "agent", agentId });
+  return (
+    <div className="flex flex-wrap gap-2">
+      <LinkButton
+        icon={Plus}
+        size="sm"
+        variant="outline"
+        to={`${skillsPath(workspace.id)}/new${search}`}
+      >
+        Add skill
+      </LinkButton>
+      <LinkButton
+        icon={Package}
+        size="sm"
+        variant="outline"
+        to={`${pluginsPath(workspace.id)}/new${search}`}
+      >
+        Add plugin
+      </LinkButton>
+    </div>
+  );
+}
+
 /** The skills that an agent knows from the start. */
 export function SkillChecklist({
   agentId,
@@ -60,7 +86,6 @@ export function SkillChecklist({
   const isMaker = (maker: string | null) => maker !== null && maker === agentId;
   const isAlwaysOn = ({ forAll, maker, owner }: SkillSummary) =>
     forAll || owner !== null || isMaker(maker);
-  const search = agentId ? audienceSearch({ kind: "agent", agentId }) : "";
   const hidden = chosen.filter((id) => !skills.some((skill) => skill.id === id)).length;
   return (
     <Field>
@@ -104,26 +129,7 @@ export function SkillChecklist({
             .flatMap((skill) => skill.requires)}
         />
       )}
-      {agentId && canAdd ? (
-        <div className="flex flex-wrap gap-2">
-          <LinkButton
-            icon={Plus}
-            size="sm"
-            variant="outline"
-            to={`${skillsPath(workspace.id)}/new${search}`}
-          >
-            Add skill
-          </LinkButton>
-          <LinkButton
-            icon={Package}
-            size="sm"
-            variant="outline"
-            to={`${pluginsPath(workspace.id)}/new${search}`}
-          >
-            Add plugin
-          </LinkButton>
-        </div>
-      ) : null}
+      {agentId && canAdd ? <AddSkills agentId={agentId} /> : null}
       <FieldDescription>
         {shown.length > 0 ? (
           "The agent knows these from the start and loads one when a task needs it. It can also find other team skills by searching, and people can start any of them with /."
