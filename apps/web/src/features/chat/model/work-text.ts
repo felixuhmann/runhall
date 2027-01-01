@@ -3,12 +3,9 @@ import type {
   Conversation,
   Change,
   CommandOutcome,
-  Lookup,
-  ProjectKind,
   ReaderNames,
 } from "@company/shared";
 import { wakeProblems } from "@/features/computers/model/wording";
-import { manyCustomers } from "@/features/customers/model/names";
 import { ownComputer } from "@/features/devices/model/wording";
 import { formatNames } from "@/lib/format/names";
 import { formatAmount } from "@/lib/format/numbers";
@@ -147,67 +144,4 @@ export function reachOf(readers: ReaderNames, workspace: string): string {
   return names.length > 0
     ? `Shared with ${formatNames(names)}`
     : "Only the owner and roles that read every page";
-}
-
-/** Such as “Looked through issues · Urgent, No assignee”. */
-export const withFilter = (what: string, filter: Array<string>) =>
-  [what, ...(filter.length > 0 ? [filter.join(", ")] : [])].join(" · ");
-
-export const aKind: Record<ProjectKind, string> = {
-  project: "a project",
-  objective: "an objective",
-};
-
-export function nameOfLookup(lookup: Lookup): string {
-  switch (lookup.kind) {
-    case "search":
-      return `Searching for “${lookup.query}”`;
-    case "read":
-      return lookup.page ? `Opening “${lookup.page.title}”` : "Opening a page";
-    case "step":
-      return "Reading an earlier step again";
-    case "threads":
-      return lookup.query === null
-        ? "Looking through threads"
-        : `Searching threads for “${lookup.query}”`;
-    case "thread":
-      return lookup.thread ? `Opening “${lookup.thread.title}”` : "Opening a thread";
-    case "routines":
-      return "Looking through its routines";
-    case "routine":
-      return lookup.routine ? `Opening “${lookup.routine.name}”` : "Opening a routine";
-    case "issues":
-      return withFilter(
-        lookup.query === null ? "Looking through issues" : `Searching issues for “${lookup.query}”`,
-        lookup.filter,
-      );
-    case "issue":
-      return lookup.issue ? `Opening ${lookup.issue.key}` : "Opening an issue";
-    case "projects":
-      return withFilter(
-        lookup.query === null
-          ? `Looking through ${lookup.of}s`
-          : `Searching ${lookup.of}s for “${lookup.query}”`,
-        lookup.filter,
-      );
-    case "project":
-      return lookup.project ? `Opening “${lookup.project.name}”` : `Opening ${aKind[lookup.of]}`;
-    case "customers":
-      return withFilter(
-        lookup.query === null
-          ? `Looking through ${manyCustomers[lookup.of]}`
-          : `Searching ${manyCustomers[lookup.of]} for “${lookup.query}”`,
-        lookup.filter,
-      );
-    case "customer":
-      return lookup.customer ? `Opening “${lookup.customer.name}”` : `Opening a ${lookup.of}`;
-    case "report":
-      return withFilter("Reading the sales report", lookup.filter);
-    case "skill":
-      return lookup.file
-        ? `Reading ${lookup.file} of the skill “${lookup.name}”`
-        : `Loading the skill “${lookup.name}”`;
-    case "skills":
-      return `Looking for skills about “${lookup.query}”`;
-  }
 }

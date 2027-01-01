@@ -1,8 +1,19 @@
 import { salesKind } from "@company/shared";
-import type { ProjectKind, SalesKind, ThreadFile } from "@company/shared";
+import type { Change, ProjectKind, SalesKind, ThreadFile } from "@company/shared";
 import { manyCustomers } from "@/features/customers/model/names";
 import { formatNames } from "@/lib/format/names";
 import type { Work } from "./messages.ts";
+
+type CommandResult = Extract<Work, { kind: "result" }> & {
+  change: Extract<Change, { kind: "command" }>;
+};
+export type CommandWork = Extract<Work, { kind: "running" }> | CommandResult;
+export const isCommand = (entry: Work): entry is CommandWork =>
+  entry.kind === "running" || (entry.kind === "result" && entry.change?.kind === "command");
+
+/** Its agent went on without it. */
+export const wasLeft = (entry: Work): entry is CommandResult =>
+  isCommand(entry) && entry.kind === "result" && entry.change.outcome.kind === "running";
 
 const commandOf = (entry: Work): string | null =>
   entry.kind === "running"
