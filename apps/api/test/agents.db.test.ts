@@ -11,6 +11,7 @@ import {
   helperOf,
   holdAfter,
   join,
+  markOf,
   outcome,
   person,
   pickModel,
@@ -107,7 +108,7 @@ describe.concurrent("a shared agent", () => {
       body: "Zebra bonuses are due in May.",
       access: { kind: "selected", readerIds: [mira.id], roleIds: [] },
     });
-    const asked = `Bonuses ${workspaceId.slice(0, 4)}`;
+    const asked = `Bonuses ${markOf(workspaceId)}`;
     const hers = await askNew(mira, workspaceId, `${asked} for Mira?`, target.agentId);
     const his = await askNew(alex, workspaceId, `${asked} for Alex?`, target.agentId);
 

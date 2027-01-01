@@ -40,7 +40,7 @@ for (const width of [1280, 390]) {
     team: { mira, workspace },
   }) => {
     const { create } = await prepare(mira, workspace);
-    const name = `Research ${newMark()}`;
+    const name = `Lead ${newMark()}`;
     const lead = await create(name);
     await create("Finance");
     const held = [await holdAnswer(name, { to: "task" }), await holdAnswer(name, { to: "task" })];
@@ -58,7 +58,7 @@ for (const width of [1280, 390]) {
     const row = mira.getByRole("button", { name: /Finance.*Check the figures/u });
     await row.press("Enter");
     const side = mira.getByRole("dialog");
-    await expect(side.getByText(/Task from Research/u)).toBeVisible();
+    await expect(side.getByText(/Task from Lead/u)).toBeVisible();
     await messageBox(side).fill("Include Europe.");
     await messageBox(side).press("Enter");
     await expect(side.getByText("Include Europe.")).toBeVisible();

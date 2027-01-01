@@ -287,8 +287,11 @@ export async function addAgent(
   return `${workspace}/agents/${target.agentId}`;
 }
 
-/** Tells what one test writes from the same words in another. Too short to be what a model searches for. */
-export const newMark = () => randomUUID().slice(0, 4);
+/**
+ * Tells what one test writes from the same words in another. Two groups of four letters, because the
+ * scripted researcher looks for the longest word, and takes a whole UUID for the ID of a page.
+ */
+export const newMark = () => randomUUID().slice(4, 13);
 
 /**
  * Keeps a scripted answer from ending until `release`, like `holdAnswer` in the tests of the API. It is
