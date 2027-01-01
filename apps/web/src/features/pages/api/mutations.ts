@@ -25,8 +25,11 @@ export function useCreatePage(workspaceId: string) {
       });
       const { id, title } = created;
       client.setQueryData(pageQuery(workspaceId, id).queryKey, created);
+      // The list may have loaded again since the server made the page, and then it has it already.
       client.setQueryData(pagesQuery(workspaceId).queryKey, (pages) =>
-        pages?.concat({ id, title, parentId, restricted: access.kind === "selected" }),
+        pages?.some((page) => page.id === id)
+          ? pages
+          : pages?.concat({ id, title, parentId, restricted: access.kind === "selected" }),
       );
       return id;
     }),
