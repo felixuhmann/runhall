@@ -136,7 +136,7 @@
 /api/workspaces/:workspaceId/members/:userId/budget GET in b1cd4929e2550e57 out de4074c322dfd705
 /api/workspaces/:workspaceId/members/:userId/budget PUT in 7222444a4d164299 out de4074c322dfd705
 /api/workspaces/:workspaceId/members/:userId/password-reset POST in b1cd4929e2550e57 out b1cd4929e2550e57
-/api/workspaces/:workspaceId/model-choices GET in b1cd4929e2550e57 out 63281a1da81c6373
+/api/workspaces/:workspaceId/model-choices GET in b1cd4929e2550e57 out 5e60b0d319d833f6
 /api/workspaces/:workspaceId/models GET in b1cd4929e2550e57 out 4f23501f3ab99b8c
 /api/workspaces/:workspaceId/models/:connectionId DELETE in b1cd4929e2550e57 out b1cd4929e2550e57
 /api/workspaces/:workspaceId/models/:connectionId PUT in 145280447df88ba8 out cb7f5d36ad62ea21

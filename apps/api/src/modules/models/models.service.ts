@@ -358,6 +358,7 @@ export async function listChoices(
       const harnesses = offeredBy(runtime, device);
       return harnesses.length > 0 ? [{ id, name, isOnline, harnesses }] : [];
     }),
+    isWaiting: devices.some(({ isOnline, isReady }) => isOnline && !isReady),
     default: await models.picked(),
   }));
 }
