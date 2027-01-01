@@ -13,8 +13,7 @@ import { companiesQuery } from "@/features/customers/api/queries";
 import { customerPath } from "@/features/customers/model/address";
 import { isContactAsSent, workplaceOf } from "@/features/customers/model/contact";
 import { OwnerPicker } from "@/features/people/parts/person-picker";
-import { useCreate } from "@/hooks/use-create";
-import { useFormDraft } from "@/hooks/use-form-draft";
+import { useCreateForm } from "@/hooks/use-create";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { knownIn } from "@/lib/api/refusal";
@@ -63,11 +62,11 @@ function NewContactForm({ company, onCreated, onClose }: New) {
     company ? { kind: "known", id: company.id } : null,
   );
   const open = (contact: { id: string }) => {
-    draft.set(false);
     onClose();
     void navigate(customerPath(workspace.id, { kind: "contact", id: contact.id }));
   };
-  const create = useCreate({
+  const create = useCreateForm({
+    text,
     mutation: useCreateContact(workspace.id),
     schema: createContactInput,
     what: "contact",
@@ -77,7 +76,6 @@ function NewContactForm({ company, onCreated, onClose }: New) {
     isAsSent: isContactAsSent,
     onMade: (made) => {
       if (company) {
-        draft.set(false);
         onClose();
         onCreated?.(made.id);
       } else {
@@ -92,13 +90,12 @@ function NewContactForm({ company, onCreated, onClose }: New) {
           ? `${explain(error)} Restore it in Trash first, or choose another company or none.`
           : explain(error);
       }
+      create.draft.set(false);
       open(known);
       toast.info(explain(error));
     },
   });
   const { problem } = create;
-  const written = Object.values(text).join("\n\n");
-  const draft = useFormDraft(written.trim() !== "", written, create.isPending);
   // Before the companies are here it can only be new. The server takes the one that has the domain.
   const place = chosen ?? workplaceOf(text.email, companies ?? [], newCompanyId);
   const known = [...(companies ?? []), ...(company ? [company] : [])];
@@ -112,7 +109,6 @@ function NewContactForm({ company, onCreated, onClose }: New) {
   return (
     <CreateForm
       create={create}
-      draft={draft}
       onSubmit={() => {
         create.send({
           name: text.name,

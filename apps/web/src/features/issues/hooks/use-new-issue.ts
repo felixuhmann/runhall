@@ -8,7 +8,6 @@ import type { Known } from "@/features/issues/model/new-issue";
 import type { IssueStart } from "@/features/issues/model/start";
 import { useIssueForm } from "@/features/issues/parts/use-issue-form";
 import { peopleQuery } from "@/features/workspace/api/queries";
-import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 
 const empty = { title: "", body: "" };
@@ -42,17 +41,12 @@ export function useNewIssue({
   });
   const create = useIssueForm({
     action: isFollowUp ? "Create follow-up" : "Create issue",
+    text,
     onCreated: (made) => {
       setText(empty);
-      draft.set(false);
       onCreated(made);
     },
   });
-  const draft = useFormDraft(
-    Boolean(text.title || text.body),
-    [text.title, text.body].join("\n\n"),
-    create.isPending,
-  );
   return {
     text,
     setText,
@@ -65,7 +59,6 @@ export function useNewIssue({
     given,
     lost,
     create,
-    draft,
     submit: () => {
       if (isFollowUp && there.dealId === null) {
         create.setProblem({ form: "Choose the deal that this follows up." });

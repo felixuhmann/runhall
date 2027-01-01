@@ -1,7 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { RotateCcw } from "lucide-react";
-import { ErrorText } from "@/components/common/feedback";
-import { Button } from "@/components/ui/button";
+import { NotLoaded } from "@/components/common/feedback";
 import { Spinner } from "@/components/ui/spinner";
 import { companiesQuery, contactsQuery } from "@/features/customers/api/queries";
 import { describeOwned } from "@/features/customers/model/wording";
@@ -27,7 +25,11 @@ export function useLeaving(who: string, userId: string, isAsked: boolean) {
   const all = [issues, objectives, companies, contacts, deals];
   const error = all.find((it) => it.error)?.error;
   const isFetching = all.some((it) => it.isFetching);
-  const refetch = () => Promise.all(all.map((it) => it.refetch()));
+  const refetch = () => {
+    for (const it of all) {
+      void it.refetch();
+    }
+  };
   if (
     issues.data &&
     objectives.data &&
@@ -53,13 +55,7 @@ export function useLeaving(who: string, userId: string, isAsked: boolean) {
     isIncomplete: true,
     details:
       error && !isFetching ? (
-        <div className="grid justify-items-start gap-2">
-          <ErrorText>{explain(error)}</ErrorText>
-          <Button variant="outline" size="sm" onClick={() => void refetch()}>
-            <RotateCcw aria-hidden data-icon="inline-start" />
-            Try again
-          </Button>
-        </div>
+        <NotLoaded query={{ isFetching, refetch }}>{explain(error)}</NotLoaded>
       ) : (
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
           <Spinner aria-hidden />

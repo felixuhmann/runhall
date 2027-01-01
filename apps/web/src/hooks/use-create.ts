@@ -3,21 +3,10 @@ import { useState } from "react";
 import type { z } from "zod";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
+import { useFormDraft } from "./use-form-draft.ts";
 import { useRetryId } from "./use-retry-id.ts";
 
-/** Creates something for a form, with what is wrong with the last try. */
-export function useCreate<Input extends { id: string }, Made, Field extends string>({
-  mutation: { mutate, isPending },
-  schema,
-  what,
-  action = `Create ${what}`,
-  fieldOf,
-  nameOf,
-  isAsSent,
-  onMade,
-  onTrashed,
-  onRefused = explain,
-}: {
+interface Creating<Input extends { id: string }, Made, Field extends string> {
   mutation: Pick<UseMutationResult<Made, Error, Input>, "mutate" | "isPending">;
   schema: z.ZodType<Input>;
   /** What it is called, and what the button says. */
@@ -33,7 +22,21 @@ export function useCreate<Input extends { id: string }, Made, Field extends stri
   onTrashed?: () => void;
   /** Says why it was refused, or nothing when the form is gone by then. */
   onRefused?: (error: Error) => string | undefined;
-}) {
+}
+
+/** Creates something for a form, with what is wrong with the last try. */
+export function useCreate<Input extends { id: string }, Made, Field extends string>({
+  mutation: { mutate, isPending },
+  schema,
+  what,
+  action = `Create ${what}`,
+  fieldOf,
+  nameOf,
+  isAsSent,
+  onMade,
+  onTrashed,
+  onRefused = explain,
+}: Creating<Input, Made, Field>) {
   const { id, renew } = useRetryId();
   const [problem, setProblem] = useState<Partial<Record<Field | "form", string>>>({});
   const blame = (field: Field | "form", words: string | undefined) => {
@@ -81,4 +84,22 @@ export function useCreate<Input extends { id: string }, Made, Field extends stri
     return true;
   };
   return { send, isPending, problem, setProblem, action };
+}
+
+/** The same for a form that has to be saved or given up before it closes. `text` is what someone wrote. */
+export function useCreateForm<Input extends { id: string }, Made, Field extends string>({
+  text,
+  onMade,
+  ...rest
+}: Creating<Input, Made, Field> & { text: Record<string, string> }) {
+  const create = useCreate({
+    ...rest,
+    onMade: (made) => {
+      draft.set(false);
+      onMade(made);
+    },
+  });
+  const written = Object.values(text).join("\n\n");
+  const draft = useFormDraft(written.trim() !== "", written, create.isPending);
+  return { ...create, draft };
 }

@@ -1,9 +1,7 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import { RotateCcw } from "lucide-react";
 import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
-import { PendingButton } from "@/components/common/buttons";
-import { ErrorText, Loading } from "@/components/common/feedback";
+import { Loading, NotLoaded } from "@/components/common/feedback";
 import { pickerTrigger } from "@/components/common/picker";
 import { Button } from "@/components/ui/button";
 import {
@@ -129,22 +127,18 @@ export function SearchPicker({
 }
 
 function NoData({
-  query: { error, isFetching, refetch },
+  query,
   failed,
 }: {
   query: Pick<UseQueryResult, "error" | "isFetching" | "refetch">;
   failed: string;
 }) {
-  if (!error) {
-    return <Loading />;
-  }
-  return (
-    <div className="grid justify-items-start gap-3 p-4">
-      <ErrorText>{failed}</ErrorText>
-      <PendingButton icon={RotateCcw} pending={isFetching} onClick={() => void refetch()}>
-        Try again
-      </PendingButton>
+  return query.error ? (
+    <div className="p-4">
+      <NotLoaded query={query}>{failed}</NotLoaded>
     </div>
+  ) : (
+    <Loading />
   );
 }
 
@@ -152,7 +146,7 @@ function NoData({
 export const SearchDialog = <Data,>({
   title,
   description,
-  query: { data, error, isFetching, refetch },
+  query,
   failed,
   onClose,
   children,
@@ -165,6 +159,6 @@ export const SearchDialog = <Data,>({
   children: (data: Data) => ReactNode;
 }) => (
   <CommandDialog open onOpenChange={onClose} title={title} description={description}>
-    {data ? children(data) : <NoData query={{ error, isFetching, refetch }} failed={failed} />}
+    {query.data ? children(query.data) : <NoData query={query} failed={failed} />}
   </CommandDialog>
 );

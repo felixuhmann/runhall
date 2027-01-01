@@ -11,8 +11,7 @@ import { useCreateDeal } from "@/features/deals/api/mutations";
 import { dealsQuery } from "@/features/deals/api/queries";
 import { isDealAsSent, newDeal } from "@/features/deals/model/start";
 import { labelsQuery } from "@/features/labels/api/queries";
-import { useCreate } from "@/hooks/use-create";
-import { useFormDraft } from "@/hooks/use-form-draft";
+import { useCreateForm } from "@/hooks/use-create";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
@@ -48,7 +47,8 @@ export function useNewDeal({ start, pathOf, onClose }: NewDeal) {
   /** Undefined until someone chooses. Then it is whoever is the main contact of the customer. */
   const [contactId, setContactId] = useState<string | null>();
   const createCompany = useCreateCompany(workspace.id);
-  const create = useCreate({
+  const create = useCreateForm({
+    text,
     mutation: useCreateDeal(workspace.id),
     schema: createDealInput,
     what: "deal",
@@ -56,7 +56,6 @@ export function useNewDeal({ start, pathOf, onClose }: NewDeal) {
     nameOf: ({ name }) => name,
     isAsSent: isDealAsSent,
     onMade: (made) => {
-      draft.set(false);
       onClose();
       const path = pathOf(made);
       toast.success(`${made.name} created`, {
@@ -68,8 +67,6 @@ export function useNewDeal({ start, pathOf, onClose }: NewDeal) {
         ? "The customer, the stage, the owner, the contact or a label is no longer there. Look at them and try again."
         : explain(error),
   });
-  const written = Object.values(text).join("\n\n");
-  const draft = useFormDraft(written.trim() !== "", written, create.isPending);
   // Only the companies have to be here, because they say who the main contact is. The other lists
   // give names, and the server refuses whatever is gone.
   const company = companies?.find(({ id }) => id === companyId) ?? null;
@@ -84,7 +81,6 @@ export function useNewDeal({ start, pathOf, onClose }: NewDeal) {
   };
   return {
     create,
-    draft,
     text,
     write: (next: Partial<typeof text>) => {
       setText((current) => ({ ...current, ...next }));

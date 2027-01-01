@@ -2,10 +2,9 @@ import { TRASH_DAYS } from "@company/shared";
 import type { Objective, Project, ProjectKind } from "@company/shared";
 import { MoreHorizontal, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
-import { Confirm } from "@/components/common/confirm";
 import { CopyLink } from "@/components/common/copy-link";
 import { IconButton } from "@/components/common/icon-button";
+import { TrashConfirm } from "@/components/common/trash-confirm";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -46,16 +45,13 @@ export function ProjectActions({ project: { kind, id, name } }: { project: Proje
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <Confirm
+      <TrashConfirm
+        name={name}
         isOpen={isTrashing}
         onOpenChange={setIsTrashing}
-        icon={Trash2}
-        title={`Move ${name} to Trash?`}
         body={`${stays[kind]} You can restore the ${kind} for ${TRASH_DAYS} days.`}
-        action="Move to Trash"
         mutation={trash}
         onDone={() => {
-          toast.success(`${name} is in Trash.`);
           goOn(areaOf(workspace.id, kind).to, { replace: true });
         }}
       />

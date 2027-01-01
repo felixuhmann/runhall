@@ -3,10 +3,10 @@ import type { Issue } from "@company/shared";
 import { Link2, MoreHorizontal, Plus, Repeat, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Confirm } from "@/components/common/confirm";
 import { IconButton } from "@/components/common/icon-button";
 import { Neighbours } from "@/components/common/neighbours";
 import { localTimeZone } from "@/components/common/time-zone";
+import { TrashConfirm } from "@/components/common/trash-confirm";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -191,16 +191,13 @@ function TrashIssue({
   const goOn = useGoOn();
   const key = issueKey(workspace.issuePrefix, number);
   return (
-    <Confirm
+    <TrashConfirm
+      name={key}
       isOpen={isOpen}
       onOpenChange={onOpenChange}
-      icon={Trash2}
-      title={`Move ${key} to Trash?`}
       body="It leaves every list right away. You can restore it for 30 days."
-      action="Move to Trash"
       mutation={useTrashIssue(workspace.id, number)}
       onDone={() => {
-        toast.success(`${key} is in Trash.`);
         goOn(issuesPath(workspace.id, address), { replace: true });
       }}
     />
