@@ -13,7 +13,9 @@ export const shadcn = [
  * Features where something beside api/ still works with the cache, or model/ still holds hooks and
  * components. Each split removes its line.
  */
-const unsplit = ["chat", "inbox"];
+const unsplit = ["chat"];
+
+const sources = ["apps/{api,runner,web}/src/**/*.{ts,tsx}", "packages/*/src/**/*.ts"];
 
 /** The limits come here with the last splits of the web app. */
 const unlimited = ["app", "features/{chat,inbox,requests,routines,threads}"].map(
@@ -182,6 +184,14 @@ const programs: Array<OxlintOverride> = [
       ],
     },
   },
+  {
+    files: ["apps/{api,runner}/src/**", "packages/*/src/**"],
+    // A repository is a list of short queries. Its file has a limit.
+    excludeFiles: [...tests, "apps/api/src/modules/**/*.repository.ts"],
+    rules: {
+      "max-lines-per-function": ["error", { max: 100, skipBlankLines: true, skipComments: true }],
+    },
+  },
   { files: ["packages/shared/src/index.ts"], rules: { "oxc/no-barrel-file": "off" } },
 ];
 
@@ -233,6 +243,7 @@ export const lint: OxlintConfig = {
       rules: {
         ...reactDoctor,
         "runhall/no-lost-callback": "error",
+        "runhall/register-in-order": "error",
         "@tanstack/query/exhaustive-deps": "error",
         "@tanstack/query/no-unstable-deps": "error",
         "@tanstack/query/no-rest-destructuring": "error",
@@ -262,11 +273,11 @@ export const lint: OxlintConfig = {
     },
     {
       // Also of types, because such files can only be understood together.
-      files: ["apps/web/src/**/*.{ts,tsx}"],
+      files: sources,
       rules: { "import/no-cycle": ["error", { ignoreTypes: false }] },
     },
     {
-      files: ["apps/web/src/**/*.{ts,tsx}"],
+      files: sources,
       excludeFiles: [...tests, ...unlimited],
       rules: { "max-lines": ["error", { max: 500 }] },
     },

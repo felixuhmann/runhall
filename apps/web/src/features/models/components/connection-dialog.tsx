@@ -6,7 +6,6 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
-import { FormField } from "@/components/common/form-field";
 import { TextField } from "@/components/common/text-field";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,7 +18,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { FieldGroup } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { useSaveConnection } from "@/features/models/api/mutations";
 import { explainModel } from "@/features/models/model/wording";
 import { useShell } from "@/hooks/use-shell";
@@ -92,9 +90,7 @@ function ConnectionForm({
       }
     >
       <FieldGroup>
-        <FormField label="Name" error={errors.name?.message}>
-          {(control) => <Input {...control} {...form.register("name")} autoComplete="off" />}
-        </FormField>
+        <TextField label="Name" error={errors.name?.message} {...form.register("name")} />
         <TextField
           label="Endpoint"
           hint="Such as https://openrouter.ai/api/v1"

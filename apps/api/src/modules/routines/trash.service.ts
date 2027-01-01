@@ -25,6 +25,7 @@ export async function moveToTrash(
   if (routine.state === "on") {
     await moveOn(records, routine, "pause", personId);
   }
+  await records.watches.forget(routine.id);
   await records.routines.setTrashedAt(routine.id, new Date());
 }
 

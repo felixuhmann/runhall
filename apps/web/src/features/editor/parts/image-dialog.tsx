@@ -2,7 +2,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { ImagePlus } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { FormField } from "@/components/common/form-field";
 import { TextField } from "@/components/common/text-field";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,7 +13,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { FieldGroup } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { addressFrom } from "@/features/pages/model/address";
 import type { PanelProps } from "./panel-props.ts";
 
@@ -52,9 +50,7 @@ export function ImageDialog({ session: { editor }, onClose }: PanelProps) {
               {...register("address")}
               inputMode="url"
             />
-            <FormField label="Description" hint="What the image shows.">
-              {(control) => <Input {...control} {...register("words")} autoComplete="off" />}
-            </FormField>
+            <TextField label="Description" hint="What the image shows." {...register("words")} />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={onClose}>
                 Cancel

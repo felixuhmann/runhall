@@ -2,6 +2,7 @@ import type { Routine } from "@company/shared";
 import { ChevronRight, House, Laptop } from "lucide-react";
 import { useId, useState } from "react";
 import { Checklist, toggled } from "@/components/common/checklist";
+import { NotLoaded } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
 import { OptionSelect } from "@/components/common/option-select";
 import { TextField } from "@/components/common/text-field";
@@ -120,6 +121,9 @@ function WhereField({ routine, isInThread, isShared, values, words, choices, onC
           />
         )}
       </FormField>
+      {choices.failedComputers ? (
+        <NotLoaded query={choices.failedComputers}>Your computers did not load.</NotLoaded>
+      ) : null}
       {chosen ? (
         <FormField label="Model">
           {(control) => (

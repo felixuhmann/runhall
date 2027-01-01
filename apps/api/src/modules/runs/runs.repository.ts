@@ -12,7 +12,7 @@ import { keepWorkspace } from "./claims.repository.ts";
 import type { Claim } from "./claims.repository.ts";
 import { eventRecords } from "./events.repository.ts";
 import type { Note, RunKey, Said } from "./events.repository.ts";
-import { personIn, routineIn } from "./history.rules.ts";
+import { isAwaited, personIn, routineIn } from "./history.rules.ts";
 import { isWaiting, OPEN } from "./runs.rules.ts";
 import { readEvent } from "./runs.schemas.ts";
 import type { Draft, RunEvent } from "./runs.schemas.ts";
@@ -60,6 +60,21 @@ export function runRecords(
       )))
     WHERE own."workspace_id" = ${workspaceId}::uuid AND own."id" = ${runId}`;
 
+  const workOf = async (runId: string, seen: number | null = null) => {
+    const [work] = await tx.$queryRaw<[{ forId: string; kind: string; content: unknown }]>`
+      SELECT own."for_id" AS "forId", work."kind"::text, work."content"
+      ${workIn(Prisma.sql`${runId}::uuid`)} AND (${seen}::int IS NULL OR work."position" <= ${seen}::int)
+      ORDER BY work."position" DESC LIMIT 1`;
+    return workFrom(work);
+  };
+
+  /** Whether a routine caused the work of this run, when the event that begins or wakes it does not say so. */
+  const isOfRoutine = async ({ conversationId, runId }: RunKey) => {
+    // Another agent can start it, and does not see whose work it is.
+    const work = await asThreadReader(conversationId, () => workOf(runId));
+    return (work?.routineId ?? null) !== null;
+  };
+
   /**
    * The time orders the runs. It is not that of the transaction, which may have waited long for the
    * lock, and not that of the API, because several can run with clocks that differ.
@@ -75,7 +90,6 @@ export function runRecords(
       reason,
       skillIds = [],
       goesOnFrom,
-      isUnwatched,
     }: {
       requestId: string;
       handOffs: number;
@@ -85,8 +99,6 @@ export function runRecords(
       skillIds?: Array<string>;
       /** The run whose work this one goes on with. It has the same skills and belongs to the same start of a routine. */
       goesOnFrom?: string;
-      /** Nobody asked for it now, so it lets those of people go first. */
-      isUnwatched?: boolean;
     },
   ) => {
     const isIdle = first.kind === "note" || first.kind === "copied";
@@ -114,6 +126,10 @@ export function runRecords(
     }
     await events.append({ conversationId, runId }, first);
     if (jobId) {
+      // Work of a routine lets that of people go first, unless a person waits for it.
+      const isUnwatched =
+        !isAwaited(first) &&
+        (goesOnFrom ? await isOfRoutine({ conversationId, runId }) : routineIn(first) !== null);
       await queue.add(tx, { workspaceId, conversationId, runId, claim: 0 }, jobId, {
         group,
         isUnwatched,
@@ -327,13 +343,7 @@ export function runRecords(
      * an answer, and the person who gave it or for whom an agent or a routine did. That can be another
      * person than the one whose words began the run.
      */
-    workOf: async (runId: string, seen: number | null = null) => {
-      const [work] = await tx.$queryRaw<[{ forId: string; kind: string; content: unknown }]>`
-        SELECT own."for_id" AS "forId", work."kind"::text, work."content"
-        ${workIn(Prisma.sql`${runId}::uuid`)} AND (${seen}::int IS NULL OR work."position" <= ${seen}::int)
-        ORDER BY work."position" DESC LIMIT 1`;
-      return workFrom(work);
-    },
+    workOf,
 
     /**
      * The same for steps that are saved, all in one query. The run of a step can have ended, when someone
@@ -417,7 +427,10 @@ export function runRecords(
             AND t."conversation_id" = r."conversation_id" AND t."ended_at" IS NULL
         ) AS "group"`;
       for (const { jobId, group, ...run } of woken) {
-        await queue.add(tx, { workspaceId, ...run }, jobId, { group: group ?? undefined });
+        await queue.add(tx, { workspaceId, ...run }, jobId, {
+          group: group ?? undefined,
+          isUnwatched: await isOfRoutine(run),
+        });
       }
     },
 

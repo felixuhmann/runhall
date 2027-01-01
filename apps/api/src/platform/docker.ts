@@ -32,8 +32,8 @@ const failure = ({ status, body }: { status: number; body: unknown }) =>
     code: `${status} ${message.safeParse(body).data?.message ?? ""}`,
   });
 
-/** Speaks to Docker over its socket. Whoever has this socket is root on the server. */
-export function dockerClient(socketPath: string, signal?: AbortSignal): Docker {
+/** Requests to Docker over its socket. */
+function requests(socketPath: string, signal: AbortSignal | undefined) {
   const send = (method: string, path: string, body?: object) =>
     new Promise<{ status: number; body: unknown }>((resolve, reject) => {
       const headers = { "content-type": "application/json" };
@@ -55,14 +55,18 @@ export function dockerClient(socketPath: string, signal?: AbortSignal): Docker {
     });
 
   /** Returns the status and the body. Any status but a success and the `expected` ones throws. */
-  const ask = async (method: string, path: string, expected: Array<number>, body?: object) => {
+  return async (method: string, path: string, expected: Array<number>, body?: object) => {
     const answer = await send(method, path, body);
     if (answer.status >= 400 && !expected.includes(answer.status)) {
       throw failure(answer);
     }
     return answer;
   };
+}
 
+/** Speaks to Docker over its socket. Whoever has this socket is root on the server. */
+export function dockerClient(socketPath: string, signal?: AbortSignal): Docker {
+  const ask = requests(socketPath, signal);
   const remove = async (path: string) => {
     await ask("DELETE", path, [404]);
   };

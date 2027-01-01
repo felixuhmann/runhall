@@ -26,6 +26,12 @@ export function personIn({ content }: RunEvent): string | null {
   return "by" in content ? content.by : null;
 }
 
+/** Whether a person just did what begins a run with this event, and now waits for it. */
+export const isAwaited = ({ kind, content }: RunEvent): boolean =>
+  kind === "company" ||
+  (kind === "routine" && content.startedBy === "hand") ||
+  (kind === "decided" && content.for === null);
+
 /** In the order the model learned it. What the person said during a step comes after that step. */
 export function asLearned(saved: Array<Saved>): Array<Saved> {
   const ordered: Array<Saved> = [];

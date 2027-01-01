@@ -3,11 +3,10 @@ import { dayAfter } from "../days.ts";
 import type { ProjectChoice } from "../projects/project.ts";
 import { customerOf } from "./customer.ts";
 import type { Places } from "./customer.ts";
+import { NONE } from "./filter.ts";
 import type { IssueFilter, IssueArrangement, IssueOrder } from "./filter.ts";
 import { isOpen } from "./status.ts";
 import type { IssueSummary } from "./status.ts";
-
-export const NONE = "none";
 
 /** Whoever looks, when, and what an issue alone does not say. */
 export interface Looker extends Places {

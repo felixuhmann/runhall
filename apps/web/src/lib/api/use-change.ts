@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { MutationObserver, useMutation, useQueryClient } from "@tanstack/react-query";
 import { workspaceKey, meKey } from "./keys.ts";
 
 /** Loads the workspace again once a change to it is over. */
@@ -26,6 +26,33 @@ export function useChange<Output, Input = void>(
     ...(queue ? { scope: { id: queue } } : null),
     ...reloadsAfter(client, workspaceId),
   });
+}
+
+/**
+ * For a place that changes many things, such as a list. Each change waits in the queue that `queueOf`
+ * names for it, so those of different things go out together.
+ */
+export function useChangeOfMany<Output, Input>(
+  workspaceId: string,
+  mutationFn: (input: Input) => Promise<Output>,
+  queueOf: (input: Input) => string,
+) {
+  const client = useQueryClient();
+  return {
+    mutateAsync: async (input: Input) => {
+      const change = new MutationObserver(client, {
+        mutationFn,
+        scope: { id: queueOf(input) },
+        ...reloadsAfter(client, workspaceId),
+      });
+      try {
+        return await change.mutate(input);
+      } finally {
+        // Otherwise the cache keeps it for ever.
+        change.reset();
+      }
+    },
+  };
 }
 
 /** The queue of everything that changes one thing, such as a project, wherever someone changes it. */
