@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { meQuery } from "@/features/account/api/queries";
 import { call } from "@/lib/api/call";
-import { useChange } from "@/lib/api/use-change";
+import { secretInput, useChange } from "@/lib/api/use-change";
 import { deviceRequestQuery } from "./queries.ts";
 
 /** Asks a device how much of its plans is left. */
@@ -28,6 +28,7 @@ export function useAllowDevice(
 ) {
   const client = useQueryClient();
   return useMutation({
+    ...secretInput,
     mutationFn: ({ workspaceId, code }: { workspaceId: string; code: string }) =>
       call(api.devices.allow, { param: { workspaceId }, json: { requestId, code, userId } }),
     onSuccess: (_, { workspaceId }) => {

@@ -124,9 +124,12 @@ export function toScreen({
       };
     }
     case "routine": {
-      const { routine, text, at, startedBy, happened, isBack, late } = event.content;
+      const { routine, text, at, startedBy, happened, news: told, isBack, late } = event.content;
       const lateAt = late?.at ?? null;
-      return { position, kind: event.kind, routine, text, at, startedBy, happened, isBack, lateAt };
+      // What they say stays with the agent.
+      const news = told && told.entries.length + told.more;
+      const shown = { routine, text, at, startedBy, happened, news, isBack, lateAt };
+      return { position, kind: event.kind, ...shown };
     }
     case "step":
       return { position, kind: event.kind, ...replyOf(event.content.messages) };

@@ -1,4 +1,4 @@
-import { happenedInWords } from "@company/shared";
+import { happenedInWords, newsInWords } from "@company/shared";
 import type { RoutineStart } from "@company/shared";
 import { z } from "zod";
 import { reads } from "../../tools/tool.ts";
@@ -10,6 +10,7 @@ const STARTED_BY = {
   time: "its time",
   hand: "a person or you, by hand",
   event: "something that happened",
+  change: "something new that its tool showed",
 } satisfies Record<RoutineStart, string>;
 
 export const readRoutine = reads({
@@ -32,11 +33,11 @@ export const readRoutine = reads({
             : ((await records.actors.names([row.agentId])).get(row.agentId) ?? "another agent"),
         instruction: row.instruction,
         starts: timesOf(row).map(asCalled),
-        runs: runs.map(({ conversationId, dueAt, startedBy, happened, state }) => ({
+        runs: runs.map(({ conversationId, dueAt, startedBy, happened, news, state }) => ({
           threadId: conversationId,
           at: dueAt,
           startedBy: STARTED_BY[startedBy],
-          happened: happened && happenedInWords(happened),
+          happened: happened ? happenedInWords(happened) : news && newsInWords(news),
           state,
         })),
       };

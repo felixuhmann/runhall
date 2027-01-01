@@ -1,3 +1,4 @@
+import { setTimeout as wait } from "node:timers/promises";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
@@ -27,7 +28,12 @@ function drawn() {
   if (!result) {
     throw new Error("The hooks were not drawn.");
   }
-  return { client, ...result };
+  /** Lets go of the changes, as it happens when the form closes. */
+  const close = () => {
+    result.add.reset();
+    result.connect.reset();
+  };
+  return { client, close, ...result };
 }
 
 const changes = [
@@ -35,25 +41,25 @@ const changes = [
     what: "the headers of a server",
     answer: null,
     send: ({ add }: ReturnType<typeof drawn>) =>
-      add.mutateAsync(() => ({
+      add.mutateAsync({
         name: "Mail",
         address: "https://mail.example/mcp",
         agentId: null,
         headers: { "x-api-key": SECRET },
-      })),
+      }),
   },
   {
     what: "the key of an account",
     answer: { kind: "connected" },
     send: ({ connect }: ReturnType<typeof drawn>) =>
-      connect.mutateAsync(() => ({
+      connect.mutateAsync({
         requestId: workspaceId,
         owner: { kind: "me" },
         returnTo: "/",
         revision: null,
         label: "Mail",
         method: { kind: "key", key: SECRET },
-      })),
+      }),
   },
 ];
 
@@ -65,17 +71,22 @@ describe.each(changes)("$what", ({ answer, send }) => {
   it.each([
     { outcome: "success", response: () => Response.json(answer) },
     { outcome: "error", response: () => Response.json({ error: "forbidden" }, { status: 403 }) },
-  ])("is sent, and is not in the cache after $outcome", async ({ outcome, response }) => {
-    const sent: Array<unknown> = [];
-    vi.stubGlobal("fetch", (_url: string, { body }: RequestInit) => {
-      sent.push(body);
-      return Promise.resolve(response());
-    });
-    const screen = drawn();
-    await Promise.allSettled([send(screen)]);
-    expect(sent).toEqual([expect.stringContaining(SECRET)]);
-    const kept = screen.client.getMutationCache().getAll();
-    expect(kept.map(({ state }) => state.status)).toEqual([outcome]);
-    expect(JSON.stringify(kept.map(({ state }) => state))).not.toContain(SECRET);
-  });
+  ])(
+    "is sent, and is forgotten after $outcome once the form is gone",
+    async ({ outcome, response }) => {
+      const sent: Array<unknown> = [];
+      vi.stubGlobal("fetch", (_url: string, { body }: RequestInit) => {
+        sent.push(body);
+        return Promise.resolve(response());
+      });
+      const screen = drawn();
+      await Promise.allSettled([send(screen)]);
+      expect(sent).toEqual([expect.stringContaining(SECRET)]);
+      const cache = screen.client.getMutationCache();
+      expect(cache.getAll().map(({ state }) => state.status)).toEqual([outcome]);
+      screen.close();
+      await wait(20);
+      expect(cache.getAll()).toEqual([]);
+    },
+  );
 });

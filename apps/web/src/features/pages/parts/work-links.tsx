@@ -1,6 +1,5 @@
-import { linkTarget, webAddress } from "@company/shared";
+import { linkTarget } from "@company/shared";
 import type { LinkTarget, WorkLink } from "@company/shared";
-import { useQuery } from "@tanstack/react-query";
 import { FileText, Globe, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { QuietButton } from "@/components/common/buttons";
@@ -10,20 +9,11 @@ import { IconButton } from "@/components/common/icon-button";
 import { SideSection } from "@/components/common/side-section";
 import { TextDialog } from "@/components/common/text-dialog";
 import { OutsideLink, TextLink } from "@/components/common/text-link";
-import {
-  Command,
-  CommandDialog,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
-import { pagesQuery } from "@/features/pages/api/queries";
-import { addressFrom, pagePath, pastedPage } from "@/features/pages/model/address";
+import { pagePath } from "@/features/pages/model/address";
 import type { Answer, EditState } from "@/hooks/use-edit";
 import { useShell } from "@/hooks/use-shell";
 import { useChange } from "@/lib/api/use-change";
+import { LinkPicker } from "./link-picker.tsx";
 
 const [, webTarget] = linkTarget.options;
 const NO_PAGES: Array<string> = [];
@@ -50,6 +40,7 @@ export function WorkLinks({
   otherPages?: Array<string>;
   /** Adds one link after another, without a wait for the last one. */
   edit: Pick<EditState, "refusal" | "forget"> & {
+    queue: string;
     sendNext: (input: AddLink) => Promise<Answer<unknown>>;
   };
   /** For the dialog of a web address, which waits for its own link and shows only its refusal. */
@@ -132,6 +123,7 @@ export function WorkLinks({
         <RemoveLink
           name={name}
           link={removing}
+          queue={edit.queue}
           unlink={unlink}
           onClose={() => {
             setRemoving(null);
@@ -148,18 +140,21 @@ export function WorkLinks({
 function RemoveLink({
   name,
   link: { id, kind, title },
+  queue,
   unlink,
   onClose,
   onDone,
 }: {
   name: string;
   link: WorkLink;
+  /** That of the other changes, so that this waits for them. */
+  queue: string;
   unlink: (linkId: string) => Promise<{ id: string }>;
   onClose: () => void;
   onDone: () => void;
 }) {
   const { workspace } = useShell();
-  const remove = useChange(workspace.id, () => unlink(id));
+  const remove = useChange(workspace.id, () => unlink(id), queue);
   return (
     <Confirm
       isOpen
@@ -187,78 +182,5 @@ function LinkTo({ link }: { link: WorkLink }) {
       <Globe aria-hidden />
       <span className="truncate">{title}</span>
     </OutsideLink>
-  );
-}
-
-function LinkPicker({
-  without,
-  onPage,
-  onAddress,
-  onClose,
-}: {
-  without: ReadonlySet<string>;
-  onPage: (pageId: string) => void;
-  onAddress: (url: string) => void;
-  onClose: () => void;
-}) {
-  const { workspace } = useShell();
-  const { data: pages = [] } = useQuery(pagesQuery(workspace.id));
-  const [text, setText] = useState("");
-  const wanted = text.trim().toLowerCase();
-  const pasted = pastedPage(text, location);
-  const address = pasted ? null : webAddress(addressFrom(text) ?? "");
-  const matches = pages.filter(
-    ({ id, title }) =>
-      !without.has(id) && (pasted ? id === pasted : title.toLowerCase().includes(wanted)),
-  );
-  return (
-    <CommandDialog
-      open
-      onOpenChange={onClose}
-      title="Add link"
-      description="Find a page, or enter a web address."
-    >
-      <Command shouldFilter={false} label="Add link">
-        <CommandInput
-          value={text}
-          onValueChange={setText}
-          placeholder="Find a page, or enter a web address…"
-        />
-        <CommandList>
-          <CommandEmpty>No other page has this title.</CommandEmpty>
-          {address ? (
-            <CommandGroup heading="Web address">
-              <CommandItem
-                value="address"
-                onSelect={() => {
-                  onClose();
-                  onAddress(address);
-                }}
-              >
-                <Globe aria-hidden />
-                <span className="truncate">{address}</span>
-              </CommandItem>
-            </CommandGroup>
-          ) : null}
-          {matches.length > 0 ? (
-            <CommandGroup heading="Pages">
-              {matches.map(({ id, title }) => (
-                <CommandItem
-                  key={id}
-                  value={id}
-                  onSelect={() => {
-                    onClose();
-                    onPage(id);
-                  }}
-                >
-                  <FileText aria-hidden />
-                  <span className="truncate">{title}</span>
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          ) : null}
-        </CommandList>
-      </Command>
-    </CommandDialog>
   );
 }

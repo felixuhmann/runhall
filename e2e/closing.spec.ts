@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { EventEmitter, once } from "node:events";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { api } from "../packages/shared/src/index.ts";
@@ -151,6 +152,51 @@ test("whoever wins a deal hears of a change meanwhile, and keeps what they typed
     endsOn: "2040-01-31",
     project: { id: projectId },
   });
+});
+
+test("what somebody chooses while the changed deal still loads stays chosen", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const { id: companyId } = await addCompany(mira, workspace);
+  const deal = await addDeal(mira, workspace, { companyId, once: 1_000_000 });
+  await mira.goto(pageOf(workspace, deal));
+  await button(mira, "Won").click();
+  const form = dialog(mira);
+  const amount = form.getByLabel("Once in EUR");
+  const withLinks = form.getByRole("checkbox", { name: "Take over pages and links" });
+  await expect(withLinks).toBeChecked();
+  const signals = new EventEmitter();
+  const released = once(signals, "released");
+  // The form can be used again after the refusal, and only then asks what the deal is now. What the
+  // screen behind it loads before that goes on.
+  await mira.route(`**/deals/${deal.id}`, async (route) => {
+    const isFree = await expect(amount)
+      .toBeEnabled({ timeout: 500 })
+      .then(
+        () => true,
+        () => false,
+      );
+    if (isFree) {
+      await released;
+    }
+    await route.fallback();
+  });
+  await callApi(
+    ana,
+    api.deals.change,
+    { workspaceId: workspaceIn(workspace), dealId: deal.id },
+    { property: "once", from: 1_000_000, to: 1_500_000 },
+  );
+  await button(mira, "Mark as won").click();
+  await expect(amount).toBeDisabled();
+  await expect(amount).toBeEnabled();
+  await withLinks.click();
+  await expect(withLinks).not.toBeChecked();
+  await expect(form.getByRole("alert")).toHaveCount(0);
+  signals.emit("released");
+  await expect(form.getByRole("alert")).toContainText("from €10,000 to €15,000");
+  await expect(amount).toHaveValue("15000");
+  await expect(withLinks).not.toBeChecked();
 });
 
 test("a project that exists is taken, unless it is of another customer", async ({

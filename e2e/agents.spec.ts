@@ -3,6 +3,7 @@ import type { Page, Route } from "@playwright/test";
 import { api } from "../packages/shared/src/index.ts";
 import {
   actOn,
+  addAgent,
   callApi,
   confirm,
   delayAnswer,
@@ -581,4 +582,80 @@ test("a thread opens with words for a teammate, roles survive another editor, an
   const financeRole = mira.getByRole("listitem").filter({ hasText: "Ana Rivera" });
   await expect(financeRole).toContainText("Its people can edit Desk and Helper");
   await expect(financeRole).not.toContainText("with it");
+});
+
+/** Ana is about to take away her own right to change an agent that Mira made for everyone. */
+async function giveUpRight({ mira, ana, workspace }: { mira: Page; ana: Page; workspace: string }) {
+  const target = { workspaceId: workspaceIn(workspace), agentId: crypto.randomUUID() };
+  const roleId = crypto.randomUUID();
+  const { user } = await callApi(ana, api.accounts.me, {}, null);
+  await callApi(
+    mira,
+    api.people.saveReadRole,
+    { workspaceId: target.workspaceId, roleId },
+    { name: "Finance", unrestricted: false, memberIds: [user.id] },
+  );
+  await callApi(mira, api.agents.create, target, {
+    name: "Desk",
+    face: "🛟",
+    instructions: "Help.",
+    model: null,
+    skillIds: [],
+    access: { kind: "public", reads: [], edits: [roleId] },
+  });
+  await ana.goto(`${workspace}/agents/${target.agentId}/settings/roles`);
+  await ana.getByRole("switch", { name: "Finance can edit" }).click();
+  return target;
+}
+
+test("whoever takes away their own right to change an agent lands in its chat", async ({
+  team,
+}) => {
+  const { ana } = team;
+  const { agentId } = await giveUpRight(team);
+  await ana.getByRole("button", { name: "Save roles" }).click();
+  await expect(ana.getByText("Roles saved.")).toBeVisible();
+  await ana.waitForURL(`**/agents/${agentId}`);
+});
+
+test("whoever leaves while their roles are saved stays where they went", async ({ team }) => {
+  const { ana, workspace } = team;
+  const { agentId } = await giveUpRight(team);
+  const { arrived, release } = await delayAnswer(ana, "PUT", `**/agents/${agentId}/roles`);
+  await ana.getByRole("button", { name: "Save roles" }).click();
+  await arrived;
+  await ana.getByRole("link", { name: "Inbox" }).click();
+  await ana.getByRole("button", { name: "Leave without saving" }).click();
+  const inbox = ana.getByRole("heading", { name: "Inbox", level: 1 });
+  await expect(inbox).toBeVisible();
+  // Everything loads again once the answer was used.
+  const reloaded = ana.waitForResponse("**/api/me");
+  release();
+  await reloaded;
+  await expect(inbox).toBeVisible();
+  await expect(ana).toHaveURL(workspace + "/inbox");
+});
+
+test("whoever leaves while their agent is deleted stays where they went", async ({
+  solo: { page, workspace },
+}) => {
+  await addAgent(page, workspace, "Helper", null);
+  await page.goto(workspace + "/inbox");
+  await page.getByRole("link", { name: "Agents", exact: true }).click();
+  await page.getByRole("link", { name: "Helper" }).first().click();
+  await page.getByRole("main").getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Delete agent" }).click();
+  const { arrived, release } = await delayAnswer(page, "DELETE", "**/agents/*");
+  await confirm(page, "Delete agent");
+  await arrived;
+  for (const left of ["/settings", "/agents/", "/agents"]) {
+    await expect(page).toHaveURL(new RegExp(left, "u"));
+    await page.goBack();
+  }
+  const inbox = page.getByRole("heading", { name: "Inbox", level: 1 });
+  await expect(inbox).toBeVisible();
+  release();
+  await expect(page.getByText("Helper was deleted.")).toBeVisible();
+  await expect(inbox).toBeVisible();
+  await expect(page).toHaveURL(workspace + "/inbox");
 });

@@ -3,6 +3,7 @@ import { agentPath, inWorkspace, nothing, ofAgent, workspacePath } from "../endp
 import type { Contracts } from "../endpoint.ts";
 import { id } from "../primitives.ts";
 import { readInput } from "../threads/thread.ts";
+import { watchableTool } from "./change-start.ts";
 import {
   changeRoutineInput,
   listedRoutine,
@@ -25,6 +26,13 @@ export const routines = {
     path: `${agentPath}/routines`,
     param: ofAgent,
     response: z.array(routineSummary),
+  },
+  /** The connected tools that a routine of this agent can look with, for whoever can use it. */
+  listWatchable: {
+    method: "GET",
+    path: `${agentPath}/watchable-tools`,
+    param: ofAgent,
+    response: z.array(watchableTool),
   },
   /** All that the caller sees, with whether each does its work, by name. */
   list: {

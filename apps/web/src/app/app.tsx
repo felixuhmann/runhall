@@ -46,7 +46,8 @@ import { IssueScreen } from "@/features/issues/screens/issue";
 import { IssuesScreen } from "@/features/issues/screens/issues";
 import { Models } from "@/features/models/screens/models";
 import { Home, PageScreen } from "@/features/pages/screens/page";
-import { History, OldRevision } from "@/features/pages/screens/page-history";
+import { History } from "@/features/pages/screens/page-history";
+import { OldRevision } from "@/features/pages/screens/page-version";
 import { Trash } from "@/features/pages/screens/trash";
 import { ObjectiveScreen } from "@/features/projects/screens/objective";
 import { ObjectivesScreen } from "@/features/projects/screens/objectives";
@@ -81,7 +82,7 @@ const Spending = lazy(async () => ({
   default: (await import("@/features/usage/screens/spending")).Spending,
 }));
 const YourUsage = lazy(async () => ({
-  default: (await import("@/features/usage/screens/spending")).YourUsage,
+  default: (await import("@/features/usage/screens/your-usage")).YourUsage,
 }));
 
 export function App() {

@@ -1,4 +1,4 @@
-import { eventStart, issueStatus, routineEvent, when as start } from "@company/shared";
+import { changeStart, eventStart, issueStatus, routineEvent, when as start } from "@company/shared";
 import type { EventStart, When } from "@company/shared";
 import { z } from "zod";
 import { noneCalled } from "../tools/wording.text.ts";
@@ -22,12 +22,24 @@ const calledStart = z.strictObject({
     .optional(),
 });
 type CalledStart = z.output<typeof calledStart>;
+/** Coding tools on a computer show the tools of Runhall under this prefix. */
+const ON_DEVICE = /^mcp__runhall__/u;
+/** A start by something new as an agent gives it. Runhall knows how people call the tool. */
+const calledChange = z.strictObject({
+  on: z.literal("change"),
+  tool: changeStart.shape.tool.transform((tool) => tool.replace(ON_DEVICE, "")),
+  // A schema that names itself, as that of JSON does, is refused by some models.
+  input: z.record(z.string(), z.unknown()).default({}).pipe(changeStart.shape.input),
+  every: changeStart.shape.every,
+});
 /** Any start as an agent gives it. Without a time zone, it is that of the person. */
 export const calledWhen = z.discriminatedUnion("on", [
   start.options[0].partial({ timeZone: true }),
   start.options[1].partial({ timeZone: true }),
   calledStart,
+  calledChange,
 ]);
+export type CalledWhen = z.output<typeof calledWhen>;
 
 interface Named {
   id: string;
@@ -115,8 +127,12 @@ export function startCalled({ event, only = {} }: CalledStart, known: Known): Ev
 }
 
 /** The same start as an agent gives it. */
-export const asCalled = (when: When) =>
-  when.on === "event"
+export function asCalled(when: When) {
+  if (when.on === "change") {
+    const { name: _, ...start } = when;
+    return start;
+  }
+  return when.on === "event"
     ? {
         ...when,
         only: Object.fromEntries(
@@ -126,3 +142,4 @@ export const asCalled = (when: When) =>
         ),
       }
     : when;
+}
