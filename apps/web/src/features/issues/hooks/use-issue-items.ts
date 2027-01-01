@@ -1,5 +1,5 @@
 import { flat } from "@company/shared";
-import type { ArrangedGroup, IssueSummary, KeptView } from "@company/shared";
+import type { ArrangedGroup, IssueSummary } from "@company/shared";
 import type { IssueEdit, RefusedEdit } from "@/features/issues/api/mutations";
 import { assignTo } from "@/features/issues/model/changes";
 import type { Changed } from "@/features/issues/model/changes";
@@ -15,7 +15,6 @@ import type { Items } from "./use-item.ts";
 /** What someone began and has to answer in a dialog. */
 export type Asked =
   | { kind: "add"; within?: Within; dealId?: string }
-  | { kind: "save view"; kept: KeptView }
   | { kind: "change"; what: Changed; issues: Array<IssueSummary> }
   | { kind: "trash"; issues: Array<IssueSummary> };
 

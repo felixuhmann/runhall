@@ -13,8 +13,7 @@ import { CustomerPicker, useCustomer } from "@/features/customers/parts/company-
 import { useCreateProject } from "@/features/projects/api/mutations";
 import { projectPath } from "@/features/projects/model/address";
 import { LeadPicker, ProjectStatusPicker } from "@/features/projects/parts/pickers";
-import { useCreate } from "@/hooks/use-create";
-import { useFormDraft } from "@/hooks/use-form-draft";
+import { useCreateForm } from "@/hooks/use-create";
 import { useShell } from "@/hooks/use-shell";
 
 interface New {
@@ -57,7 +56,8 @@ function NewProjectForm({ kind, companyId, onClose }: New) {
     companyId: companyId ?? null,
   });
   const customer = useCustomer(chosen.companyId);
-  const create = useCreate({
+  const create = useCreateForm({
+    text,
     mutation: useCreateProject(workspace.id, kind),
     schema: createProjectInput,
     what: kind,
@@ -65,22 +65,15 @@ function NewProjectForm({ kind, companyId, onClose }: New) {
     nameOf: ({ name }) => name,
     isAsSent,
     onMade: (made) => {
-      draft.set(false);
       onClose();
       toast.success(`${made.name} created`);
       void navigate(projectPath(workspace.id, made));
     },
   });
   const { problem } = create;
-  const draft = useFormDraft(
-    Boolean(text.name || text.summary),
-    [text.name, text.summary].join("\n\n"),
-    create.isPending,
-  );
   return (
     <CreateForm
       create={create}
-      draft={draft}
       onSubmit={() => {
         create.send({
           ...chosen,
