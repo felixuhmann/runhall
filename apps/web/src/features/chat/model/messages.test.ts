@@ -86,6 +86,7 @@ describe("the messages of a conversation", () => {
       startedBy: "time" as const,
       isBack: false,
       happened: null,
+      news: null,
       lateAt: null,
     };
     expect(messages([began, step(2, { text: "None." })], { status: "complete" })).toMatchObject([
@@ -103,6 +104,7 @@ describe("the messages of a conversation", () => {
       at: "2027-01-08T15:00:00.000Z",
       startedBy: "time" as const,
       happened: null,
+      news: null,
       lateAt: null,
       isBack: true,
     };

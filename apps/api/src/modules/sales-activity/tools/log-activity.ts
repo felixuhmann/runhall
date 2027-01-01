@@ -185,7 +185,7 @@ async function planActivity(call: Call, given: Given): Promise<Approvable | stri
     ids: [row.id, ...contacts.contactIds, ...written.ids],
     save: (text: string) => async () => {
       await addActivity(records, signerOf(call), data);
-      return saved({ text, customer: { ...about, name: row.name } });
+      return saved({ text, customer: { ...about, name: row.name } }, data.id);
     },
   };
   return data.kind === "comment"

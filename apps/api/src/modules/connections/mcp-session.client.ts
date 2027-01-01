@@ -59,7 +59,13 @@ export const blocked = (why: Blocked["why"], text: string): Blocked => ({
 export type Outcome =
   | { kind: "failed" | "unknown"; text: string }
   | Blocked
-  | { kind: "success"; text: string; truncated: boolean };
+  | {
+      kind: "success";
+      text: string;
+      truncated: boolean;
+      /** The same in its parts: the data, and the blocks that it was sent in. */
+      shown: { data: string | null; blocks: Array<string> };
+    };
 
 const unknownOutcome: Outcome = {
   kind: "unknown",

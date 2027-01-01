@@ -257,6 +257,7 @@ test("other texts for models", async () => {
     timeZone: "Europe/Vienna",
     startedBy: "time",
     happened: null,
+    news: null,
     isBack: false,
     isLast: false,
     late: null,
