@@ -1,17 +1,18 @@
 import { useEffect, useState } from "react";
 
-const TICK_MS = 30_000;
-
-/** Goes on between two loads of the list, which change nothing while nothing happens. */
-export function useNow() {
+/** The time, as often as `everyMs`. It stands still with null. */
+export function useNow(everyMs: number | null) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
+    if (everyMs === null) {
+      return;
+    }
     const tick = setInterval(() => {
       setNow(Date.now());
-    }, TICK_MS);
+    }, everyMs);
     return () => {
       clearInterval(tick);
     };
-  }, []);
+  }, [everyMs]);
   return now;
 }

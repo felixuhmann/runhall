@@ -52,3 +52,10 @@ export function labelOfTask({ state, reason, activity, agent, waitingOn }: Task)
   }
   return activity.writing ? "Writing" : "Thinking";
 }
+
+/** Such as “45s” or “3m 12s”, until it ended or until now. */
+export function timeTaken({ since, endedAt }: Pick<Task, "since" | "endedAt">, now: number) {
+  const end = endedAt ? Date.parse(endedAt) : now;
+  const seconds = Math.max(0, Math.floor((end - Date.parse(since)) / 1000));
+  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+}

@@ -1,4 +1,10 @@
-import type { ConversationEvent, PauseReason, Run, ThreadFile } from "@company/shared";
+import type {
+  Conversation,
+  ConversationEvent,
+  PauseReason,
+  Run,
+  ThreadFile,
+} from "@company/shared";
 import type { RunBegan } from "@/features/routines/model/routines";
 import type { Entry, Started, Copied, Turn } from "./turns.ts";
 
@@ -114,6 +120,15 @@ export interface Authors {
   me: string;
   names: Record<string, string>;
 }
+
+/** Absent in a thread of one person, unless an agent wrote there for someone. */
+export const authorsOf = (
+  { shared, events, names }: Conversation,
+  me: { id: string; name: string },
+): Authors | undefined =>
+  shared || events.some((event) => "for" in event && event.for)
+    ? { me: me.id, names: { [me.id]: me.name, ...names } }
+    : undefined;
 
 /** Who wrote a message, also when an agent did for a person. */
 export const writerIn = (

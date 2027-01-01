@@ -1,97 +1,77 @@
-import { isPlanPause } from "@company/shared";
 import type { Conversation, Task } from "@company/shared";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Cpu, Play, RotateCcw, Square } from "lucide-react";
-import { useEffect, useState } from "react";
+import type { LucideIcon } from "lucide-react";
 import { ErrorText } from "@/components/common/feedback";
 import { Button } from "@/components/ui/button";
 import { useSteerTask } from "@/features/chat/api/mutations";
-import { conversationQuery } from "@/features/chat/api/queries";
+import { useFindPaused } from "@/features/chat/api/tasks";
 import { SendFailed } from "@/features/chat/components/send-failed";
-import { labelOfTask } from "@/features/chat/model/task-text";
+import { choicesFor } from "@/features/chat/model/task";
+import { labelOfTask, timeTaken } from "@/features/chat/model/task-text";
 import type { Open } from "@/features/chat/parts/thread-context";
 import { AgentFace } from "@/features/people/parts/names";
+import { useNow } from "@/hooks/use-now";
 import { useShell } from "@/hooks/use-shell";
 import { blockedIn, codeOf, providerOf } from "@/lib/api/refusal";
 
-function TimeTaken({ since, endedAt }: Task) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (endedAt) {
-      return;
-    }
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [endedAt]);
-  const seconds = Math.max(
-    0,
-    Math.floor(((endedAt ? Date.parse(endedAt) : now) - Date.parse(since)) / 1000),
-  );
+function TimeTaken({ task }: { task: Task }) {
+  const now = useNow(task.endedAt ? null : 1000);
+  return <span className="tabular-nums">{timeTaken(task, now)}</span>;
+}
+
+function Action({
+  icon: Icon,
+  label,
+  title,
+  isQuiet = false,
+  disabled,
+  onClick,
+}: {
+  icon: LucideIcon;
+  label: string;
+  /** What it is about, for people who do not see the row. */
+  title: string;
+  isQuiet?: boolean;
+  disabled: boolean;
+  onClick: () => void;
+}) {
   return (
-    <span className="tabular-nums">
-      {seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`}
-    </span>
+    <Button
+      size="sm"
+      variant={isQuiet ? "ghost" : "outline"}
+      aria-label={title}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <Icon aria-hidden data-icon="inline-start" className={isQuiet ? "fill-current" : undefined} />
+      {label}
+    </Button>
   );
 }
 
 export function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; open: Open }) {
-  const client = useQueryClient();
-  const {
-    workspace: { id: workspaceId },
-  } = useShell();
-  const { conversationId, title, agent, state, reason } = task;
-  const change = useSteerTask(workspaceId, caller.id, task.id);
+  const { workspace } = useShell();
+  const { conversationId, title, agent, reason } = task;
+  const change = useSteerTask(workspace.id, caller.id, task.id);
   // After a refused Continue it is the thread that was refused, not the one this row names.
   const blocked = blockedIn(change.error);
-  // Continue can work again next month, so this offers another model beside it.
-  const usedUp = typeof reason === "object" && reason?.kind === "budget_used_up" ? reason : null;
-  const canPick = usedUp !== null || blocked !== undefined;
-  const needsModel = reason === "model_removed";
-  // The thread itself says what another try may cost, and how to go on without the device.
-  const isPlan = reason !== "deleted" && isPlanPause(reason);
-  const goesOnThere = needsModel || isPlan;
-  const [Icon, again] =
-    isPlan && reason.because === "extra_usage" ? [RotateCcw, "Try again"] : [Play, "Continue"];
-  const pick = useMutation({
-    mutationFn: async () => {
-      // Every row above the paused thread repeats its reason and its agent.
-      const leadsThere = (row: Task) =>
-        row.state === "waiting" &&
-        (blocked !== undefined ||
-          (row.waitingOn?.id === task.waitingOn?.id &&
-            JSON.stringify(row.reason) === JSON.stringify(reason)));
-      const openBelow = async (rows: Array<Task>, from: string): Promise<boolean> => {
-        for (const row of rows.filter(leadsThere)) {
-          if (row.conversationId) {
-            const child: Conversation = await client.query(
-              conversationQuery(workspaceId, row.conversationId),
-            );
-            if (blocked ? child.id === blocked.conversationId : child.run.status === "paused") {
-              open(row, from);
-              return true;
-            }
-            if (await openBelow(child.tasks, child.agent.name)) {
-              return true;
-            }
-          }
-        }
-        return false;
-      };
-      return openBelow([task], caller.agent.name);
-    },
-    onSuccess: (isOpen) => {
-      if (isOpen) {
-        change.reset();
-      }
+  const find = useFindPaused(workspace.id, caller, task, {
+    blocked,
+    onFound: (found) => {
+      open(found.task, found.from);
+      change.reset();
     },
   });
+  const choices = choicesFor(task, {
+    isRefused: blocked !== undefined,
+    isOutOfReach: !conversationId || find.data === null || codeOf(find.error) === "not_found",
+  });
   const steer = (action: "stop" | "continue") => {
-    pick.reset();
+    find.reset();
     change.mutate(action);
   };
-  const needsHelp =
-    (goesOnThere || canPick) &&
-    (!conversationId || pick.data === false || codeOf(pick.error) === "not_found");
+  const isBusy = change.isPending || find.isPending;
+  const again = choices.triesAgain ? "Try again" : "Continue";
   return (
     <li className="flex flex-wrap items-center gap-1 p-2">
       <button
@@ -104,7 +84,7 @@ export function TaskRow({ caller, task, open }: { caller: Conversation; task: Ta
         <span className="min-w-0 flex-1 text-sm wrap-anywhere">
           <span className="font-medium">{agent.name}</span> · {title}
           <span className="block text-xs text-muted-foreground">
-            {labelOfTask(task)} · <TimeTaken {...task} />
+            {labelOfTask(task)} · <TimeTaken task={task} />
             {conversationId || reason === "deleted" ? null : " · You cannot open it"}
           </span>
         </span>
@@ -113,60 +93,58 @@ export function TaskRow({ caller, task, open }: { caller: Conversation; task: Ta
         ) : null}
       </button>
       <span className="ml-auto flex flex-wrap justify-end gap-1">
-        {state === "waiting" &&
-        reason !== "deleted" &&
-        reason !== "request" &&
-        !(goesOnThere && needsHelp) ? (
-          <Button
-            size="sm"
-            variant="outline"
-            aria-label={`${again} ${title}`}
-            disabled={change.isPending || pick.isPending}
-            onClick={goesOnThere ? () => pick.mutate() : () => steer("continue")}
-          >
-            <Icon aria-hidden data-icon="inline-start" />
-            {again}
-          </Button>
+        {choices.mayContinue ? (
+          <Action
+            icon={choices.triesAgain ? RotateCcw : Play}
+            label={again}
+            title={`${again} ${title}`}
+            disabled={isBusy}
+            onClick={() => {
+              if (choices.goesOnThere) {
+                find.mutate();
+              } else {
+                steer("continue");
+              }
+            }}
+          />
         ) : null}
-        {canPick && !needsHelp ? (
-          <Button
-            size="sm"
-            variant="outline"
-            aria-label={`Pick another model for ${title}`}
-            disabled={change.isPending || pick.isPending}
-            onClick={() => pick.mutate()}
-          >
-            <Cpu aria-hidden data-icon="inline-start" />
-            Pick another model
-          </Button>
+        {choices.mayPick ? (
+          <Action
+            icon={Cpu}
+            label="Pick another model"
+            title={`Pick another model for ${title}`}
+            disabled={isBusy}
+            onClick={() => find.mutate()}
+          />
         ) : null}
-        {state === "working" || state === "waiting" ? (
-          <Button
-            size="sm"
-            variant="ghost"
-            aria-label={`Stop ${title}`}
+        {choices.mayStop ? (
+          <Action
+            icon={Square}
+            label="Stop"
+            title={`Stop ${title}`}
+            isQuiet
             disabled={change.isPending}
             onClick={() => steer("stop")}
-          >
-            <Square aria-hidden data-icon="inline-start" className="fill-current" />
-            Stop
-          </Button>
+          />
         ) : null}
       </span>
-      {usedUp && usedUp.provider === providerOf(change.error) ? (
-        <ErrorText>Still paused. Try again next month or with another model.</ErrorText>
-      ) : change.error ? (
-        <SendFailed error={change.error} />
-      ) : null}
-      {needsHelp ? (
+      <NotSteered error={change.error} usedUp={choices.usedUp} />
+      {choices.needsHelp ? (
         <p className="text-sm wrap-anywhere text-muted-foreground">
           Ask someone who can open the thread with{" "}
           {blocked?.agent ?? task.waitingOn?.name ?? agent.name} to{" "}
-          {isPlan ? "continue there" : "pick a model"}.
+          {choices.isPlan ? "continue there" : "pick a model"}.
         </p>
-      ) : pick.error ? (
-        <SendFailed error={pick.error} />
       ) : null}
+      {find.error && !choices.needsHelp ? <SendFailed error={find.error} /> : null}
     </li>
   );
+}
+
+/** Why it does not go on, or was not stopped. `usedUp` is the provider whose budget the task has used. */
+function NotSteered({ error, usedUp }: { error: Error | null; usedUp: string | undefined }) {
+  if (usedUp !== undefined && usedUp === providerOf(error)) {
+    return <ErrorText>Still paused. Try again next month or with another model.</ErrorText>;
+  }
+  return error ? <SendFailed error={error} /> : null;
 }

@@ -1,5 +1,5 @@
-import { isPlanPause } from "@company/shared";
-import type { Run } from "@company/shared";
+import { isPlanPause, isUnderWay } from "@company/shared";
+import type { Conversation, Run } from "@company/shared";
 import { nameOfLookup } from "./lookup-text.ts";
 import { pauseText } from "./pauses.ts";
 import type { Turn } from "./turns.ts";
@@ -67,6 +67,52 @@ export function activityOf({ status, draft }: Run): string {
     return nameOfLookup(current);
   }
   return draft?.text && !current ? "Writing the answer" : "Thinking";
+}
+
+/** The device without which the work does not go on. */
+export const awaitedDevice = ({ run, device }: Conversation) =>
+  (run.waitsForDevice ? device : null) ?? undefined;
+
+/** What goes on in a thread. Undefined while nothing does. */
+export function workIn(conversation: Conversation): string | undefined {
+  const { run, tasks } = conversation;
+  const device = awaitedDevice(conversation);
+  if (device) {
+    return `Waiting for ${device}. Work continues automatically when it’s back.`;
+  }
+  if (isUnderWay(run.status)) {
+    return activityOf(run);
+  }
+  return tasks.some(({ open }) => open) ? "Waiting for tasks" : undefined;
+}
+
+/** What a screen reader hears once the work on a question has ended. */
+export function endingOf(latest: Turn | undefined, isWaiting: boolean): string | undefined {
+  const interruption = latest && interruptionOf(latest);
+  if (interruption) {
+    return `${interruption.title}. ${interruption.text}`;
+  }
+  if (latest?.question === undefined) {
+    return undefined;
+  }
+  return isWaiting ? "A request is waiting for you." : "The answer is ready.";
+}
+
+/** What stands in the empty message box. */
+export function placeholderOf(conversation: Conversation): string {
+  const { run, agent, shared } = conversation;
+  if (awaitedDevice(conversation)) {
+    return "Add something for when it continues";
+  }
+  if (isUnderWay(run.status)) {
+    return `Add something while ${agent.name} works`;
+  }
+  if (run.status === "paused") {
+    return "Add a message to continue with";
+  }
+  return shared
+    ? `Write to ${agent.name}, or use @ for an agent or teammate`
+    : `Write to ${agent.name}`;
 }
 
 export function connectedActivity({ title, progress }: { title: string; progress: number | null }) {
