@@ -1,7 +1,7 @@
 import { editWorkspaceInput } from "@company/shared";
 import type { z } from "zod";
 
-export type Details = z.infer<typeof editWorkspaceInput>;
+type Details = z.infer<typeof editWorkspaceInput>;
 /** What someone wrote into the form and nobody saved yet. A field that is not here shows what is saved. */
 export type Written = Partial<Details>;
 
