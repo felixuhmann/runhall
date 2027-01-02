@@ -13,7 +13,7 @@ import { isProblem } from "../../../platform/problem.ts";
 import { labelsCalled } from "../../issues/filter-by-name.rules.ts";
 import { valuesCalled } from "../../sales-fields/by-name.rules.ts";
 import type { NamedValue } from "../../sales-fields/by-name.rules.ts";
-import { linkFields } from "../../tools/links.ts";
+import { linkChanges, linkFields } from "../../tools/links.ts";
 import { memberCalled } from "../../tools/people.ts";
 import { idsIn, prepared, refused, saved, signerOf } from "../../tools/plan.ts";
 import { writes } from "../../tools/tool.ts";
@@ -51,9 +51,7 @@ const changeInput = z.object({
     }),
     z.object({ property: z.literal("relationship"), to: relationship }),
     z.object({ property: z.literal("label"), name: z.string(), isOn: z.boolean() }),
-    z.object({ property: z.literal("page"), pageId: z.string() }),
-    z.object({ property: z.literal("web"), url: z.string(), title: z.string() }),
-    z.object({ property: z.literal("unlink"), id: z.string() }),
+    ...linkChanges,
     z.object({
       property: z.literal("email"),
       from: text.optional(),
