@@ -9,7 +9,7 @@ import type { ProjectKind } from "@company/shared";
 import { z } from "zod";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { isProblem } from "../../../platform/problem.ts";
-import { linkFields } from "../../tools/links.ts";
+import { linkChanges, linkFields } from "../../tools/links.ts";
 import { memberCalled } from "../../tools/people.ts";
 import { idsIn, prepared, refused, saved, signerOf } from "../../tools/plan.ts";
 import { writes } from "../../tools/tool.ts";
@@ -37,9 +37,7 @@ const changeInput = z.object({
       id: z.string().optional(),
       to: z.object({ name: z.string().optional(), due: z.string().optional() }).nullable(),
     }),
-    z.object({ property: z.literal("page"), pageId: z.string() }),
-    z.object({ property: z.literal("web"), url: z.string(), title: z.string() }),
-    z.object({ property: z.literal("unlink"), id: z.string() }),
+    ...linkChanges,
     z.object({ property: z.literal("project"), projectId: z.string(), isServed: z.boolean() }),
   ]),
 });

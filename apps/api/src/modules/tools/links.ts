@@ -1,4 +1,12 @@
 import type { LinkTarget, WorkLink } from "@company/shared";
+import { z } from "zod";
+
+/** How a call links a page or an address to a project or a company, and takes a link off. */
+export const linkChanges = [
+  z.object({ property: z.literal("page"), pageId: z.string() }),
+  z.object({ property: z.literal("web"), url: z.string(), title: z.string() }),
+  z.object({ property: z.literal("unlink"), id: z.string() }),
+] as const;
 
 /** Not everyone who sees a card can open a page that it names, so its title stays out. */
 const said = (link: LinkTarget | WorkLink) =>

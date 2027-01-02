@@ -149,7 +149,7 @@ A rule that a tool can check is not left to a review. Rules that begin with `run
 | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | The zones of fallow                                                                          | An import that goes up or into the private part of a feature                                                  |
 | fallow for exports, files, packages, parameters and props that nobody uses                   | Dead code                                                                                                     |
-| Copied code from 80 tokens                                                                   | The same component twice                                                                                      |
+| Copied code from 80 tokens, when it is exactly the same                                      | The same component twice                                                                                      |
 | Requests only in `api`, `fetch` only in `lib/api` and in clients                             | A component that talks to the server                                                                          |
 | Dates and numbers only in `lib/format`, a new ID for a retry only in the shared hook         | The same date written in two ways, a retry that creates twice                                                 |
 | `process.env` only where a program starts                                                    | A setting that is read in the middle of the code                                                              |

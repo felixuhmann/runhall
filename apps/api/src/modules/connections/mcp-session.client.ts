@@ -33,7 +33,7 @@ export const headerPlace = ({ workspaceId, id, address }: Omit<Server, "headers"
 
 export const isRefused = (error: unknown): error is Refused =>
   error instanceof Error && error.name === "Refused";
-class Refused extends Error {
+export class Refused extends Error {
   override readonly name = "Refused";
   constructor(
     readonly status: number,

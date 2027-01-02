@@ -1,26 +1,12 @@
 import type { Agent, AgentVersion } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, History } from "lucide-react";
-import { toast } from "sonner";
-import { PendingButton } from "@/components/common/buttons";
 import { Loaded } from "@/components/common/feedback";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemTitle,
-} from "@/components/ui/item";
+import { VersionItem } from "@/components/common/version-item";
+import { ItemDescription, ItemGroup } from "@/components/ui/item";
 import { useRestoreAgent } from "@/features/agents/api/mutations";
 import { agentVersionsQuery } from "@/features/agents/api/queries";
 import { isSameWork } from "@/features/agents/model/agent";
 import { useShell } from "@/hooks/use-shell";
-import { explain } from "@/lib/api/explain";
-import { codeOf } from "@/lib/api/refusal";
 import { formatInstant } from "@/lib/format/time";
 
 export function VersionsTab({ agent }: { agent: Agent }) {
@@ -36,7 +22,7 @@ export function VersionsTab({ agent }: { agent: Agent }) {
         {(versions) => (
           <ItemGroup>
             {versions.map((version) => (
-              <VersionItem
+              <AgentVersionItem
                 key={version.number}
                 agent={agent}
                 version={version}
@@ -55,7 +41,7 @@ export function VersionsTab({ agent }: { agent: Agent }) {
   );
 }
 
-function VersionItem({
+function AgentVersionItem({
   agent,
   version: { number, instructions, model, skillIds, tools, by, at },
   same,
@@ -69,12 +55,10 @@ function VersionItem({
   const restore = useRestoreAgent(workspace.id, agent.id, number, agent.newest.number);
   const isCurrent = number === agent.newest.number;
   return (
-    <Collapsible render={<Item variant="outline" role="listitem" />}>
-      <ItemContent className="min-w-0 basis-full sm:basis-0">
-        <ItemTitle>
-          Version {number}
-          {isCurrent ? <Badge variant="secondary">Current</Badge> : null}
-        </ItemTitle>
+    <VersionItem
+      number={number}
+      isCurrent={isCurrent}
+      about={
         <ItemDescription className="wrap-anywhere">
           {by}, {formatInstant(at)} · {model?.model ?? "No model"}
           {skillIds.length > 0
@@ -82,57 +66,14 @@ function VersionItem({
             : null}
           {same ? ` · Same as version ${same.number}` : null}
         </ItemDescription>
-      </ItemContent>
-      <ItemActions>
-        <CollapsibleTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label={`Instructions of version ${number}`}
-              className="group/show"
-            />
-          }
-        >
-          <ChevronRight
-            aria-hidden
-            data-icon="inline-start"
-            className="transition-transform group-data-panel-open/show:rotate-90"
-          />
-          Instructions
-        </CollapsibleTrigger>
-        {isCurrent ? null : (
-          <PendingButton
-            icon={History}
-            variant="outline"
-            size="sm"
-            aria-label={`Restore version ${number}`}
-            pending={restore.isPending}
-            onClick={() => {
-              restore.mutate(undefined, {
-                onSuccess: ({ newest }) =>
-                  toast.success(`Version ${number} is back as version ${newest.number}.`),
-                onError: (error) =>
-                  toast.error(
-                    codeOf(error) === "changed_elsewhere"
-                      ? "Someone else just saved a newer version. Look at it before you restore."
-                      : explain(error),
-                  ),
-              });
-            }}
-          >
-            Restore
-          </PendingButton>
-        )}
-      </ItemActions>
-      <CollapsibleContent className="basis-full">
-        <p className="border-t pt-3 text-sm wrap-anywhere whitespace-pre-wrap">{instructions}</p>
-        {tools.length ? (
-          <p className="text-sm wrap-anywhere">
-            Tools: {tools.map((tool) => tool.name).join(", ")}
-          </p>
-        ) : null}
-      </CollapsibleContent>
-    </Collapsible>
+      }
+      show={{ text: "Instructions", label: `Instructions of version ${number}` }}
+      restore={isCurrent ? null : restore}
+    >
+      <p className="border-t pt-3 text-sm wrap-anywhere whitespace-pre-wrap">{instructions}</p>
+      {tools.length ? (
+        <p className="text-sm wrap-anywhere">Tools: {tools.map((tool) => tool.name).join(", ")}</p>
+      ) : null}
+    </VersionItem>
   );
 }

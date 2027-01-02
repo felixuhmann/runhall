@@ -1,4 +1,5 @@
-// Fails when something is used by nobody, or when an import goes against the layers.
+// Fails when something is used by nobody or is there twice, when an import goes against the layers, or
+// when a function is hard to read.
 import { execFileSync, spawnSync } from "node:child_process";
 
 // The zones of fallow cannot say that a feature has only these folders.
@@ -13,9 +14,11 @@ if (strays.length > 0) {
   throw new Error("Not in a folder that a feature can have:\n" + strays.join("\n"));
 }
 
-const { status } = spawnSync(
-  "fallow",
-  ["--only-analyses=dead-code,architecture", "--fail-on-findings"],
-  { stdio: "inherit" },
+// Alone, health says only what fails. Beside the others it also gives advice, which fills the screen.
+const passes = [
+  ["--only-analyses=dead-code,architecture,duplication"],
+  ["health", "--complexity"],
+].map(
+  (args) => spawnSync("fallow", [...args, "--fail-on-findings"], { stdio: "inherit" }).status === 0,
 );
-process.exitCode = status ?? 1;
+process.exitCode = passes.every(Boolean) ? 0 : 1;
